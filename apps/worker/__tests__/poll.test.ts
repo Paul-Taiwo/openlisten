@@ -18,6 +18,7 @@ import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { dispatchClassify } from '../src/dispatch.ts';
 import { pollSource, prefilter, type PollDeps } from '../src/poll.ts';
 import type { Poller } from '../src/sources.ts';
 
@@ -377,6 +378,61 @@ describe('pollSource under failure and concurrency', () => {
     } finally {
       await db.execute(sql`drop trigger test_pause on mentions`);
       await db.execute(sql`drop function test_pause()`);
+    }
+  });
+
+  it('keeps batch identity when queuing succeeded but marking did not', async () => {
+    const { project, source, deps } = await setup(
+      returning([
+        mention('outbox-a', 'moniepoint outbox a', 1),
+        mention('outbox-b', 'moniepoint outbox b', 2),
+      ]),
+    );
+    const realAdd = classifyQueue.addBulk.bind(classifyQueue);
+    const spy = vi
+      .spyOn(classifyQueue, 'addBulk')
+      .mockImplementationOnce(async (jobs) => {
+        await realAdd(jobs);
+        throw new Error('crash after enqueue');
+      });
+    await expect(pollSource(deps, source.id)).rejects.toThrow(
+      'crash after enqueue',
+    );
+    spy.mockRestore();
+    await db.insert(schema.mentions).values({
+      ...mention('outbox-c', 'moniepoint outbox c', 0),
+      projectId: project.id,
+      sourceId: source.id,
+      contentHash: 'earlier-unrelated-content',
+    });
+    await dispatchClassify(db, classifyQueue, config);
+    const ids = (await queuedFor(project.id)).flatMap((job) => job.mentionIds);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  it('discards a poll whose lock was taken over, even with no cursor change', async () => {
+    let finish: () => void = () => undefined;
+    let started = false;
+    const { source, deps } = await setup(
+      () =>
+        new Promise((resolve) => {
+          started = true;
+          finish = () => {
+            resolve({ mentions: [], nextCursor: null, costUsd: 0 });
+          };
+        }),
+    );
+    const first = pollSource(deps, source.id);
+    await vi.waitFor(() => {
+      expect(started).toBe(true);
+    });
+    await redis.set(`poll-lock:${source.id}`, 'new-owner', 'EX', 60);
+    finish();
+    try {
+      await expect(first).rejects.toThrow('lost its lease');
+    } finally {
+      await redis.del(`poll-lock:${source.id}`);
     }
   });
 });

@@ -95,13 +95,19 @@ export async function pollSource(
   let runId: string | null = null;
 
   try {
-    const [row] = await db
+    const [source] = await db
+      .update(sources)
+      .set({ pollGeneration: sql`${sources.pollGeneration} + 1` })
+      .where(eq(sources.id, sourceId))
+      .returning();
+    if (!source?.enabled) return { status: 'skipped' };
+    const [project] = await db
       .select()
-      .from(sources)
-      .innerJoin(projects, eq(sources.projectId, projects.id))
-      .where(eq(sources.id, sourceId));
-    if (!row?.sources.enabled) return { status: 'skipped' };
-    const { sources: source, projects: project } = row;
+      .from(projects)
+      .where(eq(projects.id, source.projectId));
+    if (!project) throw new Error(`Project of source ${source.id} is missing`);
+    const ownsLease = async () =>
+      !lease.lost && (await redis.get(lockKey)) === owner;
 
     const [run] = await db
       .insert(runs)
@@ -155,7 +161,7 @@ export async function pollSource(
         (a, b) => a.mention.createdAt.getTime() - b.mention.createdAt.getTime(),
       );
 
-    if (lease.lost) throw new LeaseLostError(source.id);
+    if (!(await ownsLease())) throw new LeaseLostError(source.id);
     const inserted = await db.transaction(async (tx) => {
       const fenced = await tx
         .update(sources)
@@ -163,7 +169,7 @@ export async function pollSource(
         .where(
           and(
             eq(sources.id, source.id),
-            sql`${sources.cursor} is not distinct from ${source.cursor}`,
+            eq(sources.pollGeneration, source.pollGeneration),
           ),
         )
         .returning({ id: sources.id });
@@ -218,6 +224,7 @@ export async function pollSource(
           costUsd: result.costUsd,
         })
         .where(eq(runs.id, run.id));
+      if (!(await ownsLease())) throw new LeaseLostError(source.id);
       return count;
     });
 

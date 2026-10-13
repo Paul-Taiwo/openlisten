@@ -21,6 +21,7 @@ const source: Source = {
   pollIntervalMinutes: 30,
   surgeUntil: null,
   enabled: true,
+  pollGeneration: 0,
 };
 const project: Project = {
   id: 'p',

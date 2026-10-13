@@ -1,8 +1,8 @@
-import { createHash } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import { schema, type Config, type Db } from '@openlisten/core';
 import type { Queue } from 'bullmq';
-import { and, asc, inArray, isNull } from 'drizzle-orm';
+import { and, asc, inArray, isNotNull, isNull } from 'drizzle-orm';
 
 const { mentions } = schema;
 const DISPATCH_BATCHES = 50;
@@ -12,23 +12,14 @@ export interface ClassifyJob {
   mentionIds: string[];
 }
 
-function jobId(mentionIds: string[]): string {
-  return `classify-${createHash('sha256').update(mentionIds.join(',')).digest('hex')}`;
-}
-
-export async function dispatchClassify(
-  db: Db,
-  queue: Queue,
-  config: Config,
-  now: () => Date = () => new Date(),
-): Promise<number> {
-  return db.transaction(async (tx) => {
+async function assignBatches(db: Db, config: Config): Promise<void> {
+  await db.transaction(async (tx) => {
     const pending = await tx
       .select({ id: mentions.id, projectId: mentions.projectId })
       .from(mentions)
       .where(
         and(
-          isNull(mentions.classifyQueuedAt),
+          isNull(mentions.classifyBatchId),
           isNull(mentions.classifiedAt),
           isNull(mentions.duplicateOf),
         ),
@@ -40,7 +31,6 @@ export async function dispatchClassify(
       )
       .limit(config.CLASSIFY_BATCH_SIZE * DISPATCH_BATCHES)
       .for('update', { skipLocked: true });
-    if (pending.length === 0) return 0;
 
     const byProject = new Map<string, string[]>();
     for (const row of pending) {
@@ -49,35 +39,78 @@ export async function dispatchClassify(
         row.id,
       ]);
     }
-    const jobs: { name: string; data: ClassifyJob; opts: object }[] = [];
-    for (const [projectId, ids] of byProject) {
+    for (const ids of byProject.values()) {
       for (
         let index = 0;
         index < ids.length;
         index += config.CLASSIFY_BATCH_SIZE
       ) {
-        const mentionIds = ids.slice(index, index + config.CLASSIFY_BATCH_SIZE);
-        jobs.push({
-          name: 'classify',
-          data: { projectId, mentionIds },
-          opts: {
-            jobId: jobId(mentionIds),
-            attempts: config.POLL_JOB_ATTEMPTS,
-            backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
-          },
-        });
+        await tx
+          .update(mentions)
+          .set({ classifyBatchId: randomUUID() })
+          .where(
+            inArray(
+              mentions.id,
+              ids.slice(index, index + config.CLASSIFY_BATCH_SIZE),
+            ),
+          );
       }
     }
-    await queue.addBulk(jobs);
-    await tx
-      .update(mentions)
-      .set({ classifyQueuedAt: now() })
-      .where(
-        inArray(
-          mentions.id,
-          pending.map((row) => row.id),
-        ),
-      );
-    return pending.length;
   });
+}
+
+export async function dispatchClassify(
+  db: Db,
+  queue: Queue,
+  config: Config,
+  now: () => Date = () => new Date(),
+): Promise<number> {
+  await assignBatches(db, config);
+  const unsent = await db
+    .select({
+      id: mentions.id,
+      projectId: mentions.projectId,
+      batchId: mentions.classifyBatchId,
+    })
+    .from(mentions)
+    .where(
+      and(
+        isNotNull(mentions.classifyBatchId),
+        isNull(mentions.classifyQueuedAt),
+      ),
+    )
+    .orderBy(asc(mentions.createdAt), asc(mentions.id));
+  if (unsent.length === 0) return 0;
+
+  const batches = new Map<string, ClassifyJob>();
+  for (const row of unsent) {
+    if (row.batchId === null) continue;
+    const batch = batches.get(row.batchId) ?? {
+      projectId: row.projectId,
+      mentionIds: [],
+    };
+    batch.mentionIds.push(row.id);
+    batches.set(row.batchId, batch);
+  }
+  await queue.addBulk(
+    [...batches].map(([batchId, data]) => ({
+      name: 'classify',
+      data,
+      opts: {
+        jobId: batchId,
+        attempts: config.POLL_JOB_ATTEMPTS,
+        backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
+      },
+    })),
+  );
+  await db
+    .update(mentions)
+    .set({ classifyQueuedAt: now() })
+    .where(
+      inArray(
+        mentions.id,
+        unsent.map((row) => row.id),
+      ),
+    );
+  return unsent.length;
 }

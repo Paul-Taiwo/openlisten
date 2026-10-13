@@ -38,6 +38,7 @@ export const sources = pgTable('sources', {
   pollIntervalMinutes: integer().notNull(),
   surgeUntil: timestamp({ withTimezone: true }),
   enabled: boolean().notNull().default(true),
+  pollGeneration: integer().notNull().default(0),
 });
 
 export const mentions = pgTable(
@@ -65,6 +66,7 @@ export const mentions = pgTable(
     duplicateOf: uuid().references((): AnyPgColumn => mentions.id, {
       onDelete: 'set null',
     }),
+    classifyBatchId: uuid(),
     classifyQueuedAt: timestamp({ withTimezone: true }),
   },
   (t) => [

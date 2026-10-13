@@ -1,5 +1,5 @@
 {
-  "id": "462d77bd-b547-4eea-806d-74703e7f5e4e",
+  "id": "99a12ce5-39fb-4614-9922-ed4a589752bf",
   "prevId": "204c9f80-a763-4d25-a852-50494ef9d689",
   "version": "7",
   "dialect": "postgresql",
@@ -338,6 +338,12 @@
         },
         "duplicate_of": {
           "name": "duplicate_of",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "classify_batch_id": {
+          "name": "classify_batch_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -701,6 +707,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": true
+        },
+        "poll_generation": {
+          "name": "poll_generation",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
         }
       },
       "indexes": {},
