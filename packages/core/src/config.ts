@@ -9,6 +9,7 @@ import {
   MAX_POLL_INTERVAL_MINUTES,
   MIN_POLL_INTERVAL_MINUTES,
   X_MAX_PAGE_SIZE,
+  REDDIT_MAX_PAGE_SIZE,
   X_MIN_PAGE_SIZE,
   X_RECENT_SEARCH_MINUTES,
 } from './constants.ts';
@@ -90,6 +91,31 @@ const configSchema = z.object({
     .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/))),
   LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
   BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
+  REDDIT_CLIENT_ID: optionalSourceCredential,
+  REDDIT_CLIENT_SECRET: optionalSourceCredential,
+  REDDIT_USERNAME: optionalSourceCredential,
+  REDDIT_PASSWORD: optionalSourceCredential,
+  REDDIT_USER_AGENT: optionalSourceCredential,
+  REDDIT_PAGE_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(REDDIT_MAX_PAGE_SIZE)
+    .default(REDDIT_MAX_PAGE_SIZE),
+  REDDIT_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  REDDIT_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  REDDIT_MAX_WAIT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(60_000),
+  REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
   SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
   RSS_REQUEST_TIMEOUT_MS: z.coerce
     .number()

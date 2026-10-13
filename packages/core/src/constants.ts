@@ -14,3 +14,4 @@ export const MAX_POLL_INTERVAL_MINUTES = 1440;
 export const X_MIN_PAGE_SIZE = 10;
 export const X_MAX_PAGE_SIZE = 100;
 export const X_RECENT_SEARCH_MINUTES = 10_080;
+export const REDDIT_MAX_PAGE_SIZE = 100;
