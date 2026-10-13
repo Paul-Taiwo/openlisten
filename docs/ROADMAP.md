@@ -26,7 +26,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Implement adapters for GitHub search (issues and discussions, token from config, respect rate limit headers with backoff), Bluesky searchPosts (app password login), RSS/Atom, and Lobsters JSON. Same fixture test style.
 **Acceptance:** each adapter is one file with fixture tests; GitHub backoff tested.
 
-### [ ] T5. X adapter (core) with cost controls
+### [x] T5. X adapter (core) with cost controls
 
 **Prompt:** Implement the X API v2 recent search adapter (GET /2/tweets/search/recent, user's bearer token). Build queries from keywords: OR-joined terms, -is:retweet, -from:<own handle>, lang filter from active region packs. Use since_id per query and store the newest id as cursor; use expansions=author_id instead of user lookups. Add a BudgetGuard: before each request estimate worst-case cost (max_results x X_PRICE_PER_POST_READ from config) and refuse if it would cross the project monthly cap (fast pre-check on an atomic Redis counter, Postgres budgets is the source of truth and rebuilds the counter on boot); record actual cost per query in budgets; cache cost previews in Redis with a TTL; warn at 80%, stop at 100%. Expose getSpend(project) with per query breakdown and month-end projection. Poll interval per query configurable (5 min to daily, default 30) with a surge mode flag. Add a cost preview function that runs a small sample search and extrapolates monthly cost.
 **Acceptance:** fixture tests for query building (including Nigeria pack lang filter none), since_id, cap refusal at the boundary, 80% warning, projection math. No live calls.
