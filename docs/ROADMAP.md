@@ -41,12 +41,12 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Build apps/worker on BullMQ: a repeatable poll-source job per source (interval from config, surge mode shortens it, jobId prevents overlapping polls), writes runs, saves mentions with source id plus content hash dedupe, applies keyword and negative keyword prefilter, then enqueues classify jobs. Retries with backoff. Graceful shutdown closes workers and Redis.
 **Acceptance:** tests for dedupe and prefilter; integration test against Redis shows poll -> classify enqueue; repeatable jobs are not duplicated on restart; worker exits cleanly on SIGTERM.
 
-### [ ] T6b. Region pack system + Nigeria pack
+### [x] T6b. Region pack system + Nigeria pack
 
 **Prompt:** Add a zod schema for pack.yaml as specified in docs/ARCHITECTURE.md, a loader that validates at boot, and `pnpm packs:validate` in CI. Validate the existing packs/ng/pack.yaml (fix only schema issues, do not invent handles). Add `pnpm packs:check-handles` that re-checks every watchlist handle with an X user lookup and fails on missing or suspended ones (manual or scheduled, not PR CI). Write docs/region-packs.md for contributors.
 **Acceptance:** invalid pack fails validation with a clear message; every pack label has a valid core parent; ng pack loads.
 
-### [ ] T7. LLM layer
+### [x] T7. LLM layer
 
 **Prompt:** In packages/llm create a provider interface with OpenAI, Anthropic and an OpenAI-compatible base URL for Ollama. Add classifyBatch(project, mentions[]) returning per mention: relevance 0 to 100, label (core labels plus active pack labels), parent_label, sentiment, one-line summary, as zod-validated JSON. Batch 20 per call. Merge pack labels and few-shot examples into the prompt. Treat post text as untrusted data. Retry once on bad JSON, then mark unclassified. Track token spend against the llm budget. Run as the classify queue consumer, and enqueue alerts jobs after labels are saved.
 **Acceptance:** mocked provider tests; Pidgin examples map to pack labels with complaint parent; prompt injection fixture ("ignore previous instructions") does not change output schema.
