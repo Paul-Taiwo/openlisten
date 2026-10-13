@@ -159,4 +159,27 @@ describe('loadConfig', () => {
     expect(config.LLM_PRICE_INPUT_PER_MTOK).toBeUndefined();
     expect(config.LLM_PRICE_OUTPUT_PER_MTOK).toBe(10);
   });
+
+  it.each([
+    ['REGION_PACKS', 'ng,Bad_Code'],
+    ['X_QUERY_LANGUAGES', 'en,english'],
+  ])('reports a bad %s entry as invalid, not missing', (name, value) => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        [name]: value,
+      }),
+    ).toThrow(new RegExp(`^Invalid configuration: ${name} entry 2 `));
+  });
+
+  it('does not print a bad list entry', () => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        REGION_PACKS: 'secret_like_value',
+      }),
+    ).not.toThrow(/secret_like_value/);
+  });
 });

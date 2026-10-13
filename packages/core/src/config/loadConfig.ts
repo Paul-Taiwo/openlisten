@@ -5,9 +5,11 @@ export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
   const result = configSchema.safeParse(source);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => {
-      const name = issue.path.join('.');
-      return source[name] === undefined
-        ? `${name} is missing`
+      const [setting, entry] = issue.path;
+      const name = String(setting);
+      if (source[name] === undefined) return `${name} is missing`;
+      return typeof entry === 'number'
+        ? `${name} entry ${String(entry + 1)} ${issue.message}`
         : `${name} ${issue.message}`;
     });
     throw new Error(`Invalid configuration: ${problems.join(', ')}`);
