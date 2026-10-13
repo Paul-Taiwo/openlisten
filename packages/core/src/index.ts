@@ -22,3 +22,10 @@ export {
   SECONDS_PER_MINUTE,
   SOURCE_USER_AGENT,
 } from './constants.ts';
+export {
+  BudgetExceededError,
+  type BudgetGuard,
+  type BudgetProvider,
+  type BudgetReservation,
+  type BudgetStatus,
+} from './budgets.ts';
