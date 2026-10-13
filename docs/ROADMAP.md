@@ -11,7 +11,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Create a pnpm TypeScript monorepo named openlisten with apps/web (Next.js App Router, Tailwind), apps/worker (Node 22, tsx), packages/core, packages/sources, packages/llm, packages/outputs, packages/mcp. Strict tsconfig, ESLint flat config and Prettier per the Code style section of AGENTS.md (Google TS guide first, Airbnb where Google is silent), Vitest, docker-compose.yml with postgres and redis for local dev, GitHub Actions CI with Postgres and Redis service containers running typecheck, lint and tests. Keep the existing README, LICENSE, AGENTS.md, CLAUDE.md, docs/ and packs/.
 **Acceptance:** `pnpm install && pnpm typecheck && pnpm lint && pnpm test` pass locally and in CI; each package has a placeholder test.
 
-### [ ] T2. Schema
+### [x] T2. Schema
 
 **Prompt:** In packages/core add the Drizzle schema from docs/ARCHITECTURE.md for Postgres: projects, sources, mentions, routes, runs, budgets, briefs, keyword_suggestions. Unique (source, external_id), jsonb columns, full text index on mentions.text. drizzle-kit migrations run on boot. Add a shared Redis client (ioredis) and BullMQ queue definitions (poll-source, classify, alerts, briefs) in packages/core. Env (DATABASE_URL, REDIS_URL) parsed with zod.
 **Acceptance:** migrations apply on a fresh Postgres (compose or CI service container); tests cover the unique constraint; app fails fast with a clear error if DATABASE_URL or REDIS_URL is missing.
