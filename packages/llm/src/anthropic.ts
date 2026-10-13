@@ -32,7 +32,7 @@ export function createAnthropicProvider(
       apiKey: options.apiKey,
       timeout: options.timeoutMs,
       maxRetries: 0,
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      fetch: options.fetch,
     });
   const fallbackEnabled = SAME_PRICE_FALLBACK_MODELS.has(model);
   const fallback = fallbackEnabled

@@ -129,7 +129,7 @@ export function createPollers(
         projectId: project.id,
         surgeMode: context.surgeActive,
         pollIntervalMinutes: source.pollIntervalMinutes,
-        ...(project.xHandle === null ? {} : { ownHandle: project.xHandle }),
+        ownHandle: project.xHandle ?? undefined,
       });
       return xConfig === null
         ? null

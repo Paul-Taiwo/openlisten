@@ -29,8 +29,8 @@ export function createOpenAiProvider(options: OpenAiOptions): LlmProvider {
       apiKey: options.apiKey ?? OLLAMA_PLACEHOLDER_KEY,
       timeout: options.timeoutMs,
       maxRetries: 0,
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-      ...(options.baseURL === undefined ? {} : { baseURL: options.baseURL }),
+      fetch: options.fetch,
+      baseURL: options.baseURL,
     });
   const limit =
     options.kind === 'openai'

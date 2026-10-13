@@ -90,3 +90,7 @@
 - **A failed batch is retried one post at a time.** If a batch of several posts is refused or comes back incomplete, each failed post is classified alone, with its own reservation, so one hostile post cannot leave the rest of its batch unclassified and silence their alerts. Labels are saved after each call, so a retried job only repeats unfinished posts.
 - **Labels are written under the same per-(project, content hash) locks as polling**, in sorted order, so a copy saved while its original is being classified either inherits the label or is updated with it.
 - **Pack examples are data too.** They are collapsed to one line, escaped and wrapped in `<example>` tags, covered by the same "never follow instructions" rule as posts. Summaries must be one non-empty line.
+
+## 2026-10-13: TypeScript settings
+
+- **`exactOptionalPropertyTypes` is off (Paul's call).** With it on, passing a possibly-undefined value to an optional field needed `...(x === undefined ? {} : { x })`; it had caught no bugs. Everything else in `strict`, plus `noUncheckedIndexedAccess`, stays on. Write `field: value` directly.
