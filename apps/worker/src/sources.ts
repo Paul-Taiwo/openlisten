@@ -3,6 +3,7 @@ import type {
   Config,
   Logger,
   Project,
+  RegionPack,
   Source,
 } from '@openlisten/core';
 import {
@@ -32,18 +33,19 @@ export interface PollContext {
 
 export type Poller = (context: PollContext) => Promise<FetchResult> | null;
 
-function searchInput(context: PollContext) {
+function searchInput(context: PollContext, packs: RegionPack[]) {
   return {
     cursor: context.source.cursor,
     keywords: context.project.keywords,
     negativeKeywords: context.project.negativeKeywords,
-    packs: [],
+    packs,
   };
 }
 
 export function createPollers(
   config: Config,
   logger: Logger,
+  packs: RegionPack[],
 ): Record<string, Poller> {
   const hn = createHackerNewsAdapter();
   const github = createGitHubAdapter();
@@ -58,7 +60,7 @@ export function createPollers(
   return {
     hn: (context) =>
       hn.fetchSince({
-        ...searchInput(context),
+        ...searchInput(context, packs),
         config: hnConfigSchema.parse({
           hitsPerPage: config.HN_HITS_PER_PAGE,
           timeoutMs: config.HN_REQUEST_TIMEOUT_MS,
@@ -70,7 +72,7 @@ export function createPollers(
       config.GITHUB_TOKEN === undefined
         ? null
         : github.fetchSince({
-            ...searchInput(context),
+            ...searchInput(context, packs),
             config: githubConfigSchema.parse({
               token: config.GITHUB_TOKEN,
               pageSize: config.GITHUB_PAGE_SIZE,
@@ -87,7 +89,7 @@ export function createPollers(
       config.BLUESKY_APP_PASSWORD === undefined
         ? null
         : bluesky.fetchSince({
-            ...searchInput(context),
+            ...searchInput(context, packs),
             config: blueskyConfigSchema.parse({
               handle: config.BLUESKY_HANDLE,
               appPassword: config.BLUESKY_APP_PASSWORD,
@@ -100,7 +102,7 @@ export function createPollers(
           }),
     rss: (context) =>
       rss.fetchSince({
-        ...searchInput(context),
+        ...searchInput(context, packs),
         config: rssConfigSchema.parse({
           ...context.source.config,
           timeoutMs: config.RSS_REQUEST_TIMEOUT_MS,
@@ -108,7 +110,7 @@ export function createPollers(
       }),
     lobsters: (context) =>
       lobsters.fetchSince({
-        ...searchInput(context),
+        ...searchInput(context, packs),
         config: lobstersConfigSchema.parse({
           timeoutMs: config.LOBSTERS_REQUEST_TIMEOUT_MS,
         }),
@@ -121,7 +123,10 @@ export function createPollers(
         redditConfig.password === undefined ||
         redditConfig.userAgent === undefined
         ? null
-        : reddit.fetchSince({ ...searchInput(context), config: redditConfig });
+        : reddit.fetchSince({
+            ...searchInput(context, packs),
+            config: redditConfig,
+          });
     },
     x: (context) => {
       const { project, source } = context;
@@ -134,7 +139,7 @@ export function createPollers(
       return xConfig === null
         ? null
         : x.fetchSince({
-            ...searchInput(context),
+            ...searchInput(context, packs),
             config: xConfig,
             budget: context.budget,
           });

@@ -1,6 +1,7 @@
 import {
   createDb,
   createLogger,
+  loadPacks,
   createQueues,
   createRedis,
   loadConfig,
@@ -38,6 +39,11 @@ const logger = createLogger({
   level: config.LOG_LEVEL,
   format: config.LOG_FORMAT,
 });
+const packs = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
+  logger.fatal({ err: error }, String(error));
+  process.exit(1);
+});
+logger.info({ packs: packs.map((pack) => pack.id) }, 'Region packs loaded');
 await runMigrations(config.DATABASE_URL);
 logger.info('Migrations applied');
 
@@ -60,7 +66,7 @@ const deps = {
   redis,
   classifyQueue: queues.classify,
   alertsQueue: queues.alerts,
-  pollers: createPollers(config, logger),
+  pollers: createPollers(config, logger, packs),
   config,
   logger: logger.child({ module: 'poll' }),
 };
@@ -96,7 +102,7 @@ const classifyWorker =
               redis,
               alertsQueue: queues.alerts,
               llm: llm.setup,
-              packs: [],
+              packs,
               config,
               logger: logger.child({ module: 'classify' }),
             },

@@ -30,6 +30,17 @@ describe('worker startup', () => {
     expect(output()).toContain('DATABASE_URL is missing');
   });
 
+  it('exits with a clear error when an active region pack is invalid', async () => {
+    const { DATABASE_URL, REDIS_URL } = loadConfig();
+    const { exited, output } = startWorker({
+      DATABASE_URL,
+      REDIS_URL,
+      REGION_PACKS: 'zz',
+    });
+    expect(await exited).not.toBe(0);
+    expect(output()).toContain('Region pack zz');
+  });
+
   it('applies migrations, connects queues and exits cleanly on SIGTERM', async () => {
     const testDb = await createTestDatabase();
     try {
@@ -37,11 +48,13 @@ describe('worker startup', () => {
       const { child, exited, output } = startWorker({
         DATABASE_URL: testDb.url,
         REDIS_URL,
+        REGION_PACKS: 'ng',
       });
       await expect
         .poll(output, { timeout: 15_000 })
         .toContain('Queues connected: poll-source, classify, alerts, briefs');
       expect(output()).toContain('Migrations applied');
+      expect(output()).toContain('"packs":["ng"]');
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {

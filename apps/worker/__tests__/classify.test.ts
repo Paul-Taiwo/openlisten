@@ -380,6 +380,12 @@ describe('classifyJob alongside polling', () => {
         projectId: project.id,
         mentionIds: [original],
       });
+      await vi.waitFor(async () => {
+        const [blocked] = await db.execute<{ count: string }>(
+          sql`select count(*)::text as count from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
+        );
+        expect(Number(blocked?.count)).toBeGreaterThanOrEqual(2);
+      });
       await gate`select pg_advisory_unlock(918273645)`;
       released = true;
       await Promise.all([polling, classifying]);
