@@ -1,0 +1,59 @@
+import {
+  loadConfig,
+  type BudgetGuard,
+  type Project,
+  type Source,
+} from '@openlisten/core';
+import { describe, expect, it } from 'vitest';
+
+import { createPollers } from '../src/sources.ts';
+
+const base = {
+  DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+  REDIS_URL: 'redis://localhost:6379',
+};
+const source: Source = {
+  id: 's',
+  projectId: 'p',
+  type: 'x',
+  config: {},
+  cursor: null,
+  pollIntervalMinutes: 30,
+  surgeUntil: null,
+  enabled: true,
+};
+const project: Project = {
+  id: 'p',
+  name: 'p',
+  website: null,
+  description: 'd',
+  xHandle: null,
+  packs: [],
+  keywords: ['x'],
+  negativeKeywords: [],
+};
+const budget: BudgetGuard = {
+  reserve: () => Promise.reject(new Error('not used')),
+};
+const context = { source, project, budget, surgeActive: false };
+
+describe('createPollers', () => {
+  it.each(['github', 'bluesky', 'reddit', 'x'])(
+    'leaves %s off without its credentials',
+    (type) => {
+      expect(createPollers(loadConfig(base))[type]?.(context)).toBeNull();
+    },
+  );
+
+  it('registers every source type', () => {
+    expect(Object.keys(createPollers(loadConfig(base))).sort()).toEqual([
+      'bluesky',
+      'github',
+      'hn',
+      'lobsters',
+      'reddit',
+      'rss',
+      'x',
+    ]);
+  });
+});

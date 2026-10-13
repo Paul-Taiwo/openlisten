@@ -5,11 +5,13 @@ import {
   createGitHubAdapter,
   createHackerNewsAdapter,
   createLobstersAdapter,
+  createRedditAdapter,
   createRssAdapter,
   createXAdapter,
   githubConfigSchema,
   hnConfigSchema,
   lobstersConfigSchema,
+  redditConfigFromEnv,
   rssConfigSchema,
   xConfigFromEnv,
   type FetchResult,
@@ -39,6 +41,7 @@ export function createPollers(config: Config): Record<string, Poller> {
   const bluesky = createBlueskyAdapter();
   const rss = createRssAdapter();
   const lobsters = createLobstersAdapter();
+  const reddit = createRedditAdapter();
   const x = createXAdapter();
 
   return {
@@ -99,6 +102,16 @@ export function createPollers(config: Config): Record<string, Poller> {
           timeoutMs: config.LOBSTERS_REQUEST_TIMEOUT_MS,
         }),
       }),
+    reddit: (context) => {
+      const redditConfig = redditConfigFromEnv(config);
+      return redditConfig.clientId === undefined ||
+        redditConfig.clientSecret === undefined ||
+        redditConfig.username === undefined ||
+        redditConfig.password === undefined ||
+        redditConfig.userAgent === undefined
+        ? null
+        : reddit.fetchSince({ ...searchInput(context), config: redditConfig });
+    },
     x: (context) => {
       const { project, source } = context;
       const xConfig = xConfigFromEnv(config, {
