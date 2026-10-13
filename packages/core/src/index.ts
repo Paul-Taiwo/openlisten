@@ -48,3 +48,9 @@ export {
   type LogFormat,
   type LogLevel,
 } from './constants.ts';
+export {
+  CORE_LABELS,
+  SENTIMENTS,
+  type CoreLabel,
+  type Sentiment,
+} from './labels.ts';

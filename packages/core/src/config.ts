@@ -118,6 +118,16 @@ const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(60_000),
   REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
+  REGION_PACKS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((code) => code.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[a-z]{2,8}$/))),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
   WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),

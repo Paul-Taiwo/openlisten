@@ -138,4 +138,14 @@ describe('loadConfig', () => {
       }),
     ).toThrow('X_QUERY_LANGUAGES');
   });
+
+  it('parses REGION_PACKS as a list of pack codes', () => {
+    expect(
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        REGION_PACKS: 'ng, ke',
+      }).REGION_PACKS,
+    ).toEqual(['ng', 'ke']);
+  });
 });
