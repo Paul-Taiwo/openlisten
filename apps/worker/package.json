@@ -6,9 +6,11 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "migrate": "tsx src/migrate.ts"
   },
   "dependencies": {
+    "@openlisten/core": "workspace:*",
     "tsx": "^4.23.15"
   }
 }

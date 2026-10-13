@@ -1,0 +1,164 @@
+import { sql } from 'drizzle-orm';
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  jsonb,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core';
+
+const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
+
+export const projects = pgTable('projects', {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  website: text(),
+  description: text().notNull(),
+  xHandle: text(),
+  packs: jsonb().$type<string[]>().notNull().default([]),
+  keywords: jsonb().$type<string[]>().notNull().default([]),
+  negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
+});
+
+export const sources = pgTable('sources', {
+  id: uuid().primaryKey().defaultRandom(),
+  projectId: uuid()
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  type: text().notNull(),
+  config: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+  cursor: text(),
+  pollIntervalMinutes: integer().notNull(),
+  surgeUntil: timestamp({ withTimezone: true }),
+  enabled: boolean().notNull().default(true),
+});
+
+export const mentions = pgTable(
+  'mentions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    sourceId: uuid().references(() => sources.id, { onDelete: 'set null' }),
+    sourceType: text().notNull(),
+    externalId: text().notNull(),
+    url: text().notNull(),
+    author: text(),
+    text: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    contentHash: text().notNull(),
+    relevance: integer(),
+    label: text(),
+    parentLabel: text(),
+    sentiment: text(),
+    summary: text(),
+    handled: boolean().notNull().default(false),
+    classifiedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique('mentions_project_source_external_unique').on(
+      t.projectId,
+      t.sourceType,
+      t.externalId,
+    ),
+    index('mentions_text_search').using(
+      'gin',
+      sql`to_tsvector('simple', ${t.text})`,
+    ),
+  ],
+);
+
+export interface RouteMatch {
+  label?: string;
+  minRelevance?: number;
+  source?: string;
+}
+
+export const routes = pgTable('routes', {
+  id: uuid().primaryKey().defaultRandom(),
+  projectId: uuid()
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  match: jsonb().$type<RouteMatch>().notNull(),
+  outputType: text().notNull(),
+  outputConfig: jsonb().$type<Record<string, unknown>>().notNull(),
+});
+
+export const runs = pgTable('runs', {
+  id: uuid().primaryKey().defaultRandom(),
+  sourceId: uuid()
+    .notNull()
+    .references(() => sources.id, { onDelete: 'cascade' }),
+  startedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  finishedAt: timestamp({ withTimezone: true }),
+  fetched: integer().notNull().default(0),
+  inserted: integer().notNull().default(0),
+  costUsd: usd().notNull().default(0),
+  error: text(),
+});
+
+export const budgets = pgTable(
+  'budgets',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    provider: text().$type<'x' | 'llm'>().notNull(),
+    month: text().notNull(),
+    capUsd: usd().notNull(),
+    spentUsd: usd().notNull().default(0),
+    perQuery: jsonb().$type<Record<string, number>>().notNull().default({}),
+  },
+  (t) => [
+    unique('budgets_project_provider_month_unique').on(
+      t.projectId,
+      t.provider,
+      t.month,
+    ),
+  ],
+);
+
+export const briefs = pgTable(
+  'briefs',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    date: date().notNull(),
+    body: text().notNull(),
+    sentTo: jsonb().$type<string[]>().notNull().default([]),
+  },
+  (t) => [unique('briefs_project_date_unique').on(t.projectId, t.date)],
+);
+
+export const keywordSuggestions = pgTable(
+  'keyword_suggestions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    term: text().notNull(),
+    group: text().notNull(),
+    estMonthlyCost: usd(),
+    status: text()
+      .$type<'pending' | 'accepted' | 'dismissed'>()
+      .notNull()
+      .default('pending'),
+  },
+  (t) => [
+    unique('keyword_suggestions_project_term_unique').on(t.projectId, t.term),
+  ],
+);
+
+export type Mention = typeof mentions.$inferSelect;
+export type NewMention = typeof mentions.$inferInsert;

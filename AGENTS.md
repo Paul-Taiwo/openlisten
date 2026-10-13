@@ -86,7 +86,8 @@ pnpm lint
 pnpm test            # Vitest, all packages
 pnpm packs:validate  # validates every packs/*/pack.yaml
 docker compose up -d postgres redis   # local services
-pnpm db:migrate      # drizzle-kit migrations
+pnpm db:generate     # drizzle-kit: write a migration after a schema change
+pnpm db:migrate      # apply migrations (the worker also applies them on boot)
 pnpm dev             # web + worker locally
 ```
 

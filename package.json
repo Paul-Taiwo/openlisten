@@ -10,7 +10,9 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
+    "db:migrate": "pnpm --filter @openlisten/worker migrate"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

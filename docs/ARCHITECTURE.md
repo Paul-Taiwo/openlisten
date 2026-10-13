@@ -39,18 +39,20 @@ Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth
 
 ## Data model (Drizzle ORM, Postgres)
 
-| Table                 | Key columns                                                                                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                        |
-| `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                     |
-| `mentions`            | id, project_id, source, external_id, url, author, text, created_at, content_hash, relevance, label, parent_label, sentiment, summary, handled, classified_at |
-| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                             |
-| `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                   |
-| `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                               |
-| `briefs`              | id, project_id, date, body, sent_to                                                                                                                          |
-| `keyword_suggestions` | id, project_id, term, group, est_monthly_cost, status (pending, accepted, dismissed)                                                                         |
+| Table                 | Key columns                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                                        |
+| `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                                     |
+| `mentions`            | id, project_id, source_id, source_type, external_id, url, author, text, created_at, content_hash, relevance, label, parent_label, sentiment, summary, handled, classified_at |
+| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                                             |
+| `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                                   |
+| `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                                               |
+| `briefs`              | id, project_id, date, body, sent_to                                                                                                                                          |
+| `keyword_suggestions` | id, project_id, term, group, est_monthly_cost, status (pending, accepted, dismissed)                                                                                         |
 
-Unique `(source, external_id)`. Use `jsonb` for json columns and Postgres full text search (`tsvector` on `mentions.text`) for `search_mentions`. Migrations (drizzle-kit) run on boot. Job state lives in Redis (BullMQ), not in a table.
+Unique `(project_id, source_type, external_id)`: one post is stored once per project, even when several queries match it. `source_id` links to the source row that found it and is nulled if that source is deleted. Use `jsonb` for json columns and a GIN index on `to_tsvector('simple', text)` for `search_mentions`. `simple` does not stem, so Pidgin and other languages match the same way as English. The schema is in `packages/core/src/db/schema.ts`. `pnpm db:generate` writes migrations to `packages/core/drizzle/` with drizzle-kit, and the worker applies them on boot (see Deploy). `pnpm db:migrate` applies them by hand.
+
+Configuration is read in one place, `loadConfig()` in `packages/core/src/config.ts`, and validated with zod. Both the worker and the web app stop at startup with a clear error if a required variable is missing. Zod schemas for shapes shared across packages live in `packages/core/src/schemas.ts`. Job state lives in Redis (BullMQ), not in a table.
 
 ## Source adapter interface
 
