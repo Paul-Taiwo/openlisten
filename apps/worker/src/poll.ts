@@ -8,6 +8,7 @@ import {
   schema,
   type Config,
   type Db,
+  type Logger,
   type RawMention,
 } from '@openlisten/core';
 import { keywordMatcher } from '@openlisten/sources';
@@ -33,6 +34,7 @@ export interface PollDeps {
   classifyQueue: Queue;
   pollers: Record<string, Poller>;
   config: Config;
+  logger: Logger;
   now?: () => Date;
 }
 
@@ -151,8 +153,9 @@ export async function pollSource(
       return parsed.success ? [parsed.data] : [];
     });
     if (valid.length < result.mentions.length) {
-      console.warn(
-        `Source ${source.id}: dropped ${String(result.mentions.length - valid.length)} invalid mentions`,
+      deps.logger.warn(
+        { sourceId: source.id, dropped: result.mentions.length - valid.length },
+        'Dropped mentions that failed validation',
       );
     }
     const kept = prefilter(valid, project.keywords, project.negativeKeywords)

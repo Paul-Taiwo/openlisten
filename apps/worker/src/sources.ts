@@ -1,4 +1,10 @@
-import type { BudgetGuard, Config, Project, Source } from '@openlisten/core';
+import type {
+  BudgetGuard,
+  Config,
+  Logger,
+  Project,
+  Source,
+} from '@openlisten/core';
 import {
   blueskyConfigSchema,
   createBlueskyAdapter,
@@ -35,13 +41,18 @@ function searchInput(context: PollContext) {
   };
 }
 
-export function createPollers(config: Config): Record<string, Poller> {
+export function createPollers(
+  config: Config,
+  logger: Logger,
+): Record<string, Poller> {
   const hn = createHackerNewsAdapter();
   const github = createGitHubAdapter();
   const bluesky = createBlueskyAdapter();
   const rss = createRssAdapter();
   const lobsters = createLobstersAdapter();
-  const reddit = createRedditAdapter();
+  const reddit = createRedditAdapter({
+    logger: logger.child({ source: 'reddit' }),
+  });
   const x = createXAdapter();
 
   return {

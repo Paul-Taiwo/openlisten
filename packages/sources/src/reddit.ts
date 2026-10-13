@@ -3,6 +3,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import {
   REDDIT_MAX_PAGE_SIZE,
   type Config,
+  createLogger,
+  type Logger,
   MAX_DATE_SECONDS,
   MAX_TIMER_MS,
   SECONDS_PER_HOUR,
@@ -95,6 +97,7 @@ interface RedditOptions {
   fetch?: typeof globalThis.fetch;
   now?: () => Date;
   wait?: (milliseconds: number) => Promise<void>;
+  logger?: Logger;
 }
 interface RedditCredentials {
   clientId: string;
@@ -127,6 +130,7 @@ export function createRedditAdapter(
 ): SourceAdapter<RedditConfig> {
   const fetch = options.fetch ?? globalThis.fetch;
   const now = options.now ?? (() => new Date());
+  const logger = options.logger ?? createLogger({ name: 'reddit' });
   const wait =
     options.wait ??
     (async (ms) => {
@@ -356,8 +360,13 @@ export function createRedditAdapter(
         }
         if (passedLowerBound) break;
         if (count >= REDDIT_MAX_LISTING_RESULTS) {
-          console.warn(
-            `Reddit search saturated at ${String(REDDIT_MAX_LISTING_RESULTS)} results for ${JSON.stringify(keywords)}; posts older than ${new Date((oldest ?? until) * 1000).toISOString()} in this window were not fetched`,
+          logger.warn(
+            {
+              keywords,
+              limit: REDDIT_MAX_LISTING_RESULTS,
+              oldestFetched: new Date((oldest ?? until) * 1000).toISOString(),
+            },
+            'Reddit search saturated; older posts in this window were not fetched',
           );
           break;
         }

@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { loadConfig, rawMentionSchema } from '@openlisten/core';
+import {
+  createLogger,
+  loadConfig,
+  rawMentionSchema,
+  type Logger,
+} from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
 import {
   createRedditAdapter,
@@ -35,7 +40,7 @@ function reply(
 ) {
   return new Response(JSON.stringify(value), { status, headers });
 }
-function setup() {
+function setup(logger?: Logger) {
   let clock = nowSeconds * 1000;
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((url) =>
     Promise.resolve(
@@ -60,7 +65,12 @@ function setup() {
     advance: (ms: number) => {
       clock += ms;
     },
-    adapter: createRedditAdapter({ fetch, wait, now }),
+    adapter: createRedditAdapter({
+      fetch,
+      wait,
+      now,
+      ...(logger === undefined ? {} : { logger }),
+    }),
   };
 }
 describe('Reddit adapter', () => {
@@ -315,7 +325,13 @@ describe('Reddit adapter', () => {
     await expect(adapter.fetchSince(input)).rejects.toHaveProperty('cause');
   });
   it('rejects repeated pagination but warns and advances on saturated listings', async () => {
-    const { adapter, fetch } = setup();
+    const lines: string[] = [];
+    const { adapter, fetch } = setup(
+      createLogger({
+        name: 'test',
+        destination: { write: (line: string) => lines.push(line) },
+      }),
+    );
     await adapter.fetchSince(input);
     fetch.mockImplementation(() =>
       Promise.resolve(
@@ -336,29 +352,25 @@ describe('Reddit adapter', () => {
         }),
       ),
     );
-    const warning = vi
-      .spyOn(console, 'warn')
-      .mockImplementation(() => undefined);
-    try {
-      const result = await adapter.fetchSince(input);
-      expect(result.mentions).toHaveLength(1);
-      expect(result.nextCursor).toBe(String(nowSeconds));
-      expect(warning).toHaveBeenCalledWith(
-        expect.stringContaining('Reddit search saturated at 1000 results'),
-      );
-      expect(warning).toHaveBeenCalledWith(expect.stringContaining('Example'));
-      expect(warning).toHaveBeenCalledWith(
-        expect.stringContaining(
-          new Date(
-            (fixture.data.children[0]?.data.created_utc ?? 0) * 1000,
-          ).toISOString(),
-        ),
-      );
-      await expect(
-        adapter.fetchSince({ ...input, cursor: result.nextCursor }),
-      ).resolves.toBeDefined();
-    } finally {
-      warning.mockRestore();
-    }
+    const result = await adapter.fetchSince(input);
+    expect(result.mentions).toHaveLength(1);
+    expect(result.nextCursor).toBe(String(nowSeconds));
+    const warning = z
+      .object({
+        keywords: z.array(z.string()),
+        limit: z.number(),
+        oldestFetched: z.string(),
+      })
+      .parse(JSON.parse(lines[0] ?? '{}'));
+    expect(warning).toEqual({
+      keywords: input.keywords,
+      limit: 1000,
+      oldestFetched: new Date(
+        (fixture.data.children[0]?.data.created_utc ?? 0) * 1000,
+      ).toISOString(),
+    });
+    await expect(
+      adapter.fetchSince({ ...input, cursor: result.nextCursor }),
+    ).resolves.toBeDefined();
   });
 });

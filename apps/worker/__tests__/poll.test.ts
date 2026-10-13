@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   BudgetExceededError,
   createDb,
+  createLogger,
   createRedis,
   loadConfig,
   runMigrations,
@@ -79,6 +80,7 @@ async function setup(poller: Poller) {
     classifyQueue,
     pollers: { fake: poller },
     config,
+    logger: createLogger({ name: 'test', level: 'silent' }),
   };
   return { project, source, deps };
 }

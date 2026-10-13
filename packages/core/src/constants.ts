@@ -15,3 +15,15 @@ export const X_MIN_PAGE_SIZE = 10;
 export const X_MAX_PAGE_SIZE = 100;
 export const X_RECENT_SEARCH_MINUTES = 10_080;
 export const REDDIT_MAX_PAGE_SIZE = 100;
+export const LOG_LEVELS = [
+  'fatal',
+  'error',
+  'warn',
+  'info',
+  'debug',
+  'trace',
+  'silent',
+] as const;
+export type LogLevel = (typeof LOG_LEVELS)[number];
+export const LOG_FORMATS = ['json', 'pretty'] as const;
+export type LogFormat = (typeof LOG_FORMATS)[number];

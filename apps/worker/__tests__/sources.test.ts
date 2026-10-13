@@ -1,4 +1,5 @@
 import {
+  createLogger,
   loadConfig,
   type BudgetGuard,
   type Project,
@@ -38,23 +39,21 @@ const budget: BudgetGuard = {
 };
 const context = { source, project, budget, surgeActive: false };
 
+const silent = createLogger({ name: 'test', level: 'silent' });
+
 describe('createPollers', () => {
   it.each(['github', 'bluesky', 'reddit', 'x'])(
     'leaves %s off without its credentials',
     (type) => {
-      expect(createPollers(loadConfig(base))[type]?.(context)).toBeNull();
+      expect(
+        createPollers(loadConfig(base), silent)[type]?.(context),
+      ).toBeNull();
     },
   );
 
   it('registers every source type', () => {
-    expect(Object.keys(createPollers(loadConfig(base))).sort()).toEqual([
-      'bluesky',
-      'github',
-      'hn',
-      'lobsters',
-      'reddit',
-      'rss',
-      'x',
-    ]);
+    expect(Object.keys(createPollers(loadConfig(base), silent)).sort()).toEqual(
+      ['bluesky', 'github', 'hn', 'lobsters', 'reddit', 'rss', 'x'],
+    );
   });
 });

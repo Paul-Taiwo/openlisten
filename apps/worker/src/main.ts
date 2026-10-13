@@ -1,5 +1,6 @@
 import {
   createDb,
+  createLogger,
   createQueues,
   createRedis,
   loadConfig,
@@ -18,18 +19,30 @@ const SYNC_SCHEDULER_ID = 'sync-schedules';
 const MS_PER_SECOND = 1000;
 const pollJobSchema = z.object({ sourceId: z.uuid() });
 
-const config = loadConfig();
+const config = (() => {
+  try {
+    return loadConfig();
+  } catch (error) {
+    createLogger({ name: 'worker' }).fatal({ err: error }, String(error));
+    process.exit(1);
+  }
+})();
+const logger = createLogger({
+  name: 'worker',
+  level: config.LOG_LEVEL,
+  format: config.LOG_FORMAT,
+});
 await runMigrations(config.DATABASE_URL);
-console.log('Migrations applied');
+logger.info('Migrations applied');
 
 const redis = createRedis(config.REDIS_URL);
 const db = createDb(config.DATABASE_URL);
 const rebuilt = await rebuildBudgetCounters(db, redis);
-console.log(`Budget counters rebuilt: ${String(rebuilt)}`);
+logger.info({ rebuilt }, 'Budget counters rebuilt');
 
 const queues = createQueues(redis);
 await Promise.all(Object.values(queues).map((queue) => queue.waitUntilReady()));
-console.log(
+logger.info(
   `Queues connected: ${Object.values(queues)
     .map((queue) => queue.name)
     .join(', ')}`,
@@ -40,8 +53,9 @@ const deps = {
   db,
   redis,
   classifyQueue: queues.classify,
-  pollers: createPollers(config),
+  pollers: createPollers(config, logger),
   config,
+  logger: logger.child({ module: 'poll' }),
 };
 const pollWorker = new Worker(
   pollQueue.name,
@@ -55,10 +69,10 @@ const pollWorker = new Worker(
   { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
 );
 pollWorker.on('failed', (job, error) => {
-  console.error(`Job ${job?.name ?? 'unknown'} failed: ${error.message}`);
+  logger.error({ err: error, job: job?.name, jobId: job?.id }, 'Job failed');
 });
 pollWorker.on('error', (error) => {
-  console.error(`Poll worker error: ${error.message}`);
+  logger.error({ err: error }, 'Poll worker error');
 });
 
 const scheduled = await syncSchedules(db, pollQueue, config);
@@ -67,9 +81,10 @@ await pollQueue.upsertJobScheduler(
   { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },
   { name: 'sync' },
 );
-console.log(`Sources scheduled: ${String(scheduled)}`);
+logger.info({ scheduled }, 'Sources scheduled');
 
 const shutdown = async () => {
+  logger.info('Shutting down');
   await pollWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./config": "./src/config.ts",
+    "./logger": "./src/logger.ts",
     "./testing": "./src/testing.ts"
   },
   "scripts": {
@@ -15,6 +16,8 @@
     "bullmq": "^6.3.14",
     "drizzle-orm": "^0.45.4",
     "ioredis": "^6.0.0",
+    "pino": "^10.4.0",
+    "pino-pretty": "^13.2.0",
     "postgres": "^3.4.9",
     "zod": "^4.6.7"
   },

@@ -41,3 +41,10 @@ export {
   type Spend,
 } from './budgets.ts';
 export { contentHash } from './dedupe.ts';
+export { createLogger, type Logger } from './logger.ts';
+export {
+  LOG_FORMATS,
+  LOG_LEVELS,
+  type LogFormat,
+  type LogLevel,
+} from './constants.ts';

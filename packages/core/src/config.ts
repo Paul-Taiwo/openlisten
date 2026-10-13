@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import {
   HN_MAX_HITS_PER_PAGE,
+  LOG_FORMATS,
+  LOG_LEVELS,
   MAX_TIMER_MS,
   GITHUB_MAX_PAGE_SIZE,
   GITHUB_MIN_BACKOFF_MS,
@@ -116,6 +118,8 @@ const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(60_000),
   REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
   WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
   POLL_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
   POLL_BACKOFF_MS: z.coerce
