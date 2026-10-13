@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { createLogger } from '../src/logger.ts';
+import { createLogger } from '../src/logger/createLogger.ts';
 
 function capture() {
   const lines: string[] = [];

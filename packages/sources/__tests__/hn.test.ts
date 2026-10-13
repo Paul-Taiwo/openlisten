@@ -1,7 +1,8 @@
 import { rawMentionSchema } from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createHackerNewsAdapter, hnConfigSchema } from '../src/hn.ts';
+import { createHackerNewsAdapter } from '../src/hn/createHackerNewsAdapter.ts';
+import { hnConfigSchema } from '../src/schemas.ts';
 import fixture from './fixtures/hn.json';
 import recorded from './fixtures/hn-recorded.json';
 

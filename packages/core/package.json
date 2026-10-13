@@ -5,10 +5,10 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./config": "./src/config.ts",
-    "./logger": "./src/logger.ts",
-    "./testing": "./src/testing.ts",
-    "./packs": "./src/packs.ts"
+    "./config": "./src/config/index.ts",
+    "./logger": "./src/logger/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./packs": "./src/packs/index.ts"
   },
   "scripts": {
     "typecheck": "tsc -p ."

@@ -7,16 +7,14 @@ import {
   runMigrations,
   schema,
   type Db,
-} from '@openlisten/core';
-import {
-  createTestDatabase,
   type TestDatabase,
-} from '@openlisten/core/testing';
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { syncSchedules } from '../src/schedule.ts';
+import { syncSchedules } from '../src/polling/syncSchedules.ts';
 
 const config = loadConfig();
 const redis = createRedis(config.REDIS_URL);

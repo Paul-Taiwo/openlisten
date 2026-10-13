@@ -7,7 +7,7 @@ import {
 } from '@openlisten/core';
 import { describe, expect, it } from 'vitest';
 
-import { createPollers } from '../src/sources.ts';
+import { createPollers } from '../src/polling/createPollers.ts';
 
 const base = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',

@@ -4,13 +4,11 @@ import { join } from 'node:path';
 import { stringify } from 'yaml';
 import { beforeAll, describe, expect, it } from 'vitest';
 
-import { CORE_LABELS } from '../src/labels.ts';
-import {
-  loadPacks,
-  packCodes,
-  regionPackSchema,
-  type RegionPack,
-} from '../src/packs.ts';
+import { CORE_LABELS } from '../src/constants.ts';
+import { loadPacks } from '../src/packs/loadPacks.ts';
+import { packCodes } from '../src/packs/packCodes.ts';
+import { regionPackSchema } from '../src/schemas.ts';
+import type { RegionPack } from '../src/types.ts';
 
 let ng: RegionPack;
 beforeAll(async () => {

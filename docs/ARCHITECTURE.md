@@ -54,7 +54,7 @@ Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth
 
 Unique `(project_id, source_type, external_id)`: one post is stored once per project, even when several queries match it. `source_id` links to the source row that found it and is nulled if that source is deleted. Use `jsonb` for json columns and a GIN index on `to_tsvector('simple', text)` for `search_mentions`. `simple` does not stem, so Pidgin and other languages match the same way as English. The schema is in `packages/core/src/db/schema.ts`. `pnpm db:generate` writes migrations to `packages/core/drizzle/` with drizzle-kit, and the worker applies them on boot (see Deploy). `pnpm db:migrate` applies them by hand.
 
-Configuration is read in one place, `loadConfig()` in `packages/core/src/config.ts`, and validated with zod. Both the worker and the web app stop at startup with a clear error if a required variable is missing. Zod schemas for shapes shared across packages live in `packages/core/src/schemas.ts`. Job state lives in Redis (BullMQ), not in a table.
+Configuration is read in one place, `loadConfig()` in `packages/core/src/config/loadConfig.ts`, and validated with zod. Both the worker and the web app stop at startup with a clear error if a required variable is missing. Zod schemas for shapes shared across packages live in `packages/core/src/schemas.ts`. Job state lives in Redis (BullMQ), not in a table.
 
 ## Source adapter interface
 
@@ -82,7 +82,7 @@ interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
 raw mentions contain `sourceType`, `externalId`, `url`, `author`, `text`, and
 `createdAt` (a Date). The worker adds project/source IDs and the content hash.
 Pack and budget types are generic so adapters can accept the shared definitions
-as those systems land. Adding a source is one file plus a fixture test.
+as those systems land. Adding a source is one folder in `packages/sources/src` plus fixture tests.
 
 ### Hacker News
 

@@ -11,18 +11,17 @@ import {
   schema,
   type Db,
   type RawMention,
-} from '@openlisten/core';
-import {
-  createTestDatabase,
   type TestDatabase,
-} from '@openlisten/core/testing';
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
 import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { dispatchClassify } from '../src/dispatch.ts';
-import { pollSource, prefilter, type PollDeps } from '../src/poll.ts';
-import type { Poller } from '../src/sources.ts';
+import { dispatchClassify } from '../src/dispatch/dispatchClassify.ts';
+import { pollSource } from '../src/polling/pollSource.ts';
+import { prefilter } from '../src/polling/prefilter.ts';
+import type { PollDeps, Poller } from '../src/types.ts';
 
 const config = loadConfig({
   ...process.env,

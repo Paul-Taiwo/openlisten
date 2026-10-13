@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { keywordMatcher, plainText } from '../src/text.ts';
+import { keywordMatcher } from '../src/text/keywordMatcher.ts';
+import { plainText } from '../src/text/plainText.ts';
 
 describe('keywordMatcher', () => {
   const matches = keywordMatcher(['Rust', '@moniepoint', 'C++', 'monie point']);

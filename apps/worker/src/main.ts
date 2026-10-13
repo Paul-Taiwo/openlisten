@@ -12,19 +12,14 @@ import { resolveLlm } from '@openlisten/llm';
 import { Worker } from 'bullmq';
 import { z } from 'zod';
 
-import { classifyJob } from './classify.ts';
-import { dispatchAlerts, dispatchClassify } from './dispatch.ts';
-import { pollSource } from './poll.ts';
-import { syncSchedules } from './schedule.ts';
-import { createPollers } from './sources.ts';
-
-const SYNC_SCHEDULER_ID = 'sync-schedules';
-const MS_PER_SECOND = 1000;
-const pollJobSchema = z.object({ sourceId: z.uuid() });
-const classifyJobSchema = z.object({
-  projectId: z.uuid(),
-  mentionIds: z.array(z.uuid()).min(1),
-});
+import { classifyJob } from './classify/classifyJob.ts';
+import { MS_PER_SECOND, SYNC_SCHEDULER_ID } from './constants.ts';
+import { createPollers } from './polling/createPollers.ts';
+import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
+import { dispatchClassify } from './dispatch/dispatchClassify.ts';
+import { pollSource } from './polling/pollSource.ts';
+import { classifyJobSchema, pollJobSchema } from './schemas.ts';
+import { syncSchedules } from './polling/syncSchedules.ts';
 
 const config = (() => {
   try {

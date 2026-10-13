@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import { createRssAdapter, rssConfigSchema } from '../src/rss.ts';
+import { createRssAdapter } from '../src/rss/createRssAdapter.ts';
+import { rssConfigSchema } from '../src/schemas.ts';
 
 const atom = readFileSync(
   new URL('fixtures/atom-recorded.xml', import.meta.url),

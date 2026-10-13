@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  buildSystemPrompt,
-  classifyBatch,
-  type ClassifierPack,
-} from '../src/classify.ts';
-import type { LlmOutcome, LlmProvider, LlmRequest } from '../src/provider.ts';
+import { buildSystemPrompt } from '../src/classify/buildSystemPrompt.ts';
+import { classifyBatch } from '../src/classify/classifyBatch.ts';
+import type {
+  ClassifierPack,
+  LlmOutcome,
+  LlmProvider,
+  LlmRequest,
+} from '../src/types.ts';
 
 const ngPack: ClassifierPack = {
   id: 'ng',

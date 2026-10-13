@@ -14,6 +14,8 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import type { RouteMatch } from '../types.ts';
+
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
 
 export const projects = pgTable('projects', {
@@ -84,12 +86,6 @@ export const mentions = pgTable(
     ),
   ],
 );
-
-export interface RouteMatch {
-  label?: string;
-  minRelevance?: number;
-  source?: string;
-}
 
 export const routes = pgTable('routes', {
   id: uuid().primaryKey().defaultRandom(),
@@ -169,8 +165,3 @@ export const keywordSuggestions = pgTable(
     unique('keyword_suggestions_project_term_unique').on(t.projectId, t.term),
   ],
 );
-
-export type Mention = typeof mentions.$inferSelect;
-export type NewMention = typeof mentions.$inferInsert;
-export type Project = typeof projects.$inferSelect;
-export type Source = typeof sources.$inferSelect;

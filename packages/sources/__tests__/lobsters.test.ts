@@ -2,10 +2,8 @@ import { readFileSync } from 'node:fs';
 
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  createLobstersAdapter,
-  lobstersConfigSchema,
-} from '../src/lobsters.ts';
+import { createLobstersAdapter } from '../src/lobsters/createLobstersAdapter.ts';
+import { lobstersConfigSchema } from '../src/schemas.ts';
 import recordedStories from './fixtures/lobsters-newest-recorded.json';
 
 const recordedComments = readFileSync(

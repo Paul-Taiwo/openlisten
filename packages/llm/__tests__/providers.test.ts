@@ -4,9 +4,9 @@ import OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { createAnthropicProvider } from '../src/anthropic.ts';
-import { createOpenAiProvider } from '../src/openai.ts';
-import { resolveLlm } from '../src/resolve.ts';
+import { createAnthropicProvider } from '../src/providers/createAnthropicProvider.ts';
+import { createOpenAiProvider } from '../src/providers/createOpenAiProvider.ts';
+import { resolveLlm } from '../src/providers/resolveLlm.ts';
 
 const schema = z.object({ results: z.array(z.object({ ref: z.string() })) });
 const request = { system: 'sys', prompt: 'posts', schema, schemaName: 'out' };

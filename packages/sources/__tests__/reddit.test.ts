@@ -6,11 +6,9 @@ import {
   type Logger,
 } from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  createRedditAdapter,
-  redditConfigSchema,
-  redditConfigFromEnv,
-} from '../src/reddit.ts';
+import { createRedditAdapter } from '../src/reddit/createRedditAdapter.ts';
+import { redditConfigFromEnv } from '../src/reddit/redditConfigFromEnv.ts';
+import { redditConfigSchema } from '../src/schemas.ts';
 import fixture from './fixtures/reddit.json';
 
 const nowSeconds = 1791921600;

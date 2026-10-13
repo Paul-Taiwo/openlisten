@@ -7,14 +7,12 @@ import {
   type BudgetGuard,
 } from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
-import {
-  buildXQuery,
-  createXAdapter,
-  xConfigSchema,
-  xConfigFromEnv,
-  xPollIntervalMinutes,
-  type XPreviewCache,
-} from '../src/x.ts';
+import { buildXQuery } from '../src/x/buildXQuery.ts';
+import { createXAdapter } from '../src/x/createXAdapter.ts';
+import { xConfigSchema } from '../src/schemas.ts';
+import type { XPreviewCache } from '../src/types.ts';
+import { xConfigFromEnv } from '../src/x/xConfigFromEnv.ts';
+import { xPollIntervalMinutes } from '../src/x/xPollIntervalMinutes.ts';
 import fixture from './fixtures/x.json';
 
 function setup() {

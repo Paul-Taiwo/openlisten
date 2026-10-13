@@ -2,7 +2,8 @@ import { rawMentionSchema } from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
-import { createGitHubAdapter, githubConfigSchema } from '../src/github.ts';
+import { createGitHubAdapter } from '../src/github/createGitHubAdapter.ts';
+import { githubConfigSchema } from '../src/schemas.ts';
 import issues from './fixtures/github-issues.json';
 import discussions from './fixtures/github-discussions.json';
 

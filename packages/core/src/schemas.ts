@@ -1,5 +1,27 @@
 import { z } from 'zod';
 
+import {
+  BLUESKY_MAX_PAGE_SIZE,
+  CORE_LABELS,
+  GITHUB_MAX_PAGE_SIZE,
+  GITHUB_MIN_BACKOFF_MS,
+  HN_MAX_HITS_PER_PAGE,
+  LLM_EFFORTS,
+  LLM_PROVIDERS,
+  LOG_FORMATS,
+  LOG_LEVELS,
+  MAX_POLL_INTERVAL_MINUTES,
+  MAX_TIMER_MS,
+  MIN_POLL_INTERVAL_MINUTES,
+  PRERELEASE_PART,
+  REDDIT_MAX_PAGE_SIZE,
+  SEMVER_PART,
+  SENTIMENTS,
+  X_MAX_PAGE_SIZE,
+  X_MIN_PAGE_SIZE,
+  X_RECENT_SEARCH_MINUTES,
+} from './constants.ts';
+
 export const rawMentionSchema = z.object({
   sourceType: z.string().min(1),
   externalId: z.string().min(1),
@@ -8,8 +30,6 @@ export const rawMentionSchema = z.object({
   text: z.string().min(1),
   createdAt: z.date(),
 });
-
-export type RawMention = z.infer<typeof rawMentionSchema>;
 
 export const httpsOriginSchema = z.url({ protocol: /^https$/ }).refine(
   (value) => {
@@ -24,3 +44,338 @@ export const httpsOriginSchema = z.url({ protocol: /^https$/ }).refine(
   },
   { error: 'must be an HTTPS origin without credentials' },
 );
+
+export const optionalSourceCredential = z
+  .string()
+  .trim()
+  .transform((value) => value || undefined)
+  .optional();
+
+export const optionalPrice = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.coerce.number().nonnegative().optional(),
+);
+
+export const configSchema = z.object({
+  DATABASE_URL: z.url({ error: 'is not a valid URL' }),
+  REDIS_URL: z.url({ error: 'is not a valid URL' }),
+  HN_HITS_PER_PAGE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(HN_MAX_HITS_PER_PAGE)
+    .default(100),
+  HN_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  HN_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  X_BEARER_TOKEN: optionalSourceCredential,
+  X_MONTHLY_CAP_USD: z.coerce.number().nonnegative().default(10),
+  X_PRICE_PER_POST_READ: z.coerce.number().nonnegative().default(0.005),
+  X_PRICE_PER_USER_READ: z.coerce.number().nonnegative().default(0.01),
+  X_POLL_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .default(30),
+  X_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  X_SURGE_POLL_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .default(MIN_POLL_INTERVAL_MINUTES),
+  X_MAX_RESULTS: z.coerce
+    .number()
+    .int()
+    .min(X_MIN_PAGE_SIZE)
+    .max(X_MAX_PAGE_SIZE)
+    .default(X_MAX_PAGE_SIZE),
+  X_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  X_PREVIEW_MAX_RESULTS: z.coerce
+    .number()
+    .int()
+    .min(X_MIN_PAGE_SIZE)
+    .max(X_MAX_PAGE_SIZE)
+    .default(X_MIN_PAGE_SIZE),
+  X_PREVIEW_SAMPLE_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(X_RECENT_SEARCH_MINUTES)
+    .default(60),
+  X_PREVIEW_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  X_QUERY_LANGUAGES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((code) => code.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/))),
+  LLM_PROVIDER: z.enum(LLM_PROVIDERS).default('ollama'),
+  LLM_MODEL: optionalSourceCredential,
+  OPENAI_API_KEY: optionalSourceCredential,
+  ANTHROPIC_API_KEY: optionalSourceCredential,
+  OLLAMA_BASE_URL: z.url().default('http://localhost:11434/v1'),
+  LLM_PRICE_INPUT_PER_MTOK: optionalPrice,
+  LLM_PRICE_OUTPUT_PER_MTOK: optionalPrice,
+  LLM_EFFORT: z.enum(LLM_EFFORTS).default('low'),
+  LLM_MAX_OUTPUT_TOKENS: z.coerce
+    .number()
+    .int()
+    .min(256)
+    .max(64_000)
+    .default(8000),
+  LLM_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(120_000),
+  CLASSIFY_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+  LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
+  BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
+  REDDIT_CLIENT_ID: optionalSourceCredential,
+  REDDIT_CLIENT_SECRET: optionalSourceCredential,
+  REDDIT_USERNAME: optionalSourceCredential,
+  REDDIT_PASSWORD: optionalSourceCredential,
+  REDDIT_USER_AGENT: optionalSourceCredential,
+  REDDIT_PAGE_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(REDDIT_MAX_PAGE_SIZE)
+    .default(REDDIT_MAX_PAGE_SIZE),
+  REDDIT_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  REDDIT_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  REDDIT_MAX_WAIT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(60_000),
+  REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
+  REGION_PACKS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((code) => code.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[a-z]{2,8}$/))),
+  LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
+  LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
+  WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
+  POLL_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  POLL_BACKOFF_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(30_000),
+  POLL_LOCK_SECONDS: z.coerce.number().int().positive().default(900),
+  SCHEDULE_SYNC_SECONDS: z.coerce.number().int().positive().default(60),
+  ALERTS_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
+  CLASSIFY_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
+  SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
+  RSS_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  LOBSTERS_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  GITHUB_TOKEN: optionalSourceCredential,
+  GITHUB_PAGE_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(GITHUB_MAX_PAGE_SIZE)
+    .default(100),
+  GITHUB_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  GITHUB_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  GITHUB_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
+  GITHUB_BACKOFF_MS: z.coerce
+    .number()
+    .int()
+    .min(GITHUB_MIN_BACKOFF_MS)
+    .max(MAX_TIMER_MS)
+    .default(GITHUB_MIN_BACKOFF_MS),
+  GITHUB_MAX_BACKOFF_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(300_000),
+  BLUESKY_HANDLE: optionalSourceCredential,
+  BLUESKY_APP_PASSWORD: optionalSourceCredential,
+  BLUESKY_SERVICE_URL: httpsOriginSchema.default('https://bsky.social'),
+  BLUESKY_PAGE_SIZE: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(BLUESKY_MAX_PAGE_SIZE)
+    .default(100),
+  BLUESKY_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  BLUESKY_INITIAL_LOOKBACK_HOURS: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(24),
+});
+
+export const codeSchema = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+export const textSchema = z.string().trim().min(1);
+export const labelIdSchema = z
+  .string()
+  .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
+export const languageSchema = z.string().regex(/^[a-z]{2,3}$/);
+export const semverSchema = z
+  .string()
+  .regex(
+    new RegExp(
+      `^${SEMVER_PART}\\.${SEMVER_PART}\\.${SEMVER_PART}(?:-${PRERELEASE_PART}(?:\\.${PRERELEASE_PART})*)?(?:\\+[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$`,
+    ),
+    'Expected a semantic version',
+  );
+export const xHandleSchema = z.string().regex(/^[A-Za-z0-9_]{1,15}$/);
+export const watchlistsSchema = z.record(
+  labelIdSchema,
+  z.array(
+    z.strictObject({
+      brand: textSchema,
+      handle: xHandleSchema,
+      source: z.url({ protocol: /^https$/ }).optional(),
+    }),
+  ),
+);
+export const regionPackFields = {
+  id: codeSchema,
+  name: textSchema,
+  version: semverSchema,
+  maintainers: z
+    .array(
+      z
+        .string()
+        .max(39)
+        .regex(/^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?$/)
+        .refine((value) => !value.includes('--'), 'Invalid GitHub username'),
+    )
+    .min(1),
+  languages: z.array(languageSchema).min(1),
+  x_query: z.strictObject({
+    lang_filter: z.union([z.literal('none'), z.array(languageSchema).min(1)]),
+  }),
+  labels: z.array(
+    z.strictObject({
+      id: labelIdSchema,
+      parent: z.enum(CORE_LABELS),
+      description: textSchema,
+    }),
+  ),
+  classifier_examples: z.array(
+    z.strictObject({
+      text: textSchema,
+      label: labelIdSchema,
+      sentiment: z.enum(SENTIMENTS),
+    }),
+  ),
+  complaint_phrases: z.array(textSchema),
+  nicknames: z.array(
+    z.strictObject({ brand: textSchema, nickname: textSchema }),
+  ),
+  watchlists: watchlistsSchema,
+  spike_alerts: z.strictObject({
+    window_minutes: z.int().positive(),
+    min_mentions: z.int().positive(),
+    baseline_multiplier: z.number().positive(),
+    baseline_days: z.int().positive(),
+    ceo_tag_weight: z.number().min(1),
+    surge_hours: z.number().positive(),
+  }),
+};
+export const regionPackSchema = z
+  .strictObject(regionPackFields)
+  .superRefine((pack, ctx) => {
+    const ids = new Set<string>(CORE_LABELS);
+    pack.labels.forEach((label, index) => {
+      if (ids.has(label.id))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['labels', index, 'id'],
+          message: 'Label must be unique and cannot shadow a core label',
+        });
+      ids.add(label.id);
+    });
+    pack.classifier_examples.forEach((example, index) => {
+      if (!ids.has(example.label))
+        ctx.addIssue({
+          code: 'custom',
+          path: ['classifier_examples', index, 'label'],
+          message:
+            'Example label must be a core label or declared in this pack',
+        });
+    });
+  });
+export const packFileSchema = z.strictObject({
+  ...regionPackFields,
+  watchlists: z.union([
+    watchlistsSchema,
+    z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.ya?ml$/),
+  ]),
+});
+
+export const handleLookupResponseSchema = z
+  .object({
+    data: z
+      .array(
+        z.object({
+          id: z.string().regex(/^\d{1,19}$/),
+          username: xHandleSchema,
+        }),
+      )
+      .optional(),
+    errors: z.array(z.unknown()).optional(),
+  })
+  .refine(
+    (value) => value.data !== undefined || (value.errors?.length ?? 0) > 0,
+    'Expected user data or lookup errors',
+  )
+  .transform((value) => ({ ...value, data: value.data ?? [] }));

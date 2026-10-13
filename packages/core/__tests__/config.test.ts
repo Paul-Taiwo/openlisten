@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadConfig } from '../src/config.ts';
+import { loadConfig } from '../src/config/loadConfig.ts';
 
 describe('loadConfig', () => {
   it('names every missing variable', () => {

@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { register } from '../instrumentation.ts';
 
 const { fatal } = vi.hoisted(() => ({ fatal: vi.fn() }));
-vi.mock('@openlisten/core/logger', () => ({ createLogger: () => ({ fatal }) }));
+vi.mock('../../../packages/core/src/logger/createLogger.ts', () => ({
+  createLogger: () => ({ fatal }),
+}));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();

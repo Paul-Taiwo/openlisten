@@ -3,19 +3,18 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import {
-  BudgetExceededError,
-  budgetMonth,
-  createBudgetGuard,
-  getSpend,
-  rebuildBudgetCounters,
-} from '../src/budgets.ts';
-import { loadConfig } from '../src/config.ts';
-import { createDb, type Db } from '../src/db/client.ts';
-import { runMigrations } from '../src/db/migrate.ts';
+import { BudgetExceededError } from '../src/budget/budgetExceededError.ts';
+import { budgetMonth } from '../src/budget/budgetMonth.ts';
+import { createBudgetGuard } from '../src/budget/createBudgetGuard.ts';
+import { createRedis } from '../src/queues/createRedis.ts';
+import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { createDb } from '../src/db/createDb.ts';
+import { runMigrations } from '../src/db/runMigrations.ts';
 import { budgets, projects } from '../src/db/schema.ts';
-import { createRedis } from '../src/redis.ts';
-import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
+import { getSpend } from '../src/budget/getSpend.ts';
+import { loadConfig } from '../src/config/loadConfig.ts';
+import { rebuildBudgetCounters } from '../src/budget/rebuildBudgetCounters.ts';
+import type { Db, TestDatabase } from '../src/types.ts';
 
 const now = new Date('2026-10-11T00:00:00Z');
 let testDb: TestDatabase;

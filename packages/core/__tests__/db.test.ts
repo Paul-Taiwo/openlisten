@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { createDb, type Db } from '../src/db/client.ts';
-import { runMigrations } from '../src/db/migrate.ts';
+import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { createDb } from '../src/db/createDb.ts';
+import { runMigrations } from '../src/db/runMigrations.ts';
 import { mentions, projects } from '../src/db/schema.ts';
-import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
+import type { Db, TestDatabase } from '../src/types.ts';
 
 let testDb: TestDatabase;
 let db: Db;

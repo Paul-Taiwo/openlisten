@@ -1,33 +1,37 @@
-export type { FetchInput, FetchResult, SourceAdapter } from './adapter.ts';
-export { createHackerNewsAdapter, hnConfigSchema } from './hn.ts';
-export type { HnConfig } from './hn.ts';
-export { createLobstersAdapter, lobstersConfigSchema } from './lobsters.ts';
-export type { LobstersConfig } from './lobsters.ts';
-export { createRssAdapter, rssConfigSchema } from './rss.ts';
-export type { RssConfig } from './rss.ts';
-
-export { createGitHubAdapter, githubConfigSchema } from './github.ts';
-export type { GitHubConfig } from './github.ts';
-export { createBlueskyAdapter, blueskyConfigSchema } from './bluesky.ts';
-export type { BlueskyConfig } from './bluesky.ts';
-export {
-  createXAdapter,
-  xConfigSchema,
-  buildXQuery,
-  xPollIntervalMinutes,
-  xConfigFromEnv,
-} from './x.ts';
 export type {
+  BlueskyConfig,
+  FetchInput,
+  FetchResult,
+  GitHubConfig,
+  HnConfig,
+  LobstersConfig,
+  RedditConfig,
+  RssConfig,
+  SourceAdapter,
   XConfig,
-  XRegionPack,
-  XPreviewCache,
   XCostPreview,
+  XPreviewCache,
   XProjectConfig,
-} from './x.ts';
+  XRegionPack,
+} from './types.ts';
 export {
-  createRedditAdapter,
+  blueskyConfigSchema,
+  githubConfigSchema,
+  hnConfigSchema,
+  lobstersConfigSchema,
   redditConfigSchema,
-  redditConfigFromEnv,
-} from './reddit.ts';
-export type { RedditConfig } from './reddit.ts';
-export { keywordMatcher } from './text.ts';
+  rssConfigSchema,
+  xConfigSchema,
+} from './schemas.ts';
+export { createHackerNewsAdapter } from './hn/createHackerNewsAdapter.ts';
+export { createLobstersAdapter } from './lobsters/createLobstersAdapter.ts';
+export { createRssAdapter } from './rss/createRssAdapter.ts';
+export { createGitHubAdapter } from './github/createGitHubAdapter.ts';
+export { createBlueskyAdapter } from './bluesky/createBlueskyAdapter.ts';
+export { createXAdapter } from './x/createXAdapter.ts';
+export { buildXQuery } from './x/buildXQuery.ts';
+export { xPollIntervalMinutes } from './x/xPollIntervalMinutes.ts';
+export { xConfigFromEnv } from './x/xConfigFromEnv.ts';
+export { createRedditAdapter } from './reddit/createRedditAdapter.ts';
+export { redditConfigFromEnv } from './reddit/redditConfigFromEnv.ts';
+export { keywordMatcher } from './text/keywordMatcher.ts';

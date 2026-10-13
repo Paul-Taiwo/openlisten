@@ -10,11 +10,9 @@ import {
   runMigrations,
   schema,
   type Db,
-} from '@openlisten/core';
-import {
-  createTestDatabase,
   type TestDatabase,
-} from '@openlisten/core/testing';
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
 import {
   createOpenAiProvider,
   type LlmOutcome,
@@ -25,8 +23,9 @@ import { Queue } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { classifyJob, type ClassifyDeps } from '../src/classify.ts';
-import { pollSource } from '../src/poll.ts';
+import { classifyJob } from '../src/classify/classifyJob.ts';
+import { pollSource } from '../src/polling/pollSource.ts';
+import type { ClassifyDeps } from '../src/types.ts';
 
 const config = loadConfig({ ...process.env, LLM_MONTHLY_BUDGET_USD: '5' });
 const redis = createRedis(config.REDIS_URL);

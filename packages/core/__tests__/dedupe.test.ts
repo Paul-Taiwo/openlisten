@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { contentHash } from '../src/dedupe.ts';
+import { contentHash } from '../src/mentions/contentHash.ts';
 
 describe('contentHash', () => {
   it('matches copies that differ only in case, spacing and links', () => {

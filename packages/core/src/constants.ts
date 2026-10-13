@@ -1,3 +1,6 @@
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
 export const MAX_TIMER_MS = 2_147_483_647;
 export const MAX_DATE_SECONDS = 8_640_000_000_000;
 export const HN_MAX_HITS_PER_PAGE = 1000;
@@ -24,10 +27,65 @@ export const LOG_LEVELS = [
   'trace',
   'silent',
 ] as const;
-export type LogLevel = (typeof LOG_LEVELS)[number];
 export const LOG_FORMATS = ['json', 'pretty'] as const;
-export type LogFormat = (typeof LOG_FORMATS)[number];
 export const LLM_PROVIDERS = ['openai', 'anthropic', 'ollama'] as const;
-export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
 export const LLM_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type LlmEffort = (typeof LLM_EFFORTS)[number];
+
+export const CORE_LABELS = [
+  'bug',
+  'feature_request',
+  'complaint',
+  'question',
+  'lead',
+  'praise',
+  'competitor_mention',
+  'other',
+] as const;
+
+export const SENTIMENTS = ['positive', 'neutral', 'negative', 'angry'] as const;
+
+export const QUEUE_NAMES = [
+  'poll-source',
+  'classify',
+  'alerts',
+  'briefs',
+] as const;
+
+export const MICROS_PER_USD = 1_000_000;
+export const NANOS_PER_MICRO = 1000;
+export const COUNTER_TTL_SECONDS = 40 * 24 * 60 * 60;
+export const RESERVE_SCRIPT = `
+local used = tonumber(redis.call('GET', KEYS[1]))
+if used + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return 0 end
+redis.call('INCRBY', KEYS[1], ARGV[1])
+return 1
+`;
+
+export const RAISE_SCRIPT = `
+local used = tonumber(redis.call('GET', KEYS[1]) or '-1')
+if used < tonumber(ARGV[1]) then
+  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
+end
+return 1
+`;
+
+export const LINK = /https?:\/\/\S+/g;
+
+export const REDACTED = '[redacted]';
+export const SECRET_KEY =
+  /pass(word)?|secret|token|jwt|authorization|cookie|credential|api[-_]?key|bearer|session|^(database|redis)_url$/i;
+
+export const MIGRATIONS_FOLDER = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../drizzle',
+);
+export const MIGRATION_LOCK_ID = 7_201_455_011;
+
+export const DEFAULT_PACKS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../packs',
+);
+export const SEMVER_PART = '(?:0|[1-9][0-9]*)';
+export const PRERELEASE_PART = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
+
+export const X_MAX_USERS_PER_LOOKUP = 100;

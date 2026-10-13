@@ -1,7 +1,8 @@
 import { rawMentionSchema } from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
 
-import { createBlueskyAdapter, blueskyConfigSchema } from '../src/bluesky.ts';
+import { createBlueskyAdapter } from '../src/bluesky/createBlueskyAdapter.ts';
+import { blueskyConfigSchema } from '../src/schemas.ts';
 import session from './fixtures/bluesky-session.json';
 import posts from './fixtures/bluesky-posts.json';
 

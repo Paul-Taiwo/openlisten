@@ -44,7 +44,7 @@ docker compose up      # starts app, worker, postgres and redis
 
 ## Contributing
 
-New source adapters and region packs are the best first contributions (one file each). A CONTRIBUTING.md is coming. Want a pack for Kenya, India, Brazil or your region? Open an issue.
+New source adapters and region packs are the best first contributions (one folder or one YAML file each). A CONTRIBUTING.md is coming. Want a pack for Kenya, India, Brazil or your region? Open an issue.
 
 ## Credits
 

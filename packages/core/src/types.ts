@@ -1,0 +1,106 @@
+import type { Redis } from 'ioredis';
+import type { DestinationStream } from 'pino';
+import type { z } from 'zod';
+
+import type {
+  CORE_LABELS,
+  LLM_EFFORTS,
+  LLM_PROVIDERS,
+  LOG_FORMATS,
+  LOG_LEVELS,
+  QUEUE_NAMES,
+  SENTIMENTS,
+} from './constants.ts';
+import type { createDb } from './db/createDb.ts';
+import type { mentions, projects, sources } from './db/schema.ts';
+import type {
+  configSchema,
+  rawMentionSchema,
+  regionPackSchema,
+} from './schemas.ts';
+
+export type { Logger } from 'pino';
+
+export type LogLevel = (typeof LOG_LEVELS)[number];
+export type LogFormat = (typeof LOG_FORMATS)[number];
+export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
+export type LlmEffort = (typeof LLM_EFFORTS)[number];
+export type CoreLabel = (typeof CORE_LABELS)[number];
+export type Sentiment = (typeof SENTIMENTS)[number];
+export type QueueName = (typeof QUEUE_NAMES)[number];
+
+export type RawMention = z.infer<typeof rawMentionSchema>;
+export type Config = z.infer<typeof configSchema>;
+export type RegionPack = z.infer<typeof regionPackSchema>;
+
+export type Db = ReturnType<typeof createDb>;
+export type Mention = typeof mentions.$inferSelect;
+export type NewMention = typeof mentions.$inferInsert;
+export type Project = typeof projects.$inferSelect;
+export type Source = typeof sources.$inferSelect;
+
+export interface RouteMatch {
+  label?: string;
+  minRelevance?: number;
+  source?: string;
+}
+
+export type BudgetProvider = 'x' | 'llm';
+
+export interface BudgetStatus {
+  capUsd: number;
+  spentUsd: number;
+  warning: boolean;
+  exhausted: boolean;
+}
+
+export interface BudgetReservation {
+  settle(actualUsd: number, queryKey: string): Promise<BudgetStatus>;
+  release(): Promise<void>;
+}
+
+export interface BudgetGuard {
+  reserve(worstCaseUsd: number): Promise<BudgetReservation>;
+}
+
+export interface Spend {
+  capUsd: number;
+  spentUsd: number;
+  perQuery: Record<string, number>;
+  projectedUsd: number;
+}
+
+export interface BudgetGuardOptions {
+  db: Db;
+  redis: Redis;
+  projectId: string;
+  provider: BudgetProvider;
+  capUsd: number;
+  warningPercent: number;
+  now?: () => Date;
+}
+
+export interface LoggerOptions {
+  name: string;
+  level?: LogLevel;
+  format?: LogFormat;
+  destination?: DestinationStream;
+}
+
+export interface HandleCheckOptions {
+  bearerToken: string;
+  pricePerUserRead: number;
+  timeoutMs: number;
+  budget: BudgetGuard;
+  fetch?: typeof globalThis.fetch;
+}
+
+export interface HandleCheckResult {
+  checked: number;
+  costUsd: number;
+}
+
+export interface TestDatabase {
+  url: string;
+  drop: () => Promise<void>;
+}
