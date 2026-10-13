@@ -10,3 +10,17 @@ export { createGitHubAdapter, githubConfigSchema } from './github.ts';
 export type { GitHubConfig } from './github.ts';
 export { createBlueskyAdapter, blueskyConfigSchema } from './bluesky.ts';
 export type { BlueskyConfig } from './bluesky.ts';
+export {
+  createXAdapter,
+  xConfigSchema,
+  buildXQuery,
+  xPollIntervalMinutes,
+  xConfigFromEnv,
+} from './x.ts';
+export type {
+  XConfig,
+  XRegionPack,
+  XPreviewCache,
+  XCostPreview,
+  XProjectConfig,
+} from './x.ts';

@@ -1,0 +1,18 @@
+{
+  "data": [
+    {
+      "id": "2000000000000000002",
+      "text": "Example checkout question",
+      "author_id": "123",
+      "created_at": "2026-10-13T00:00:00Z"
+    },
+    {
+      "id": "2000000000000000001",
+      "text": "Example is helpful",
+      "author_id": "456",
+      "created_at": "2026-10-12T23:59:00Z"
+    }
+  ],
+  "includes": { "users": [{ "id": "123", "username": "sample_user" }] },
+  "meta": { "newest_id": "2000000000000000002", "result_count": 2 }
+}
