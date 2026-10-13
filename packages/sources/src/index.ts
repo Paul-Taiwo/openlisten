@@ -24,3 +24,9 @@ export type {
   XCostPreview,
   XProjectConfig,
 } from './x.ts';
+export {
+  createRedditAdapter,
+  redditConfigSchema,
+  redditConfigFromEnv,
+} from './reddit.ts';
+export type { RedditConfig } from './reddit.ts';

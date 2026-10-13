@@ -66,3 +66,23 @@ Per-query source config includes `ownHandle`, `surgeMode`, and interval settings
 Global X defaults and prices are supplied by the core environment config. Missing
 credentials disable X when selecting sources; the adapter itself requires a
 credential and BudgetGuard. Tests use synthetic fixtures and make no live calls.
+
+## Reddit adapter
+
+Reddit is optional and requires the self-hoster's approved OAuth script app,
+account credentials and identifying user-agent. Missing any required field
+leaves it disabled. The adapter uses official password-grant authentication and
+OAuth search, reuses expiring tokens, retries one rejected token, and observes
+rate-limit reset/Retry-After headers with configured wait and retry limits.
+See [Reddit OAuth](https://github.com/reddit-archive/reddit/wiki/OAuth2) and
+[API reference](https://www.reddit.com/dev/api/#GET_search).
+
+Only public submissions are searched; titles and selftext are filtered locally
+by keywords and negatives. Discussion URLs stay on `https://www.reddit.com`.
+First-poll lookback and subsequent overlap are configurable. At the 1000-result
+listing boundary, collected mentions are kept and the cursor advances with a
+warning naming the keywords and oldest fetched timestamp. Older matches may be
+lost; this avoids permanently stalling on an unrecoverable search window. Late
+indexing beyond the overlap remains a limitation. The core app works without
+Reddit access. Credential and polling settings are listed in `.env.example`
+and `packages/sources/README.md`; tests use synthetic fixtures, no live calls.

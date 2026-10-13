@@ -59,3 +59,7 @@
 - **Budget amounts are whole micro-dollars, rounded up.** Every charge is converted once (after trimming float noise at nano-dollar precision), any positive charge counts as at least one micro-dollar, and the same integer goes to Redis and Postgres, so they cannot drift. Caps round straight down. `settle` refuses an actual cost above the reservation and keeps the hold, and Redis is adjusted only after Postgres has recorded the settlement.
 - **X paging that stops partway keeps what was paid for (Paul's call).** If the budget refuses a later page, or it fails definitively, the poll returns the paid posts and the cursor records the unfetched gap; the next poll finishes the gap with `until_id` before fetching newer posts. Rejected: skipping the gap, and discarding paid pages to retry.
 - **X's first poll looks back `X_INITIAL_LOOKBACK_HOURS` (default 24)**, not X's whole 7-day window, so the first bill stays small.
+
+## 2026-10-13: Reddit search saturation
+
+- **Keep collected Reddit posts and advance at search saturation.** At 1000 results without reaching the lower bound, warn with keywords and the oldest fetched timestamp, return collected mentions and advance the poll snapshot. Reddit search cannot split by exact time to recover the gap; older matches in that window may be lost. Rejected: permanently stalling every subsequent poll on the same saturated window.

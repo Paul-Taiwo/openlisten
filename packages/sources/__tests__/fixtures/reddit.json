@@ -1,0 +1,56 @@
+{
+  "kind": "Listing",
+  "data": {
+    "after": null,
+    "children": [
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc1",
+          "name": "t3_abc1",
+          "title": "Example checkout question",
+          "selftext": "Does **Example** support teams?",
+          "author": "sample_author",
+          "created_utc": 1791921500,
+          "permalink": "/r/test/comments/abc1/example_checkout/"
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc2",
+          "name": "t3_abc2",
+          "title": "Example is helpful",
+          "selftext": "",
+          "author": "[deleted]",
+          "created_utc": 1791921400,
+          "permalink": "/r/test/comments/abc2/example_helpful/"
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc3",
+          "name": "t3_abc3",
+          "title": "Example giveaway",
+          "selftext": "Synthetic negative fixture",
+          "author": "sample_author",
+          "created_utc": 1791921300,
+          "permalink": "/r/test/comments/abc3/example_giveaway/"
+        }
+      },
+      {
+        "kind": "t3",
+        "data": {
+          "id": "abc4",
+          "name": "t3_abc4",
+          "title": "Unrelated discussion",
+          "selftext": "Nothing matching here",
+          "author": null,
+          "created_utc": 1791921200,
+          "permalink": "/r/test/comments/abc4/unrelated/"
+        }
+      }
+    ]
+  }
+}

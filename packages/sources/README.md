@@ -136,3 +136,48 @@ Map `loadConfig()` settings to validated adapter config before fetching:
 | `retryAttempts`          | `GITHUB_RETRY_ATTEMPTS` (2)                 | —                                                    |
 | `backoffMs`              | `GITHUB_BACKOFF_MS` (60000 minimum/default) | —                                                    |
 | `maxBackoffMs`           | `GITHUB_MAX_BACKOFF_MS` (300000)            | —                                                    |
+
+## Reddit (optional)
+
+`createRedditAdapter({fetch?, now?, wait?})` searches public posts using the
+user's approved OAuth script app. `redditConfigFromEnv(loadConfig())` maps the
+central settings; `redditConfigSchema` validates per-source overrides. Missing
+any client ID, secret, username, password or user-agent disables requests and
+preserves the cursor. No comments, scraping or third-party data services.
+
+| Adapter field               | Central setting                             | Default |
+| --------------------------- | ------------------------------------------- | ------- |
+| `clientId` / `clientSecret` | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | absent  |
+| `username` / `password`     | `REDDIT_USERNAME` / `REDDIT_PASSWORD`       | absent  |
+| `userAgent`                 | `REDDIT_USER_AGENT`                         | absent  |
+| `pageSize`                  | `REDDIT_PAGE_SIZE`                          | 100     |
+| `timeoutMs`                 | `REDDIT_REQUEST_TIMEOUT_MS`                 | 10000   |
+| `initialLookbackHours`      | `REDDIT_INITIAL_LOOKBACK_HOURS`             | 24      |
+| `overlapMinutes`            | `SEARCH_OVERLAP_MINUTES`                    | 15      |
+| `maxWaitMs`                 | `REDDIT_MAX_WAIT_MS`                        | 60000   |
+| `retryAttempts`             | `REDDIT_RETRY_ATTEMPTS`                     | 2       |
+
+OAuth password-grant tokens are shared within the adapter closure until their
+reported expiry, keyed by a credential hash. A 401 renews once. Requests are
+serialized per credential, honor remaining/reset rate headers and 429 Retry-After
+(seconds or HTTP date), and fail if a wait exceeds `maxWaitMs`. Redirects are
+rejected, credentials remain in headers/auth bodies, and errors omit API bodies.
+
+Search OR-joins quoted literal terms (512 characters maximum), sorts newest
+first, and follows `after` fullnames. Titles and Markdown selftext are kept as
+plain untrusted text. Local whole-word keyword/negative matching filters results; the worker repeats
+this filter before saving, so the adapter is also safe to use independently.
+Mention URLs use validated HTTPS Reddit discussion permalinks, never external
+linked URLs; deleted authors become null.
+
+The cursor is a Unix-seconds completed-poll snapshot. First polls scan the
+configured lookback; subsequent polls replay the overlap. A fixed end snapshot
+excludes posts arriving during pagination. Empty polls advance monotonically.
+Persist mentions before the cursor. HTTP/schema failures and repeated pagination
+fail without advancing. At 1000 results without reaching the lower time bound,
+the adapter returns collected mentions, advances the cursor and warns with the
+keywords and oldest timestamp fetched. Older matches in that window may be
+lost; Reddit search cannot recover that gap by time. Narrow keywords or poll
+more often to reduce saturation. Reddit's search
+index may omit content or index it after the overlap expires. Fixtures are
+synthetic, and tests never authenticate with or call Reddit.
