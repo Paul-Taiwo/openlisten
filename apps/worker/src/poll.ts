@@ -16,7 +16,8 @@ import { UnrecoverableError, type Queue } from 'bullmq';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
 
-import { dispatchClassify } from './dispatch.ts';
+import { dispatchAlerts, dispatchClassify } from './dispatch.ts';
+import { lockContentHashes } from './locks.ts';
 import type { Poller } from './sources.ts';
 
 const { mentions, projects, runs, sources } = schema;
@@ -32,6 +33,7 @@ export interface PollDeps {
   db: Db;
   redis: Redis;
   classifyQueue: Queue;
+  alertsQueue: Queue;
   pollers: Record<string, Poller>;
   config: Config;
   logger: Logger;
@@ -178,17 +180,24 @@ export async function pollSource(
         .returning({ id: sources.id });
       if (fenced.length === 0) throw new LeaseLostError(source.id);
 
-      const hashes = [...new Set(kept.map((item) => item.hash))].sort();
-      for (const hash of hashes) {
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${`${project.id}:${hash}`}, 0))`,
-        );
-      }
+      await lockContentHashes(
+        tx,
+        project.id,
+        kept.map((item) => item.hash),
+      );
 
       let count = 0;
       for (const { mention, hash } of kept) {
         const [original] = await tx
-          .select({ id: mentions.id })
+          .select({
+            id: mentions.id,
+            relevance: mentions.relevance,
+            label: mentions.label,
+            parentLabel: mentions.parentLabel,
+            sentiment: mentions.sentiment,
+            summary: mentions.summary,
+            classifiedAt: mentions.classifiedAt,
+          })
           .from(mentions)
           .where(
             and(
@@ -206,7 +215,17 @@ export async function pollSource(
             projectId: project.id,
             sourceId: source.id,
             contentHash: hash,
-            duplicateOf: original?.id ?? null,
+            ...(original === undefined
+              ? { duplicateOf: null }
+              : {
+                  duplicateOf: original.id,
+                  relevance: original.relevance,
+                  label: original.label,
+                  parentLabel: original.parentLabel,
+                  sentiment: original.sentiment,
+                  summary: original.summary,
+                  classifiedAt: original.classifiedAt,
+                }),
           })
           .onConflictDoNothing({
             target: [
@@ -232,6 +251,7 @@ export async function pollSource(
     });
 
     const queued = await dispatchClassify(db, deps.classifyQueue, config, now);
+    await dispatchAlerts(db, deps.alertsQueue, config, now);
     return {
       status: 'polled',
       fetched: result.mentions.length,

@@ -68,6 +68,8 @@ export const mentions = pgTable(
     }),
     classifyBatchId: uuid(),
     classifyQueuedAt: timestamp({ withTimezone: true }),
+    alertsBatchId: uuid(),
+    alertsQueuedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique('mentions_project_source_external_unique').on(

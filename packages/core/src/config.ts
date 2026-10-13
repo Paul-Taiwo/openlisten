@@ -2,6 +2,8 @@ import { z } from 'zod';
 
 import {
   HN_MAX_HITS_PER_PAGE,
+  LLM_EFFORTS,
+  LLM_PROVIDERS,
   LOG_FORMATS,
   LOG_LEVELS,
   MAX_TIMER_MS,
@@ -22,6 +24,11 @@ const optionalSourceCredential = z
   .trim()
   .transform((value) => value || undefined)
   .optional();
+
+const optionalPrice = z.preprocess(
+  (value) => (value === '' ? undefined : value),
+  z.coerce.number().nonnegative().optional(),
+);
 
 const configSchema = z.object({
   DATABASE_URL: z.url({ error: 'is not a valid URL' }),
@@ -91,6 +98,27 @@ const configSchema = z.object({
         .filter(Boolean),
     )
     .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/))),
+  LLM_PROVIDER: z.enum(LLM_PROVIDERS).default('ollama'),
+  LLM_MODEL: optionalSourceCredential,
+  OPENAI_API_KEY: optionalSourceCredential,
+  ANTHROPIC_API_KEY: optionalSourceCredential,
+  OLLAMA_BASE_URL: z.url().default('http://localhost:11434/v1'),
+  LLM_PRICE_INPUT_PER_MTOK: optionalPrice,
+  LLM_PRICE_OUTPUT_PER_MTOK: optionalPrice,
+  LLM_EFFORT: z.enum(LLM_EFFORTS).default('low'),
+  LLM_MAX_OUTPUT_TOKENS: z.coerce
+    .number()
+    .int()
+    .min(256)
+    .max(64_000)
+    .default(8000),
+  LLM_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(120_000),
+  CLASSIFY_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
   LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
   BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   REDDIT_CLIENT_ID: optionalSourceCredential,
@@ -140,6 +168,7 @@ const configSchema = z.object({
     .default(30_000),
   POLL_LOCK_SECONDS: z.coerce.number().int().positive().default(900),
   SCHEDULE_SYNC_SECONDS: z.coerce.number().int().positive().default(60),
+  ALERTS_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(50),
   CLASSIFY_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
   SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
   RSS_REQUEST_TIMEOUT_MS: z.coerce

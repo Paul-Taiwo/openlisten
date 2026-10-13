@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BudgetExceededError,
+  contentHash,
   createDb,
   createLogger,
   createRedis,
@@ -31,11 +32,13 @@ const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
 let classifyQueue: Queue;
+let alertsQueue: Queue;
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  alertsQueue = new Queue(`test-alerts-${randomUUID()}`, { connection: redis });
   classifyQueue = new Queue(`test-classify-${randomUUID()}`, {
     connection: redis,
   });
@@ -44,6 +47,8 @@ beforeAll(async () => {
 afterAll(async () => {
   await classifyQueue.obliterate({ force: true });
   await classifyQueue.close();
+  await alertsQueue.obliterate({ force: true });
+  await alertsQueue.close();
   await redis.quit();
   await db.$client.end();
   await testDb.drop();
@@ -78,6 +83,7 @@ async function setup(poller: Poller) {
     db,
     redis,
     classifyQueue,
+    alertsQueue,
     pollers: { fake: poller },
     config,
     logger: createLogger({ name: 'test', level: 'silent' }),
@@ -436,5 +442,37 @@ describe('pollSource under failure and concurrency', () => {
     } finally {
       await redis.del(`poll-lock:${source.id}`);
     }
+  });
+
+  it('copies an already-classified original onto a later duplicate', async () => {
+    const { project, source, deps } = await setup(
+      returning([mention('late-copy', 'moniepoint late copy text', 30)]),
+    );
+    const [original] = await db
+      .insert(schema.mentions)
+      .values({
+        ...mention('early-original', 'Moniepoint late copy text', 0),
+        projectId: project.id,
+        sourceId: source.id,
+        contentHash: contentHash('Moniepoint late copy text'),
+        label: 'complaint',
+        parentLabel: 'complaint',
+        sentiment: 'negative',
+        relevance: 70,
+        summary: 'complaint',
+        classifiedAt: new Date(),
+      })
+      .returning({ id: schema.mentions.id });
+    await pollSource(deps, source.id);
+    const [copy] = await db
+      .select()
+      .from(schema.mentions)
+      .where(eq(schema.mentions.externalId, 'late-copy'));
+    expect(copy).toMatchObject({
+      duplicateOf: original?.id,
+      label: 'complaint',
+      relevance: 70,
+    });
+    expect(copy?.classifiedAt).not.toBeNull();
   });
 });

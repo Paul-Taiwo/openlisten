@@ -8,5 +8,11 @@
   },
   "scripts": {
     "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.133.0",
+    "@openlisten/core": "workspace:*",
+    "openai": "^7.32.0",
+    "zod": "^4.6.7"
   }
 }

@@ -27,3 +27,7 @@ export const LOG_LEVELS = [
 export type LogLevel = (typeof LOG_LEVELS)[number];
 export const LOG_FORMATS = ['json', 'pretty'] as const;
 export type LogFormat = (typeof LOG_FORMATS)[number];
+export const LLM_PROVIDERS = ['openai', 'anthropic', 'ollama'] as const;
+export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
+export const LLM_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type LlmEffort = (typeof LLM_EFFORTS)[number];

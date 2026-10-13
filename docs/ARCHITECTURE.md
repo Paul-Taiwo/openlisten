@@ -134,7 +134,7 @@ timestamps. Details in `packages/sources/README.md`.
 6. Spike check (see below).
 7. Route: match rules, send to outputs. Linear dedupes by mention URL.
 
-LLM token spend is tracked against the `llm` budget.
+LLM token spend is tracked against the `llm` budget. Each classify job reserves its worst case (two attempts; input bounded by prompt and schema bytes, output by `LLM_MAX_OUTPUT_TOKENS`) and settles the reported usage at `LLM_PRICE_*_PER_MTOK`. Providers live in `packages/llm`: Anthropic through `@anthropic-ai/sdk` (default `claude-sonnet-5-5`, structured output, server-side refusal fallback), OpenAI and Ollama through the `openai` SDK. Posts are escaped and wrapped in `<post>` tags as untrusted data, and the answer must match a zod schema whose labels are the core labels plus active pack labels. A batch that still fails after one retry, is refused, or has no budget left is marked unclassified (`classified_at` set, no label). After labels are saved, the worker queues one `alerts` job per classify job.
 
 ## X cost control design
 

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@openlisten/core": "workspace:*",
+    "@openlisten/llm": "workspace:*",
     "@openlisten/sources": "workspace:*",
     "bullmq": "^6.3.14",
     "drizzle-orm": "^0.45.4",

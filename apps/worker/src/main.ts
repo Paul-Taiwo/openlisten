@@ -7,10 +7,12 @@ import {
   rebuildBudgetCounters,
   runMigrations,
 } from '@openlisten/core';
+import { resolveLlm } from '@openlisten/llm';
 import { Worker } from 'bullmq';
 import { z } from 'zod';
 
-import { dispatchClassify } from './dispatch.ts';
+import { classifyJob } from './classify.ts';
+import { dispatchAlerts, dispatchClassify } from './dispatch.ts';
 import { pollSource } from './poll.ts';
 import { syncSchedules } from './schedule.ts';
 import { createPollers } from './sources.ts';
@@ -18,6 +20,10 @@ import { createPollers } from './sources.ts';
 const SYNC_SCHEDULER_ID = 'sync-schedules';
 const MS_PER_SECOND = 1000;
 const pollJobSchema = z.object({ sourceId: z.uuid() });
+const classifyJobSchema = z.object({
+  projectId: z.uuid(),
+  mentionIds: z.array(z.uuid()).min(1),
+});
 
 const config = (() => {
   try {
@@ -53,6 +59,7 @@ const deps = {
   db,
   redis,
   classifyQueue: queues.classify,
+  alertsQueue: queues.alerts,
   pollers: createPollers(config, logger),
   config,
   logger: logger.child({ module: 'poll' }),
@@ -64,6 +71,7 @@ const pollWorker = new Worker(
       ? Promise.all([
           syncSchedules(db, pollQueue, config),
           dispatchClassify(db, queues.classify, config),
+          dispatchAlerts(db, queues.alerts, config),
         ])
       : pollSource(deps, pollJobSchema.parse(job.data).sourceId),
   { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
@@ -74,6 +82,46 @@ pollWorker.on('failed', (job, error) => {
 pollWorker.on('error', (error) => {
   logger.error({ err: error }, 'Poll worker error');
 });
+
+const llm = resolveLlm(config);
+const classifyWorker =
+  llm.status === 'disabled'
+    ? null
+    : new Worker(
+        queues.classify.name,
+        async (job) =>
+          classifyJob(
+            {
+              db,
+              redis,
+              alertsQueue: queues.alerts,
+              llm: llm.setup,
+              packs: [],
+              config,
+              logger: logger.child({ module: 'classify' }),
+            },
+            z.string().min(1).parse(job.id),
+            classifyJobSchema.parse(job.data),
+          ),
+        { connection: redis, concurrency: config.CLASSIFY_CONCURRENCY },
+      );
+if (classifyWorker === null) {
+  logger.warn(
+    { reason: llm.status === 'disabled' ? llm.reason : null },
+    'Classification is off; mentions stay queued until the LLM is configured',
+  );
+} else {
+  classifyWorker.on('failed', (job, error) => {
+    logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
+  });
+  classifyWorker.on('error', (error) => {
+    logger.error({ err: error }, 'Classify worker error');
+  });
+  logger.info(
+    { model: llm.status === 'ready' ? llm.setup.provider.model : null },
+    'Classification on',
+  );
+}
 
 const scheduled = await syncSchedules(db, pollQueue, config);
 await pollQueue.upsertJobScheduler(
@@ -86,6 +134,7 @@ logger.info({ scheduled }, 'Sources scheduled');
 const shutdown = async () => {
   logger.info('Shutting down');
   await pollWorker.close();
+  await classifyWorker?.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();
   await db.$client.end();

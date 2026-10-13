@@ -67,3 +67,9 @@ export {
   type HandleCheckOptions,
   type HandleCheckResult,
 } from './pack-handles.ts';
+export {
+  LLM_EFFORTS,
+  LLM_PROVIDERS,
+  type LlmEffort,
+  type LlmProviderName,
+} from './constants.ts';

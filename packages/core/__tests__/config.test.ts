@@ -148,4 +148,15 @@ describe('loadConfig', () => {
       }).REGION_PACKS,
     ).toEqual(['ng', 'ke']);
   });
+
+  it('treats a blank LLM price as missing, not zero', () => {
+    const config = loadConfig({
+      DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+      REDIS_URL: 'redis://localhost:6379',
+      LLM_PRICE_INPUT_PER_MTOK: '',
+      LLM_PRICE_OUTPUT_PER_MTOK: '10',
+    });
+    expect(config.LLM_PRICE_INPUT_PER_MTOK).toBeUndefined();
+    expect(config.LLM_PRICE_OUTPUT_PER_MTOK).toBe(10);
+  });
 });
