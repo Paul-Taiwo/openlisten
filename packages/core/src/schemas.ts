@@ -4,7 +4,7 @@ export const rawMentionSchema = z.object({
   sourceType: z.string().min(1),
   externalId: z.string().min(1),
   url: z.url(),
-  author: z.string(),
+  author: z.string().nullable(),
   text: z.string().min(1),
   createdAt: z.date(),
 });

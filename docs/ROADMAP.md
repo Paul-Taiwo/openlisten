@@ -16,7 +16,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** In packages/core add the Drizzle schema from docs/ARCHITECTURE.md for Postgres: projects, sources, mentions, routes, runs, budgets, briefs, keyword_suggestions. Unique (source, external_id), jsonb columns, full text index on mentions.text. drizzle-kit migrations run on boot. Add a shared Redis client (ioredis) and BullMQ queue definitions (poll-source, classify, alerts, briefs) in packages/core. Env (DATABASE_URL, REDIS_URL) parsed with zod.
 **Acceptance:** migrations apply on a fresh Postgres (compose or CI service container); tests cover the unique constraint; app fails fast with a clear error if DATABASE_URL or REDIS_URL is missing.
 
-### [ ] T3. Adapter interface + Hacker News
+### [x] T3. Adapter interface + Hacker News
 
 **Prompt:** Define the SourceAdapter interface from docs/ARCHITECTURE.md. Implement the Hacker News adapter using Algolia search_by_date for stories and comments matching keywords.
 **Acceptance:** recorded fixture tests, no live calls; cursor advances; normalized Mention shape validated.

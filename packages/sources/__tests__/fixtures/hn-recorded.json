@@ -1,0 +1,95 @@
+{
+  "exhaustive": { "nbHits": false, "typo": false },
+  "exhaustiveNbHits": false,
+  "exhaustiveTypo": false,
+  "hits": [
+    {
+      "_highlightResult": {
+        "author": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "theamk"
+        },
+        "comment_text": {
+          "fullyHighlighted": false,
+          "matchLevel": "full",
+          "matchedWords": ["openlisten"],
+          "value": "Note that capabilities would not help for those bugs we are discussing today.<p>Those exploits are in kernel, and the userspace is only calling the normal, allowed calls. Removing global <em>open()/listen</em>()/etc.. with capability-based versions would still allow one to invoke the same kernel bugs.<p>(Now, using microkernel like seL4 where the kernel drivers are isolated _would_ help, but (1) that's independent from what userspace does, you can have POSIX layer with seL4 and (2) that would be may more context switches, so a performance drop)"
+        },
+        "story_title": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "Maybe you shouldn't install new software for a bit"
+        },
+        "story_url": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "https://xeiaso.net/blog/2026/abstain-from-install/"
+        }
+      },
+      "_tags": ["comment", "author_theamk", "story_48056227"],
+      "author": "theamk",
+      "children": [48058924],
+      "comment_text": "Note that capabilities would not help for those bugs we are discussing today.<p>Those exploits are in kernel, and the userspace is only calling the normal, allowed calls. Removing global open()&#x2F;listen()&#x2F;etc.. with capability-based versions would still allow one to invoke the same kernel bugs.<p>(Now, using microkernel like seL4 where the kernel drivers are isolated _would_ help, but (1) that&#x27;s independent from what userspace does, you can have POSIX layer with seL4 and (2) that would be may more context switches, so a performance drop)",
+      "created_at": "2026-05-08T03:24:52Z",
+      "created_at_i": 1778210692,
+      "objectID": "48058136",
+      "parent_id": 48058037,
+      "story_id": 48056227,
+      "story_title": "Maybe you shouldn't install new software for a bit",
+      "story_url": "https://xeiaso.net/blog/2026/abstain-from-install/",
+      "updated_at": "2026-05-08T13:07:19Z"
+    },
+    {
+      "_highlightResult": {
+        "author": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "josephg"
+        },
+        "comment_text": {
+          "fullyHighlighted": false,
+          "matchLevel": "full",
+          "matchedWords": ["openlisten"],
+          "value": "I've been wanting a capability based security model for years. Argued about it here in fact. Capabilities are kind of an object pointer with associated permissions - like a unix file descriptor.<p>We should have:<p>- OS level capabilities. Launched programs get passed a capability token from the shell (or wherever you launched the program from). All syscalls take a capability as the first argument. So, &quot;open path /foo&quot; becomes open(cap, &quot;/foo&quot;). The capability could correspond to a fake filesystem, real branch of your filesystem, network filesystem or really anything. The program doesn't get to know what kind of sandbox it lives inside.<p>- Library / language capabilities. When I pull in some 3rd party library - like an npm module - that library should also be passed a capability too, either at import time or per callsite. It shouldn't have read/write access to all other bytes in my program's address space. It shouldn't have access to do anything on my computer as if it were me! The question is: &quot;What is the blast radius of this code?&quot; If the library you're using is malicious or vulnerable, we need to have sane defaults for how much damage can be caused. Calling lib::add(1, 2) shouldn't be able to result in a persistent compromise of my entire computer.<p>SeL4 has fast, efficient OS level capabilities. Its had them for years. They work great. They're fast - faster than linux in many cases. And tremendously useful. They allow for transparent sandboxing, userland drivers, IPC, security improvements, and more. You can even run linux as a process in sel4. I want an OS that has all the features of my linux desktop, but works like SeL4.<p>Unfortunately, I don't think any programming language has the kind of language level capabilities I want. Rust is really close. We need a way to restrict a 3rd party crate from calling any unsafe code (including from untrusted dependencies). We need to fix the long standing soundness bugs in rust. And we need a capability based standard library. No more global <em>open() / listen</em>() / etc. Only openat(), and equivalents for all other parts of the OS.<p>If LLMs keep getting better, I'm going to get an LLM to build all this stuff in a few years if nobody else does it first. Security on modern desktop operating systems is a joke."
+        },
+        "story_title": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "Maybe you shouldn't install new software for a bit"
+        },
+        "story_url": {
+          "matchLevel": "none",
+          "matchedWords": [],
+          "value": "https://xeiaso.net/blog/2026/abstain-from-install/"
+        }
+      },
+      "_tags": ["comment", "author_josephg", "story_48056227"],
+      "author": "josephg",
+      "children": [48060319, 48058136, 48058825],
+      "comment_text": "I&#x27;ve been wanting a capability based security model for years. Argued about it here in fact. Capabilities are kind of an object pointer with associated permissions - like a unix file descriptor.<p>We should have:<p>- OS level capabilities. Launched programs get passed a capability token from the shell (or wherever you launched the program from). All syscalls take a capability as the first argument. So, &quot;open path &#x2F;foo&quot; becomes open(cap, &quot;&#x2F;foo&quot;). The capability could correspond to a fake filesystem, real branch of your filesystem, network filesystem or really anything. The program doesn&#x27;t get to know what kind of sandbox it lives inside.<p>- Library &#x2F; language capabilities. When I pull in some 3rd party library - like an npm module - that library should also be passed a capability too, either at import time or per callsite. It shouldn&#x27;t have read&#x2F;write access to all other bytes in my program&#x27;s address space. It shouldn&#x27;t have access to do anything on my computer as if it were me! The question is: &quot;What is the blast radius of this code?&quot; If the library you&#x27;re using is malicious or vulnerable, we need to have sane defaults for how much damage can be caused. Calling lib::add(1, 2) shouldn&#x27;t be able to result in a persistent compromise of my entire computer.<p>SeL4 has fast, efficient OS level capabilities. Its had them for years. They work great. They&#x27;re fast - faster than linux in many cases. And tremendously useful. They allow for transparent sandboxing, userland drivers, IPC, security improvements, and more. You can even run linux as a process in sel4. I want an OS that has all the features of my linux desktop, but works like SeL4.<p>Unfortunately, I don&#x27;t think any programming language has the kind of language level capabilities I want. Rust is really close. We need a way to restrict a 3rd party crate from calling any unsafe code (including from untrusted dependencies). We need to fix the long standing soundness bugs in rust. And we need a capability based standard library. No more global open() &#x2F; listen() &#x2F; etc. Only openat(), and equivalents for all other parts of the OS.<p>If LLMs keep getting better, I&#x27;m going to get an LLM to build all this stuff in a few years if nobody else does it first. Security on modern desktop operating systems is a joke.",
+      "created_at": "2026-05-08T03:07:21Z",
+      "created_at_i": 1778209641,
+      "objectID": "48058037",
+      "parent_id": 48057488,
+      "story_id": 48056227,
+      "story_title": "Maybe you shouldn't install new software for a bit",
+      "story_url": "https://xeiaso.net/blog/2026/abstain-from-install/",
+      "updated_at": "2026-05-08T23:02:19Z"
+    }
+  ],
+  "hitsPerPage": 2,
+  "nbHits": 73,
+  "nbPages": 37,
+  "page": 0,
+  "params": "query=openlisten&tags=%28story%2Ccomment%29&hitsPerPage=2&advancedSyntax=true&analyticsTags=backend",
+  "processingTimeMS": 17,
+  "processingTimingsMS": {
+    "_request": { "roundTrip": 20 },
+    "afterFetch": { "merge": { "total": 2 }, "total": 3 },
+    "fetch": { "query": 9, "scanning": 3, "total": 13 },
+    "total": 17
+  },
+  "query": "openlisten",
+  "serverTimeMS": 18
+}

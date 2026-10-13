@@ -57,16 +57,16 @@ Configuration is read in one place, `loadConfig()` in `packages/core/src/config.
 ## Source adapter interface
 
 ```ts
-interface SourceAdapter<Config> {
+interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
   type: string; // "x", "hn", ...
-  configSchema: ZodSchema<Config>;
+  configSchema: z.ZodType<Config>;
   fetchSince(input: {
     config: Config;
     cursor: string | null;
     keywords: string[];
     negativeKeywords: string[];
-    packs: RegionPack[];
-    budget?: BudgetGuard; // paid sources must call budget.check() first
+    packs: Pack[];
+    budget?: Budget; // paid adapters receive a BudgetGuard and check it first
   }): Promise<{
     mentions: RawMention[];
     nextCursor: string | null;
@@ -75,7 +75,42 @@ interface SourceAdapter<Config> {
 }
 ```
 
-Adding a source is one file plus a fixture test.
+`SourceAdapter`, `FetchInput`, and `FetchResult` live in `packages/sources`.
+`RawMention` and `rawMentionSchema` live in `packages/core/src/schemas.ts`;
+raw mentions contain `sourceType`, `externalId`, `url`, `author`, `text`, and
+`createdAt` (a Date). The worker adds project/source IDs and the content hash.
+Pack and budget types are generic so adapters can accept the shared definitions
+as those systems land. Adding a source is one file plus a fixture test.
+
+### Hacker News
+
+`createHackerNewsAdapter(fetcher?, now?)` polls Algolia `search_by_date` separately
+for each distinct nonempty keyword, with `tags=(story,comment)`. It returns HN
+discussion permalinks, preserves trimmed plain-text titles, and strips HTML and
+decodes entities in story/comment bodies into untrusted plain text. It
+preserves missing authors as `null`. The worker owns negative-keyword filtering.
+
+A first poll starts at the injected current time minus `HN_INITIAL_LOOKBACK_HOURS`
+(default 24). Subsequent polls start at the cursor's Unix creation timestamp.
+The adapter pages backwards by time: `created_at_i>=since`, plus
+`created_at_i<=oldestSeen` after the first request. It stops on a short response,
+without using page offsets or rejecting large lifetime hit counts. This drains
+windows exceeding Algolia's 1000-result cap without silently truncating them.
+
+Inclusive boundary seconds are replayed and deduplicated. If a full response cannot
+move the boundary, the request size expands up to the API maximum. A single second
+filling that maximum fails explicitly without a new cursor instead of looping or
+dropping posts. Persist mentions before the cursor; database uniqueness removes
+replays. Empty results preserve the cursor and failed requests return no partial
+progress. Late indexing of older timestamps remains outside the cursor guarantee.
+
+`loadConfig()` also supplies `HN_HITS_PER_PAGE` (default 100, range 1–1000) and
+`HN_REQUEST_TIMEOUT_MS` (default 10000, range 1–2147483647). Map the three central
+HN settings to `hitsPerPage`, `timeoutMs` and `initialLookbackHours`, then validate
+persisted source config with `hnConfigSchema` once before fetching. The initial
+lookback is a positive integer in hours. Named API/platform bounds live in core's
+`constants.ts`. Tests use recorded/synthetic responses and injected fetch/clock,
+never live API requests.
 
 ## Classification pipeline
 

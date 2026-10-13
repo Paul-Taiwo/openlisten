@@ -1,0 +1,24 @@
+{
+  "hits": [
+    {
+      "objectID": "41000001",
+      "author": "fixture_builder",
+      "title": "Show HN: Example listening tool",
+      "story_text": "A fictional product for fixture tests",
+      "comment_text": null,
+      "created_at_i": 1720000001
+    },
+    {
+      "objectID": "41000002",
+      "author": "fixture_reader",
+      "title": null,
+      "story_text": null,
+      "comment_text": "<p>Can Example notify me about bugs?</p>",
+      "created_at_i": 1720000002
+    }
+  ],
+  "page": 0,
+  "nbPages": 1,
+  "exhaustiveNbHits": true,
+  "nbHits": 2
+}
