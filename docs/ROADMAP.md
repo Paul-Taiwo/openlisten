@@ -21,7 +21,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Define the SourceAdapter interface from docs/ARCHITECTURE.md. Implement the Hacker News adapter using Algolia search_by_date for stories and comments matching keywords.
 **Acceptance:** recorded fixture tests, no live calls; cursor advances; normalized Mention shape validated.
 
-### [ ] T4. GitHub, Bluesky, RSS, Lobsters adapters
+### [x] T4. GitHub, Bluesky, RSS, Lobsters adapters
 
 **Prompt:** Implement adapters for GitHub search (issues and discussions, token from config, respect rate limit headers with backoff), Bluesky searchPosts (app password login), RSS/Atom, and Lobsters JSON. Same fixture test style.
 **Acceptance:** each adapter is one file with fixture tests; GitHub backoff tested.
