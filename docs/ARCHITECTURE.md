@@ -112,6 +112,16 @@ lookback is a positive integer in hours. Named API/platform bounds live in core'
 `constants.ts`. Tests use recorded/synthetic responses and injected fetch/clock,
 never live API requests.
 
+### RSS/Atom and Lobsters
+
+Neither can search, so both adapters match keywords themselves (case-insensitive,
+whole words) and return only matching items. Negative keywords stay in the worker
+prefilter. RSS reads one feed URL per source; its cursor is the newest item date,
+and the item link is the external ID. Lobsters reads stories from `newest.json`
+(paged back to the cursor, first poll reads one page) and comments from
+`comments.rss` (latest 20 only). Its cursor holds separate story and comment
+timestamps. Details in `packages/sources/README.md`.
+
 ## Classification pipeline
 
 1. Normalize to `Mention` (source, url, author, text, createdAt).

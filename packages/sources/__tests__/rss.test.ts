@@ -1,0 +1,165 @@
+import { readFileSync } from 'node:fs';
+
+import { describe, expect, it, vi } from 'vitest';
+
+import { createRssAdapter, rssConfigSchema } from '../src/rss.ts';
+
+const atom = readFileSync(
+  new URL('fixtures/atom-recorded.xml', import.meta.url),
+  'utf8',
+);
+const fetchedAt = new Date('2026-10-13T12:00:00Z');
+const input = {
+  config: rssConfigSchema.parse({
+    url: 'https://example.com/feed.xml',
+    timeoutMs: 10_000,
+  }),
+  cursor: null,
+  keywords: ['node'],
+  negativeKeywords: [],
+  packs: [],
+};
+
+function serve(body: string, status = 200) {
+  return vi
+    .fn<(url: URL, init: RequestInit) => Promise<Response>>()
+    .mockResolvedValue(new Response(body, { status }));
+}
+
+function rss(items: string): string {
+  return `<?xml version="1.0"?><rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/"><channel><title>Feed</title>${items}</channel></rss>`;
+}
+
+const item = (title: string, extra = '') =>
+  `<item><title>${title}</title><link>https://example.com/${encodeURIComponent(title)}</link>${extra}</item>`;
+
+describe('RSS adapter', () => {
+  it('reads a recorded Atom feed with links, authors and dates', async () => {
+    const result = await createRssAdapter(
+      serve(atom),
+      () => fetchedAt,
+    ).fetchSince({ ...input, keywords: ['Version'] });
+    expect(result.mentions).toHaveLength(2);
+    expect(result.mentions[0]).toMatchObject({
+      sourceType: 'rss',
+      url: 'https://github.com/nodejs/node/releases/tag/v26.11.1',
+      externalId: 'https://github.com/nodejs/node/releases/tag/v26.11.1',
+      author: 'aduh95',
+      createdAt: new Date('2026-10-07T23:55:23Z'),
+    });
+    expect(result.nextCursor).toBe('2026-10-07T23:55:23.000Z');
+  });
+
+  it('returns only items matching a keyword', async () => {
+    const feed = rss(
+      item('Node release', '<pubDate>Mon, 12 Oct 2026 10:00:00 GMT</pubDate>') +
+        item(
+          'Deno release',
+          '<pubDate>Mon, 12 Oct 2026 11:00:00 GMT</pubDate>',
+        ),
+    );
+    const result = await createRssAdapter(
+      serve(feed),
+      () => fetchedAt,
+    ).fetchSince(input);
+    expect(result.mentions.map((mention) => mention.text)).toEqual([
+      'Node release',
+    ]);
+    expect(result.nextCursor).toBe('2026-10-12T11:00:00.000Z');
+  });
+
+  it('skips items older than the cursor and keeps the boundary', async () => {
+    const feed = rss(
+      item('node old', '<pubDate>Mon, 12 Oct 2026 09:00:00 GMT</pubDate>') +
+        item('node same', '<pubDate>Mon, 12 Oct 2026 10:00:00 GMT</pubDate>'),
+    );
+    const result = await createRssAdapter(
+      serve(feed),
+      () => fetchedAt,
+    ).fetchSince({ ...input, cursor: '2026-10-12T10:00:00.000Z' });
+    expect(result.mentions.map((mention) => mention.text)).toEqual([
+      'node same',
+    ]);
+    expect(result.nextCursor).toBe('2026-10-12T10:00:00.000Z');
+  });
+
+  it('keeps the cursor when no item has a date', async () => {
+    const result = await createRssAdapter(
+      serve(rss(item('node undated'))),
+      () => fetchedAt,
+    ).fetchSince({ ...input, cursor: '2026-10-01T00:00:00.000Z' });
+    expect(result.mentions[0]?.createdAt).toEqual(fetchedAt);
+    expect(result.nextCursor).toBe('2026-10-01T00:00:00.000Z');
+  });
+
+  it('uses dc:creator and strips HTML from descriptions', async () => {
+    const feed = rss(
+      `<item><title>Post</title><link>https://example.com/p</link><dc:creator>ada</dc:creator><description>&lt;p&gt;We moved to &lt;b&gt;node&lt;/b&gt;&lt;/p&gt;</description></item>`,
+    );
+    const result = await createRssAdapter(
+      serve(feed),
+      () => fetchedAt,
+    ).fetchSince(input);
+    expect(result.mentions[0]).toMatchObject({
+      author: 'ada',
+      text: 'Post\n\nWe moved to node',
+    });
+  });
+
+  it('skips items without a usable link', async () => {
+    const feed = rss(
+      '<item><title>node no link</title><guid isPermaLink="false">42</guid></item>',
+    );
+    const result = await createRssAdapter(
+      serve(feed),
+      () => fetchedAt,
+    ).fetchSince(input);
+    expect(result.mentions).toEqual([]);
+  });
+
+  it('skips items whose link is not http or https', async () => {
+    const feed = rss(
+      '<item><title>node script</title><link>javascript:alert(1)</link></item>' +
+        '<item><title>node data</title><link>data:text/html,x</link></item>',
+    );
+    const result = await createRssAdapter(
+      serve(feed),
+      () => fetchedAt,
+    ).fetchSince(input);
+    expect(result.mentions).toEqual([]);
+  });
+
+  it('rejects responses that are not feeds', async () => {
+    await expect(
+      createRssAdapter(serve('<html><body>node</body></html>')).fetchSince(
+        input,
+      ),
+    ).rejects.toThrow('Response is not an RSS or Atom feed');
+  });
+
+  it('rejects HTTP failures', async () => {
+    await expect(
+      createRssAdapter(serve('', 503)).fetchSince(input),
+    ).rejects.toThrow('Feed request failed: HTTP 503');
+  });
+
+  it('accepts only http and https feed URLs', () => {
+    expect(
+      rssConfigSchema.safeParse({ url: 'file:///etc/passwd', timeoutMs: 1 })
+        .success,
+    ).toBe(false);
+    expect(
+      rssConfigSchema.safeParse({ url: 'http://example.com/f', timeoutMs: 1 })
+        .success,
+    ).toBe(true);
+  });
+
+  it('rejects a malformed cursor', async () => {
+    await expect(
+      createRssAdapter(serve(rss(''))).fetchSince({
+        ...input,
+        cursor: 'yesterday',
+      }),
+    ).rejects.toThrow();
+  });
+});

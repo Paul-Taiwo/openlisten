@@ -18,6 +18,19 @@ const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(10_000),
   HN_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
+  RSS_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  LOBSTERS_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
 });
 
 export type Config = z.infer<typeof configSchema>;

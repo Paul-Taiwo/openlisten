@@ -1,0 +1,50 @@
+[
+  {
+    "short_id": "es1vaj",
+    "created_at": "2026-10-13T13:54:29.969-05:00",
+    "title": "Data-oriented Design for Mortals",
+    "url": "https://www.youtube.com/watch?v=uI1Yx1CJAB0",
+    "score": 4,
+    "flags": 0,
+    "comment_count": 0,
+    "description": "",
+    "description_plain": "",
+    "submitter_user": "rcalixte",
+    "user_is_author": false,
+    "tags": ["video"],
+    "short_id_url": "https://lobste.rs/s/es1vaj",
+    "comments_url": "https://lobste.rs/s/es1vaj/data_oriented_design_for_mortals"
+  },
+  {
+    "short_id": "plgxjb",
+    "created_at": "2026-10-13T11:18:39.958-05:00",
+    "title": "HTTP resilience and failure-testing tools for JavaScript",
+    "url": "https://fetchkit.org/",
+    "score": 1,
+    "flags": 0,
+    "comment_count": 0,
+    "description": "",
+    "description_plain": "",
+    "submitter_user": "gkoos",
+    "user_is_author": false,
+    "tags": ["javascript", "testing"],
+    "short_id_url": "https://lobste.rs/s/plgxjb",
+    "comments_url": "https://lobste.rs/s/plgxjb/http_resilience_failure_testing_tools"
+  },
+  {
+    "short_id": "nsjjo3",
+    "created_at": "2026-10-13T10:56:29.994-05:00",
+    "title": "Running RAG with a (small) language model in the browser",
+    "url": "https://bart.degoe.de/rag-with-a-small-language-model-in-the-browser/",
+    "score": 2,
+    "flags": 0,
+    "comment_count": 0,
+    "description": "",
+    "description_plain": "",
+    "submitter_user": "bart",
+    "user_is_author": true,
+    "tags": ["ai", "javascript", "web"],
+    "short_id_url": "https://lobste.rs/s/nsjjo3",
+    "comments_url": "https://lobste.rs/s/nsjjo3/running_rag_with_small_language_model"
+  }
+]

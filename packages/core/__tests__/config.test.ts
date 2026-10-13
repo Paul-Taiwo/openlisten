@@ -28,6 +28,9 @@ describe('loadConfig', () => {
       HN_HITS_PER_PAGE: 100,
       HN_REQUEST_TIMEOUT_MS: 10_000,
       HN_INITIAL_LOOKBACK_HOURS: 24,
+      SEARCH_OVERLAP_MINUTES: 15,
+      RSS_REQUEST_TIMEOUT_MS: 10_000,
+      LOBSTERS_REQUEST_TIMEOUT_MS: 10_000,
     });
   });
 

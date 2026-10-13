@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/nodejs/node/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/nodejs/node/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/nodejs/node/releases.atom"/>
+  <title>Release notes from node</title>
+  <updated>2026-10-07T23:23:02Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/27193779/v26.11.1</id>
+    <updated>2026-10-07T23:55:23Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/nodejs/node/releases/tag/v26.11.1"/>
+    <title>2026-10-07, Version 26.11.1 (Current), @aduh95</title>
+    <content type="html">&lt;h3&gt;Commits&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;[&lt;a href=&quot;https://github.com/nodejs/node/commit/2dc4638e85&quot;&gt;&lt;code&gt;2dc4638e85&lt;/code&gt;&lt;/a&gt;] - &lt;em&gt;&lt;strong&gt;Revert&lt;/strong&gt;&lt;/em&gt; &quot;&lt;strong&gt;build&lt;/strong&gt;: toggle doc-kit verbosity based on V&quot; (Antoine du Hamel)&lt;/li&gt;
+&lt;li&gt;[&lt;a href=&quot;https://github.com/nodejs/node/commit/3febbc54ec&quot;&gt;&lt;code&gt;3febbc54ec&lt;/code&gt;&lt;/a&gt;] - &lt;em&gt;&lt;strong&gt;Revert&lt;/strong&gt;&lt;/em&gt; &quot;&lt;strong&gt;build, doc&lt;/strong&gt;</content>
+    <author>
+      <name>aduh95</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/14309773?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/27193779/v26.11.0</id>
+    <updated>2026-10-07T14:43:59Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/nodejs/node/releases/tag/v26.11.0"/>
+    <title>2026-10-07, Version 26.11.0 (Current), @aduh95</title>
+    <content type="html">&lt;h3&gt;Notable Changes&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;[&lt;a href=&quot;https://github.com/nodejs/node/commit/232f178825&quot;&gt;&lt;code&gt;232f178825&lt;/code&gt;&lt;/a&gt;] - &lt;strong&gt;(SEMVER-MINOR)&lt;/strong&gt; &lt;strong&gt;buffer&lt;/strong&gt;: add &lt;code&gt;isLatin1&lt;/code&gt; (James M Snell) &lt;a href=&quot;https://github.com/nodejs/node/pull/66298&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/nodejs/node/pull/66298/hovercard&quot;&gt;#66298&lt;/a&gt;&lt;/li&gt;
+&lt;li&gt;[&lt;a href=&quot;</content>
+    <author>
+      <name>aduh95</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/14309773?s=60&amp;v=4"/>
+  </entry>
+</feed>

@@ -21,6 +21,7 @@ const input = {
     hitsPerPage: 100,
     timeoutMs: 10_000,
     initialLookbackHours: 24,
+    overlapMinutes: 0,
   }),
   cursor: null,
   keywords: ['Example'],
@@ -195,6 +196,22 @@ describe('Hacker News adapter', () => {
       '41000002',
     ]);
     expect(result.nextCursor).toBe('1720000002');
+  });
+
+  it('re-reads the overlap window for late-indexed posts', async () => {
+    const cursor = nowSeconds - 60;
+    const late = hit(1, cursor - 5 * 60);
+    const fetcher = search([late, hit(2, cursor - 20 * 60)]);
+    const result = await createHackerNewsAdapter(fetcher, clock).fetchSince({
+      ...input,
+      config: { ...input.config, overlapMinutes: 15 },
+      cursor: String(cursor),
+    });
+    expect(result.mentions.map((mention) => mention.externalId)).toEqual(['1']);
+    expect(fetcher.mock.calls[0]?.[0].searchParams.get('numericFilters')).toBe(
+      `created_at_i>=${String(cursor - 15 * 60)}`,
+    );
+    expect(result.nextCursor).toBe(String(cursor));
   });
 
   it('preserves null and existing cursors on empty searches', async () => {

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+  <channel>
+    <title>Lobsters: Newest Comments</title>
+    <link>https://lobste.rs/</link>
+    <atom:link href="https://lobste.rs/comments.rss" rel="self"/>
+    <description>Newest Comments</description>
+    <pubDate>Tue, 13 Oct 2026 15:07:46 -0500</pubDate>
+    <ttl>120</ttl>
+    <item>
+      <title>Where is all the new, good software?</title>
+      <link>https://lobste.rs/c/opnsnw</link>
+      <guid>https://lobste.rs/c/opnsnw</guid>
+      <author>k749gtnc9l3w@lobste.rs (k749gtnc9l3w)</author>
+      <pubDate>Tue, 13 Oct 2026 15:07:45 -0500</pubDate>
+      <comments>https://lobste.rs/c/opnsnw</comments>
+      <description>&lt;p&gt;Because blindly letting them do the maintenance will sometimes rewrite unpredictable parts of code, and thus invalidate unknown parts of accumulated testing-in-production. Not knowing what has subtly changed and for what reason is a bit of commercial-desktop-OS experience all over again…&lt;/p&gt;
+</description>
+    </item>
+    <item>
+      <title>Linus Torvalds Working On A Hefty Linux Kernel Improvement With Claude Code</title>
+      <link>https://lobste.rs/c/jcatgs</link>
+      <guid>https://lobste.rs/c/jcatgs</guid>
+      <author>junot@lobste.rs (junot)</author>
+      <pubDate>Tue, 13 Oct 2026 14:55:32 -0500</pubDate>
+      <comments>https://lobste.rs/c/jcatgs</comments>
+      <description>&lt;p&gt;I'm baffled at how the one group of people who spent years railing against bloated websites and electron apps are now the number one proponents of energy-intensive text transfer.&lt;/p&gt;
+&lt;p&gt;This is so stupid, it gives me a headache.&lt;/p&gt;
+</description>
+    </item>
+    <item>
+      <title>Where is all the new, good software?</title>
+      <link>https://lobste.rs/c/5y8h9a</link>
+      <guid>https://lobste.rs/c/5y8h9a</guid>
+      <author>spc476@lobste.rs (spc476)</author>
+      <pubDate>Tue, 13 Oct 2026 14:51:50 -0500</pubDate>
+      <comments>https://lobste.rs/c/5y8h9a</comments>
+      <description>&lt;blockquote&gt;
+&lt;p&gt;It's ~200 KB of very LLM-y code that's hard to follow at times ... my plan is to then take my time to study the code carefully and make it closer to what I would have written manually.&lt;/p&gt;
+&lt;/blockquote&gt;
+&lt;p&gt;And why do you care?  Why not let the LLM just do the maintenance?  Isn't (one of) the point(s) of using an LLM to move up the abstraction chain and not have to worry about the fiddly details of programming?&lt;/p&gt;
+</description>
+    </item>
+  </channel>
+</rss>

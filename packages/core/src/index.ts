@@ -11,4 +11,6 @@ export {
   MAX_DATE_SECONDS,
   HN_MAX_HITS_PER_PAGE,
   SECONDS_PER_HOUR,
+  SECONDS_PER_MINUTE,
+  SOURCE_USER_AGENT,
 } from './constants.ts';
