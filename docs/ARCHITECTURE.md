@@ -224,3 +224,40 @@ One Dockerfile building one image used by two services. `docker-compose.yml` run
 - `redis`: Redis 7 with AOF persistence and a named volume, healthcheck.
 
 `app` and `worker` wait for healthy `postgres` and `redis`, read `DATABASE_URL` and `REDIS_URL`, and run migrations on boot (worker only, guarded by an advisory lock).
+
+## GitHub and Bluesky adapters (T4)
+
+GitHub uses authenticated REST issue search and GraphQL discussion search over
+public repositories, restricted to title/body matches. Each keyword is quoted;
+pull requests and comments are outside these adapters. First polls use
+`GITHUB_INITIAL_LOOKBACK_HOURS` (24). The cursor is the newest creation timestamp,
+replayed inclusively; each poll has a fixed end bound. Searches exceeding the
+1000-result cap are bisected into time windows before REST/GraphQL pagination.
+Saturated seconds and incomplete results fail without returning partial progress.
+Subsequent polls search from cursor minus SEARCH_OVERLAP_MINUTES (default 15),
+with a monotonic cursor; the database deduplicates late-indexed overlap matches.
+Issue and discussion IDs are prefixed to avoid cross-kind collisions.
+
+GitHub consumes primary reset and Retry-After headers, including pauses after
+successful exhausted responses. HTTP-200 GraphQL rate errors count as throttling.
+Secondary limits with no timing header use exponential backoff (at least one
+minute); retry count and wait duration are bounded. Clock/sleep are injected in
+tests. Configuration is in `.env.example` and `packages/sources/README.md`.
+
+Bluesky caches app-password sessions in the adapter closure, keyed by service and
+credentials. Expired access tokens use refreshSession with refreshJwt; login is
+repeated only after refresh fails. Concurrent polls share in-flight login/refresh.
+The HTTPS-origin schema lives in core/schemas.ts and is reused by env and source
+config validation. Bluesky uses the configured HTTPS PDS and proxied
+`searchPosts` with sort=latest, since/until, and opaque page cursors. Full terminal
+pages are split by time; repeated cursors or saturated milliseconds fail without
+progress. The cursor is the completed poll's fixed until snapshot (never less than its prior cursor), independent of
+user-authored timestamps: the server filters by unexposed sortAt. Raw createdAt
+still uses record.createdAt; stable links use the post's DID and rkey. Initial
+lookback defaults to 24 hours; subsequent searches replay SEARCH_OVERLAP_MINUTES. Approximate hit counts are not exact completeness
+checks; late indexing and provider search visibility remain limitations.
+
+Missing/blank GitHub or Bluesky credentials leave those sources off. All HTTP
+responses and source configuration are validated with zod. API credentials are
+never part of URLs or error messages. Tests use synthetic fixtures and mocked
+fetch (plus an injected GitHub sleep), not live services.

@@ -4,3 +4,8 @@ export const HN_MAX_HITS_PER_PAGE = 1000;
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_HOUR = 3600;
 export const SOURCE_USER_AGENT = 'openlisten';
+
+export const GITHUB_MAX_PAGE_SIZE = 100;
+export const GITHUB_MAX_SEARCH_RESULTS = 1000;
+export const BLUESKY_MAX_PAGE_SIZE = 100;
+export const GITHUB_MIN_BACKOFF_MS = 60_000;

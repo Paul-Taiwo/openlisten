@@ -22,7 +22,7 @@ describe('loadConfig', () => {
         DATABASE_URL: 'postgres://u:p@localhost:5432/db',
         REDIS_URL: 'redis://localhost:6379',
       }),
-    ).toEqual({
+    ).toMatchObject({
       DATABASE_URL: 'postgres://u:p@localhost:5432/db',
       REDIS_URL: 'redis://localhost:6379',
       HN_HITS_PER_PAGE: 100,
@@ -63,5 +63,56 @@ describe('loadConfig', () => {
       });
     expect(parse).toThrow(new RegExp(`^Invalid configuration: ${name} `));
     if (value === 'private-invalid-value') expect(parse).not.toThrow(value);
+  });
+
+  it('leaves GitHub and Bluesky disabled without credentials', () => {
+    const config = loadConfig({
+      DATABASE_URL: 'postgres://u:p@localhost/db',
+      REDIS_URL: 'redis://localhost',
+      GITHUB_TOKEN: '',
+      BLUESKY_HANDLE: ' ',
+      BLUESKY_APP_PASSWORD: '',
+    });
+    expect(config.GITHUB_TOKEN).toBeUndefined();
+    expect(config.BLUESKY_HANDLE).toBeUndefined();
+    expect(config.BLUESKY_APP_PASSWORD).toBeUndefined();
+    expect(config.GITHUB_BACKOFF_MS).toBe(60_000);
+    expect(config.BLUESKY_SERVICE_URL).toBe('https://bsky.social');
+  });
+
+  it('parses GitHub and Bluesky settings and credentials', () => {
+    const config = loadConfig({
+      DATABASE_URL: 'postgres://u:p@localhost/db',
+      REDIS_URL: 'redis://localhost',
+      GITHUB_TOKEN: 'fake-token',
+      GITHUB_PAGE_SIZE: '25',
+      GITHUB_RETRY_ATTEMPTS: '3',
+      BLUESKY_HANDLE: 'example.test',
+      BLUESKY_APP_PASSWORD: 'fake-password',
+      BLUESKY_INITIAL_LOOKBACK_HOURS: '6',
+    });
+    expect(config.GITHUB_TOKEN).toBe('fake-token');
+    expect(config.GITHUB_PAGE_SIZE).toBe(25);
+    expect(config.GITHUB_RETRY_ATTEMPTS).toBe(3);
+    expect(config.BLUESKY_HANDLE).toBe('example.test');
+    expect(config.BLUESKY_APP_PASSWORD).toBe('fake-password');
+    expect(config.BLUESKY_INITIAL_LOOKBACK_HOURS).toBe(6);
+  });
+
+  it.each([
+    ['GITHUB_PAGE_SIZE', '101'],
+    ['GITHUB_RETRY_ATTEMPTS', '-1'],
+    ['GITHUB_BACKOFF_MS', '59999'],
+    ['BLUESKY_PAGE_SIZE', '0'],
+    ['BLUESKY_SERVICE_URL', 'http://example.test'],
+    ['BLUESKY_SERVICE_URL', 'https://user:password@example.test'],
+  ])('rejects invalid source setting %s', (name, value) => {
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost/db',
+        REDIS_URL: 'redis://localhost',
+        [name]: value,
+      }),
+    ).toThrow(new RegExp(`^Invalid configuration: ${name} `));
   });
 });

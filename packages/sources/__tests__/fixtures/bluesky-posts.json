@@ -1,0 +1,30 @@
+{
+  "posts": [
+    {
+      "uri": "at://did:plc:fixtureauthor/app.bsky.feed.post/fixture1",
+      "author": {
+        "did": "did:plc:fixtureauthor",
+        "handle": "author.example.test"
+      },
+      "record": {
+        "$type": "app.bsky.feed.post",
+        "text": "Example is a fictional fixture product.",
+        "createdAt": "2026-10-13T10:00:00Z"
+      },
+      "indexedAt": "2026-10-13T10:00:01Z"
+    },
+    {
+      "uri": "at://did:plc:fixtureauthor/app.bsky.feed.post/fixture2",
+      "author": {
+        "did": "did:plc:fixtureauthor",
+        "handle": "author.example.test"
+      },
+      "record": {
+        "$type": "app.bsky.feed.post",
+        "text": "Does Example support notifications?",
+        "createdAt": "2026-10-13T11:00:00Z"
+      },
+      "indexedAt": "2026-10-13T11:00:01Z"
+    }
+  ]
+}

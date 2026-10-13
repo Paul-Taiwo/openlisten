@@ -10,3 +10,17 @@ export const rawMentionSchema = z.object({
 });
 
 export type RawMention = z.infer<typeof rawMentionSchema>;
+
+export const httpsOriginSchema = z.url({ protocol: /^https$/ }).refine(
+  (value) => {
+    const url = new URL(value);
+    return (
+      url.username === '' &&
+      url.password === '' &&
+      url.pathname === '/' &&
+      url.search === '' &&
+      url.hash === ''
+    );
+  },
+  { error: 'must be an HTTPS origin without credentials' },
+);

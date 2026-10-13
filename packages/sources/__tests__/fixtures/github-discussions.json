@@ -1,0 +1,18 @@
+{
+  "data": {
+    "search": {
+      "discussionCount": 1,
+      "nodes": [
+        {
+          "id": "D_fixture_1",
+          "url": "https://github.com/fixture/example/discussions/3",
+          "title": "Example question",
+          "bodyText": "How does the fictional example work?",
+          "author": { "login": "fixture-reader" },
+          "createdAt": "2026-10-13T11:00:00Z"
+        }
+      ],
+      "pageInfo": { "hasNextPage": false, "endCursor": "discussion-end" }
+    }
+  }
+}

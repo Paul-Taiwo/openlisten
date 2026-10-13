@@ -1,0 +1,7 @@
+{
+  "accessJwt": "fixture-access-token",
+  "refreshJwt": "fixture-refresh-token",
+  "did": "did:plc:fixtureviewer",
+  "handle": "viewer.example.test",
+  "active": true
+}

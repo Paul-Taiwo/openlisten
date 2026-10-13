@@ -71,3 +71,68 @@ Recorded fixtures: `atom-recorded.xml` (Node.js releases, entry content cut
 short), `lobsters-newest-recorded.json` and `lobsters-comments-recorded.rss`,
 captured from public endpoints on 2026-10-13 and trimmed. Tests never call
 live endpoints.
+
+## GitHub and Bluesky
+
+`createGitHubAdapter(fetcher?, now?, wait?)` searches public issue/discussion
+titles and bodies separately for each distinct keyword. Issues use REST search;
+discussions use GraphQL search. Pull requests and comments are excluded. Native
+Markdown is kept for issue bodies; discussions use GitHub's `bodyText`. Authors
+may be null. GitHub web URLs are validated as HTTPS; Bluesky at:// identifiers
+are used only as external IDs, never as mention web URLs. External IDs have `issue:` or `discussion:` prefixes to avoid overlap.
+
+GitHub's cursor is the newest returned creation timestamp, inclusive on replay.
+The first poll defaults to a 24-hour lookback. A fixed poll-end bound prevents new
+posts shifting the current window. Searches over the 1000-result cap are split
+into smaller time ranges before paging; a saturated second fails explicitly
+without cursor advancement. Incomplete/failed searches never return partial
+progress. Every subsequent poll replays `SEARCH_OVERLAP_MINUTES` before the watermark
+(default 15), returning late-indexed records for database deduplication without
+moving its cursor backwards. Indexing later than that overlap remains a limitation.
+
+GitHub requests run sequentially. `Retry-After` (seconds or HTTP date) and primary
+rate-limit reset headers take precedence; secondary limits without headers use
+configurable exponential backoff, at least one minute. Success responses with no
+rate budget pause the next request too. HTTP-200 GraphQL rate errors are retried.
+Retry count and maximum wait are bounded; waits beyond the configured maximum
+fail for the worker to reschedule. The injected clock/sleep make tests immediate.
+
+`createBlueskyAdapter(fetcher?, now?)` authenticates with an app password on the
+configured HTTPS PDS and proxies search to the Bluesky AppView. Session promises
+are cached in memory by service/account/credentials for the adapter lifetime.
+Expired access tokens trigger one refresh with refreshJwt; login is repeated only
+if refresh fails. Concurrent polls share login and token rotation. Failed recovery
+evicts the cached promise and preserves both refresh/login errors. Search uses latest
+order, a fixed `until` snapshot, and opaque per-keyword cursors. Full terminal pages
+are subdivided by time to drain detectable truncation. Repeated cursors and
+saturated millisecond windows fail explicitly without partial progress. The API's
+approximate hit count is not treated as an exact total. Search completeness is
+still limited by provider indexing and the search API's visibility.
+
+Bluesky's persisted watermark is the maximum of its prior cursor and successful
+poll-end snapshot. Subsequent searches replay the configured overlap. Search
+filters use server `sortAt`, which is not exposed as `record.createdAt` or
+`indexedAt`. The raw mention keeps `record.createdAt`, so a user-authored future
+date cannot poison polling. Stable links and external IDs use the post URI and
+author DID. Empty/textless posts are skipped. Empty polls preserve the cursor.
+
+Both sources stay off without their credentials and skip empty keyword lists.
+Credentials are sent only in authorization headers or the Bluesky login body;
+errors never echo provider error bodies. Credential-bearing service URLs and
+redirects are rejected. API/platform bounds are named constants. No tests call
+live APIs; fixtures are synthetic API-shaped responses.
+
+Map `loadConfig()` settings to validated adapter config before fetching:
+
+| Adapter field            | GitHub setting                              | Bluesky setting                                      |
+| ------------------------ | ------------------------------------------- | ---------------------------------------------------- |
+| `token`                  | `GITHUB_TOKEN` (optional)                   | —                                                    |
+| `handle` / `appPassword` | —                                           | `BLUESKY_HANDLE` / `BLUESKY_APP_PASSWORD` (optional) |
+| `serviceUrl`             | —                                           | `BLUESKY_SERVICE_URL` (default https://bsky.social)  |
+| `pageSize`               | `GITHUB_PAGE_SIZE` (100)                    | `BLUESKY_PAGE_SIZE` (100)                            |
+| `timeoutMs`              | `GITHUB_REQUEST_TIMEOUT_MS` (10000)         | `BLUESKY_REQUEST_TIMEOUT_MS` (10000)                 |
+| `initialLookbackHours`   | `GITHUB_INITIAL_LOOKBACK_HOURS` (24)        | `BLUESKY_INITIAL_LOOKBACK_HOURS` (24)                |
+| `overlapMinutes`         | `SEARCH_OVERLAP_MINUTES` (15)               | `SEARCH_OVERLAP_MINUTES` (15)                        |
+| `retryAttempts`          | `GITHUB_RETRY_ATTEMPTS` (2)                 | —                                                    |
+| `backoffMs`              | `GITHUB_BACKOFF_MS` (60000 minimum/default) | —                                                    |
+| `maxBackoffMs`           | `GITHUB_MAX_BACKOFF_MS` (300000)            | —                                                    |
