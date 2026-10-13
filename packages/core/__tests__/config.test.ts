@@ -29,6 +29,10 @@ describe('loadConfig', () => {
       HN_REQUEST_TIMEOUT_MS: 10_000,
       HN_INITIAL_LOOKBACK_HOURS: 24,
       SEARCH_OVERLAP_MINUTES: 15,
+      X_MAX_RESULTS: 100,
+      X_INITIAL_LOOKBACK_HOURS: 24,
+      X_QUERY_LANGUAGES: [],
+      BUDGET_WARNING_PERCENT: 80,
       RSS_REQUEST_TIMEOUT_MS: 10_000,
       LOBSTERS_REQUEST_TIMEOUT_MS: 10_000,
     });
@@ -114,5 +118,22 @@ describe('loadConfig', () => {
         [name]: value,
       }),
     ).toThrow(new RegExp(`^Invalid configuration: ${name} `));
+  });
+
+  it('parses X query languages as a list of codes', () => {
+    expect(
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        X_QUERY_LANGUAGES: 'en, fr',
+      }).X_QUERY_LANGUAGES,
+    ).toEqual(['en', 'fr']);
+    expect(() =>
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        X_QUERY_LANGUAGES: 'english',
+      }),
+    ).toThrow('X_QUERY_LANGUAGES');
   });
 });

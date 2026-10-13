@@ -1,0 +1,266 @@
+import { randomUUID } from 'node:crypto';
+
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import {
+  BudgetExceededError,
+  budgetMonth,
+  createBudgetGuard,
+  getSpend,
+  rebuildBudgetCounters,
+} from '../src/budgets.ts';
+import { loadConfig } from '../src/config.ts';
+import { createDb, type Db } from '../src/db/client.ts';
+import { runMigrations } from '../src/db/migrate.ts';
+import { budgets, projects } from '../src/db/schema.ts';
+import { createRedis } from '../src/redis.ts';
+import { createTestDatabase, type TestDatabase } from '../src/testing.ts';
+
+const now = new Date('2026-10-11T00:00:00Z');
+let testDb: TestDatabase;
+let db: Db;
+const redis = createRedis(loadConfig().REDIS_URL);
+const usedKeys: string[] = [];
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+});
+
+afterAll(async () => {
+  if (usedKeys.length > 0) await redis.del(...usedKeys);
+  await redis.quit();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+async function guardFor(capUsd: number, clock: () => Date = () => now) {
+  const projectId = randomUUID();
+  await db
+    .insert(projects)
+    .values({ id: projectId, name: 'p', description: 'd' });
+  usedKeys.push(
+    `budget:${projectId}:x:${budgetMonth(now)}`,
+    `budget:${projectId}:x:2026-11`,
+  );
+  const guard = createBudgetGuard({
+    db,
+    redis,
+    projectId,
+    provider: 'x',
+    capUsd,
+    warningPercent: 80,
+    now: clock,
+  });
+  return { projectId, guard };
+}
+
+describe('budget guard', () => {
+  it('allows a reservation exactly at the cap and refuses one cent more', async () => {
+    const { guard } = await guardFor(1);
+    const full = await guard.reserve(1);
+    await expect(guard.reserve(0.000001)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+    await full.release();
+    await expect(guard.reserve(0.5)).resolves.toBeDefined();
+  });
+
+  it('never lets parallel reservations overshoot the cap', async () => {
+    const { guard } = await guardFor(1);
+    const results = await Promise.allSettled(
+      [0.4, 0.4, 0.4].map((usd) => guard.reserve(usd)),
+    );
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(2);
+  });
+
+  it('records actual spend per query and frees the unused reservation', async () => {
+    const { projectId, guard } = await guardFor(1);
+    const first = await guard.reserve(0.5);
+    await first.settle(0.1, 'brand');
+    const second = await guard.reserve(0.5);
+    await second.settle(0.2, 'brand');
+    const third = await guard.reserve(0.5);
+    await third.settle(0.05, 'competitors');
+
+    await expect(guard.reserve(0.65)).resolves.toBeDefined();
+    const spend = await getSpend(db, projectId, 'x', now);
+    expect(spend?.spentUsd).toBeCloseTo(0.35, 6);
+    expect(spend?.perQuery.brand).toBeCloseTo(0.3, 6);
+    expect(spend?.perQuery.competitors).toBeCloseTo(0.05, 6);
+  });
+
+  it('warns from 80% and reports exhaustion at 100%', async () => {
+    const { guard } = await guardFor(10);
+    const below = await (await guard.reserve(7.99)).settle(7.99, 'q');
+    expect(below).toMatchObject({ warning: false, exhausted: false });
+    const at = await (await guard.reserve(0.01)).settle(0.01, 'q');
+    expect(at).toMatchObject({ warning: true, exhausted: false });
+    const full = await (await guard.reserve(2)).settle(2, 'q');
+    expect(full).toMatchObject({ warning: true, exhausted: true });
+    await expect(guard.reserve(0.005)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+
+  it('rebuilds a lost counter from Postgres before reserving', async () => {
+    const { guard } = await guardFor(1);
+    await (await guard.reserve(0.9)).settle(0.9, 'q');
+    await redis.del(usedKeys.at(-2) ?? '');
+    await expect(guard.reserve(0.2)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+
+  it('resets counters to Postgres values on boot', async () => {
+    const { guard } = await guardFor(1);
+    await (await guard.reserve(0.6)).settle(0.6, 'q');
+    await redis.set(usedKeys.at(-2) ?? '', 0);
+    await rebuildBudgetCounters(db, redis, now);
+    await expect(guard.reserve(0.5)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+});
+
+describe('budget guard safety', () => {
+  it('rebuild raises a low counter but keeps in-flight reservations', async () => {
+    const { guard } = await guardFor(1);
+    await (await guard.reserve(0.3)).settle(0.3, 'q');
+    const inFlight = await guard.reserve(0.5);
+    await rebuildBudgetCounters(db, redis, now);
+    await expect(guard.reserve(0.3)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+    await inFlight.release();
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    'refuses a reservation of %s',
+    async (usd) => {
+      const { guard } = await guardFor(1);
+      await expect(guard.reserve(usd)).rejects.toBeInstanceOf(RangeError);
+    },
+  );
+
+  it('refuses a negative settlement without touching recorded spend', async () => {
+    const { projectId, guard } = await guardFor(1);
+    await (await guard.reserve(0.2)).settle(0.2, 'q');
+    const reservation = await guard.reserve(0.1);
+    await expect(reservation.settle(-1, 'q')).rejects.toBeInstanceOf(
+      RangeError,
+    );
+    expect((await getSpend(db, projectId, 'x', now))?.spentUsd).toBeCloseTo(
+      0.2,
+      6,
+    );
+    await reservation.release();
+  });
+});
+
+describe('budget guard precision and lifecycle', () => {
+  it('rounds sub-micro amounts up so repeats cannot cross the cap', async () => {
+    const { projectId, guard } = await guardFor(0.000003);
+    for (let i = 0; i < 3; i += 1) {
+      await (await guard.reserve(0.0000004)).settle(0.0000004, 'q');
+    }
+    await expect(guard.reserve(0.0000004)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+    expect((await getSpend(db, projectId, 'x', now))?.spentUsd).toBeCloseTo(
+      0.000003,
+      6,
+    );
+  });
+
+  it('counts any positive charge as at least one micro-dollar', async () => {
+    const { guard } = await guardFor(0.000002);
+    await (await guard.reserve(1e-10)).settle(1e-10, 'q');
+    await (await guard.reserve(1e-10)).settle(1e-10, 'q');
+    await expect(guard.reserve(1e-10)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+
+  it('rounds a fractional cap down', async () => {
+    const { guard } = await guardFor(0.0000009996);
+    await expect(guard.reserve(0.000001)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+
+  it('does not round float noise up by a micro-dollar', async () => {
+    const { guard } = await guardFor(0.03);
+    await (await guard.reserve(0.005 * 3)).settle(0.005 * 3, 'q');
+    await expect(guard.reserve(0.005 * 3)).resolves.toBeDefined();
+  });
+
+  it('refuses to settle more than was reserved and keeps the hold', async () => {
+    const { projectId, guard } = await guardFor(1);
+    const reservation = await guard.reserve(0.5);
+    await expect(reservation.settle(0.6, 'q')).rejects.toBeInstanceOf(
+      RangeError,
+    );
+    await expect(guard.reserve(0.6)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+    expect((await getSpend(db, projectId, 'x', now))?.spentUsd).toBe(0);
+    await reservation.settle(0.5, 'q');
+  });
+
+  it('validates a reservation before writing the budget row', async () => {
+    const { projectId, guard } = await guardFor(1);
+    await expect(guard.reserve(-1)).rejects.toBeInstanceOf(RangeError);
+    expect(await getSpend(db, projectId, 'x', now)).toBeNull();
+  });
+
+  it('settles into the month it reserved in', async () => {
+    let clock = new Date('2026-10-31T23:59:59Z');
+    const { projectId, guard } = await guardFor(1, () => clock);
+    const reservation = await guard.reserve(0.5);
+    clock = new Date('2026-11-01T00:00:01Z');
+    await reservation.settle(0.2, 'q');
+    expect(
+      (await getSpend(db, projectId, 'x', new Date('2026-10-31T12:00:00Z')))
+        ?.spentUsd,
+    ).toBeCloseTo(0.2, 6);
+    expect(await getSpend(db, projectId, 'x', clock)).toBeNull();
+  });
+
+  it('keeps the hold when settlement cannot be recorded', async () => {
+    const { projectId, guard } = await guardFor(1);
+    const reservation = await guard.reserve(0.7);
+    await db.delete(budgets).where(eq(budgets.projectId, projectId));
+    await expect(reservation.settle(0.1, 'q')).rejects.toThrow(
+      'Budget row disappeared',
+    );
+    await expect(guard.reserve(0.4)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
+  });
+
+  it('closes a reservation only once', async () => {
+    const { guard } = await guardFor(1);
+    const reservation = await guard.reserve(0.1);
+    await reservation.settle(0.1, 'q');
+    await expect(reservation.settle(0.1, 'q')).rejects.toThrow(
+      'already closed',
+    );
+    await expect(reservation.release()).rejects.toThrow('already closed');
+  });
+});
+
+describe('getSpend', () => {
+  it('projects month-end spend from the elapsed share of the month', async () => {
+    const { projectId, guard } = await guardFor(100);
+    await (await guard.reserve(3)).settle(3, 'q');
+    const spend = await getSpend(db, projectId, 'x', now);
+    expect(spend?.projectedUsd).toBeCloseTo(9.3, 6);
+  });
+
+  it('returns null when nothing has been spent this month', async () => {
+    expect(await getSpend(db, randomUUID(), 'x', now)).toBeNull();
+  });
+});

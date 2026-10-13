@@ -6,6 +6,11 @@ import {
   GITHUB_MAX_PAGE_SIZE,
   GITHUB_MIN_BACKOFF_MS,
   BLUESKY_MAX_PAGE_SIZE,
+  MAX_POLL_INTERVAL_MINUTES,
+  MIN_POLL_INTERVAL_MINUTES,
+  X_MAX_PAGE_SIZE,
+  X_MIN_PAGE_SIZE,
+  X_RECENT_SEARCH_MINUTES,
 } from './constants.ts';
 import { httpsOriginSchema } from './schemas.ts';
 
@@ -31,6 +36,60 @@ const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(10_000),
   HN_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  X_BEARER_TOKEN: optionalSourceCredential,
+  X_MONTHLY_CAP_USD: z.coerce.number().nonnegative().default(10),
+  X_PRICE_PER_POST_READ: z.coerce.number().nonnegative().default(0.005),
+  X_PRICE_PER_USER_READ: z.coerce.number().nonnegative().default(0.01),
+  X_POLL_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .default(30),
+  X_INITIAL_LOOKBACK_HOURS: z.coerce.number().int().positive().default(24),
+  X_SURGE_POLL_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .default(MIN_POLL_INTERVAL_MINUTES),
+  X_MAX_RESULTS: z.coerce
+    .number()
+    .int()
+    .min(X_MIN_PAGE_SIZE)
+    .max(X_MAX_PAGE_SIZE)
+    .default(X_MAX_PAGE_SIZE),
+  X_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  X_PREVIEW_MAX_RESULTS: z.coerce
+    .number()
+    .int()
+    .min(X_MIN_PAGE_SIZE)
+    .max(X_MAX_PAGE_SIZE)
+    .default(X_MIN_PAGE_SIZE),
+  X_PREVIEW_SAMPLE_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(X_RECENT_SEARCH_MINUTES)
+    .default(60),
+  X_PREVIEW_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  X_QUERY_LANGUAGES: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((code) => code.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/))),
+  LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
+  BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
   RSS_REQUEST_TIMEOUT_MS: z.coerce
     .number()

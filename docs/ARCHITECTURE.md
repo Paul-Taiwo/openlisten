@@ -32,7 +32,7 @@ Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgre
 
 Redis also holds:
 
-- **Budget and rate limit counters:** per project and month (`budget:{project}:{provider}:{yyyy-mm}`), updated with atomic `INCRBYFLOAT` as a fast pre-check before paid requests. Actual spend is written to Postgres `budgets`, which wins on any mismatch; counters are rebuilt from Postgres on boot.
+- **Budget and rate limit counters:** per project and month (`budget:{project}:{provider}:{yyyy-mm}`), held in whole micro-dollars. A paid request first reserves its worst case with an atomic Lua script (check against the cap and add in one step), then settles to the actual cost or releases on failure. Actual spend is written to Postgres `budgets`. Counters only ever rise to the Postgres total: a missing counter is refilled before use and the worker raises all counters on boot, but a counter is never lowered, since that would drop reservations still in flight. A request that may have been billed but failed ambiguously settles its full worst case.
 - **Caches with TTL:** X cost previews, X user lookups for watchlists and onboarding, keyword suggestion results.
 
 Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth is a single admin password from env. Optional later: push facts to One Brain.
