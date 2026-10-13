@@ -116,6 +116,17 @@ const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(60_000),
   REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
+  WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
+  POLL_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
+  POLL_BACKOFF_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(30_000),
+  POLL_LOCK_SECONDS: z.coerce.number().int().positive().default(900),
+  SCHEDULE_SYNC_SECONDS: z.coerce.number().int().positive().default(60),
+  CLASSIFY_BATCH_SIZE: z.coerce.number().int().min(1).max(100).default(20),
   SEARCH_OVERLAP_MINUTES: z.coerce.number().int().nonnegative().default(15),
   RSS_REQUEST_TIMEOUT_MS: z.coerce
     .number()

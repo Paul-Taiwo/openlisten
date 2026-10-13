@@ -1,0 +1,382 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  BudgetExceededError,
+  createDb,
+  createRedis,
+  loadConfig,
+  runMigrations,
+  schema,
+  type Db,
+  type RawMention,
+} from '@openlisten/core';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '@openlisten/core/testing';
+import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
+import { eq, sql } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import { pollSource, prefilter, type PollDeps } from '../src/poll.ts';
+import type { Poller } from '../src/sources.ts';
+
+const config = loadConfig({
+  ...process.env,
+  CLASSIFY_BATCH_SIZE: '2',
+});
+const redis = createRedis(config.REDIS_URL);
+let testDb: TestDatabase;
+let db: Db;
+let classifyQueue: Queue;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+  classifyQueue = new Queue(`test-classify-${randomUUID()}`, {
+    connection: redis,
+  });
+});
+
+afterAll(async () => {
+  await classifyQueue.obliterate({ force: true });
+  await classifyQueue.close();
+  await redis.quit();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+const mention = (id: string, text: string, minute = 0): RawMention => ({
+  sourceType: 'fake',
+  externalId: id,
+  url: `https://example.com/${id}`,
+  author: 'ada',
+  text,
+  createdAt: new Date(Date.UTC(2026, 9, 13, 12, minute)),
+});
+
+async function setup(poller: Poller) {
+  const [project] = await db
+    .insert(schema.projects)
+    .values({
+      name: 'p',
+      description: 'd',
+      keywords: ['moniepoint'],
+      negativeKeywords: ['job'],
+    })
+    .returning();
+  if (!project) throw new Error('no project');
+  const [source] = await db
+    .insert(schema.sources)
+    .values({ projectId: project.id, type: 'fake', pollIntervalMinutes: 30 })
+    .returning();
+  if (!source) throw new Error('no source');
+  const deps: PollDeps = {
+    db,
+    redis,
+    classifyQueue,
+    pollers: { fake: poller },
+    config,
+  };
+  return { project, source, deps };
+}
+
+const returning =
+  (mentions: RawMention[], nextCursor = 'next'): Poller =>
+  () =>
+    Promise.resolve({ mentions, nextCursor, costUsd: 0 });
+
+async function queuedFor(projectId: string) {
+  const jobs = await classifyQueue.getJobs(['waiting', 'delayed']);
+  return jobs
+    .map((job) => job.data as { projectId: string; mentionIds: string[] })
+    .filter((data) => data.projectId === projectId);
+}
+
+describe('prefilter', () => {
+  it('keeps keyword matches and drops negative keywords', () => {
+    const kept = prefilter(
+      [
+        mention('1', 'Moniepoint debited me twice'),
+        mention('2', 'Moniepoint is hiring, job link inside'),
+        mention('3', 'unrelated post'),
+      ],
+      ['moniepoint'],
+      ['job'],
+    );
+    expect(kept.map((item) => item.externalId)).toEqual(['1']);
+  });
+});
+
+describe('pollSource', () => {
+  it('saves filtered mentions, advances the cursor and records the run', async () => {
+    const { project, source, deps } = await setup(
+      returning([
+        mention('a', 'moniepoint app down'),
+        mention('b', 'moniepoint job opening'),
+        mention('c', 'nothing relevant'),
+      ]),
+    );
+    const outcome = await pollSource(deps, source.id);
+    expect(outcome).toEqual({
+      status: 'polled',
+      fetched: 3,
+      inserted: 1,
+      queued: 1,
+    });
+    const saved = await db
+      .select()
+      .from(schema.mentions)
+      .where(eq(schema.mentions.projectId, project.id));
+    expect(saved.map((row) => row.externalId)).toEqual(['a']);
+    expect(saved[0]?.sourceId).toBe(source.id);
+    const [updated] = await db
+      .select()
+      .from(schema.sources)
+      .where(eq(schema.sources.id, source.id));
+    expect(updated?.cursor).toBe('next');
+    const [run] = await db
+      .select()
+      .from(schema.runs)
+      .where(eq(schema.runs.sourceId, source.id));
+    expect(run).toMatchObject({ fetched: 3, inserted: 1, error: null });
+    expect(run?.finishedAt).not.toBeNull();
+  });
+
+  it('does not save the same post twice across polls', async () => {
+    const { source, deps } = await setup(
+      returning([mention('a', 'moniepoint app down')]),
+    );
+    await pollSource(deps, source.id);
+    expect(await pollSource(deps, source.id)).toMatchObject({
+      inserted: 0,
+      queued: 0,
+    });
+  });
+
+  it('links same-text copies to the first and classifies only the first', async () => {
+    const { project, source, deps } = await setup(
+      returning([
+        mention('first', 'Moniepoint no go refund https://t.co/a', 0),
+        mention('copy', 'moniepoint  no go refund https://t.co/b', 5),
+      ]),
+    );
+    await pollSource(deps, source.id);
+    const saved = await db
+      .select()
+      .from(schema.mentions)
+      .where(eq(schema.mentions.projectId, project.id));
+    const first = saved.find((row) => row.externalId === 'first');
+    const copy = saved.find((row) => row.externalId === 'copy');
+    expect(first?.duplicateOf).toBeNull();
+    expect(copy?.duplicateOf).toBe(first?.id);
+    expect(
+      (await queuedFor(project.id)).flatMap((job) => job.mentionIds),
+    ).toEqual([first?.id]);
+  });
+
+  it('queues classify jobs in batches of CLASSIFY_BATCH_SIZE', async () => {
+    const { project, source, deps } = await setup(
+      returning(
+        ['one', 'two', 'three'].map((word, index) =>
+          mention(word, `moniepoint ${word}`, index),
+        ),
+      ),
+    );
+    await pollSource(deps, source.id);
+    const batches = await queuedFor(project.id);
+    expect(batches.map((job) => job.mentionIds.length).sort()).toEqual([1, 2]);
+  });
+
+  it('drops mentions that fail the shared schema', async () => {
+    const { project, source, deps } = await setup(
+      returning([
+        { ...mention('bad', 'moniepoint'), url: 'javascript:alert(1)' },
+        mention('good', 'moniepoint ok'),
+      ]),
+    );
+    await pollSource(deps, source.id);
+    const saved = await db
+      .select()
+      .from(schema.mentions)
+      .where(eq(schema.mentions.projectId, project.id));
+    expect(saved.map((row) => row.externalId)).toEqual(['good']);
+  });
+
+  it('skips a source that is already being polled', async () => {
+    const { source, deps } = await setup(returning([]));
+    await redis.set(`poll-lock:${source.id}`, 'other', 'EX', 60);
+    expect(await pollSource(deps, source.id)).toEqual({ status: 'locked' });
+    await redis.del(`poll-lock:${source.id}`);
+  });
+
+  it('records a disabled source without polling', async () => {
+    const { source, deps } = await setup(() => null);
+    expect(await pollSource(deps, source.id)).toEqual({ status: 'disabled' });
+    const [run] = await db
+      .select()
+      .from(schema.runs)
+      .where(eq(schema.runs.sourceId, source.id));
+    expect(run?.error).toBe('Source disabled: credentials missing');
+  });
+
+  it('records failures, releases the lock and keeps the cursor', async () => {
+    const { source, deps } = await setup(() =>
+      Promise.reject(new Error('network down')),
+    );
+    await expect(pollSource(deps, source.id)).rejects.toThrow('network down');
+    const [run] = await db
+      .select()
+      .from(schema.runs)
+      .where(eq(schema.runs.sourceId, source.id));
+    expect(run?.error).toContain('network down');
+    expect(await redis.exists(`poll-lock:${source.id}`)).toBe(0);
+    const [unchanged] = await db
+      .select()
+      .from(schema.sources)
+      .where(eq(schema.sources.id, source.id));
+    expect(unchanged?.cursor).toBeNull();
+  });
+
+  it('does not retry when the budget is exhausted', async () => {
+    const { source, deps } = await setup(() =>
+      Promise.reject(new BudgetExceededError('x', 10)),
+    );
+    await expect(pollSource(deps, source.id)).rejects.toBeInstanceOf(
+      UnrecoverableError,
+    );
+  });
+
+  it('runs a queued poll job through a BullMQ worker into a classify job', async () => {
+    const { project, source, deps } = await setup(
+      returning([mention('queued', 'moniepoint through the queue')]),
+    );
+    const pollQueue = new Queue(`test-poll-${randomUUID()}`, {
+      connection: redis,
+    });
+    const events = new QueueEvents(pollQueue.name, { connection: redis });
+    const worker = new Worker(
+      pollQueue.name,
+      async (job) =>
+        pollSource(deps, (job.data as { sourceId: string }).sourceId),
+      { connection: redis },
+    );
+    try {
+      await events.waitUntilReady();
+      const job = await pollQueue.add('poll', { sourceId: source.id });
+      await job.waitUntilFinished(events, 15_000);
+      expect(await queuedFor(project.id)).toHaveLength(1);
+    } finally {
+      await worker.close();
+      await events.close();
+      await pollQueue.obliterate({ force: true });
+      await pollQueue.close();
+    }
+  });
+});
+
+describe('pollSource under failure and concurrency', () => {
+  it('still queues classification when queuing failed after the save', async () => {
+    const { project, source, deps } = await setup(
+      returning([mention('delivery', 'moniepoint delivery failure')]),
+    );
+    const spy = vi
+      .spyOn(classifyQueue, 'addBulk')
+      .mockRejectedValueOnce(new Error('Redis unavailable'));
+    await expect(pollSource(deps, source.id)).rejects.toThrow(
+      'Redis unavailable',
+    );
+    spy.mockRestore();
+    await pollSource(deps, source.id);
+    expect(
+      (await queuedFor(project.id)).flatMap((job) => job.mentionIds),
+    ).toHaveLength(1);
+  });
+
+  it('renews its lease so a slow poll is never overlapped', async () => {
+    let finish: (cursor: string) => void = () => undefined;
+    const { source, deps } = await setup(
+      () =>
+        new Promise((resolve) => {
+          finish = (cursor) => {
+            resolve({ mentions: [], nextCursor: cursor, costUsd: 0 });
+          };
+        }),
+    );
+    deps.config = { ...deps.config, POLL_LOCK_SECONDS: 1 };
+    const first = pollSource(deps, source.id);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(await pollSource(deps, source.id)).toEqual({ status: 'locked' });
+    finish('older');
+    await first;
+  });
+
+  it('discards a poll that lost its lease instead of rewinding the cursor', async () => {
+    let finish: (cursor: string) => void = () => undefined;
+    let calls = 0;
+    const { source, deps } = await setup(() => {
+      calls += 1;
+      return calls === 1
+        ? new Promise((resolve) => {
+            finish = (cursor) => {
+              resolve({ mentions: [], nextCursor: cursor, costUsd: 0 });
+            };
+          })
+        : Promise.resolve({ mentions: [], nextCursor: 'newer', costUsd: 0 });
+    });
+    const first = pollSource(deps, source.id);
+    await vi.waitFor(() => {
+      expect(calls).toBe(1);
+    });
+    await redis.del(`poll-lock:${source.id}`);
+    expect(await pollSource(deps, source.id)).toMatchObject({
+      status: 'polled',
+    });
+    finish('older');
+    await expect(first).rejects.toThrow('lost its lease');
+    const [updated] = await db
+      .select()
+      .from(schema.sources)
+      .where(eq(schema.sources.id, source.id));
+    expect(updated?.cursor).toBe('newer');
+  });
+
+  it('elects exactly one original across concurrent sources', async () => {
+    const { project, source, deps } = await setup((context) =>
+      Promise.resolve({
+        mentions: [
+          mention(context.source.id, 'moniepoint concurrent duplicate'),
+        ],
+        nextCursor: 'next',
+        costUsd: 0,
+      }),
+    );
+    const [second] = await db
+      .insert(schema.sources)
+      .values({ projectId: project.id, type: 'fake', pollIntervalMinutes: 30 })
+      .returning();
+    if (!second) throw new Error('no second source');
+    await db.execute(
+      sql`create function test_pause() returns trigger language plpgsql as $$ begin perform pg_sleep(0.2); return new; end; $$`,
+    );
+    await db.execute(
+      sql`create trigger test_pause before insert on mentions for each row execute function test_pause()`,
+    );
+    try {
+      await Promise.all([
+        pollSource(deps, source.id),
+        pollSource(deps, second.id),
+      ]);
+      const saved = await db
+        .select()
+        .from(schema.mentions)
+        .where(eq(schema.mentions.projectId, project.id));
+      expect(saved).toHaveLength(2);
+      expect(saved.filter((row) => row.duplicateOf === null)).toHaveLength(1);
+    } finally {
+      await db.execute(sql`drop trigger test_pause on mentions`);
+      await db.execute(sql`drop function test_pause()`);
+    }
+  });
+});

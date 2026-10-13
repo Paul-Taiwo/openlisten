@@ -30,3 +30,4 @@ export {
   redditConfigFromEnv,
 } from './reddit.ts';
 export type { RedditConfig } from './reddit.ts';
+export { keywordMatcher } from './text.ts';

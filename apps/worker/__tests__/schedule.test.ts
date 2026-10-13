@@ -1,0 +1,92 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  createDb,
+  createRedis,
+  loadConfig,
+  runMigrations,
+  schema,
+  type Db,
+} from '@openlisten/core';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '@openlisten/core/testing';
+import { Queue } from 'bullmq';
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+import { syncSchedules } from '../src/schedule.ts';
+
+const config = loadConfig();
+const redis = createRedis(config.REDIS_URL);
+const now = new Date('2026-10-13T12:00:00Z');
+let testDb: TestDatabase;
+let db: Db;
+let queue: Queue;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+  queue = new Queue(`test-poll-${randomUUID()}`, { connection: redis });
+});
+
+afterAll(async () => {
+  await queue.obliterate({ force: true });
+  await queue.close();
+  await redis.quit();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+describe('syncSchedules', () => {
+  it('keeps one scheduler per enabled source across restarts', async () => {
+    const [project] = await db
+      .insert(schema.projects)
+      .values({ name: 'p', description: 'd' })
+      .returning();
+    if (!project) throw new Error('no project');
+    const [normal, surging, disabled] = await db
+      .insert(schema.sources)
+      .values([
+        { projectId: project.id, type: 'hn', pollIntervalMinutes: 30 },
+        {
+          projectId: project.id,
+          type: 'x',
+          pollIntervalMinutes: 30,
+          surgeUntil: new Date('2026-10-13T15:00:00Z'),
+        },
+        {
+          projectId: project.id,
+          type: 'rss',
+          pollIntervalMinutes: 60,
+          enabled: false,
+        },
+      ])
+      .returning();
+    if (!normal || !surging || !disabled) throw new Error('no sources');
+
+    await syncSchedules(db, queue, config, now);
+    await syncSchedules(db, queue, config, now);
+    const schedulers = await queue.getJobSchedulers();
+    expect(schedulers.map((s) => s.key).sort()).toEqual(
+      [`source:${normal.id}`, `source:${surging.id}`].sort(),
+    );
+    expect(
+      schedulers.find((s) => s.key === `source:${surging.id}`)?.every,
+    ).toBe(config.X_SURGE_POLL_INTERVAL_MINUTES * 60_000);
+    expect(schedulers.find((s) => s.key === `source:${normal.id}`)?.every).toBe(
+      30 * 60_000,
+    );
+
+    await db
+      .update(schema.sources)
+      .set({ enabled: false })
+      .where(eq(schema.sources.id, normal.id));
+    await syncSchedules(db, queue, config, now);
+    expect((await queue.getJobSchedulers()).map((s) => s.key)).toEqual([
+      `source:${surging.id}`,
+    ]);
+  });
+});

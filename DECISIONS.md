@@ -63,3 +63,11 @@
 ## 2026-10-13: Reddit search saturation
 
 - **Keep collected Reddit posts and advance at search saturation.** At 1000 results without reaching the lower bound, warn with keywords and the oldest fetched timestamp, return collected mentions and advance the poll snapshot. Reddit search cannot split by exact time to recover the gap; older matches in that window may be lost. Rejected: permanently stalling every subsequent poll on the same saturated window.
+
+## 2026-10-13: T6 worker
+
+- **Same-text mentions are all kept and classified once (Paul's call).** Every copy is saved; later copies point at the first through `mentions.duplicate_of`, and only first copies are queued for classification. T7 must copy the first copy's label, sentiment and summary onto its duplicates. Spike alerts count every copy, so copy-paste pile-ons stay visible. Rejected: dropping later copies (hides pile-ons), and dropping only same-author copies (one LLM call per copy).
+- **The content hash is SHA-256 of normalized text:** Unicode NFKC, lowercase, links removed (cross-posts carry different short links), whitespace collapsed.
+- **Classification is queued through an outbox.** `mentions.classify_queued_at` marks first copies already queued. A dispatcher queues every unmarked first copy and marks it in the same transaction, after each poll and on every schedule sync, so a failed enqueue or a crash is retried. Job IDs hash their mention IDs, so a retry does not queue the same batch twice; T7 must skip mentions already classified.
+- **First copies are elected under a lock.** Each save takes a Postgres advisory lock per (project, content hash), in sorted order, before looking for an original, so two sources saving the same text at once produce one original.
+- **Poll locks are renewed and fenced.** The per-source Redis lock is renewed every third of its lifetime while fetching. The save only commits if the source's cursor is still the one the poll started from, so a poll that lost its lock is rolled back instead of rewinding the cursor.

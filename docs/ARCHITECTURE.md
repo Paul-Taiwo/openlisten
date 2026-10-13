@@ -28,6 +28,8 @@ Postgres is the only supported database and the source of truth. Redis holds que
 | `alerts`      | `classify` after labels are saved                                        | routes engine (Slack, Discord, Linear, webhook), spike detector                | idempotent per (mention, route)                                           |
 | `briefs`      | repeatable daily and weekly jobs                                         | daily brief, weekly keyword suggestions                                        |                                                                           |
 
+Scheduling: the worker keeps one BullMQ job scheduler per enabled source (`source:<id>`, every `poll_interval_minutes`, or `X_SURGE_POLL_INTERVAL_MINUTES` while `surge_until` is in the future) and re-syncs them every `SCHEDULE_SYNC_SECONDS`, so restarts never duplicate them. A Redis lock per source (`poll-lock:<id>`) stops polls of one source overlapping. Each poll validates adapter output with `rawMentionSchema`, applies the keyword prefilter, saves mentions, the cursor and its `runs` row in one transaction, then queues classify jobs of `CLASSIFY_BATCH_SIZE`. Retries use exponential backoff; an exhausted budget is not retried.
+
 Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgres labels -> `alerts` -> outputs. The web app enqueues jobs (for example "poll now" or a cost preview) but never runs them.
 
 Redis also holds:
@@ -39,16 +41,16 @@ Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth
 
 ## Data model (Drizzle ORM, Postgres)
 
-| Table                 | Key columns                                                                                                                                                                  |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                                        |
-| `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                                     |
-| `mentions`            | id, project_id, source_id, source_type, external_id, url, author, text, created_at, content_hash, relevance, label, parent_label, sentiment, summary, handled, classified_at |
-| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                                             |
-| `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                                   |
-| `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                                               |
-| `briefs`              | id, project_id, date, body, sent_to                                                                                                                                          |
-| `keyword_suggestions` | id, project_id, term, group, est_monthly_cost, status (pending, accepted, dismissed)                                                                                         |
+| Table                 | Key columns                                                                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                                                      |
+| `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                                                   |
+| `mentions`            | id, project_id, source_id, source_type, external_id, url, author, text, created_at, content_hash, duplicate_of, relevance, label, parent_label, sentiment, summary, handled, classified_at |
+| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                                                           |
+| `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                                                 |
+| `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                                                             |
+| `briefs`              | id, project_id, date, body, sent_to                                                                                                                                                        |
+| `keyword_suggestions` | id, project_id, term, group, est_monthly_cost, status (pending, accepted, dismissed)                                                                                                       |
 
 Unique `(project_id, source_type, external_id)`: one post is stored once per project, even when several queries match it. `source_id` links to the source row that found it and is nulled if that source is deleted. Use `jsonb` for json columns and a GIN index on `to_tsvector('simple', text)` for `search_mentions`. `simple` does not stem, so Pidgin and other languages match the same way as English. The schema is in `packages/core/src/db/schema.ts`. `pnpm db:generate` writes migrations to `packages/core/drizzle/` with drizzle-kit, and the worker applies them on boot (see Deploy). `pnpm db:migrate` applies them by hand.
 
@@ -125,7 +127,7 @@ timestamps. Details in `packages/sources/README.md`.
 ## Classification pipeline
 
 1. Normalize to `Mention` (source, url, author, text, createdAt).
-2. Dedupe: unique on source + external_id, plus content hash for cross posts and copy-paste complaints.
+2. Dedupe: unique on project + source type + external_id. Mentions with the same content hash (normalized text, links removed) are all kept; later copies point at the first through `duplicate_of`, only the first is classified, and its labels are copied to the duplicates. Spike counts include every copy.
 3. Prefilter: keyword and negative keyword rules.
 4. Relevance: LLM scores 0 to 100 against the project description, batched 20 per call, strict JSON validated with zod. Post text is wrapped as untrusted data.
 5. Label: core labels plus active pack labels (with few-shot pack examples merged into the prompt), sentiment, one-line summary. Pack labels carry `parent_label`. Retry once on bad JSON, then mark unclassified.

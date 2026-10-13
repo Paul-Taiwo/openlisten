@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -61,6 +62,10 @@ export const mentions = pgTable(
     summary: text(),
     handled: boolean().notNull().default(false),
     classifiedAt: timestamp({ withTimezone: true }),
+    duplicateOf: uuid().references((): AnyPgColumn => mentions.id, {
+      onDelete: 'set null',
+    }),
+    classifyQueuedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique('mentions_project_source_external_unique').on(
@@ -68,6 +73,7 @@ export const mentions = pgTable(
       t.sourceType,
       t.externalId,
     ),
+    index('mentions_project_content_hash').on(t.projectId, t.contentHash),
     index('mentions_text_search').using(
       'gin',
       sql`to_tsvector('simple', ${t.text})`,
@@ -162,3 +168,5 @@ export const keywordSuggestions = pgTable(
 
 export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
+export type Project = typeof projects.$inferSelect;
+export type Source = typeof sources.$inferSelect;
