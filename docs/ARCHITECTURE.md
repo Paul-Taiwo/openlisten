@@ -263,3 +263,15 @@ Missing/blank GitHub or Bluesky credentials leave those sources off. All HTTP
 responses and source configuration are validated with zod. API credentials are
 never part of URLs or error messages. Tests use synthetic fixtures and mocked
 fetch (plus an injected GitHub sleep), not live services.
+
+## Region pack loading (T6b)
+
+Core exports `regionPackSchema`, `RegionPack`, and `loadPacks(codes, dir?)`.
+The loader validates strict YAML, folder IDs, core parent labels and example
+references, resolves optional pack-local watchlist files, rejects escaping
+symlinks/paths, and checks label collisions across active packs. Consumers get
+resolved watchlist maps. Worker startup loads `REGION_PACKS` and passes the same
+objects to source adapters and classification. See [region-packs.md](region-packs.md)
+for all field constraints and offline/paid validation commands. The paid handle
+checker uses the existing project's BudgetGuard and configured user-read price;
+normal CI only runs the offline `packs:validate` command.

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   loadConfig,
+  loadPacks,
   BudgetExceededError,
   rawMentionSchema,
   type BudgetGuard,
@@ -72,7 +73,7 @@ function memoryCache() {
   return { cache, set };
 }
 describe('X adapter', () => {
-  it('builds literal OR queries with own-author/negative exclusions and pack language override', () => {
+  it('builds literal OR queries with own-author/negative exclusions and pack language override', async () => {
     const { input } = setup();
     const config = { ...input.config, ownHandle: 'owner', languages: ['en'] };
     expect(buildXQuery({ ...input, config })).toBe(
@@ -82,7 +83,7 @@ describe('X adapter', () => {
       buildXQuery({
         ...input,
         config,
-        packs: [{ x_query: { lang_filter: 'none' } }],
+        packs: await loadPacks(['ng']),
       }),
     ).not.toContain('lang:');
     expect(() =>

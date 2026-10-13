@@ -8,6 +8,7 @@ import {
   MIN_POLL_INTERVAL_MINUTES,
   MAX_POLL_INTERVAL_MINUTES,
   type Config,
+  type RegionPack,
   type BudgetGuard,
   type RawMention,
 } from '@openlisten/core';
@@ -70,9 +71,7 @@ export function xConfigFromEnv(
     previewCacheTtlSeconds: env.X_PREVIEW_CACHE_TTL_SECONDS,
   });
 }
-export interface XRegionPack {
-  x_query?: { lang_filter: 'none' | string[] };
-}
+export type XRegionPack = RegionPack;
 type XInput = FetchInput<XConfig, XRegionPack, BudgetGuard>;
 const responseSchema = z.object({
   data: z
@@ -150,9 +149,7 @@ export function buildXQuery(input: XInput): string {
   const terms = [`(${keywords.map(literal).join(' OR ')})`, '-is:retweet'];
   if (config.ownHandle) terms.push(`-from:${config.ownHandle}`);
   terms.push(...negativeKeywords.map((term) => `-${literal(term)}`));
-  const filters = packs.flatMap((pack) =>
-    pack.x_query ? [pack.x_query.lang_filter] : [],
-  );
+  const filters = packs.map((pack) => pack.x_query.lang_filter);
   if (!filters.includes('none')) {
     const languages = [
       ...new Set([
@@ -161,9 +158,7 @@ export function buildXQuery(input: XInput): string {
       ]),
     ];
     if (languages.length)
-      terms.push(
-        `(${languages.map((lang) => `lang:${languageSchema.parse(lang)}`).join(' OR ')})`,
-      );
+      terms.push(`(${languages.map((lang) => `lang:${lang}`).join(' OR ')})`);
   }
   return z
     .string()

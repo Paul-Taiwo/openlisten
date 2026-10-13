@@ -1,6 +1,6 @@
 # Openlisten region pack: Nigeria (draft)
 # Examples are fake or paraphrased, never real users' posts.
-# Watchlist handles were checked live on X on 13 Oct 2026. CI re-checks them.
+# Watchlist handles were checked live on X on 13 Oct 2026. Re-check them with pnpm packs:check-handles (manual or scheduled).
 id: ng
 name: Nigeria
 version: 0.1.0
