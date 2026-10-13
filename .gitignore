@@ -1,0 +1,40 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+.next/
+next-env.d.ts
+out/
+dist/
+build/
+*.tsbuildinfo
+coverage/
+.turbo/
+
+# env and secrets
+.env
+.env.*
+!.env.example
+
+# data
+data/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+
+# logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS and editors
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# agent working notes (conversations, thinking, scratch)
+docs/agents/

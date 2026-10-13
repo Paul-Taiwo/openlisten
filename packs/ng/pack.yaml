@@ -1,0 +1,96 @@
+# Openlisten region pack: Nigeria (draft)
+# Examples are fake or paraphrased, never real users' posts.
+# Watchlist handles were checked live on X on 13 Oct 2026. CI re-checks them.
+id: ng
+name: Nigeria
+version: 0.1.0
+maintainers: [Paul-Taiwo] # replace with real maintainer
+languages: [en, pcm] # pcm = Nigerian Pidgin
+
+x_query:
+  lang_filter: none # Pidgin is often tagged en or und by X
+
+labels:
+  - id: double_debit
+    parent: complaint
+    description: Customer says they were charged twice for one transaction
+  - id: failed_transfer
+    parent: complaint
+    description: Transfer failed or did not arrive, money may be stuck
+  - id: pending_transaction
+    parent: complaint
+    description: Transaction stuck on pending
+  - id: network_ussd
+    parent: complaint
+    description: Network, data, airtime or USSD code problems
+  - id: unresponsive_support
+    parent: complaint
+    description: Customer care not replying or not helping
+
+classifier_examples:
+  - text: 'this app don debit me twice, una no go refund?'
+    label: double_debit
+    sentiment: angry
+  - text: 'Opay wahala again, transfer don hang since morning'
+    label: failed_transfer
+    sentiment: angry
+  - text: 'e no dey work. *xxx# just dey show error'
+    label: network_ussd
+    sentiment: negative
+  - text: 'I don call una customer care 5 times, nobody pick'
+    label: unresponsive_support
+    sentiment: angry
+  - text: 'my money still dey pending since yesterday abeg'
+    label: pending_transaction
+    sentiment: negative
+  - text: 'Kuda app sweet die, transfer land sharp sharp'
+    label: praise
+    sentiment: positive
+
+complaint_phrases:
+  - 'una app'
+  - 'e no dey work'
+  - 'debit me'
+  - 'reverse my money'
+  - 'pending since'
+  - 'abeg'
+  - 'wahala'
+  - 'scam'
+
+nicknames:
+  - { brand: GTBank, nickname: GTB }
+  - { brand: Moniepoint, nickname: Monie }
+  - { brand: Globacom, nickname: Glo }
+
+watchlists:
+  fintech:
+    - { brand: Moniepoint, handle: moniepoint }
+    - { brand: OPay, handle: OPay_NG }
+    - { brand: PalmPay, handle: palmpay_ng }
+    - { brand: Kuda, handle: kudabank }
+    - { brand: Paystack, handle: paystack }
+    - { brand: Flutterwave, handle: flutterwave }
+    - { brand: PiggyVest, handle: piggyvest }
+  telco:
+    - { brand: MTN Nigeria, handle: MTNNG }
+    - { brand: Airtel Nigeria, handle: AirtelNigeria } # old @Airtel_Ng is suspended
+    - { brand: Glo, handle: GloWorld }
+    - { brand: 9mobile, handle: 9mobileng }
+  bank:
+    - { brand: GTBank, handle: gtbank }
+    - { brand: Access Bank, handle: AccessBankPlc }
+    - { brand: Zenith Bank, handle: ZenithBank }
+    - { brand: First Bank, handle: FirstBankngr }
+    - { brand: UBA, handle: UBAGroup }
+    - { brand: FCMB, handle: MyFCMB }
+  # Founder and CEO handles: not shipped yet. Each entry needs a source link
+  # (company site or official post) confirming the handle. Good first issue.
+  founders: []
+
+spike_alerts:
+  window_minutes: 60
+  min_mentions: 30 # and at least baseline_multiplier x normal hourly rate
+  baseline_multiplier: 3
+  baseline_days: 7
+  ceo_tag_weight: 3 # posts tagging a watched founder count triple
+  surge_hours: 3

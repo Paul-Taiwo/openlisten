@@ -1,0 +1,179 @@
+# Architecture (v1)
+
+Small on purpose: one TypeScript monorepo, four services (app, worker, Postgres, Redis), one `docker compose up`.
+
+## Components
+
+```
+apps/web          Next.js UI (setup wizard, feed, briefs, budget, suggestions)
+apps/worker       BullMQ workers + repeatable jobs on Redis; polls sources,
+                  classifies, routes alerts, spike checks, daily brief,
+                  weekly keyword suggestions
+packages/core     types, Drizzle schema, pipeline, dedupe, budgets, pack loader
+packages/sources  one adapter per file: x, hn, github, bluesky, rss, lobsters, reddit
+packages/llm      provider interface: openai, anthropic, ollama (OpenAI-compatible URL)
+packages/outputs  slack, discord, linear, webhook (HMAC), email (SMTP)
+packages/mcp      MCP server (stdio + streamable HTTP) over the same Postgres DB
+packs/            region packs (YAML), validated at boot and in CI
+```
+
+Postgres is the only supported database and the source of truth. Redis holds queues, caches and fast counters; losing Redis loses no data, only in-flight jobs, which are re-scheduled on boot. SQLite is not planned.
+
+## Queues and data flow (BullMQ on Redis)
+
+| Queue         | Producer                                                                 | Job                                                                            | Notes                                                                     |
+| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| `poll-source` | repeatable job per source, interval from config (surge mode shortens it) | fetch new posts since cursor, prefilter, dedupe, insert mentions, write `runs` | jobId per source so polls never overlap; concurrency limited per provider |
+| `classify`    | `poll-source` after insert                                               | `classifyBatch` on up to 20 unclassified mentions                              | retries with backoff; LLM budget checked first                            |
+| `alerts`      | `classify` after labels are saved                                        | routes engine (Slack, Discord, Linear, webhook), spike detector                | idempotent per (mention, route)                                           |
+| `briefs`      | repeatable daily and weekly jobs                                         | daily brief, weekly keyword suggestions                                        |                                                                           |
+
+Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgres labels -> `alerts` -> outputs. The web app enqueues jobs (for example "poll now" or a cost preview) but never runs them.
+
+Redis also holds:
+
+- **Budget and rate limit counters:** per project and month (`budget:{project}:{provider}:{yyyy-mm}`), updated with atomic `INCRBYFLOAT` as a fast pre-check before paid requests. Actual spend is written to Postgres `budgets`, which wins on any mismatch; counters are rebuilt from Postgres on boot.
+- **Caches with TTL:** X cost previews, X user lookups for watchlists and onboarding, keyword suggestion results.
+
+Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth is a single admin password from env. Optional later: push facts to One Brain.
+
+## Data model (Drizzle ORM, Postgres)
+
+| Table                 | Key columns                                                                                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                        |
+| `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                     |
+| `mentions`            | id, project_id, source, external_id, url, author, text, created_at, content_hash, relevance, label, parent_label, sentiment, summary, handled, classified_at |
+| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                             |
+| `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                   |
+| `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                               |
+| `briefs`              | id, project_id, date, body, sent_to                                                                                                                          |
+| `keyword_suggestions` | id, project_id, term, group, est_monthly_cost, status (pending, accepted, dismissed)                                                                         |
+
+Unique `(source, external_id)`. Use `jsonb` for json columns and Postgres full text search (`tsvector` on `mentions.text`) for `search_mentions`. Migrations (drizzle-kit) run on boot. Job state lives in Redis (BullMQ), not in a table.
+
+## Source adapter interface
+
+```ts
+interface SourceAdapter<Config> {
+  type: string; // "x", "hn", ...
+  configSchema: ZodSchema<Config>;
+  fetchSince(input: {
+    config: Config;
+    cursor: string | null;
+    keywords: string[];
+    negativeKeywords: string[];
+    packs: RegionPack[];
+    budget?: BudgetGuard; // paid sources must call budget.check() first
+  }): Promise<{
+    mentions: RawMention[];
+    nextCursor: string | null;
+    costUsd: number;
+  }>;
+}
+```
+
+Adding a source is one file plus a fixture test.
+
+## Classification pipeline
+
+1. Normalize to `Mention` (source, url, author, text, createdAt).
+2. Dedupe: unique on source + external_id, plus content hash for cross posts and copy-paste complaints.
+3. Prefilter: keyword and negative keyword rules.
+4. Relevance: LLM scores 0 to 100 against the project description, batched 20 per call, strict JSON validated with zod. Post text is wrapped as untrusted data.
+5. Label: core labels plus active pack labels (with few-shot pack examples merged into the prompt), sentiment, one-line summary. Pack labels carry `parent_label`. Retry once on bad JSON, then mark unclassified.
+6. Spike check (see below).
+7. Route: match rules, send to outputs. Linear dedupes by mention URL.
+
+LLM token spend is tracked against the `llm` budget.
+
+## X cost control design
+
+- **Query builder:** OR-joined keywords and handles, `-is:retweet`, `-from:<own handle>`, lang filter from pack (Nigeria: none). Example: `("Moniepoint" OR @moniepoint OR "monie point") -is:retweet -from:moniepoint`.
+- **Incremental:** store newest post id per query as cursor, request with `since_id`.
+- **No extra user reads:** use `expansions=author_id` in search instead of user lookups ($0.010 each).
+- **Dedupe** in our DB even though X dedupes per UTC day (soft guarantee).
+- **BudgetGuard:** before each request, worst case = `max_results x X_PRICE_PER_POST_READ`. Refuse if `spent + worst_case > cap`. After the call, record actual cost per query. Warn at 80% (Slack/email), stop at 100%.
+- **Meter:** `getSpend(project)` returns spent, cap, per query breakdown and month-end projection.
+- **Polling:** per query interval 5 minutes to daily, default 30. Surge mode polls every 5 minutes for `surge_hours`, still under the cap.
+- **Preview:** setup runs a small sample search and extrapolates a monthly estimate before saving.
+- **Prices in config,** never code. Users are told to also set X's console spending limit.
+- **No unofficial scrapers,** ever.
+
+## Spike detection
+
+Mentions per hour per project vs a `baseline_days` average. Posts tagging a watched founder count `ceo_tag_weight` times. Over `min_mentions` and `baseline_multiplier x` baseline in `window_minutes`: urgent alert (top posts, counts by label, spend impact) and surge mode.
+
+## Region pack format
+
+Location: `packs/<code>/pack.yaml`. Validated by a zod schema at boot and with `pnpm packs:validate` in CI. Data only.
+
+| Field                   | Type                                                                                                | Notes                                |
+| ----------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `id`                    | string                                                                                              | Region code, matches folder          |
+| `name`                  | string                                                                                              |                                      |
+| `version`               | semver                                                                                              |                                      |
+| `maintainers`           | string[]                                                                                            | GitHub usernames                     |
+| `languages`             | string[]                                                                                            | ISO codes, `pcm` for Nigerian Pidgin |
+| `x_query.lang_filter`   | `none` or ISO code list                                                                             |                                      |
+| `labels[]`              | `{ id, parent, description }`                                                                       | `parent` must be a core label        |
+| `classifier_examples[]` | `{ text, label, sentiment }`                                                                        | Fake or paraphrased only             |
+| `complaint_phrases`     | string[]                                                                                            | Onboarding suggestions               |
+| `nicknames[]`           | `{ brand, nickname }`                                                                               | Onboarding suggestions               |
+| `watchlists`            | map of group to `{ brand, handle }[]`, or a filename                                                | Handles without `@`, verified        |
+| `spike_alerts`          | `{ window_minutes, min_mentions, baseline_multiplier, baseline_days, ceo_tag_weight, surge_hours }` |                                      |
+
+Example (trimmed, full file in `packs/ng/pack.yaml`):
+
+```yaml
+id: ng
+name: Nigeria
+version: 0.1.0
+languages: [en, pcm]
+x_query:
+  lang_filter: none
+labels:
+  - id: double_debit
+    parent: complaint
+    description: Customer says they were charged twice for one transaction
+classifier_examples:
+  - text: 'this app don debit me twice, una no go refund?'
+    label: double_debit
+    sentiment: angry
+complaint_phrases: ['una app', 'e no dey work', 'debit me']
+watchlists:
+  fintech:
+    - { brand: Moniepoint, handle: moniepoint }
+spike_alerts:
+  window_minutes: 60
+  min_mentions: 30
+  baseline_multiplier: 3
+  baseline_days: 7
+  ceo_tag_weight: 3
+  surge_hours: 3
+```
+
+A script (`pnpm packs:check-handles`) re-checks every watchlist handle with an X user lookup (a few cents) and fails on missing or suspended ones. Run manually or in a scheduled CI job with a maintainer key, never in PR CI.
+
+## MCP server tools
+
+| Tool                               | Input                                  | Output                                             |
+| ---------------------------------- | -------------------------------------- | -------------------------------------------------- |
+| `search_mentions`                  | query, label?, source?, since?, limit? | mentions with url, label, relevance, summary       |
+| `get_brief`                        | date? (default today)                  | brief text and links                               |
+| `list_leads`                       | min_relevance? (default 70), since?    | lead mentions                                      |
+| `mark_handled`                     | id                                     | ok                                                 |
+| `create_linear_issue_from_mention` | mention_id, team_id?                   | Linear issue url (skips if one exists for the URL) |
+
+Transports: stdio (local agents) and streamable HTTP with `MCP_BEARER_TOKEN`. Published later as its own npm package.
+
+## Deploy
+
+One Dockerfile building one image used by two services. `docker-compose.yml` runs:
+
+- `app`: Next.js web UI and MCP HTTP endpoint, port 3000.
+- `worker`: BullMQ workers and schedulers, same image, different command.
+- `postgres`: Postgres 16 with a named volume, healthcheck.
+- `redis`: Redis 7 with AOF persistence and a named volume, healthcheck.
+
+`app` and `worker` wait for healthy `postgres` and `redis`, read `DATABASE_URL` and `REDIS_URL`, and run migrations on boot (worker only, guarded by an advisory lock).

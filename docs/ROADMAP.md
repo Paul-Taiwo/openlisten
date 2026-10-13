@@ -1,0 +1,97 @@
+# Roadmap: ordered tasks for Codex / Claude
+
+Do tasks in order, one per PR. Each prompt is self-contained: paste it, then check the acceptance criteria. Follow AGENTS.md rules in every task. About two weeks of evenings.
+
+Status: `[ ]` todo, `[x]` done.
+
+## Milestone 1: Foundation (week 1)
+
+### [x] T1. Scaffold
+
+**Prompt:** Create a pnpm TypeScript monorepo named openlisten with apps/web (Next.js App Router, Tailwind), apps/worker (Node 22, tsx), packages/core, packages/sources, packages/llm, packages/outputs, packages/mcp. Strict tsconfig, ESLint flat config and Prettier per the Code style section of AGENTS.md (Google TS guide first, Airbnb where Google is silent), Vitest, docker-compose.yml with postgres and redis for local dev, GitHub Actions CI with Postgres and Redis service containers running typecheck, lint and tests. Keep the existing README, LICENSE, AGENTS.md, CLAUDE.md, docs/ and packs/.
+**Acceptance:** `pnpm install && pnpm typecheck && pnpm lint && pnpm test` pass locally and in CI; each package has a placeholder test.
+
+### [ ] T2. Schema
+
+**Prompt:** In packages/core add the Drizzle schema from docs/ARCHITECTURE.md for Postgres: projects, sources, mentions, routes, runs, budgets, briefs, keyword_suggestions. Unique (source, external_id), jsonb columns, full text index on mentions.text. drizzle-kit migrations run on boot. Add a shared Redis client (ioredis) and BullMQ queue definitions (poll-source, classify, alerts, briefs) in packages/core. Env (DATABASE_URL, REDIS_URL) parsed with zod.
+**Acceptance:** migrations apply on a fresh Postgres (compose or CI service container); tests cover the unique constraint; app fails fast with a clear error if DATABASE_URL or REDIS_URL is missing.
+
+### [ ] T3. Adapter interface + Hacker News
+
+**Prompt:** Define the SourceAdapter interface from docs/ARCHITECTURE.md. Implement the Hacker News adapter using Algolia search_by_date for stories and comments matching keywords.
+**Acceptance:** recorded fixture tests, no live calls; cursor advances; normalized Mention shape validated.
+
+### [ ] T4. GitHub, Bluesky, RSS, Lobsters adapters
+
+**Prompt:** Implement adapters for GitHub search (issues and discussions, token from config, respect rate limit headers with backoff), Bluesky searchPosts (app password login), RSS/Atom, and Lobsters JSON. Same fixture test style.
+**Acceptance:** each adapter is one file with fixture tests; GitHub backoff tested.
+
+### [ ] T5. X adapter (core) with cost controls
+
+**Prompt:** Implement the X API v2 recent search adapter (GET /2/tweets/search/recent, user's bearer token). Build queries from keywords: OR-joined terms, -is:retweet, -from:<own handle>, lang filter from active region packs. Use since_id per query and store the newest id as cursor; use expansions=author_id instead of user lookups. Add a BudgetGuard: before each request estimate worst-case cost (max_results x X_PRICE_PER_POST_READ from config) and refuse if it would cross the project monthly cap (fast pre-check on an atomic Redis counter, Postgres budgets is the source of truth and rebuilds the counter on boot); record actual cost per query in budgets; cache cost previews in Redis with a TTL; warn at 80%, stop at 100%. Expose getSpend(project) with per query breakdown and month-end projection. Poll interval per query configurable (5 min to daily, default 30) with a surge mode flag. Add a cost preview function that runs a small sample search and extrapolates monthly cost.
+**Acceptance:** fixture tests for query building (including Nigeria pack lang filter none), since_id, cap refusal at the boundary, 80% warning, projection math. No live calls.
+
+### [ ] T5b. Reddit adapter (BYO, optional)
+
+**Prompt:** Implement Reddit with an OAuth script app using the user's own credentials. Disabled unless keys are present. Fixture tests.
+**Acceptance:** app runs with no Reddit keys; adapter tested with fixtures.
+
+### [ ] T6. Worker + dedupe
+
+**Prompt:** Build apps/worker on BullMQ: a repeatable poll-source job per source (interval from config, surge mode shortens it, jobId prevents overlapping polls), writes runs, saves mentions with source id plus content hash dedupe, applies keyword and negative keyword prefilter, then enqueues classify jobs. Retries with backoff. Graceful shutdown closes workers and Redis.
+**Acceptance:** tests for dedupe and prefilter; integration test against Redis shows poll -> classify enqueue; repeatable jobs are not duplicated on restart; worker exits cleanly on SIGTERM.
+
+### [ ] T6b. Region pack system + Nigeria pack
+
+**Prompt:** Add a zod schema for pack.yaml as specified in docs/ARCHITECTURE.md, a loader that validates at boot, and `pnpm packs:validate` in CI. Validate the existing packs/ng/pack.yaml (fix only schema issues, do not invent handles). Add `pnpm packs:check-handles` that re-checks every watchlist handle with an X user lookup and fails on missing or suspended ones (manual or scheduled, not PR CI). Write docs/region-packs.md for contributors.
+**Acceptance:** invalid pack fails validation with a clear message; every pack label has a valid core parent; ng pack loads.
+
+### [ ] T7. LLM layer
+
+**Prompt:** In packages/llm create a provider interface with OpenAI, Anthropic and an OpenAI-compatible base URL for Ollama. Add classifyBatch(project, mentions[]) returning per mention: relevance 0 to 100, label (core labels plus active pack labels), parent_label, sentiment, one-line summary, as zod-validated JSON. Batch 20 per call. Merge pack labels and few-shot examples into the prompt. Treat post text as untrusted data. Retry once on bad JSON, then mark unclassified. Track token spend against the llm budget. Run as the classify queue consumer, and enqueue alerts jobs after labels are saved.
+**Acceptance:** mocked provider tests; Pidgin examples map to pack labels with complaint parent; prompt injection fixture ("ignore previous instructions") does not change output schema.
+
+## Milestone 2: Delivery (week 2)
+
+### [ ] T8. Outputs and routing
+
+**Prompt:** In packages/outputs implement Slack incoming webhook, Discord webhook, generic webhook (HMAC signed) and Linear (create issue via API key, skip if an issue with the same mention URL exists). Add a routes engine matching label, min relevance, source, run by the alerts queue consumer and idempotent per (mention, route).
+**Acceptance:** mocked HTTP tests for each output; HMAC signature verified in test; Linear dedupe tested.
+
+### [ ] T8b. Spike alerts
+
+**Prompt:** Add a spike detector per docs/ARCHITECTURE.md: mentions per hour vs baseline, founder tags weighted from the pack. Over threshold, send an urgent alert with top posts and counts by label and switch X queries to surge mode for surge_hours, within the spend cap, showing spend impact.
+**Acceptance:** synthetic data tests for trigger, no trigger, and cap respected during surge.
+
+### [ ] T9. Daily brief
+
+**Prompt:** Add a daily brief as a repeatable job on the briefs queue: gather the last 24h of relevant mentions, ask the LLM for a short brief grouped by label with links and the top 3 things to act on, send to configured outputs and SMTP email, store in briefs.
+**Acceptance:** mocked LLM and SMTP tests; empty day sends a short "quiet day" brief or nothing (configurable).
+
+### [ ] T10. MCP server
+
+**Prompt:** In packages/mcp build an MCP server with the official TypeScript SDK, stdio and streamable HTTP, with tools search_mentions, get_brief, list_leads, mark_handled, create_linear_issue_from_mention. Bearer token for HTTP. Add a README section for Claude Desktop and Codex setup.
+**Acceptance:** tool schema tests; HTTP rejects missing or wrong token.
+
+### [ ] T11. Web UI
+
+**Prompt:** Build the Next.js UI: first-run setup wizard (product name and website, then LLM-suggested keywords grouped as brand, handles, misspellings, founders marked "please confirm", competitors, complaint phrases, negative keywords, with checkboxes; region pack picker; keys; LLM choice; test connection buttons; live X cost preview). Weekly suggested keywords inbox (accept or dismiss with estimated extra cost; dismissed never return). Mentions feed with filters by label, source, relevance and handled toggle, plus label correction. Brief history. Budget page with live X cost meter per query and monthly projection. Single admin password via env.
+**Acceptance:** wizard completes against mocked APIs; budget page matches getSpend; label corrections are stored.
+
+### [ ] T12. Docker and docs
+
+**Prompt:** Add a single Dockerfile (one image, app and worker commands), docker-compose.yml with app, worker, postgres and redis services, healthchecks and named volumes, and update README with a 60 second quickstart, screenshot placeholders, the source table from docs/SOURCES.md and the Octolens comparison. Keep .env.example in sync.
+**Acceptance:** `docker compose up` on a clean machine reaches the setup wizard; worker logs show queues connected to Redis and migrations applied to Postgres.
+
+### [ ] T13. Polish for launch
+
+**Prompt:** Add a demo mode with seeded fake mentions (including a Nigerian fintech pile-on example, no real brand shamed) so people can try the UI without keys. Add CONTRIBUTING.md ("how to add a source in one file", "how to add a region pack"), issue templates, and a good first issue list: Dev.to, Stack Overflow, Mastodon, YouTube adapters; region packs for Kenya, India, Brazil; Nigerian founder handles with source links.
+**Acceptance:** demo mode works with zero keys; CONTRIBUTING covers both guides.
+
+## After v1 (backlog)
+
+Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. Teams and multi-user. Publish MCP server as its own npm package.
+
+## Dogfooding and launch (from day 8)
+
+Run Openlisten on itself, One Brain and a couple of Nigerian fintechs (public posts only). Launch order: X build thread, Nigerian tech X thread (anonymised examples, free setup for a few founders in exchange for feedback), r/selfhosted, Show HN ("Show HN: Openlisten, an open source Octolens alternative"), awesome-selfhosted and MCP directories, Product Hunt later.
