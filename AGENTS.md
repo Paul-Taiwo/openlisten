@@ -64,6 +64,10 @@ Tooling:
 - Prettier for formatting (via `eslint-config-prettier` so ESLint does not fight it): single quotes, semicolons, trailing commas, 2 spaces, 80 columns, matching the Google guide.
 - `pnpm lint` runs ESLint and `prettier --check`; `pnpm format` writes.
 
+### One export per file
+
+Each package keeps its shared definitions in three files: `constants.ts` (constants), `types.ts` (interfaces and types, including `z.infer` types) and `schemas.ts` (zod schemas). Every other module exports exactly one thing: one function, one class or one factory. A package's `index.ts` only re-exports. Tests live in `__tests__/` and are exempt.
+
 ### No defensive runtime type checks
 
 Trust the TypeScript types. Do not add `typeof`, `instanceof`, `Array.isArray`, or similar runtime checks on values that are already typed, and do not write defensive guards "just in case". Validate only at real trust boundaries (incoming HTTP requests, external API responses, env vars, pack.yaml files), and do it once with a schema (zod) at that boundary. Everything inside the boundary uses the inferred types directly.

@@ -94,3 +94,7 @@
 ## 2026-10-13: TypeScript settings
 
 - **`exactOptionalPropertyTypes` is off (Paul's call).** With it on, passing a possibly-undefined value to an optional field needed `...(x === undefined ? {} : { x })`; it had caught no bugs. Everything else in `strict`, plus `noUncheckedIndexedAccess`, stays on. Write `field: value` directly.
+
+## 2026-10-13: File layout
+
+- **One export per file (Paul's call).** Each package has `constants.ts`, `types.ts` (interfaces and `z.infer` types) and `schemas.ts` (zod schemas); every other module exports exactly one function, class or factory; `index.ts` only re-exports. Applied to the whole repo in one behaviour-free refactor commit after T6b and T7 merge, reviewed by Codex. Rejected: applying it to `packages/llm` only, or refactoring before T7 merged.
