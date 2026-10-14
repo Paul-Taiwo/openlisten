@@ -4,9 +4,8 @@ import { createDb, type Db } from '@openlisten/core';
 
 import { serverConfig } from './serverConfig.ts';
 
-let db: Db | undefined;
-
 export function serverDb(): Db {
-  db ??= createDb(serverConfig().DATABASE_URL);
-  return db;
+  globalThis.openlistenClients ??= {};
+  globalThis.openlistenClients.db ??= createDb(serverConfig().DATABASE_URL);
+  return globalThis.openlistenClients.db;
 }

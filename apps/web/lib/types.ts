@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type {
   BudgetProvider,
   CoreLabel,
+  createRedis,
   Db,
   Sentiment,
 } from '@openlisten/core';
@@ -231,3 +232,8 @@ export type CheckOutcome = 'ok' | 'failed' | 'missing' | 'invalid' | 'busy';
 
 export type ResetSettingsOutcome =
   'ok' | 'password' | 'no-key' | 'not-needed' | 'conflict';
+
+declare global {
+  var openlistenClients:
+    { db?: Db; redis?: ReturnType<typeof createRedis> } | undefined;
+}
