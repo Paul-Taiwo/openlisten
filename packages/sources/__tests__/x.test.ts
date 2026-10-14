@@ -15,6 +15,8 @@ import { xConfigFromEnv } from '../src/x/xConfigFromEnv.ts';
 import { xPollIntervalMinutes } from '../src/x/xPollIntervalMinutes.ts';
 import fixture from './fixtures/x.json';
 
+const clock = () => new Date('2026-10-14T12:00:00Z');
+
 function setup() {
   const settle = vi.fn().mockResolvedValue({
     capUsd: 1,
@@ -91,7 +93,7 @@ describe('X adapter', () => {
   });
   it('uses official search, author expansions and bigint-safe newest cursor', async () => {
     const { input, fetch, reserve, settle } = setup();
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: '2000000000000000000',
     });
@@ -131,7 +133,7 @@ describe('X adapter', () => {
         }),
       ),
     );
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: '1999999999999999999',
     });
@@ -143,7 +145,7 @@ describe('X adapter', () => {
   });
   it('does not make a paid call without a guard or after cap refusal', async () => {
     const { input, fetch, reserve } = setup();
-    const adapter = createXAdapter({ fetch });
+    const adapter = createXAdapter({ fetch, now: clock });
     const { budget, ...unguarded } = input;
     expect(budget.reserve).toBe(reserve);
     await expect(adapter.fetchSince(unguarded)).rejects.toThrow('BudgetGuard');
@@ -155,7 +157,7 @@ describe('X adapter', () => {
   });
   it('settles ambiguous network/parse failures at worst case and releases definite errors', async () => {
     const { input, fetch, settle, release } = setup();
-    const adapter = createXAdapter({ fetch });
+    const adapter = createXAdapter({ fetch, now: clock });
     fetch.mockRejectedValueOnce(new Error('secret token'));
     await expect(adapter.fetchSince(input)).rejects.toThrow('worst-case');
     fetch.mockResolvedValueOnce(new Response('not JSON'));
@@ -189,7 +191,7 @@ describe('X adapter', () => {
             status: 503,
           }),
         );
-      const adapter = createXAdapter({ fetch });
+      const adapter = createXAdapter({ fetch, now: clock });
       const first = await adapter.fetchSince({
         ...input,
         cursor: '1999999999999999999',
@@ -253,7 +255,7 @@ describe('X adapter', () => {
     reserve
       .mockResolvedValueOnce({ settle, release })
       .mockRejectedValueOnce(new BudgetExceededError('x', 1));
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: JSON.stringify({
         sinceId: '1999999999999999999',
@@ -276,7 +278,9 @@ describe('X adapter', () => {
       ),
     );
     fetch.mockRejectedValueOnce(new Error('timeout'));
-    const result = await createXAdapter({ fetch }).fetchSince(input);
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince(
+      input,
+    );
     expect(result.mentions).toHaveLength(2);
     expect(result.costUsd).toBeCloseTo(0.51);
     expect(JSON.parse(result.nextCursor ?? '')).toHaveProperty(
@@ -317,7 +321,7 @@ describe('X adapter', () => {
         ),
       ),
     );
-    const adapter = createXAdapter({ fetch, cache });
+    const adapter = createXAdapter({ fetch, cache, now: clock });
     expect((await adapter.preview(input)).lowerBound).toBe(true);
     await adapter.preview({
       ...input,
@@ -337,17 +341,17 @@ describe('X adapter', () => {
           resolveResponse = resolve;
         }),
     );
-    const first = createXAdapter({ fetch, cache }).preview(input);
+    const first = createXAdapter({ fetch, cache, now: clock }).preview(input);
     await vi.waitFor(() => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
     await expect(
-      createXAdapter({ fetch, cache }).preview(input),
+      createXAdapter({ fetch, cache, now: clock }).preview(input),
     ).rejects.toThrow('already running');
     resolveResponse(new Response('malformed'));
     await expect(first).rejects.toThrow('worst-case');
     await expect(
-      createXAdapter({ fetch, cache }).preview(input),
+      createXAdapter({ fetch, cache, now: clock }).preview(input),
     ).resolves.toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -362,7 +366,9 @@ describe('X adapter', () => {
         }),
       ),
     );
-    const result = await createXAdapter({ fetch }).fetchSince(input);
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince(
+      input,
+    );
     expect(result.mentions).toHaveLength(2);
     expect(result.mentions.every((mention) => mention.author === null)).toBe(
       true,
@@ -407,7 +413,7 @@ describe('X adapter', () => {
     const cause = new Error('connection reset');
     fetch.mockRejectedValueOnce(cause);
     await expect(
-      createXAdapter({ fetch }).fetchSince(input),
+      createXAdapter({ fetch, now: clock }).fetchSince(input),
     ).rejects.toHaveProperty('cause', cause);
   });
   it('maps central settings and disables X without a credential', () => {

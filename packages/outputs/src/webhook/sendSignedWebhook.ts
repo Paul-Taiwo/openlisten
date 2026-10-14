@@ -9,7 +9,7 @@ export async function sendSignedWebhook(
   payload: WebhookPayload,
   options: OutputOptions,
 ): Promise<void> {
-  const now = (options.now ?? (() => new Date()))();
+  const now = options.now();
   const timestamp = String(Math.floor(now.getTime() / MILLISECONDS_PER_SECOND));
   const body = JSON.stringify({ ...payload, sentAt: now.toISOString() });
   const response = await fetchOutput(

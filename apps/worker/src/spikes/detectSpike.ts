@@ -95,7 +95,7 @@ export async function detectSpike(
         mentions: measure.mentions,
         weightedCount: measure.weightedCount,
         baselinePerWindow: measure.baselinePerWindow,
-        surgeHours: surge?.grantedHours ?? null,
+        surgeHours: surge === null ? null : surge.grantedHours,
       },
       'Spike detected',
     );

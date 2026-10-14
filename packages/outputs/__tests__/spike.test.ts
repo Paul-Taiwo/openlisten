@@ -23,6 +23,7 @@ import {
   recordingFetch,
   spikeAlert as alert,
   spikePost as post,
+  clock,
 } from './helpers.ts';
 
 const slack: DigestOutputConfig = {
@@ -100,6 +101,7 @@ describe('spike chat delivery', () => {
       const { fetch, calls } = recordingFetch(() => responseFor(output));
       await sendSpikeAlert(output, input, {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       });
       expect(calls).toHaveLength(1);
@@ -153,6 +155,7 @@ describe('spike chat delivery', () => {
       const { fetch, calls } = recordingFetch(() => responseFor(output));
       await sendSpikeAlert(output, input, {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       });
       const text = calls.map((call) => chatText(output, call.body)).join('');
@@ -169,6 +172,7 @@ describe('spike chat delivery', () => {
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
     await sendSpikeAlert(slack, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     expect(calls).toHaveLength(1);
@@ -213,6 +217,7 @@ describe('spike chat delivery', () => {
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
     await sendSpikeAlert(slack, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     const text = chatText(slack, calls[0]?.body);
@@ -236,6 +241,7 @@ describe('spike chat delivery', () => {
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
     await sendSpikeAlert(discord, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     const body = discordBody.parse(calls[0]?.body);
@@ -259,6 +265,7 @@ describe('spike chat delivery', () => {
       const { fetch, calls } = recordingFetch(() => responseFor(output));
       await sendSpikeAlert(output, input, {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       });
       expect(calls).toHaveLength(1);
@@ -275,6 +282,7 @@ describe('spike chat delivery', () => {
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
     await sendSpikeAlert(slack, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     expect(calls.length).toBeGreaterThan(1);
@@ -299,6 +307,7 @@ describe('spike chat delivery', () => {
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
     await sendSpikeAlert(discord, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     expect(calls.length).toBeGreaterThan(1);
@@ -382,6 +391,7 @@ describe('signed spike events', () => {
     );
     await sendSpikeAlert(webhook, input, {
       fetch,
+      now: clock,
       timeoutMs: MILLISECONDS_PER_SECOND,
     });
     expect(spikeAlertSchema.parse(calls[0]?.body)).toEqual(input);
@@ -398,6 +408,7 @@ describe('spike delivery failures', () => {
       await expect(
         sendSpikeAlert(output, alert(), {
           fetch,
+          now: clock,
           timeoutMs: MILLISECONDS_PER_SECOND,
         }),
       ).rejects.toMatchObject({ name: 'OutputRejectedError', status: 403 });
@@ -412,6 +423,7 @@ describe('spike delivery failures', () => {
       const { fetch, calls } = recordingFetch(() => responseFor(output));
       await sendSpikeAlert(output, input, {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       });
       expect(calls).toHaveLength(1);
@@ -430,6 +442,7 @@ describe('spike delivery failures', () => {
     await expect(
       sendSpikeAlert(webhook, alert(), {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       }),
     ).rejects.not.toBeInstanceOf(OutputRejectedError);
@@ -446,6 +459,7 @@ describe('spike delivery failures', () => {
     await expect(
       sendSpikeAlert(discord, input, {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       }),
     ).rejects.toThrow();
@@ -457,6 +471,7 @@ describe('spike delivery failures', () => {
     await expect(
       sendSpikeAlert(webhook, alert(), {
         fetch,
+        now: clock,
         timeoutMs: MILLISECONDS_PER_SECOND,
       }),
     ).rejects.toBe(error);

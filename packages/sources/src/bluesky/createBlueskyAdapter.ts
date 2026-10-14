@@ -17,8 +17,8 @@ import {
 import type { BlueskyConfig, BlueskySession, SourceAdapter } from '../types.ts';
 
 export function createBlueskyAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-  now: () => Date = () => new Date(),
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
+  now: () => Date,
 ): SourceAdapter<BlueskyConfig> {
   const sessions = new Map<string, Promise<BlueskySession>>();
   return {

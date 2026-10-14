@@ -6,7 +6,7 @@ export async function getSpend(
   db: Db,
   projectId: string,
   provider: BudgetProvider,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<Spend | null> {
   const row = await budgetRow(db, projectId, provider, budgetMonth(now));
   if (!row) return null;

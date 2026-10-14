@@ -8,7 +8,7 @@ export async function syncSchedules(
   db: Db,
   queue: Queue,
   config: Config,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<number> {
   const enabled = await db
     .select()

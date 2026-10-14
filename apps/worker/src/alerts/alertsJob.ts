@@ -15,7 +15,7 @@ export async function alertsJob(
   job: AlertsJob,
 ): Promise<AlertsOutcome> {
   const { db, config, logger } = deps;
-  const now = deps.now ?? (() => new Date());
+  const { now } = deps;
   const outcome: AlertsOutcome = { sent: 0, failed: 0 };
   const projectRoutes = await db
     .select()

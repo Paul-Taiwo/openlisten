@@ -51,7 +51,7 @@ expanded authors settle the actual post count and retain those mentions with a
 null author. Request errors retain their original cause for diagnosis. Spend
 uses an optional stable `queryKey`, otherwise a 24-character SHA-256 query hash.
 
-`createXAdapter({cache})` accepts a Redis-compatible preview cache. `preview()`
+`createXAdapter({cache, now})` (with a required clock callback) accepts a Redis-compatible preview cache. `preview()`
 runs one small paid sample, reserves its cost, and caches the estimate with
 `X_PREVIEW_CACHE_TTL_SECONDS`. Cache keys include the project, credential hash,
 query and settings. Redis NX locks prevent concurrent duplicate paid samples;

@@ -61,9 +61,10 @@ logger.info({ packs: packs.map((pack) => pack.id) }, 'Region packs loaded');
 await runMigrations(config.DATABASE_URL);
 logger.info('Migrations applied');
 
+const now = () => new Date();
 const redis = createRedis(config.REDIS_URL);
 const db = createDb(config.DATABASE_URL);
-const rebuilt = await rebuildBudgetCounters(db, redis);
+const rebuilt = await rebuildBudgetCounters(db, redis, now());
 logger.info({ rebuilt }, 'Budget counters rebuilt');
 
 const queues = createQueues(redis);
@@ -80,18 +81,19 @@ const deps = {
   redis,
   classifyQueue: queues.classify,
   alertsQueue: queues.alerts,
-  pollers: createPollers(config, logger, packs),
+  pollers: createPollers(config, logger, packs, now),
   config,
   logger: logger.child({ module: 'poll' }),
+  now,
 };
 const pollWorker = new Worker(
   pollQueue.name,
   async (job) =>
     job.name === 'sync'
       ? Promise.all([
-          syncSchedules(db, pollQueue, config),
-          dispatchClassify(db, queues.classify, config),
-          dispatchAlerts(db, queues.alerts, config),
+          syncSchedules(db, pollQueue, config, now()),
+          dispatchClassify(db, queues.classify, config, now),
+          dispatchAlerts(db, queues.alerts, config, now),
         ])
       : pollSource(deps, pollJobSchema.parse(job.data).sourceId),
   { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
@@ -123,6 +125,7 @@ const classifyWorker =
               packs,
               config,
               logger: logger.child({ module: 'classify' }),
+              now,
             },
             z.string().min(1).parse(job.id),
             mentionBatchJobSchema.parse(job.data),
@@ -170,9 +173,10 @@ const alertsWorker = new Worker(
           packs,
           config,
           logger: alertsLogger.child({ check: 'spikes' }),
+          now,
         })
       : alertsJob(
-          { db, outputs, config, logger: alertsLogger },
+          { db, outputs, config, logger: alertsLogger, now },
           mentionBatchJobSchema.parse(job.data),
         ),
   { connection: redis },
@@ -211,6 +215,7 @@ const briefsWorker = new Worker(
       llm: llmSetup,
       config,
       logger: logger.child({ module: 'briefs' }),
+      now,
     }),
   { connection: redis },
 );
@@ -240,7 +245,7 @@ logger.info(
   'Daily brief scheduled',
 );
 
-const scheduled = await syncSchedules(db, pollQueue, config);
+const scheduled = await syncSchedules(db, pollQueue, config, now());
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
   { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },

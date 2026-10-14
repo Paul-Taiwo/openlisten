@@ -77,7 +77,7 @@ export interface BudgetGuardOptions {
   provider: BudgetProvider;
   capUsd: number;
   warningPercent: number;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export interface LoggerOptions {

@@ -31,6 +31,7 @@ import {
   firstMention,
   jsonResponse,
   recordingFetch,
+  clock,
 } from './helpers.ts';
 
 const nodemailerMock = vi.hoisted(() => ({
@@ -200,7 +201,7 @@ describe('brief rendering and delivery', () => {
       ];
       input.actions = [];
       const { fetch, calls } = recordingFetch(() => response(output));
-      await sendBrief(output, input, { fetch, timeoutMs });
+      await sendBrief(output, input, { fetch, now: clock, timeoutMs });
       const rendered = calls.map((call) => text(output, call.body)).join('\n');
       expect(rendered).not.toContain('<@123>');
       expect(rendered).not.toContain('<@456>');
@@ -227,7 +228,7 @@ describe('brief rendering and delivery', () => {
       input.groups = [{ label: 'bug', summary: null, mentions: [mention] }];
       input.actions = [];
       const { fetch, calls } = recordingFetch(() => response(output));
-      await sendBrief(output, input, { fetch, timeoutMs });
+      await sendBrief(output, input, { fetch, now: clock, timeoutMs });
       expect(calls).toHaveLength(1);
       const rendered = text(output, calls[0]?.body);
       expect(rendered).toContain('Ж'.repeat(SPIKE_POST_TEXT_LIMIT - 1));
@@ -243,7 +244,7 @@ describe('brief rendering and delivery', () => {
       input.quiet = true;
       input.project.name = '😀'.repeat(100_000);
       const { fetch, calls } = recordingFetch(() => response(output));
-      await sendBrief(output, input, { fetch, timeoutMs });
+      await sendBrief(output, input, { fetch, now: clock, timeoutMs });
       expect(calls).toHaveLength(1);
       const rendered = text(output, calls[0]?.body);
       expect(rendered).toContain(String(input.mentionsSeen));
@@ -258,7 +259,7 @@ describe('brief rendering and delivery', () => {
       const input = brief();
       input.overview = '&😀'.repeat(25_000);
       const { fetch, calls } = recordingFetch(() => response(output));
-      await sendBrief(output, input, { fetch, timeoutMs });
+      await sendBrief(output, input, { fetch, now: clock, timeoutMs });
       for (const call of calls) {
         if (output.kind === 'slack') {
           const { blocks } = slackBody.parse(call.body);
@@ -303,7 +304,11 @@ describe('brief rendering and delivery', () => {
       const { fetch } = recordingFetch(
         () => new Response('private data', { status }),
       );
-      const result = sendBrief(webhook, brief(), { fetch, timeoutMs });
+      const result = sendBrief(webhook, brief(), {
+        fetch,
+        now: clock,
+        timeoutMs,
+      });
       if (status === 400)
         await expect(result).rejects.toBeInstanceOf(OutputRejectedError);
       else await expect(result).rejects.not.toBeInstanceOf(OutputRejectedError);

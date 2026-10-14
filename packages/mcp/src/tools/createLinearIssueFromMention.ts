@@ -83,7 +83,7 @@ export async function createLinearIssueFromMention(
       project: { id: project.id, name: project.name },
       mention: { ...mention, label, parentLabel, sentiment, relevance },
     },
-    { timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS },
+    { timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS, now: deps.now },
   );
   return { issueUrl: issue.issueUrl, created: issue.created };
 }

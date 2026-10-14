@@ -73,7 +73,7 @@ export interface PollDeps {
   pollers: Record<string, Poller>;
   config: Config;
   logger: Logger;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export type PollOutcome =
@@ -89,7 +89,7 @@ export interface ClassifyDeps {
   packs: ClassifierPack[];
   config: Config;
   logger: Logger;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export interface ClassifyOutcome {
@@ -154,7 +154,7 @@ export interface AlertsDeps {
   outputs: OutputClient;
   config: Config;
   logger: Logger;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export interface AlertsOutcome {
@@ -201,7 +201,7 @@ export interface SpikeDeps {
   packs: RegionPack[];
   config: Config;
   logger: Logger;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export interface SpikeMeasure extends Pick<
@@ -247,7 +247,7 @@ export interface BriefDeps {
   llm: LlmSetup | null;
   config: Config;
   logger: Logger;
-  now?: () => Date;
+  now: () => Date;
 }
 
 export interface BriefPeriod {
@@ -281,12 +281,6 @@ export type LabelledRow<T extends Unlabelled> = Omit<T, keyof Unlabelled> & {
   sentiment: Sentiment;
   relevance: number;
 };
-
-export interface StoredBrief {
-  id: string;
-  brief: Brief;
-  created: boolean;
-}
 
 export interface BriefSend {
   destination: string;

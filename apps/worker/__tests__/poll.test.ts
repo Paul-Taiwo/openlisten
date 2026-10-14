@@ -87,6 +87,7 @@ async function setup(poller: Poller) {
     pollers: { fake: poller },
     config,
     logger: createLogger({ name: 'test', level: 'silent' }),
+    now: () => new Date(),
   };
   return { project, source, deps };
 }
@@ -436,7 +437,7 @@ describe('pollSource under failure and concurrency', () => {
       sourceId: source.id,
       contentHash: 'earlier-unrelated-content',
     });
-    await dispatchClassify(db, classifyQueue, config);
+    await dispatchClassify(db, classifyQueue, config, () => new Date());
     const ids = (await queuedFor(project.id)).flatMap((job) => job.mentionIds);
     expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(3);

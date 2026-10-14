@@ -14,7 +14,7 @@ export async function dispatchClassify(
   db: Db,
   queue: Queue,
   config: Config,
-  now: () => Date = () => new Date(),
+  now: () => Date,
 ): Promise<number> {
   await db.transaction(async (tx) => {
     const pending = await tx

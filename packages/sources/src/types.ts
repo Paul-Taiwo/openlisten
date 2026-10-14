@@ -61,7 +61,7 @@ export type BlueskySession = z.infer<typeof blueskySessionSchema>;
 export type RedditConfig = z.infer<typeof redditConfigSchema>;
 export interface RedditOptions {
   fetch?: typeof globalThis.fetch;
-  now?: () => Date;
+  now: () => Date;
   wait?: (milliseconds: number) => Promise<void>;
   logger?: Logger;
 }
@@ -106,6 +106,6 @@ export interface XPreviewCache {
 export type XCostPreview = z.infer<typeof xPreviewSchema>;
 export interface XOptions {
   fetch?: typeof globalThis.fetch;
-  now?: () => Date;
+  now: () => Date;
   cache?: XPreviewCache;
 }

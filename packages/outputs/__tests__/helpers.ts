@@ -107,3 +107,5 @@ export function spikeAlert(): SpikeAlert {
     },
   };
 }
+
+export const clock = () => new Date('2026-10-14T00:00:00Z');

@@ -40,10 +40,10 @@ function searchQuery(keywords: string[]): string {
 }
 
 export function createRedditAdapter(
-  options: RedditOptions = {},
+  options: RedditOptions,
 ): SourceAdapter<RedditConfig> {
   const fetch = options.fetch ?? globalThis.fetch;
-  const now = options.now ?? (() => new Date());
+  const { now } = options;
   const logger = options.logger ?? createLogger({ name: 'reddit' });
   const wait =
     options.wait ??

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { createLinearIssue, OutputRejectedError } from '../src/index.ts';
 import { linearIssueId } from '../src/linear/linearIssueId.ts';
 import type { LinearIssueRequest } from '../src/types.ts';
-import { digest, jsonResponse, recordingFetch } from './helpers.ts';
+import { digest, jsonResponse, recordingFetch, clock } from './helpers.ts';
 
 const output = {
   kind: 'linear' as const,
@@ -31,7 +31,11 @@ describe('Linear URL dedupe', () => {
       jsonResponse({ data: { attachmentsForURL: { nodes: [{ issue }] } } }),
     );
     expect(
-      await createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      await createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).toEqual({ created: false, issueUrl: issue.url });
     expect(calls).toHaveLength(1);
     expect(calls[0]?.body).toMatchObject({
@@ -57,7 +61,11 @@ describe('Linear URL dedupe', () => {
       ),
     );
     expect(
-      await createLinearIssue(output, input, { fetch, timeoutMs: 1000 }),
+      await createLinearIssue(output, input, {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).toEqual({ created: true, issueUrl: issue.url });
     expect(calls).toHaveLength(4);
     expect(calls[2]?.body).toMatchObject({
@@ -93,7 +101,11 @@ describe('Linear URL dedupe', () => {
         ][index],
       ),
     );
-    await createLinearIssue(output, input, { fetch, timeoutMs: 1000 });
+    await createLinearIssue(output, input, {
+      fetch,
+      now: clock,
+      timeoutMs: 1000,
+    });
     const {
       input: { description },
     } = z
@@ -129,10 +141,14 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     await expect(
-      createLinearIssue(output, input, { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, input, { fetch, now: clock, timeoutMs: 1000 }),
     ).rejects.toThrow('socket closed');
     expect(
-      await createLinearIssue(output, input, { fetch, timeoutMs: 1000 }),
+      await createLinearIssue(output, input, {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).toEqual({ created: false, issueUrl: issue.url });
     expect(creations).toBe(1);
     expect(calls).toHaveLength(7);
@@ -154,7 +170,11 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     expect(
-      await createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      await createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).toEqual({ created: false, issueUrl: issue.url });
   });
   it('concurrent calls reuse the same remote issue', async () => {
@@ -187,8 +207,16 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     const results = await Promise.all([
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ]);
     expect(created).toBe(1);
     expect(results.map((result) => result.issueUrl)).toEqual([
@@ -220,7 +248,11 @@ describe('Linear URL dedupe', () => {
         ][index],
       ),
     );
-    await createLinearIssue(output, input, { fetch, timeoutMs: 1000 });
+    await createLinearIssue(output, input, {
+      fetch,
+      now: clock,
+      timeoutMs: 1000,
+    });
     const vars = z
       .object({ input: z.object({ title: z.string() }) })
       .parse(calls[2]?.body.variables);
@@ -244,11 +276,19 @@ describe('Linear errors', () => {
       }),
     );
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.toMatchObject({ name: 'OutputRejectedError', status: expected });
     expect(fetch).toHaveBeenCalledTimes(1);
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.not.toThrow(output.apiKey);
   });
   it.each([
@@ -263,7 +303,11 @@ describe('Linear errors', () => {
       }),
     );
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.toMatchObject({ name: 'OutputRejectedError', status });
   });
   it('keeps type-only HTTP400 rate limits retryable', async () => {
@@ -278,7 +322,11 @@ describe('Linear errors', () => {
       ),
     );
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.not.toBeInstanceOf(OutputRejectedError);
   });
   it.each([200, 400])(
@@ -295,7 +343,11 @@ describe('Linear errors', () => {
         ),
       );
       await expect(
-        createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+        createLinearIssue(output, request(), {
+          fetch,
+          now: clock,
+          timeoutMs: 1000,
+        }),
       ).rejects.not.toBeInstanceOf(OutputRejectedError);
       expect(fetch).toHaveBeenCalledTimes(1);
     },
@@ -305,7 +357,11 @@ describe('Linear errors', () => {
     async (status) => {
       const { fetch } = recordingFetch(() => new Response('nope', { status }));
       await expect(
-        createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+        createLinearIssue(output, request(), {
+          fetch,
+          now: clock,
+          timeoutMs: 1000,
+        }),
       ).rejects.toMatchObject({ status, name: 'OutputRejectedError' });
     },
   );
@@ -328,7 +384,11 @@ describe('Linear errors', () => {
   ])('keeps malformed/ambiguous GraphQL responses retryable', async (body) => {
     const { fetch } = recordingFetch(() => jsonResponse(body));
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.not.toBeInstanceOf(OutputRejectedError);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -343,7 +403,11 @@ describe('Linear errors', () => {
       ),
     );
     await expect(
-      createLinearIssue(output, request(), { fetch, timeoutMs: 1000 }),
+      createLinearIssue(output, request(), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.toThrow();
   });
 });

@@ -124,6 +124,7 @@ function deps(outputs: OutputClient, overrides: Partial<AlertsDeps> = {}) {
     outputs,
     config,
     logger: createLogger({ name: 'test', level: 'silent' }),
+    now: () => new Date(),
     ...overrides,
   };
 }

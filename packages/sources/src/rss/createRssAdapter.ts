@@ -6,8 +6,8 @@ import { rssConfigSchema, rssCursorSchema } from '../schemas.ts';
 import type { RssConfig, SourceAdapter } from '../types.ts';
 
 export function createRssAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-  now: () => Date = () => new Date(),
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
+  now: () => Date,
 ): SourceAdapter<RssConfig> {
   return {
     type: 'rss',

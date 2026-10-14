@@ -6,7 +6,7 @@ import { detectSpike } from './detectSpike.ts';
 import { spikeSettings } from './spikeSettings.ts';
 
 export async function checkSpikes(deps: SpikeDeps): Promise<SpikeCheckOutcome> {
-  const now = (deps.now ?? (() => new Date()))();
+  const now = deps.now();
   const settings = spikeSettings(deps.packs, deps.config);
   const outcome: SpikeCheckOutcome = { detected: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;

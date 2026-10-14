@@ -21,7 +21,7 @@ export async function classifyJob(
   job: ClassifyJob,
 ): Promise<ClassifyOutcome> {
   const { db, config } = deps;
-  const now = deps.now ?? (() => new Date());
+  const { now } = deps;
   const rows = await db
     .select({
       id: mentions.id,

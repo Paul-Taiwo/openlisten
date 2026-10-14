@@ -13,7 +13,7 @@ const { briefs, projects } = schema;
 export async function sendDailyBriefs(
   deps: BriefDeps,
 ): Promise<BriefRunOutcome> {
-  const now = deps.now ?? (() => new Date());
+  const { now } = deps;
   const { config } = deps;
   const period = briefPeriod(now(), config.BRIEF_TIMEZONE);
   const earliest = briefPeriod(
@@ -24,8 +24,7 @@ export async function sendDailyBriefs(
   let retry: Error | null = null;
   for (const project of await deps.db.select().from(projects)) {
     try {
-      const stored = await ensureBrief(deps, project, period, now);
-      if (stored?.created === true) outcome.built += 1;
+      if (await ensureBrief(deps, project, period, now)) outcome.built += 1;
       const recent = await deps.db
         .select()
         .from(briefs)

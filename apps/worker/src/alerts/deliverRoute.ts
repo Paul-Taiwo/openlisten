@@ -6,7 +6,7 @@ export async function deliverRoute(
   delivery: RouteDelivery,
 ): Promise<RouteOutcome> {
   const { deps, tx, route, output, project, now } = delivery;
-  const options = { timeoutMs: deps.config.OUTPUT_REQUEST_TIMEOUT_MS };
+  const options = { timeoutMs: deps.config.OUTPUT_REQUEST_TIMEOUT_MS, now };
   const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
   if (delivery.mentions.length === 0) return outcome;
 

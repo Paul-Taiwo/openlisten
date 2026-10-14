@@ -40,7 +40,7 @@ function spendKey(input: XInput, query: string): string {
   );
 }
 
-export function createXAdapter(options: XOptions = {}): SourceAdapter<
+export function createXAdapter(options: XOptions): SourceAdapter<
   XConfig,
   XRegionPack,
   BudgetGuard
@@ -48,7 +48,7 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
   preview(input: XInput): Promise<XCostPreview>;
 } {
   const fetch = options.fetch ?? globalThis.fetch;
-  const now = options.now ?? (() => new Date());
+  const { now } = options;
   const previews = new Map<string, Promise<XCostPreview>>();
   const request = async (
     input: XInput,

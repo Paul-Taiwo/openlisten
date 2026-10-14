@@ -43,6 +43,7 @@ async function main(): Promise<void> {
         provider: 'x',
         capUsd: config.X_MONTHLY_CAP_USD,
         warningPercent: config.BUDGET_WARNING_PERCENT,
+        now: () => new Date(),
       });
       const result = await checkPackHandles(packs, {
         budget,

@@ -89,7 +89,7 @@ as those systems land. Adding a source is one folder in `packages/sources/src` p
 
 ### Hacker News
 
-`createHackerNewsAdapter(fetcher?, now?)` polls Algolia `search_by_date` separately
+`createHackerNewsAdapter(fetcher, now)` polls Algolia `search_by_date` separately
 for each distinct nonempty keyword, with `tags=(story,comment)`. It returns HN
 discussion permalinks, preserves trimmed plain-text titles, and strips HTML and
 decodes entities in story/comment bodies into untrusted plain text. It

@@ -53,7 +53,8 @@ export async function deliverSpikes(
             eq(spikeDeliveries.routeId, route.id),
           ),
         );
-      if (current?.status === 'sent' || current?.status === 'failed') return;
+      if (current === undefined) return;
+      if (current.status === 'sent' || current.status === 'failed') return;
       const record = { spikeId: spike.id, routeId: route.id };
       if (!alert.success) {
         await recordSpikeDelivery(tx, {
@@ -72,6 +73,7 @@ export async function deliverSpikes(
       try {
         await deps.outputs.sendSpikeAlert(output, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
+          now: deps.now,
         });
       } catch (error) {
         const { status, lastError, definitive } = deliveryFailure(error);

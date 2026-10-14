@@ -1,9 +1,9 @@
 import { schema, type Project } from '@openlisten/core';
-import { briefSchema, briefText } from '@openlisten/outputs';
+import { briefText } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { lockProjectBrief } from '../locks/lockProjectBrief.ts';
-import type { BriefDeps, BriefPeriod, StoredBrief } from '../types.ts';
+import type { BriefDeps, BriefPeriod } from '../types.ts';
 import { briefDestinations } from './briefDestinations.ts';
 import { composeBrief } from './composeBrief.ts';
 import { draftBrief } from './draftBrief.ts';
@@ -16,22 +16,16 @@ export async function ensureBrief(
   project: Project,
   period: BriefPeriod,
   now: () => Date,
-): Promise<StoredBrief | null> {
+): Promise<boolean> {
   return deps.db.transaction(async (tx) => {
     await lockProjectBrief(tx, project.id);
     const [existing] = await tx
-      .select({ id: briefs.id, data: briefs.data })
+      .select({ id: briefs.id })
       .from(briefs)
       .where(
         and(eq(briefs.projectId, project.id), eq(briefs.date, period.date)),
       );
-    if (existing !== undefined) {
-      return {
-        id: existing.id,
-        brief: briefSchema.parse(existing.data),
-        created: false,
-      };
-    }
+    if (existing !== undefined) return false;
     const gathered = await gatherBriefMentions(
       deps.db,
       project.id,
@@ -42,7 +36,7 @@ export async function ensureBrief(
       gathered.mentions.length === 0 &&
       deps.config.BRIEF_QUIET_DAY === 'skip'
     ) {
-      return null;
+      return false;
     }
     const brief = composeBrief(
       { id: project.id, name: project.name },
@@ -72,6 +66,6 @@ export async function ensureBrief(
           ),
         );
     }
-    return { id: row.id, brief, created: true };
+    return true;
   });
 }

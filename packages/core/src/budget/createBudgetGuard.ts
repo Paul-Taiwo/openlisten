@@ -26,7 +26,7 @@ const usdText = (micros: number) => (micros / MICROS_PER_USD).toFixed(6);
 
 export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
   const { db, redis, projectId, provider, capUsd, warningPercent } = options;
-  const now = options.now ?? (() => new Date());
+  const { now } = options;
 
   const status = (spentUsd: number, cap: number): BudgetStatus => ({
     capUsd: cap,

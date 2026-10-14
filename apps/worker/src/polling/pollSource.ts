@@ -30,7 +30,7 @@ export async function pollSource(
   sourceId: string,
 ): Promise<PollOutcome> {
   const { db, redis, config } = deps;
-  const now = deps.now ?? (() => new Date());
+  const { now } = deps;
   const lockKey = `poll-lock:${sourceId}`;
   const owner = randomUUID();
   const locked = await redis.set(

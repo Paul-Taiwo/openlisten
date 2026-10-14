@@ -31,16 +31,18 @@ export function createPollers(
   config: Config,
   logger: Logger,
   packs: RegionPack[],
+  now: () => Date,
 ): Record<string, Poller> {
-  const hn = createHackerNewsAdapter();
-  const github = createGitHubAdapter();
-  const bluesky = createBlueskyAdapter();
-  const rss = createRssAdapter();
+  const hn = createHackerNewsAdapter(fetch, now);
+  const github = createGitHubAdapter(fetch, now);
+  const bluesky = createBlueskyAdapter(fetch, now);
+  const rss = createRssAdapter(fetch, now);
   const lobsters = createLobstersAdapter();
   const reddit = createRedditAdapter({
     logger: logger.child({ source: 'reddit' }),
+    now,
   });
-  const x = createXAdapter();
+  const x = createXAdapter({ now });
 
   return {
     hn: (context) =>

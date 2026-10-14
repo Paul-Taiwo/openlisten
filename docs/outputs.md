@@ -17,7 +17,7 @@ that boundary. Delivery functions accept the resulting typed configuration:
 
 URLs cannot contain embedded username/password credentials. Each delivery takes
 `OutputOptions` with a required `timeoutMs`, optional injected `fetch`, and
-optional clock `now`. There are no automatic request retries or redirects.
+required clock `now`. There are no automatic request retries or redirects.
 The package never logs configuration, response bodies or credentials.
 
 ## Digests

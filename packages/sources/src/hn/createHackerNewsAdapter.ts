@@ -14,8 +14,8 @@ import {
 import type { HnConfig, SourceAdapter } from '../types.ts';
 
 export function createHackerNewsAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-  now: () => Date = () => new Date(),
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
+  now: () => Date,
 ): SourceAdapter<HnConfig> {
   return {
     type: 'hn',

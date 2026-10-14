@@ -19,7 +19,10 @@ export async function deliverBrief(
 ): Promise<RouteOutcome> {
   const { db, config, logger } = deps;
   const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
-  const options = { timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS };
+  const options = {
+    timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
+    now: deps.now,
+  };
   const smtp = smtpConfig(config);
   const key = config.ENCRYPTION_KEY;
   const routeIds = destinations.filter(

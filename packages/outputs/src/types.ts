@@ -36,7 +36,7 @@ export interface LinearIssueResult {
 export interface OutputOptions {
   timeoutMs: number;
   fetch?: typeof globalThis.fetch;
-  now?: () => Date;
+  now: () => Date;
 }
 export interface SlackBlock {
   type: 'section';

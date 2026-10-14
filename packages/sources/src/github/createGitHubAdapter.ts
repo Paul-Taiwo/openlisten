@@ -21,8 +21,8 @@ import {
 import type { GitHubConfig, SourceAdapter } from '../types.ts';
 
 export function createGitHubAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-  now: () => Date = () => new Date(),
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
+  now: () => Date,
   wait: (milliseconds: number) => Promise<void> = async (milliseconds) => {
     await sleep(milliseconds);
   },

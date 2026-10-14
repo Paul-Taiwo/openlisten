@@ -11,7 +11,7 @@ import type { Db } from '../types.ts';
 export async function rebuildBudgetCounters(
   db: Db,
   redis: Redis,
-  now: Date = new Date(),
+  now: Date,
 ): Promise<number> {
   const month = budgetMonth(now);
   const rows = await db.select().from(budgets).where(eq(budgets.month, month));
