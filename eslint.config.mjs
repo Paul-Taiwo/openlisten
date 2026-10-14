@@ -15,6 +15,7 @@ export default defineConfig(
       '**/next-env.d.ts',
       '.remember/',
       'docs/agents/',
+      'apps/web/components/ui/',
     ],
   },
   js.configs.recommended,

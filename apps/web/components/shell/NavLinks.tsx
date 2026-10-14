@@ -1,0 +1,59 @@
+'use client';
+
+import { cn } from 'cn';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+
+import { NAV_ITEMS } from '../../lib/constants.ts';
+import { Icon } from '../Icon.tsx';
+
+const variants = {
+  rail: {
+    list: 'grid gap-1',
+    link: 'flex h-9 items-center gap-2 rounded-md px-3 py-2 text-nav-muted hover:bg-hover',
+    current: 'bg-nav-current font-medium text-nav-text hover:bg-nav-current',
+    icon: true,
+  },
+  drawer: {
+    list: 'grid gap-[5px]',
+    link: 'flex h-9 items-center rounded-md px-3 py-2 text-nav-muted hover:bg-hover',
+    current: '',
+    icon: false,
+  },
+  tabs: {
+    list: 'contents',
+    link: 'flex flex-col items-center justify-center gap-1 rounded-md p-[5px] text-xs text-nav-muted',
+    current: 'bg-nav-current font-semibold text-nav-text',
+    icon: true,
+  },
+};
+
+export function NavLinks({
+  variant,
+  onNavigate,
+}: {
+  variant: keyof typeof variants;
+  onNavigate?: () => void;
+}) {
+  const pathname = usePathname();
+  const style = variants[variant];
+  return (
+    <div className={style.list}>
+      {NAV_ITEMS.map((item) => {
+        const current = pathname === item.href;
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={current ? 'page' : undefined}
+            onClick={onNavigate}
+            className={cn(style.link, current && style.current)}
+          >
+            {style.icon ? <Icon name={item.icon} /> : null}
+            {item.label}
+          </Link>
+        );
+      })}
+    </div>
+  );
+}

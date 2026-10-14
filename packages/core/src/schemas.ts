@@ -226,6 +226,10 @@ export const configSchema = z.object({
   ),
   BRIEF_TO: commaList(z.email()),
   MCP_BEARER_TOKEN: optionalSourceCredential,
+  APP_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
+  TRUSTED_PROXY: z.stringbool().default(false),
+  ADMIN_PASSWORD: optionalSourceCredential,
+  SESSION_SECRET: optionalSourceCredential,
   MCP_HOST: z.string().min(1).default('127.0.0.1'),
   MCP_ALLOWED_ORIGINS: commaList(
     z.url().transform((url) => new URL(url).origin),

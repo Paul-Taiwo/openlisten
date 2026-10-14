@@ -13,6 +13,7 @@
     "test": "vitest run",
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @openlisten/worker migrate",
+    "db:seed": "tsx packages/core/src/scripts/dbSeed.ts",
     "routes:add": "pnpm --filter @openlisten/worker routes:add",
     "project:founders": "pnpm --filter @openlisten/worker project:founders",
     "mcp:stdio": "pnpm --silent --filter @openlisten/mcp stdio",

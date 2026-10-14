@@ -63,6 +63,7 @@ export const mentions = pgTable(
     url: text().notNull(),
     author: text(),
     text: text().notNull(),
+    matchedKeywords: jsonb().$type<string[]>().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull(),
     contentHash: text().notNull(),
     relevance: integer(),
@@ -228,3 +229,15 @@ export const keywordSuggestions = pgTable(
     unique('keyword_suggestions_project_term_unique').on(t.projectId, t.term),
   ],
 );
+
+export const labelCorrections = pgTable('label_corrections', {
+  id: uuid().primaryKey().defaultRandom(),
+  mentionId: uuid()
+    .notNull()
+    .references(() => mentions.id, { onDelete: 'cascade' }),
+  fromLabel: text(),
+  fromParentLabel: text().$type<CoreLabel>(),
+  toLabel: text().notNull(),
+  toParentLabel: text().$type<CoreLabel>().notNull(),
+  correctedAt: timestamp({ withTimezone: true }).notNull(),
+});

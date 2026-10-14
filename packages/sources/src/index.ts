@@ -34,4 +34,5 @@ export { xPollIntervalMinutes } from './x/xPollIntervalMinutes.ts';
 export { xConfigFromEnv } from './x/xConfigFromEnv.ts';
 export { createRedditAdapter } from './reddit/createRedditAdapter.ts';
 export { redditConfigFromEnv } from './reddit/redditConfigFromEnv.ts';
+export { keywordFinder } from './text/keywordFinder.ts';
 export { keywordMatcher } from './text/keywordMatcher.ts';

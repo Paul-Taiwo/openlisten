@@ -1,0 +1,111 @@
+export const SESSION_COOKIE = 'openlisten_session';
+export const SECONDS_PER_MINUTE = 60;
+export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
+export const SESSION_TTL_DAYS = 7;
+export const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * SECONDS_PER_DAY;
+export const SESSION_SUBJECT = 'admin';
+export const SESSION_ALGORITHM = 'HS256';
+export const ADMIN_PASSWORD_MIN_LENGTH = 12;
+export const SESSION_SECRET_MIN_LENGTH = 32;
+export const PLACEHOLDER_PASSWORD = 'change-me';
+export const LOGIN_WINDOW_MINUTES = 15;
+export const LOGIN_WINDOW_SECONDS = LOGIN_WINDOW_MINUTES * SECONDS_PER_MINUTE;
+export const LOGIN_MAX_ATTEMPTS = 10;
+export const LOGIN_PATH = '/login';
+export const HOME_PATH = '/';
+export const LOGIN_ATTEMPTS_KEY = 'web:login-attempts';
+export const LOGIN_GLOBAL_MAX_ATTEMPTS = 100;
+export const FORWARDED_FOR_HEADER = 'x-forwarded-for';
+export const HTTPS_PROTOCOL = 'https:';
+export const THEME_COOKIE = 'openlisten_theme';
+export const THEMES = ['light', 'dark'] as const;
+export const DEFAULT_THEME = 'light';
+export const THEME_TTL_SECONDS = 365 * SECONDS_PER_DAY;
+export const UI_ICON_NAMES = [
+  'arrow-right',
+  'arrow-square-out',
+  'caret-down',
+  'caret-left',
+  'caret-right',
+  'check',
+  'circle',
+  'copy',
+  'funnel',
+  'key',
+  'list',
+  'magnifying-glass',
+  'moon',
+  'pencil-simple',
+  'question',
+  'sign-out',
+  'sun',
+  'x',
+] as const;
+export const BRAND_ICON_NAMES = [
+  'bluesky',
+  'github',
+  'lobsters',
+  'reddit',
+  'rss',
+  'x',
+  'ycombinator',
+] as const;
+export const PROJECT_COOKIE = 'openlisten_project';
+export const PROJECT_TTL_SECONDS = 365 * SECONDS_PER_DAY;
+export const NAV_ITEMS = [
+  { href: HOME_PATH, label: 'Mentions', icon: 'list' },
+] as const;
+export const FEED_STATUSES = ['open', 'all', 'handled'] as const;
+export const FEED_SORTS = ['latest', 'relevance'] as const;
+export const MIN_RELEVANCE_OPTIONS = [50, 70, 80, 90] as const;
+export const RELEVANCE_MAX = 100;
+export const FEED_LIMIT = 100;
+export const SEARCH_MAX_LENGTH = 200;
+export const SEARCH_DEBOUNCE_MS = 300;
+export const UNDO_MS = 6000;
+export const SOURCE_TYPES = [
+  'x',
+  'hn',
+  'github',
+  'bluesky',
+  'reddit',
+  'rss',
+  'lobsters',
+] as const;
+export const SOURCE_NAMES = {
+  x: 'X',
+  hn: 'Hacker News',
+  github: 'GitHub',
+  bluesky: 'Bluesky',
+  reddit: 'Reddit',
+  rss: 'RSS',
+  lobsters: 'Lobsters',
+} as const;
+export const SOURCE_ICONS = {
+  x: 'x',
+  hn: 'ycombinator',
+  github: 'github',
+  bluesky: 'bluesky',
+  reddit: 'reddit',
+  rss: 'rss',
+  lobsters: 'lobsters',
+} as const;
+export const X_DETAIL_NAME = 'X (Twitter)';
+export const SENTIMENT_NAMES = {
+  positive: 'Positive',
+  neutral: 'Neutral',
+  negative: 'Negative',
+  angry: 'Angry',
+} as const;
+export const ANY_FILTER = 'any';
+export const FEED_STATUS_NAMES = {
+  open: 'Open',
+  all: 'All',
+  handled: 'Handled',
+} as const;
+export const MOBILE_QUERY = '(max-width: 639px)';
+export const UNCLASSIFIED_GROUP = 'unclassified';
+export const MS_PER_MINUTE = SECONDS_PER_MINUTE * 1000;
+export const MINUTES_PER_HOUR = 60;
+export const HOURS_PER_DAY = 24;
+export const PERCENT_FULL = 100;

@@ -1,0 +1,56 @@
+'use server';
+
+import { copyGroup, schema } from '@openlisten/core';
+import { and, eq } from 'drizzle-orm';
+
+import { requireSession } from '../auth/requireSession.ts';
+import { projectChoice } from '../projects/projectChoice.ts';
+import { labelIdSchema, mentionIdSchema } from '../schemas.ts';
+import { serverDb } from '../server/serverDb.ts';
+import type { ActionResult } from '../types.ts';
+import { labelOptions } from './labelOptions.ts';
+
+const { labelCorrections, mentions } = schema;
+
+export async function relabelAction(
+  mentionId: string,
+  labelId: string,
+): Promise<ActionResult> {
+  await requireSession();
+  const id = mentionIdSchema.safeParse(mentionId);
+  const label = labelIdSchema.safeParse(labelId);
+  const { current } = await projectChoice();
+  if (!id.success || !label.success || current === null) return { ok: false };
+  const option = (await labelOptions(current.packs)).find(
+    (candidate) => candidate.id === label.data,
+  );
+  if (option === undefined) return { ok: false };
+  return serverDb().transaction(async (tx) => {
+    const [selected] = await tx
+      .select({
+        id: mentions.id,
+        duplicateOf: mentions.duplicateOf,
+        label: mentions.label,
+        parentLabel: mentions.parentLabel,
+      })
+      .from(mentions)
+      .where(and(eq(mentions.id, id.data), eq(mentions.projectId, current.id)));
+    if (selected === undefined) return { ok: false };
+    if (selected.label === option.id) return { ok: true };
+    let originalId = selected.id;
+    if (selected.duplicateOf !== null) originalId = selected.duplicateOf;
+    await tx
+      .update(mentions)
+      .set({ label: option.id, parentLabel: option.parent })
+      .where(copyGroup(current.id, originalId));
+    await tx.insert(labelCorrections).values({
+      mentionId: originalId,
+      fromLabel: selected.label,
+      fromParentLabel: selected.parentLabel,
+      toLabel: option.id,
+      toParentLabel: option.parent,
+      correctedAt: new Date(),
+    });
+    return { ok: true };
+  });
+}

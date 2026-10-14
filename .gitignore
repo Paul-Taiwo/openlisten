@@ -38,3 +38,5 @@ pnpm-debug.log*
 
 # agent working notes (conversations, thinking, scratch)
 docs/agents/
+.impeccable/
+.playwright-mcp/

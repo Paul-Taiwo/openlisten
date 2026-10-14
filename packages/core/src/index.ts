@@ -48,6 +48,8 @@ export { createBudgetGuard } from './budget/createBudgetGuard.ts';
 export { getSpend } from './budget/getSpend.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
+export { copyGroup } from './mentions/copyGroup.ts';
+export { setHandled } from './mentions/setHandled.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
   regionPackSchema,

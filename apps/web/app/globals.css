@@ -1,1 +1,145 @@
 @import 'tailwindcss';
+@import './tokens.css';
+
+@custom-variant dark (&:is([data-theme='dark'] *));
+
+@theme inline {
+  --breakpoint-wide: 65.625rem;
+
+  --font-sans: var(--font-ui);
+  --font-mono: var(--font-data);
+
+  --color-background: var(--canvas);
+  --color-foreground: var(--ink);
+  --color-card: var(--paper);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--primary-bg);
+  --color-primary-foreground: var(--primary-text);
+  --color-secondary: var(--fill);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--fill);
+  --color-muted-foreground: var(--muted);
+  --color-accent: var(--hover);
+  --color-accent-foreground: var(--ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--field-line);
+  --color-ring: var(--focus);
+
+  --color-canvas: var(--canvas);
+  --color-pane: var(--pane);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-sidebar: var(--sidebar);
+  --color-nav-text: var(--nav-text);
+  --color-nav-muted: var(--nav-muted);
+  --color-nav-current: var(--nav-current);
+  --color-selected: var(--selected);
+  --color-hover: var(--hover);
+  --color-brand: var(--accent);
+  --color-focus: var(--focus);
+  --color-danger: var(--danger);
+  --color-field-line: var(--field-line);
+  --color-intent-complaint: var(--intent-complaint);
+
+  --text-xs: 12px;
+  --text-xs--line-height: 1.5;
+  --text-sm: 13px;
+  --text-sm--line-height: 1.5;
+  --text-base: 14px;
+  --text-base--line-height: 1.5;
+  --text-lg: 15px;
+  --text-lg--line-height: 1.6;
+  --text-xl: 20px;
+  --text-xl--line-height: 1.4;
+  --text-3xl: 32px;
+  --text-3xl--line-height: 1.125;
+
+  --shadow-xs: 0 0 #0000;
+  --shadow-sm: 0px 2px 4px #0000001a;
+  --shadow-md: 0px 2px 4px #0000001a;
+  --shadow-lg: 0px 7px 32px #00000059;
+}
+
+@layer base {
+  * {
+    @apply border-line outline-focus;
+  }
+
+  body {
+    @apply bg-canvas text-sm text-ink font-sans antialiased;
+  }
+}
+
+@layer components {
+  .intent-chip {
+    background: var(--chip-bg);
+    color: var(--chip-ink);
+    border-radius: 4px;
+    padding: 4px 8px;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  .intent-chip button {
+    color: inherit;
+  }
+
+  .intent-chip[data-intent='bug'] {
+    --chip-bg: var(--chip-bug-bg);
+    --chip-ink: var(--chip-bug-ink);
+  }
+
+  .intent-chip[data-intent='complaint'] {
+    --chip-bg: var(--chip-complaint-bg);
+    --chip-ink: var(--chip-complaint-ink);
+  }
+
+  .intent-chip[data-intent='feature_request'] {
+    --chip-bg: var(--chip-feature_request-bg);
+    --chip-ink: var(--chip-feature_request-ink);
+  }
+
+  .intent-chip[data-intent='question'] {
+    --chip-bg: var(--chip-question-bg);
+    --chip-ink: var(--chip-question-ink);
+  }
+
+  .intent-chip[data-intent='lead'] {
+    --chip-bg: var(--chip-lead-bg);
+    --chip-ink: var(--chip-lead-ink);
+  }
+
+  .intent-chip[data-intent='praise'] {
+    --chip-bg: var(--chip-praise-bg);
+    --chip-ink: var(--chip-praise-ink);
+  }
+
+  .intent-chip[data-intent='competitor_mention'] {
+    --chip-bg: var(--chip-competitor_mention-bg);
+    --chip-ink: var(--chip-competitor_mention-ink);
+  }
+
+  .intent-chip[data-intent='other'] {
+    --chip-bg: var(--chip-other-bg);
+    --chip-ink: var(--chip-other-ink);
+  }
+
+  .intent-chip[data-label='double_debit'] {
+    --chip-bg: var(--chip-double_debit-bg);
+    --chip-ink: var(--chip-double_debit-ink);
+  }
+
+  .match-highlight {
+    background: var(--match-highlight);
+    color: var(--match-highlight-text);
+    border-radius: 2px;
+    padding-inline: 2px;
+    box-decoration-break: clone;
+  }
+}

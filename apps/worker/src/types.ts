@@ -6,6 +6,7 @@ import type {
   DeliveryStatus,
   Logger,
   Project,
+  RawMention,
   RegionPack,
   Route,
   Sentiment,
@@ -285,4 +286,9 @@ export type LabelledRow<T extends Unlabelled> = Omit<T, keyof Unlabelled> & {
 export interface BriefSend {
   destination: string;
   send: (() => Promise<void>) | null;
+}
+
+export interface MatchedMention {
+  mention: RawMention;
+  matchedKeywords: string[];
 }

@@ -123,7 +123,7 @@ export async function pollSource(
       );
     }
     const kept = prefilter(valid, project.keywords, project.negativeKeywords)
-      .map((mention) => ({ mention, hash: contentHash(mention.text) }))
+      .map((item) => ({ ...item, hash: contentHash(item.mention.text) }))
       .sort(
         (a, b) => a.mention.createdAt.getTime() - b.mention.createdAt.getTime(),
       );
@@ -149,7 +149,7 @@ export async function pollSource(
       );
 
       let count = 0;
-      for (const { mention, hash } of kept) {
+      for (const { mention, matchedKeywords, hash } of kept) {
         const [original] = await tx
           .select({
             id: mentions.id,
@@ -175,6 +175,7 @@ export async function pollSource(
           .insert(mentions)
           .values({
             ...mention,
+            matchedKeywords,
             projectId: project.id,
             sourceId: source.id,
             contentHash: hash,

@@ -1,0 +1,107 @@
+import type { z } from 'zod';
+
+import type { CoreLabel, Sentiment } from '@openlisten/core';
+
+import type {
+  BRAND_ICON_NAMES,
+  SOURCE_TYPES,
+  UI_ICON_NAMES,
+} from './constants.ts';
+import type {
+  authSettingsSchema,
+  feedParamsSchema,
+  themeSchema,
+} from './schemas.ts';
+
+export type AuthSettings = z.infer<typeof authSettingsSchema>;
+export type Theme = z.infer<typeof themeSchema>;
+
+export interface LoginState {
+  error: string | null;
+}
+
+export type UiIconName = (typeof UI_ICON_NAMES)[number];
+export type BrandIconName = (typeof BRAND_ICON_NAMES)[number];
+
+export interface ShellProject {
+  id: string;
+  name: string;
+}
+
+export interface ShellData {
+  projects: ShellProject[];
+  project: ShellProject | null;
+  packNames: string[];
+  spentUsd: number;
+  capUsd: number;
+  sourceCount: number;
+}
+
+export type FeedParams = z.infer<typeof feedParamsSchema>;
+export type SourceType = (typeof SOURCE_TYPES)[number];
+
+export interface LabelOption {
+  id: string;
+  parent: CoreLabel;
+  name: string;
+}
+
+export interface MentionCopy {
+  sourceType: SourceType;
+  author: string | null;
+}
+
+export interface FeedMention {
+  id: string;
+  sourceType: SourceType;
+  url: string;
+  author: string | null;
+  text: string;
+  age: string;
+  relevance: number | null;
+  label: string | null;
+  parentLabel: CoreLabel | null;
+  sentiment: Sentiment | null;
+  summary: string | null;
+  handled: boolean;
+  matchedKeywords: string[];
+  copies: MentionCopy[];
+}
+
+export interface ActionResult {
+  ok: boolean;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  packs: string[];
+}
+
+export interface ProjectChoice {
+  all: ProjectRow[];
+  current: ProjectRow | null;
+}
+
+export interface FeedNotice {
+  key: string;
+  mentionId: string;
+  message: string;
+  undo: boolean;
+}
+
+export type FeedRetry =
+  | { kind: 'handle'; id: string }
+  | { kind: 'undo'; id: string }
+  | { kind: 'relabel'; id: string; option: LabelOption };
+
+export interface FilterOption {
+  value: string;
+  name: string;
+}
+
+export interface FilterOptions {
+  label: FilterOption[];
+  source: FilterOption[];
+  relevance: FilterOption[];
+}

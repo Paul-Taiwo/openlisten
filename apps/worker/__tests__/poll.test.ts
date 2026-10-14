@@ -115,7 +115,9 @@ describe('prefilter', () => {
       ['moniepoint'],
       ['job'],
     );
-    expect(kept.map((item) => item.externalId)).toEqual(['1']);
+    expect(kept).toMatchObject([
+      { mention: { externalId: '1' }, matchedKeywords: ['moniepoint'] },
+    ]);
   });
 });
 
@@ -140,6 +142,7 @@ describe('pollSource', () => {
       .from(schema.mentions)
       .where(eq(schema.mentions.projectId, project.id));
     expect(saved.map((row) => row.externalId)).toEqual(['a']);
+    expect(saved[0]?.matchedKeywords).toEqual(['moniepoint']);
     expect(saved[0]?.sourceId).toBe(source.id);
     const [updated] = await db
       .select()

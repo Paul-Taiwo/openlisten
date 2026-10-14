@@ -66,9 +66,9 @@ Tooling:
 
 ### One export per file
 
-Each package keeps its shared definitions in three files: `constants.ts` (constants), `types.ts` (interfaces and types, including `z.infer` types) and `schemas.ts` (zod schemas). Every other module exports exactly one thing: one function, one class or one factory, and the file is named after it. `index.ts` files only re-export; a package's public subpaths (for example `@openlisten/core/packs`) are folders whose `index.ts` re-exports from those modules. Exceptions: `packages/core/src/db/schema.ts` holds all Drizzle table definitions, because drizzle-kit reads them from one file, and entry-point scripts (`apps/worker/src/main.ts`, `packsValidate.ts` and similar) export nothing. Tests live in `__tests__/` and are exempt.
+Each package keeps its shared definitions in three files: `constants.ts` (constants), `types.ts` (interfaces and types, including `z.infer` types) and `schemas.ts` (zod schemas). Every other module exports exactly one thing: one function, one class or one factory, and the file is named after it. `index.ts` files only re-export; a package's public subpaths (for example `@openlisten/core/packs`) are folders whose `index.ts` re-exports from those modules. Exceptions: `packages/core/src/db/schema.ts` holds all Drizzle table definitions, because drizzle-kit reads them from one file, and entry-point scripts (`apps/worker/src/main.ts`, `packsValidate.ts` and similar) export nothing. Tests live in `__tests__/` and are exempt. So is `apps/web/components/ui`, which holds shadcn/ui components exactly as its CLI generates them (several exports per file, kebab-case names) so they can be re-synced upstream.
 
-Inside each `src/`, modules are grouped into feature folders named for what they are about (`budget/`, `packs/`, `x/`, `providers/`, `polling/`); `constants.ts`, `types.ts`, `schemas.ts` and `index.ts` stay at the `src/` root. File names are camelCase everywhere, including files that export a class (`budgetExceededError.ts` exports `BudgetExceededError`). Folders are kebab-case.
+Inside each `src/`, modules are grouped into feature folders named for what they are about (`budget/`, `packs/`, `x/`, `providers/`, `polling/`); `constants.ts`, `types.ts`, `schemas.ts` and `index.ts` stay at the `src/` root. File names are camelCase, including files that export a class (`budgetExceededError.ts` exports `BudgetExceededError`), except React component files, which are PascalCase after the component they export (`FeedBody.tsx` exports `FeedBody`). Folders are kebab-case.
 
 ### No defensive runtime type checks
 
@@ -94,6 +94,8 @@ pnpm packs:validate  # validates every packs/*/pack.yaml
 docker compose up -d postgres redis   # local services
 pnpm db:generate     # drizzle-kit: write a migration after a schema change
 pnpm db:migrate      # apply migrations (the worker also applies them on boot)
+pnpm db:seed         # invented demo project, sources and mentions for local UI work
+pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
 pnpm dev             # web + worker locally
 ```
 
