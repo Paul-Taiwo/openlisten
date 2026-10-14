@@ -68,7 +68,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Add a daily brief as a repeatable job on the briefs queue: gather the last 24h of relevant mentions, ask the LLM for a short brief grouped by label with links and the top 3 things to act on, send to configured outputs and SMTP email, store in briefs.
 **Acceptance:** mocked LLM and SMTP tests; empty day sends a short "quiet day" brief or nothing (configurable).
 
-### [ ] T10. MCP server
+### [x] T10. MCP server
 
 **Prompt:** In packages/mcp build an MCP server with the official TypeScript SDK, stdio and streamable HTTP, with tools search_mentions, get_brief, list_leads, mark_handled, create_linear_issue_from_mention. Bearer token for HTTP. Add a README section for Claude Desktop and Codex setup.
 **Acceptance:** tool schema tests; HTTP rejects missing or wrong token.

@@ -18,7 +18,7 @@ Your keys, your data, your LLM (even a local one through Ollama). Nothing leaves
 - **Daily brief** by email, Slack or Discord.
 - **Routing:** Slack, Discord, Linear, signed webhooks.
 - **Spike alerts** for public pile-ons, with surge mode.
-- **MCP server** so agents can search mentions, read briefs and create Linear issues.
+- **MCP server** so agents can search mentions, read briefs and create Linear issues (see [Use it from Claude or Codex](#use-it-from-claude-or-codex-mcp)).
 - **Region packs:** a global core plus plug-in packs for local slang, complaint types and watchlists. The **Nigeria pack** ships first: Pidgin aware labels, local complaint types (double debit, failed transfer, pending transaction, network/USSD, unresponsive support) and a verified watchlist of Nigerian fintechs, telcos and banks.
 
 ## Quickstart
@@ -30,6 +30,51 @@ cp .env.example .env   # set DATABASE_URL and REDIS_URL hosts to postgres and re
 docker compose up      # starts app, worker, postgres and redis
 # open http://localhost:3000 and follow the setup wizard
 ```
+
+## Use it from Claude or Codex (MCP)
+
+Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project you can leave it out. It reads the same `.env` as the rest of Openlisten.
+
+**Local agents (stdio).** The server runs as a child process of the client:
+
+```bash
+pnpm --silent --dir /path/to/openlisten mcp:stdio
+```
+
+Claude Desktop: add this to `claude_desktop_config.json` (Settings, Developer, Edit config). Desktop does not load your shell, so use the full path to `pnpm` (`which pnpm`):
+
+```json
+{
+  "mcpServers": {
+    "openlisten": {
+      "command": "/full/path/to/pnpm",
+      "args": ["--silent", "--dir", "/path/to/openlisten", "mcp:stdio"]
+    }
+  }
+}
+```
+
+Codex:
+
+```bash
+codex mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio
+```
+
+Claude Code:
+
+```bash
+claude mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio
+```
+
+**Over HTTP.** Set `MCP_BEARER_TOKEN` (at least 32 characters, for example `openssl rand -hex 32`) and run `pnpm mcp:http`. It listens on `http://127.0.0.1:3333/mcp` (`MCP_HOST`, `MCP_PORT`) and rejects any request without that token.
+
+```bash
+export OPENLISTEN_MCP_TOKEN=...   # the same value as MCP_BEARER_TOKEN
+codex mcp add openlisten --url http://127.0.0.1:3333/mcp --bearer-token-env-var OPENLISTEN_MCP_TOKEN
+claude mcp add --transport http openlisten http://127.0.0.1:3333/mcp --header "Authorization: Bearer $OPENLISTEN_MCP_TOKEN"
+```
+
+Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. `mark_handled` and `create_linear_issue_from_mention` change data; Linear issues use the project's Linear route from `pnpm routes:add` and need `ENCRYPTION_KEY`.
 
 ## Openlisten vs Octolens
 

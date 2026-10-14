@@ -2,6 +2,7 @@ export { createDb } from './db/createDb.ts';
 export { runMigrations } from './db/runMigrations.ts';
 export * as schema from './db/schema.ts';
 export { loadConfig } from './config/loadConfig.ts';
+export { localDate } from './dates/localDate.ts';
 export { decryptSecret } from './crypto/decryptSecret.ts';
 export { encryptSecret } from './crypto/encryptSecret.ts';
 export { createQueues } from './queues/createQueues.ts';
@@ -17,7 +18,6 @@ export {
   GITHUB_MAX_SEARCH_RESULTS,
   GITHUB_MIN_BACKOFF_MS,
   HN_MAX_HITS_PER_PAGE,
-  ISO_DATE_LOCALE,
   LLM_EFFORTS,
   LLM_PROVIDERS,
   LOG_FORMATS,
@@ -25,10 +25,12 @@ export {
   MAX_DATE_SECONDS,
   MAX_POLL_INTERVAL_MINUTES,
   MIN_POLL_INTERVAL_MINUTES,
+  MAX_PORT,
   MAX_TIMER_MS,
   MINUTES_PER_DAY,
   QUEUE_NAMES,
   REDDIT_MAX_PAGE_SIZE,
+  RELEVANCE_MAX,
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   SENTIMENTS,

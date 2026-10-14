@@ -1,4 +1,5 @@
 import { schema } from '@openlisten/core';
+import { readRouteOutput } from '@openlisten/outputs';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { lockRoute } from '../locks/lockRoute.ts';
@@ -6,7 +7,6 @@ import type { AlertsDeps, AlertsJob, AlertsOutcome } from '../types.ts';
 import { deliverRoute } from './deliverRoute.ts';
 import { labelledMentions } from '../mentions/labelledMentions.ts';
 import { matchesRoute } from './matchesRoute.ts';
-import { readRouteOutput } from './readRouteOutput.ts';
 
 const { deliveries, mentions, projects, routes } = schema;
 

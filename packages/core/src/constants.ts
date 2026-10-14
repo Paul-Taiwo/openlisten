@@ -108,3 +108,5 @@ export const DELIVERY_STATUSES = [
 export const BRIEF_QUIET_DAY_MODES = ['send', 'skip'] as const;
 export const BRIEF_MAX_ACTIONS = 3;
 export const ISO_DATE_LOCALE = 'en-CA';
+export const MAX_PORT = 65_535;
+export const RELEVANCE_MAX = 100;

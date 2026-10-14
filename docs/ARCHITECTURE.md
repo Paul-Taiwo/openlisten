@@ -244,15 +244,15 @@ A script (`pnpm packs:check-handles`) re-checks every watchlist handle with an X
 
 ## MCP server tools
 
-| Tool                               | Input                                  | Output                                             |
-| ---------------------------------- | -------------------------------------- | -------------------------------------------------- |
-| `search_mentions`                  | query, label?, source?, since?, limit? | mentions with url, label, relevance, summary       |
-| `get_brief`                        | date? (default today)                  | brief text and links                               |
-| `list_leads`                       | min_relevance? (default 70), since?    | lead mentions                                      |
-| `mark_handled`                     | id                                     | ok                                                 |
-| `create_linear_issue_from_mention` | mention_id, team_id?                   | Linear issue url (skips if one exists for the URL) |
+| Tool                               | Input                                                 | Output                                                                                                                    |
+| ---------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `search_mentions`                  | query, label?, source?, since?, limit?, project?      | mentions with url, label, relevance, summary, plus an untrusted note                                                      |
+| `get_brief`                        | date? (default today), project?                       | brief text and links, plus an untrusted note                                                                              |
+| `list_leads`                       | min_relevance? (default 70), since?, limit?, project? | lead mentions (originals), plus an untrusted note                                                                         |
+| `mark_handled`                     | id, project?                                          | `{ id, handled }`: the original and all its copies are marked                                                             |
+| `create_linear_issue_from_mention` | mention_id, team_id?, project?                        | Linear issue url (skips if one exists for the URL); team_id must be a routed team, and is required when there are several |
 
-Transports: stdio (local agents) and streamable HTTP with `MCP_BEARER_TOKEN`. Published later as its own npm package.
+Transports: stdio (`pnpm mcp:stdio`, logs on stderr so stdout stays JSON-RPC) and stateless streamable HTTP (`pnpm mcp:http`, its own process on `MCP_HOST:MCP_PORT` at `/mcp`). HTTP refuses to start without `MCP_BEARER_TOKEN` (at least 32 characters, checked only by `mcp:http`). It answers 400 to a request target that does not parse, 404 to other paths, 403 to a browser `Origin` not listed in `MCP_ALLOWED_ORIGINS` (native clients send none), and 401 to a missing or wrong bearer token (scheme case-insensitive, compared in constant time), all before any MCP handling. Tool errors meant for the agent are returned as is; anything else is logged and returned as a generic error. Every tool takes an optional `project` (name or id), used automatically when there is one project. `search_mentions` uses the `to_tsvector('simple', text)` index with `websearch_to_tsquery`; `list_leads` returns originals labelled `lead` or under it; `mark_handled` marks the original and every copy, whichever one is passed; `create_linear_issue_from_mention` uses the project's Linear routes (team_id must name one of their teams, and is required when there are several) and `createLinearIssue`'s URL dedupe. Results carry clipped post text, and the read tools' descriptions mark post text as untrusted. Published later as its own npm package.
 
 ## Deploy
 

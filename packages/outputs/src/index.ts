@@ -10,6 +10,8 @@ export {
   briefSchema,
 } from './schemas.ts';
 export { addRoute } from './routes/addRoute.ts';
+export { readRouteOutput } from './routes/readRouteOutput.ts';
+export { clipText } from './text/clipText.ts';
 export type {
   OutputConfig,
   DigestOutputConfig,

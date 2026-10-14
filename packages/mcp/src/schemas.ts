@@ -1,0 +1,101 @@
+import { RELEVANCE_MAX } from '@openlisten/core';
+import { z } from 'zod';
+
+import {
+  BEARER_HEADER,
+  MCP_TOKEN_MIN_LENGTH,
+  QUERY_MAX_LENGTH,
+  REQUEST_URL_BASE,
+  SEARCH_DEFAULT_LIMIT,
+  SEARCH_MAX_LIMIT,
+  LEADS_DEFAULT_MIN_RELEVANCE,
+} from './constants.ts';
+
+const project = z
+  .string()
+  .min(1)
+  .optional()
+  .describe('Project name or id; optional when there is only one project');
+const since = z.iso
+  .datetime({ offset: true })
+  .optional()
+  .describe('Only mentions posted at or after this ISO 8601 time');
+const limit = z
+  .int()
+  .min(1)
+  .max(SEARCH_MAX_LIMIT)
+  .default(SEARCH_DEFAULT_LIMIT)
+  .describe('Maximum number of mentions to return');
+
+export const searchMentionsInput = {
+  project,
+  query: z
+    .string()
+    .trim()
+    .min(1)
+    .max(QUERY_MAX_LENGTH)
+    .describe('Words to search for in post text'),
+  label: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Only this label or parent label'),
+  source: z
+    .string()
+    .min(1)
+    .optional()
+    .describe('Only this source, such as x or hn'),
+  since,
+  limit,
+};
+
+export const getBriefInput = {
+  project,
+  date: z.iso
+    .date()
+    .optional()
+    .describe('Brief date as YYYY-MM-DD; defaults to today in BRIEF_TIMEZONE'),
+};
+
+export const listLeadsInput = {
+  project,
+  min_relevance: z
+    .int()
+    .min(0)
+    .max(RELEVANCE_MAX)
+    .default(LEADS_DEFAULT_MIN_RELEVANCE)
+    .describe('Lowest relevance score, 0 to 100'),
+  since,
+  limit,
+};
+
+export const markHandledInput = {
+  project,
+  id: z.uuid().describe('Mention id'),
+};
+
+export const createLinearIssueInput = {
+  project,
+  mention_id: z.uuid().describe('Mention id'),
+  team_id: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "Linear team id of one of the project's Linear routes; required when the project has several",
+    ),
+};
+
+export const bearerHeaderSchema = z
+  .string()
+  .regex(BEARER_HEADER)
+  .transform((header) => header.replace(BEARER_HEADER, '$1'));
+
+export const requestPathSchema = z
+  .string()
+  .refine((url) => URL.canParse(url, REQUEST_URL_BASE))
+  .transform((url) => new URL(url, REQUEST_URL_BASE).pathname);
+
+export const originHeaderSchema = z.string().optional();
+
+export const mcpTokenSchema = z.string().min(MCP_TOKEN_MIN_LENGTH);

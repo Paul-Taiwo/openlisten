@@ -1,9 +1,8 @@
 import { schema } from '@openlisten/core';
-import type { Brief } from '@openlisten/outputs';
+import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { readRouteOutput } from '../alerts/readRouteOutput.ts';
 import { EMAIL_DESTINATION } from '../constants.ts';
 import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
 import { appended } from './appended.ts';

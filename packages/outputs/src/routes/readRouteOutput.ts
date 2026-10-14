@@ -1,5 +1,6 @@
 import { decryptSecret, type Logger, type Route } from '@openlisten/core';
-import { outputConfigSchema, type OutputConfig } from '@openlisten/outputs';
+import { outputConfigSchema } from '../schemas.ts';
+import type { OutputConfig } from '../types.ts';
 
 export function readRouteOutput(
   route: Route,

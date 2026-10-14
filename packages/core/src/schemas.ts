@@ -17,6 +17,7 @@ import {
   ENCRYPTION_KEY_BYTES,
   ENCRYPTION_TAG_BYTES,
   MAX_TIMER_MS,
+  MAX_PORT,
   MINUTES_PER_DAY,
   X_HANDLE_PATTERN,
   MIN_POLL_INTERVAL_MINUTES,
@@ -215,7 +216,7 @@ export const configSchema = z.object({
   BRIEF_MAX_MENTIONS: z.coerce.number().int().min(1).max(500).default(100),
   BRIEF_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(30).default(7),
   SMTP_HOST: optionalSourceCredential,
-  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+  SMTP_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(587),
   SMTP_SECURE: z.stringbool().default(false),
   SMTP_USER: optionalSourceCredential,
   SMTP_PASSWORD: optionalSourceCredential,
@@ -224,6 +225,12 @@ export const configSchema = z.object({
     z.email().optional(),
   ),
   BRIEF_TO: commaList(z.email()),
+  MCP_BEARER_TOKEN: optionalSourceCredential,
+  MCP_HOST: z.string().min(1).default('127.0.0.1'),
+  MCP_ALLOWED_ORIGINS: commaList(
+    z.url().transform((url) => new URL(url).origin),
+  ),
+  MCP_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(3333),
   OUTPUT_REQUEST_TIMEOUT_MS: z.coerce
     .number()
     .int()

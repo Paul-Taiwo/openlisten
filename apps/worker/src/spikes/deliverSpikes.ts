@@ -1,9 +1,8 @@
 import { schema } from '@openlisten/core';
-import { spikeAlertSchema } from '@openlisten/outputs';
+import { readRouteOutput, spikeAlertSchema } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { readRouteOutput } from '../alerts/readRouteOutput.ts';
 import { STORED_ALERT_INVALID } from '../constants.ts';
 import { lockRoute } from '../locks/lockRoute.ts';
 import type { RouteOutcome, SpikeDeps } from '../types.ts';

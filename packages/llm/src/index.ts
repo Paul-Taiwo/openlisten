@@ -1,5 +1,5 @@
 export { createAnthropicProvider } from './providers/createAnthropicProvider.ts';
-export { DEFAULT_ANTHROPIC_MODEL, RELEVANCE_MAX } from './constants.ts';
+export { DEFAULT_ANTHROPIC_MODEL } from './constants.ts';
 export { buildSystemPrompt } from './classify/buildSystemPrompt.ts';
 export { ClassifyBatchError } from './classify/classifyBatchError.ts';
 export { classifyBatch } from './classify/classifyBatch.ts';

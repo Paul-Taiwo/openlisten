@@ -7,6 +7,18 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "stdio": "tsx --env-file-if-exists=../../.env src/stdio.ts",
+    "http": "tsx --env-file-if-exists=../../.env src/http.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "@openlisten/core": "workspace:*",
+    "@openlisten/outputs": "workspace:*",
+    "drizzle-orm": "^0.45.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
   }
 }

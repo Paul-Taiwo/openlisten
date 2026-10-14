@@ -1,7 +1,7 @@
-import { CORE_LABELS } from '@openlisten/core';
+import { CORE_LABELS, RELEVANCE_MAX } from '@openlisten/core';
 import { APIError, TypeSafeClient } from '@typesafe-ai/sdk';
 
-import { JEV_RELEVANCE_LEVELS, RELEVANCE_MAX } from '../constants.ts';
+import { JEV_RELEVANCE_LEVELS } from '../constants.ts';
 import { isDefinitiveRejection } from '../providers/isDefinitiveRejection.ts';
 import { LlmRejectedError } from '../providers/llmRejectedError.ts';
 import { jevResponseSchema } from '../schemas.ts';
