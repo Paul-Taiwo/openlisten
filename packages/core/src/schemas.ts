@@ -56,6 +56,11 @@ export const optionalPrice = z.preprocess(
   z.coerce.number().nonnegative().optional(),
 );
 
+export const codeSchema = z
+  .string()
+  .max(64)
+  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+
 export const configSchema = z.object({
   DATABASE_URL: z.url({ error: 'is not a valid URL' }),
   REDIS_URL: z.url({ error: 'is not a valid URL' }),
@@ -193,7 +198,7 @@ export const configSchema = z.object({
         .map((code) => code.trim())
         .filter(Boolean),
     )
-    .pipe(z.array(z.string().regex(/^[a-z]{2,8}$/))),
+    .pipe(z.array(codeSchema)),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
   WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
@@ -270,10 +275,6 @@ export const configSchema = z.object({
     .default(24),
 });
 
-export const codeSchema = z
-  .string()
-  .max(64)
-  .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
 export const textSchema = z.string().trim().min(1);
 export const labelIdSchema = z
   .string()

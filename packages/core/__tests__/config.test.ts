@@ -149,6 +149,16 @@ describe('loadConfig', () => {
     ).toEqual(['ng', 'ke']);
   });
 
+  it('accepts every pack code a pack folder may use', () => {
+    expect(
+      loadConfig({
+        DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+        REDIS_URL: 'redis://localhost:6379',
+        REGION_PACKS: 'ng-lagos,west-africa2',
+      }).REGION_PACKS,
+    ).toEqual(['ng-lagos', 'west-africa2']);
+  });
+
   it('treats a blank LLM price as missing, not zero', () => {
     const config = loadConfig({
       DATABASE_URL: 'postgres://u:p@localhost:5432/db',
