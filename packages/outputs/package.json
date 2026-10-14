@@ -12,6 +12,6 @@
   "dependencies": {
     "@openlisten/core": "workspace:*",
     "nodemailer": "^10.1.0",
-    "zod": "^4.6.7"
+    "zod": "4.6.5"
   }
 }
