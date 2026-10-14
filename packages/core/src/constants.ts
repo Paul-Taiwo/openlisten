@@ -120,3 +120,31 @@ export const ISO_DATE_LOCALE = 'en-CA';
 export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;
 export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
+export const SETTINGS_ROW_ID = 'instance';
+export const SETTINGS_KEYS = [
+  'X_BEARER_TOKEN',
+  'REDDIT_CLIENT_ID',
+  'REDDIT_CLIENT_SECRET',
+  'REDDIT_USERNAME',
+  'REDDIT_PASSWORD',
+  'REDDIT_USER_AGENT',
+  'GITHUB_TOKEN',
+  'BLUESKY_HANDLE',
+  'BLUESKY_APP_PASSWORD',
+  'LLM_PROVIDER',
+  'LLM_MODEL',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OLLAMA_BASE_URL',
+  'LLM_PRICE_INPUT_PER_MTOK',
+  'LLM_PRICE_OUTPUT_PER_MTOK',
+  'TYPESAFE_API_KEY',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASSWORD',
+  'BRIEF_FROM',
+  'BRIEF_TO',
+] as const;
+export const UNREADABLE_SETTINGS = 'stored settings could not be decrypted';
+export const SETTINGS_LOCK_KEY = 'settings:instance';

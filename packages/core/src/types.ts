@@ -12,6 +12,7 @@ import type {
   LOG_LEVELS,
   QUEUE_NAMES,
   SENTIMENTS,
+  SETTINGS_KEYS,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
@@ -20,6 +21,7 @@ import type {
   rawMentionSchema,
   regionPackSchema,
   routeMatchSchema,
+  settingsValuesSchema,
 } from './schemas.ts';
 
 export type { Logger } from 'pino';
@@ -107,3 +109,22 @@ export interface TestDatabase {
   url: string;
   drop: () => Promise<void>;
 }
+
+export type SettingsKey = (typeof SETTINGS_KEYS)[number];
+export type SettingsValues = z.infer<typeof settingsValuesSchema>;
+export type StoredSettings =
+  | { status: 'ok'; values: SettingsValues; revision: number }
+  | { status: 'none' | 'unreadable'; revision: number };
+export interface EffectiveConfig {
+  status: 'ok' | 'unreadable';
+  config: Config;
+  revision: number;
+  problems: string[];
+}
+export interface SettingsChange {
+  set: SettingsValues;
+  clear: SettingsKey[];
+  revision: number;
+}
+export type SettingsWriteOutcome =
+  'ok' | 'conflict' | 'unreadable' | 'invalid' | 'no-key';

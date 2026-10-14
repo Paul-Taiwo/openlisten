@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 describe('public subpaths', () => {
   it.each([
-    ['@openlisten/core/config', ['loadConfig']],
+    ['@openlisten/core/config', ['loadBootstrapConfig', 'loadConfig']],
     ['@openlisten/core/logger', ['createLogger']],
     ['@openlisten/core/testing', ['createTestDatabase']],
     [

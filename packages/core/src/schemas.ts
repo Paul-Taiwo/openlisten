@@ -25,6 +25,7 @@ import {
   REDDIT_MAX_PAGE_SIZE,
   SEMVER_PART,
   SENTIMENTS,
+  SETTINGS_KEYS,
   X_MAX_PAGE_SIZE,
   X_MIN_PAGE_SIZE,
   X_RECENT_SEARCH_MINUTES,
@@ -153,7 +154,9 @@ export const configSchema = z.object({
   LLM_MODEL: optionalSourceCredential,
   OPENAI_API_KEY: optionalSourceCredential,
   ANTHROPIC_API_KEY: optionalSourceCredential,
-  OLLAMA_BASE_URL: z.url().default('http://localhost:11434/v1'),
+  OLLAMA_BASE_URL: z
+    .url({ protocol: /^https?$/ })
+    .default('http://localhost:11434/v1'),
   LLM_PRICE_INPUT_PER_MTOK: optionalPrice,
   LLM_PRICE_OUTPUT_PER_MTOK: optionalPrice,
   LLM_EFFORT: z.enum(LLM_EFFORTS).default('low'),
@@ -477,3 +480,8 @@ export const encryptedSecretSchema = z.tuple([
   base64Bytes(ENCRYPTION_TAG_BYTES),
   z.base64(),
 ]);
+
+export const settingsValuesSchema = z.partialRecord(
+  z.enum(SETTINGS_KEYS),
+  z.string(),
+);

@@ -8,7 +8,7 @@ import {
   LOCAL_LLM_PROVIDER,
   PERCENT_FULL,
 } from '../constants.ts';
-import { serverConfig } from '../server/serverConfig.ts';
+import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { BudgetData } from '../types.ts';
 import { envCap } from './envCap.ts';
@@ -20,7 +20,7 @@ export async function budgetData(
   now: Date,
 ): Promise<BudgetData> {
   const db = serverDb();
-  const config = serverConfig();
+  const { config } = await runtimeConfig();
   const [spends, xSources, [caps]] = await Promise.all([
     Promise.all(
       BUDGET_PROVIDERS.map(async (provider) => ({

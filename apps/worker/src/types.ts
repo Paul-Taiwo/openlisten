@@ -292,3 +292,12 @@ export interface MatchedMention {
   mention: RawMention;
   matchedKeywords: string[];
 }
+
+export interface Runtime {
+  config: Config;
+  pollers: Record<string, Poller>;
+  llm: LlmSetup | null;
+  jev: JevSetup | null;
+  llmStatus: string;
+  jevStatus: string;
+}

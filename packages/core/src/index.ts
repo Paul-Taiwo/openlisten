@@ -36,6 +36,7 @@ export {
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   SENTIMENTS,
+  SETTINGS_KEYS,
   SOURCE_USER_AGENT,
   X_MAX_PAGE_SIZE,
   X_MIN_PAGE_SIZE,
@@ -51,6 +52,11 @@ export { getSpend } from './budget/getSpend.ts';
 export { monthProjection } from './budget/monthProjection.ts';
 export { nextMonthStart } from './budget/nextMonthStart.ts';
 export { projectCap } from './budget/projectCap.ts';
+export { effectiveConfig } from './settings/effectiveConfig.ts';
+export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
+export { readSettings } from './settings/readSettings.ts';
+export { settingsRevision } from './settings/settingsRevision.ts';
+export { writeSettings } from './settings/writeSettings.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';
@@ -91,6 +97,12 @@ export type {
   Route,
   RouteMatch,
   Sentiment,
+  EffectiveConfig,
+  SettingsChange,
+  SettingsKey,
+  SettingsValues,
+  SettingsWriteOutcome,
+  StoredSettings,
   Source,
   Spend,
   TestDatabase,

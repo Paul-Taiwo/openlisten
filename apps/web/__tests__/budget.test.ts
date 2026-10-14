@@ -25,7 +25,7 @@ const {
   mockConfirmAdminPassword: vi.fn(),
   mockProjectChoice: vi.fn(),
   mockRequireSession: vi.fn(),
-  mockServerConfig: vi.fn(),
+  mockServerConfig: vi.fn<() => unknown>(),
   mockServerDb: vi.fn(),
 }));
 
@@ -38,6 +38,10 @@ vi.mock('../lib/auth/confirmAdminPassword.ts', () => ({
 }));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
+}));
+vi.mock('../lib/server/runtimeConfig.ts', () => ({
+  runtimeConfig: () =>
+    Promise.resolve({ status: 'ok', config: mockServerConfig(), revision: 0 }),
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({
   serverConfig: mockServerConfig,

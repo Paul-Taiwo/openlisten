@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { loadConfig } from '@openlisten/core';
+import { randomBytes } from 'node:crypto';
+
+import { createDb, loadConfig, schema, writeSettings } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -62,4 +64,44 @@ describe('worker startup', () => {
       await testDb.drop();
     }
   }, 30_000);
+
+  it('applies saved settings on the next sync tick and pauses on unreadable ones', async () => {
+    const testDb = await createTestDatabase();
+    const key = randomBytes(32).toString('base64');
+    const db = createDb(testDb.url);
+    try {
+      const { REDIS_URL } = loadConfig();
+      const env = {
+        DATABASE_URL: testDb.url,
+        REDIS_URL,
+        ENCRYPTION_KEY: key,
+        SCHEDULE_SYNC_SECONDS: '1',
+      };
+      const { child, exited, output } = startWorker(env);
+      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      expect(output()).toContain('classification is off');
+      expect(
+        await writeSettings(
+          db,
+          { ...process.env, ...env },
+          { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
+          new Date(),
+        ),
+      ).toBe('ok');
+      await expect
+        .poll(output, { timeout: 15_000 })
+        .toContain('Settings applied; classification on');
+      await db
+        .update(schema.settings)
+        .set({ value: 'v1.broken.value.here', revision: 2 });
+      await expect
+        .poll(output, { timeout: 15_000 })
+        .toContain('Stored settings cannot be read');
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
+    } finally {
+      await db.$client.end();
+      await testDb.drop();
+    }
+  }, 60_000);
 });

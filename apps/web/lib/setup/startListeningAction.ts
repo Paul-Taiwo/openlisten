@@ -6,7 +6,7 @@ import { and, eq } from 'drizzle-orm';
 import { requireSession } from '../auth/requireSession.ts';
 import { selectProject } from '../projects/selectProject.ts';
 import { projectIdSchema } from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
+import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
@@ -22,6 +22,8 @@ export async function startListeningAction(
   const id = projectIdSchema.safeParse(projectId);
   if (!id.success) return 'failed';
   const packs = await serverPacks();
+  const effective = await runtimeConfig();
+  if (effective.status === 'unreadable') return 'failed';
   const outcome = await serverDb().transaction(async (tx) => {
     if (!(await lockDraft(tx, id.data))) return 'failed';
     const [project] = await tx
@@ -32,7 +34,7 @@ export async function startListeningAction(
     if (project.keywords.length === 0) return 'no-keywords';
     if (
       !xQueryAccepted(
-        serverConfig(),
+        effective.config,
         project,
         packs.filter((pack) => project.packs.includes(pack.id)),
       )

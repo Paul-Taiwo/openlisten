@@ -29,6 +29,7 @@ import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 
 const {
   mockResolveLlm,
+  mockSettingsStatus,
   mockSelectProject,
   mockServerConfig,
   mockServerDb,
@@ -36,7 +37,8 @@ const {
 } = vi.hoisted(() => ({
   mockResolveLlm: vi.fn(),
   mockSelectProject: vi.fn(),
-  mockServerConfig: vi.fn(),
+  mockServerConfig: vi.fn<() => unknown>(),
+  mockSettingsStatus: vi.fn<() => string>(),
   mockServerDb: vi.fn(),
   mockServerRedis: vi.fn(),
 }));
@@ -54,6 +56,14 @@ vi.mock('../lib/projects/selectProject.ts', () => ({
 }));
 vi.mock('../lib/projects/selectedProjectId.ts', () => ({
   selectedProjectId: () => Promise.resolve(null),
+}));
+vi.mock('../lib/server/runtimeConfig.ts', () => ({
+  runtimeConfig: () =>
+    Promise.resolve({
+      status: mockSettingsStatus(),
+      config: mockServerConfig(),
+      revision: 0,
+    }),
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({
   serverConfig: mockServerConfig,
@@ -130,6 +140,7 @@ beforeEach(async () => {
     X_BEARER_TOKEN: undefined,
   });
   mockResolveLlm.mockReset();
+  mockSettingsStatus.mockReturnValue('ok');
   mockSelectProject.mockReset();
 });
 
@@ -431,6 +442,22 @@ describe('generateSuggestionsAction', () => {
     mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
     expect(await generateSuggestionsAction(id)).toEqual({ status: 'budget' });
     expect(calls).toHaveLength(0);
+  });
+});
+
+describe('unreadable stored settings', () => {
+  it('stops suggestions and Start listening instead of using env alone', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, [
+      { term: 'Zuripay', group: 'brand', position: 0, kept: true },
+    ]);
+    const calls: LlmRequest<unknown>[] = [];
+    mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
+    mockSettingsStatus.mockReturnValue('unreadable');
+    expect(await generateSuggestionsAction(id)).toEqual({ status: 'failed' });
+    expect(calls).toHaveLength(0);
+    expect(await startListeningAction(id)).toBe('failed');
+    expect((await project(id))?.draft).toBe(true);
   });
 });
 

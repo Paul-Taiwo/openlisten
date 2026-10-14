@@ -26,6 +26,13 @@ import type {
 
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
 
+export const settings = pgTable('settings', {
+  id: text().primaryKey(),
+  value: text().notNull(),
+  revision: integer().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+});
+
 export const projects = pgTable(
   'projects',
   {

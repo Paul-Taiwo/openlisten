@@ -4,11 +4,12 @@ import {
   loadPacks,
   createQueues,
   createRedis,
-  loadConfig,
+  effectiveConfig,
+  loadBootstrapConfig,
   rebuildBudgetCounters,
   runMigrations,
+  settingsRevision,
 } from '@openlisten/core';
-import { resolveJev, resolveLlm } from '@openlisten/llm';
 import {
   createLinearIssue,
   sendBrief,
@@ -33,17 +34,18 @@ import {
 import { briefCron } from './briefs/briefCron.ts';
 import { sendDailyBriefs } from './briefs/sendDailyBriefs.ts';
 import { checkSpikes } from './spikes/checkSpikes.ts';
-import { createPollers } from './polling/createPollers.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
+import { buildRuntime } from './runtime/buildRuntime.ts';
+import type { Runtime } from './types.ts';
 import { mentionBatchJobSchema, pollJobSchema } from './schemas.ts';
 import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
 
 const config = (() => {
   try {
-    return loadConfig();
+    return loadBootstrapConfig();
   } catch (error) {
     createLogger({ name: 'worker' }).fatal({ err: error }, String(error));
     process.exit(1);
@@ -77,27 +79,51 @@ logger.info(
 );
 
 const pollQueue = queues['poll-source'];
-const deps = {
-  db,
-  redis,
-  classifyQueue: queues.classify,
-  alertsQueue: queues.alerts,
-  pollers: createPollers(config, logger, packs, now),
-  config,
-  logger: logger.child({ module: 'poll' }),
-  now,
+const loaded = await effectiveConfig(db, process.env);
+let { revision } = loaded;
+let paused = true;
+let runtime = buildRuntime(loaded.config, logger, packs, now);
+let refreshing: Promise<void> | null = null;
+const started = new Set<Worker>();
+const pollLogger = logger.child({ module: 'poll' });
+const classifyLogger = logger.child({ module: 'classify' });
+const alertsLogger = logger.child({ module: 'alerts' });
+const outputs = {
+  sendDigest,
+  createLinearIssue,
+  sendSpikeAlert,
+  sendBrief,
+  sendBriefEmail,
 };
+
 const pollWorker = new Worker(
   pollQueue.name,
-  async (job) =>
-    job.name === 'sync'
-      ? Promise.all([
-          syncSchedules(db, pollQueue, config, now()),
-          dispatchClassify(db, queues.classify, config, now),
-          dispatchAlerts(db, queues.alerts, config, now),
-          warnUnavailablePacks(db, packs, logger),
-        ])
-      : pollSource(deps, pollJobSchema.parse(job.data).sourceId),
+  async (job) => {
+    if (job.name === 'sync') {
+      await refreshRuntime();
+      const { config: current } = runtime;
+      return Promise.all([
+        syncSchedules(db, pollQueue, current, now()),
+        dispatchClassify(db, queues.classify, current, now),
+        dispatchAlerts(db, queues.alerts, current, now),
+        warnUnavailablePacks(db, packs, logger),
+      ]);
+    }
+    if (paused) return { status: 'skipped' };
+    return pollSource(
+      {
+        db,
+        redis,
+        classifyQueue: queues.classify,
+        alertsQueue: queues.alerts,
+        pollers: runtime.pollers,
+        config: runtime.config,
+        logger: pollLogger,
+        now,
+      },
+      pollJobSchema.parse(job.data).sourceId,
+    );
+  },
   { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
 );
 pollWorker.on('failed', (job, error) => {
@@ -107,81 +133,58 @@ pollWorker.on('error', (error) => {
   logger.error({ err: error }, 'Poll worker error');
 });
 
-const llm = resolveLlm(config);
-const jev = resolveJev(config);
-const llmSetup = llm.status === 'ready' ? llm.setup : null;
-const jevSetup = jev.status === 'ready' ? jev.setup : null;
-const classifyWorker =
-  llmSetup === null && jevSetup === null
-    ? null
-    : new Worker(
-        queues.classify.name,
-        async (job) =>
-          classifyJob(
-            {
-              db,
-              redis,
-              alertsQueue: queues.alerts,
-              llm: llmSetup,
-              jev: jevSetup,
-              packs,
-              config,
-              logger: logger.child({ module: 'classify' }),
-              now,
-            },
-            z.string().min(1).parse(job.id),
-            mentionBatchJobSchema.parse(job.data),
-          ),
-        { connection: redis, concurrency: config.CLASSIFY_CONCURRENCY },
-      );
-logger.info(
-  {
-    classifier: jevSetup?.classifier.model ?? llmSetup?.provider.model ?? null,
-    summaries:
-      jevSetup === null
-        ? 'from classifier'
-        : (llmSetup?.provider.model ?? 'off'),
-    jev: jev.status === 'disabled' ? jev.reason : 'ready',
-    llm: llm.status === 'disabled' ? llm.reason : 'ready',
+const classifyWorker = new Worker(
+  queues.classify.name,
+  async (job) => {
+    const { config: current, llm, jev } = runtime;
+    return classifyJob(
+      {
+        db,
+        redis,
+        alertsQueue: queues.alerts,
+        llm,
+        jev,
+        packs,
+        config: current,
+        logger: classifyLogger,
+        now,
+      },
+      z.string().min(1).parse(job.id),
+      mentionBatchJobSchema.parse(job.data),
+    );
   },
-  classifyWorker === null
-    ? 'Classification is off; mentions stay queued until Jev or an LLM is configured'
-    : 'Classification on',
+  {
+    connection: redis,
+    concurrency: config.CLASSIFY_CONCURRENCY,
+    autorun: false,
+  },
 );
-if (classifyWorker !== null) {
-  classifyWorker.on('failed', (job, error) => {
-    logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
-  });
-  classifyWorker.on('error', (error) => {
-    logger.error({ err: error }, 'Classify worker error');
-  });
-}
+classifyWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
+});
+classifyWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Classify worker error');
+});
 
-const outputs = {
-  sendDigest,
-  createLinearIssue,
-  sendSpikeAlert,
-  sendBrief,
-  sendBriefEmail,
-};
-const alertsLogger = logger.child({ module: 'alerts' });
 const alertsWorker = new Worker(
   queues.alerts.name,
-  async (job) =>
-    job.name === SPIKE_CHECK_JOB
+  async (job) => {
+    const { config: current } = runtime;
+    return job.name === SPIKE_CHECK_JOB
       ? checkSpikes({
           db,
           outputs,
           packs,
-          config,
+          config: current,
           logger: alertsLogger.child({ check: 'spikes' }),
           now,
         })
       : alertsJob(
-          { db, outputs, config, logger: alertsLogger, now },
+          { db, outputs, config: current, logger: alertsLogger, now },
           mentionBatchJobSchema.parse(job.data),
-        ),
-  { connection: redis },
+        );
+  },
+  { connection: redis, autorun: false },
 );
 await queues.alerts.upsertJobScheduler(
   SPIKE_CHECK_SCHEDULER_ID,
@@ -209,17 +212,19 @@ logger.info(
 
 const briefsWorker = new Worker(
   queues.briefs.name,
-  async () =>
-    sendDailyBriefs({
+  async () => {
+    const { config: current, llm } = runtime;
+    return sendDailyBriefs({
       db,
       redis,
       outputs,
-      llm: llmSetup,
-      config,
+      llm,
+      config: current,
       logger: logger.child({ module: 'briefs' }),
       now,
-    }),
-  { connection: redis },
+    });
+  },
+  { connection: redis, autorun: false },
 );
 await queues.briefs.upsertJobScheduler(
   BRIEFS_SCHEDULER_ID,
@@ -239,16 +244,98 @@ briefsWorker.on('error', (error) => {
   logger.error({ err: error }, 'Brief worker error');
 });
 logger.info(
-  {
-    time: config.BRIEF_TIME,
-    timeZone: config.BRIEF_TIMEZONE,
-    writer: llmSetup === null ? 'code' : llmSetup.provider.model,
-  },
+  { time: config.BRIEF_TIME, timeZone: config.BRIEF_TIMEZONE },
   'Daily brief scheduled',
 );
 
+async function setRunning(worker: Worker, running: boolean): Promise<void> {
+  if (!running) {
+    if (started.has(worker)) await worker.pause(true);
+    return;
+  }
+  if (!started.has(worker)) {
+    started.add(worker);
+    worker.run().catch((error: unknown) => {
+      logger.error({ err: error, queue: worker.name }, 'Worker stopped');
+    });
+    return;
+  }
+  if (worker.isPaused()) await worker.resume();
+}
+
+async function applyState(
+  next: Runtime,
+  nextPaused: boolean,
+  problems: string[],
+): Promise<void> {
+  const classifierReady = next.jev !== null || next.llm !== null;
+  const classifying = !nextPaused && classifierReady;
+  if (!classifying) await setRunning(classifyWorker, false);
+  if (nextPaused)
+    await Promise.all([
+      setRunning(alertsWorker, false),
+      setRunning(briefsWorker, false),
+    ]);
+  runtime = next;
+  paused = nextPaused;
+  if (classifying) await setRunning(classifyWorker, true);
+  if (nextPaused) {
+    logger.error(
+      { revision, problems },
+      'Stored settings cannot be read; polling, classification and delivery are paused until they are fixed',
+    );
+    return;
+  }
+  await Promise.all([
+    setRunning(alertsWorker, true),
+    setRunning(briefsWorker, true),
+  ]);
+  logger.info(
+    {
+      revision,
+      classifier:
+        next.jev?.classifier.model ?? next.llm?.provider.model ?? null,
+      jev: next.jevStatus,
+      llm: next.llmStatus,
+    },
+    classifierReady
+      ? 'Settings applied; classification on'
+      : 'Settings applied; classification is off and mentions wait until Jev or an LLM is configured',
+  );
+}
+
+async function reloadRuntime(): Promise<void> {
+  try {
+    if (!paused && (await settingsRevision(db)) === revision) return;
+    const next = await effectiveConfig(db, process.env);
+    const changed = next.revision !== revision || paused;
+    ({ revision } = next);
+    if (next.status === 'unreadable') {
+      if (!paused) await applyState(runtime, true, next.problems);
+      return;
+    }
+    if (changed)
+      await applyState(
+        buildRuntime(next.config, logger, packs, now),
+        false,
+        next.problems,
+      );
+  } catch (error) {
+    logger.error({ err: error }, 'Settings refresh failed');
+    if (!paused) await applyState(runtime, true, ['settings refresh failed']);
+  }
+}
+
+async function refreshRuntime(): Promise<void> {
+  refreshing ??= reloadRuntime().finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+await applyState(runtime, loaded.status === 'unreadable', loaded.problems);
 await warnUnavailablePacks(db, packs, logger);
-const scheduled = await syncSchedules(db, pollQueue, config, now());
+const scheduled = await syncSchedules(db, pollQueue, runtime.config, now());
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
   { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },
@@ -259,7 +346,7 @@ logger.info({ scheduled }, 'Sources scheduled');
 const shutdown = async () => {
   logger.info('Shutting down');
   await pollWorker.close();
-  await classifyWorker?.close();
+  await classifyWorker.close();
   await alertsWorker.close();
   await briefsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));

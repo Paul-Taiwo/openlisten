@@ -18,7 +18,7 @@ import {
 
 import { requireSession } from '../auth/requireSession.ts';
 import { KEYWORD_CHOICES_MAX, SUGGEST_QUERY_KEY } from '../constants.ts';
-import { serverConfig } from '../server/serverConfig.ts';
+import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverLogger } from '../server/serverLogger.ts';
 import { serverRedis } from '../server/serverRedis.ts';
@@ -36,7 +36,9 @@ export async function generateSuggestionsAction(
   await requireSession();
   const draft = await setupDraft(projectId);
   if (draft === null) return { status: 'failed' };
-  const config = serverConfig();
+  const effective = await runtimeConfig();
+  if (effective.status === 'unreadable') return { status: 'failed' };
+  const { config } = effective;
   const llm = resolveLlm(config);
   if (llm.status === 'disabled') return { status: 'no-ai' };
   if ((await keywordChoices(draft.id)).length >= KEYWORD_CHOICES_MAX)
