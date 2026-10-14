@@ -7,8 +7,8 @@ import {
 } from '../constants.ts';
 import { sessionKey } from './sessionKey.ts';
 
-export function signSession(secret: string): Promise<string> {
-  return new SignJWT({})
+export function signSession(secret: string, version: number): Promise<string> {
+  return new SignJWT({ ver: version })
     .setProtectedHeader({ alg: SESSION_ALGORITHM })
     .setSubject(SESSION_SUBJECT)
     .setIssuedAt()

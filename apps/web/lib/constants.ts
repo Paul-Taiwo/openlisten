@@ -4,6 +4,7 @@ export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
 export const SESSION_TTL_DAYS = 7;
 export const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * SECONDS_PER_DAY;
 export const SESSION_SUBJECT = 'admin';
+export const SESSION_VERSION_KEY = 'web:session-version';
 export const SESSION_ALGORITHM = 'HS256';
 export const ADMIN_PASSWORD_MIN_LENGTH = 12;
 export const SESSION_SECRET_MIN_LENGTH = 32;

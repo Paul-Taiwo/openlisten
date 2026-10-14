@@ -23,7 +23,10 @@ export const authSettingsSchema = z.object({
 
 export const sessionPayloadSchema = z.object({
   sub: z.literal(SESSION_SUBJECT),
+  ver: z.int().nonnegative(),
 });
+
+export const sessionVersionSchema = z.coerce.number().int().nonnegative();
 
 export const clientAddressSchema = z.union([z.ipv4(), z.ipv6()]);
 

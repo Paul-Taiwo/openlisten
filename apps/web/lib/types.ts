@@ -10,6 +10,7 @@ import type {
 import type {
   authSettingsSchema,
   feedParamsSchema,
+  sessionPayloadSchema,
   themeSchema,
 } from './schemas.ts';
 
@@ -105,3 +106,5 @@ export interface FilterOptions {
   source: FilterOption[];
   relevance: FilterOption[];
 }
+
+export type SessionPayload = z.infer<typeof sessionPayloadSchema>;

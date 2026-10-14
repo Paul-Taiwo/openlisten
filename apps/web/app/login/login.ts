@@ -8,6 +8,7 @@ import { clientAddress } from '../../lib/auth/clientAddress.ts';
 import { passwordMatches } from '../../lib/auth/passwordMatches.ts';
 import { releaseLoginAttempt } from '../../lib/auth/releaseLoginAttempt.ts';
 import { reserveLoginAttempt } from '../../lib/auth/reserveLoginAttempt.ts';
+import { sessionVersion } from '../../lib/auth/sessionVersion.ts';
 import { signSession } from '../../lib/auth/signSession.ts';
 import {
   ADMIN_PASSWORD_MIN_LENGTH,
@@ -49,7 +50,7 @@ export async function login(
   await releaseLoginAttempt(address);
   (await cookies()).set(
     SESSION_COOKIE,
-    await signSession(settings.data.SESSION_SECRET),
+    await signSession(settings.data.SESSION_SECRET, await sessionVersion()),
     {
       httpOnly: true,
       secure: new URL(serverConfig().APP_URL).protocol === HTTPS_PROTOCOL,
