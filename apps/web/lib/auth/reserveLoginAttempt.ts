@@ -7,6 +7,7 @@ import {
 } from '../constants.ts';
 import { serverRedis } from '../server/serverRedis.ts';
 import { loginKeys } from './loginKeys.ts';
+import { releaseLoginAttempt } from './releaseLoginAttempt.ts';
 
 export async function reserveLoginAttempt(
   address: string | null,
@@ -21,6 +22,10 @@ export async function reserveLoginAttempt(
   const [global, own] = replies
     .filter((reply, index) => index % 2 === 0)
     .map(([, count]) => Number(count));
-  if (global === undefined || global > LOGIN_GLOBAL_MAX_ATTEMPTS) return false;
-  return own === undefined || own <= LOGIN_MAX_ATTEMPTS;
+  const allowed =
+    global !== undefined &&
+    global <= LOGIN_GLOBAL_MAX_ATTEMPTS &&
+    (own === undefined || own <= LOGIN_MAX_ATTEMPTS);
+  if (!allowed) await releaseLoginAttempt(address);
+  return allowed;
 }

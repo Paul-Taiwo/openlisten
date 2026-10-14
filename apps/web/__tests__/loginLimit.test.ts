@@ -55,6 +55,11 @@ describe('login limit', () => {
     expect(await reserveLoginAttempt('198.51.100.4')).toBe(true);
   });
 
+  it('does not let a blocked address use up the shared ceiling', async () => {
+    await attempts(LOGIN_GLOBAL_MAX_ATTEMPTS + 5, '203.0.113.7');
+    expect(await reserveLoginAttempt('198.51.100.4')).toBe(true);
+  });
+
   it('applies only the shared ceiling when the address is unknown', async () => {
     const allowed = await attempts(LOGIN_GLOBAL_MAX_ATTEMPTS + 1, null);
     expect(allowed.filter(Boolean)).toHaveLength(LOGIN_GLOBAL_MAX_ATTEMPTS);
