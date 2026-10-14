@@ -33,6 +33,7 @@ export const projects = pgTable('projects', {
   packs: jsonb().$type<string[]>().notNull().default([]),
   keywords: jsonb().$type<string[]>().notNull().default([]),
   negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
+  founderHandles: jsonb().$type<string[]>().notNull().default([]),
 });
 
 export const sources = pgTable('sources', {
@@ -87,6 +88,7 @@ export const mentions = pgTable(
       t.externalId,
     ),
     index('mentions_project_content_hash').on(t.projectId, t.contentHash),
+    index('mentions_project_created_at').on(t.projectId, t.createdAt),
     index('mentions_text_search').using(
       'gin',
       sql`to_tsvector('simple', ${t.text})`,
@@ -121,6 +123,36 @@ export const deliveries = pgTable(
     updatedAt: timestamp({ withTimezone: true }).notNull(),
   },
   (t) => [unique('deliveries_route_mention_unique').on(t.routeId, t.mentionId)],
+);
+
+export const spikes = pgTable('spikes', {
+  id: uuid().primaryKey().defaultRandom(),
+  projectId: uuid()
+    .notNull()
+    .references(() => projects.id, { onDelete: 'cascade' }),
+  detectedAt: timestamp({ withTimezone: true }).notNull(),
+  cooldownUntil: timestamp({ withTimezone: true }).notNull(),
+  alert: jsonb().notNull(),
+});
+
+export const spikeDeliveries = pgTable(
+  'spike_deliveries',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    spikeId: uuid()
+      .notNull()
+      .references(() => spikes.id, { onDelete: 'cascade' }),
+    routeId: uuid()
+      .notNull()
+      .references(() => routes.id, { onDelete: 'cascade' }),
+    status: text().$type<DeliveryStatus>().notNull(),
+    attempts: integer().notNull().default(1),
+    lastError: text(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    unique('spike_deliveries_spike_route_unique').on(t.spikeId, t.routeId),
+  ],
 );
 
 export const runs = pgTable('runs', {

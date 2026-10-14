@@ -1,3 +1,5 @@
+import { X_HANDLE_CHARACTERS, X_HANDLE_PATTERN } from '@openlisten/core';
+
 export const SYNC_SCHEDULER_ID = 'sync-schedules';
 export const MS_PER_SECOND = 1000;
 export const MS_PER_MINUTE = 60_000;
@@ -14,3 +16,15 @@ export const PROVIDER_OVERHEAD_TOKENS = 2000;
 export const BUDGET_QUERY_KEY = 'classify';
 export const JEV_QUERY_KEY = 'jev';
 export const SUMMARY_QUERY_KEY = 'summary';
+export const MS_PER_HOUR = 3_600_000;
+export const MINUTES_PER_HOUR = 60;
+export const SPIKE_TOP_POSTS = 5;
+export const SPIKE_CHECK_SCHEDULER_ID = 'spike-check';
+export const SPIKE_CHECK_JOB = 'spike-check';
+export const HANDLE_CHARACTER = `[${X_HANDLE_CHARACTERS}]`;
+export const NOT_HANDLE_CHARACTER = `[^${X_HANDLE_CHARACTERS}]`;
+export const X_HANDLE_MENTION = new RegExp(
+  `(?<!${HANDLE_CHARACTER})@(${X_HANDLE_PATTERN})(?!${HANDLE_CHARACTER})`,
+  'g',
+);
+export const STORED_ALERT_INVALID = 'Stored spike alert is invalid';

@@ -132,6 +132,13 @@ describe('chat digests', () => {
       'https://feed.example/a%5BZuripay%20refund%5D%28https://phish.example%29',
     );
   });
+  it('clips a huge digest author so it cannot fan out into many messages', async () => {
+    const input = digest();
+    firstMention(input).author = 'A'.repeat(100_000);
+    const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
+    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    expect(calls).toHaveLength(1);
+  });
   it('keeps Discord escape pairs together when splitting long posts', async () => {
     const input = digest();
     firstMention(input).text = '*'.repeat(4000);

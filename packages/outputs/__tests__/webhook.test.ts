@@ -67,6 +67,7 @@ describe('webhook signatures', () => {
       ),
     ).toBe(true);
     expect(call.body).toMatchObject({
+      type: 'mentions',
       project: input.project,
       sentAt: now.toISOString(),
     });

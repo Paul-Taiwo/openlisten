@@ -14,6 +14,7 @@
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @openlisten/worker migrate",
     "routes:add": "pnpm --filter @openlisten/worker routes:add",
+    "project:founders": "pnpm --filter @openlisten/worker project:founders",
     "packs:validate": "tsx packages/core/src/scripts/packsValidate.ts",
     "packs:check-handles": "tsx packages/core/src/scripts/packsCheckHandles.ts"
   },

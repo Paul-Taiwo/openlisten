@@ -1,7 +1,14 @@
 import type { CoreLabel, Sentiment } from '@openlisten/core';
 import type { z } from 'zod';
 
-import type { outputConfigSchema, linearIssueSchema } from './schemas.ts';
+import type {
+  outputConfigSchema,
+  linearIssueSchema,
+  spikeAlertSchema,
+  spikePostSchema,
+  spikeSurgeSchema,
+  labelCountSchema,
+} from './schemas.ts';
 
 export type OutputConfig = z.infer<typeof outputConfigSchema>;
 export type DigestOutputConfig = Exclude<OutputConfig, { kind: 'linear' }>;
@@ -52,3 +59,19 @@ export interface NewRoute {
   match: unknown;
   output: unknown;
 }
+
+export type SpikePost = z.infer<typeof spikePostSchema>;
+export type SpikeSurge = z.infer<typeof spikeSurgeSchema>;
+export type SpikeAlert = z.infer<typeof spikeAlertSchema>;
+export type LabelCount = z.infer<typeof labelCountSchema>;
+export interface ChatSection {
+  text: string;
+  url?: string;
+}
+export interface MentionWebhookPayload extends Digest {
+  type: 'mentions';
+}
+export interface SpikeWebhookPayload extends SpikeAlert {
+  type: 'spike';
+}
+export type WebhookPayload = MentionWebhookPayload | SpikeWebhookPayload;

@@ -58,7 +58,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** In packages/outputs implement Slack incoming webhook, Discord webhook, generic webhook (HMAC signed) and Linear (create issue via API key, skip if an issue with the same mention URL exists). Add a routes engine matching label, min relevance, source, run by the alerts queue consumer and idempotent per (mention, route).
 **Acceptance:** mocked HTTP tests for each output; HMAC signature verified in test; Linear dedupe tested.
 
-### [ ] T8b. Spike alerts
+### [x] T8b. Spike alerts
 
 **Prompt:** Add a spike detector per docs/ARCHITECTURE.md: mentions per hour vs baseline, founder tags weighted from the pack. Over threshold, send an urgent alert with top posts and counts by label and switch X queries to surge mode for surge_hours, within the spend cap, showing spend impact.
 **Acceptance:** synthetic data tests for trigger, no trigger, and cap respected during surge.

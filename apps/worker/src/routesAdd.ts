@@ -1,10 +1,10 @@
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 
-import { createDb, createLogger, loadConfig, schema } from '@openlisten/core';
+import { createDb, createLogger, loadConfig } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
-import { eq, or } from 'drizzle-orm';
-import { z } from 'zod';
+
+import { findProjects } from './projects/findProjects.ts';
 
 const logger = createLogger({ name: 'routes:add' });
 const { values } = parseArgs({
@@ -35,16 +35,7 @@ try {
 }
 
 const db = createDb(config.DATABASE_URL);
-const { projects } = schema;
-const projectId = z.uuid().safeParse(values.project);
-const matches = await db
-  .select({ id: projects.id })
-  .from(projects)
-  .where(
-    projectId.success
-      ? or(eq(projects.id, projectId.data), eq(projects.name, values.project))
-      : eq(projects.name, values.project),
-  );
+const matches = await findProjects(db, values.project);
 const [project] = matches;
 if (project === undefined || matches.length > 1) {
   logger.fatal(

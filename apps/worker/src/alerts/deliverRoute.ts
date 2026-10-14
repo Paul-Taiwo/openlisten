@@ -1,6 +1,5 @@
-import { OutputRejectedError } from '@openlisten/outputs';
-
 import type { RouteDelivery, RouteOutcome } from '../types.ts';
+import { deliveryFailure } from './deliveryFailure.ts';
 import { recordDelivery } from './recordDelivery.ts';
 
 export async function deliverRoute(
@@ -23,12 +22,12 @@ export async function deliverRoute(
     outcome.sent += mentionIds.length;
   };
   const fail = async (mentionIds: string[], error: unknown) => {
-    const definitive = error instanceof OutputRejectedError;
+    const { status, lastError, definitive } = deliveryFailure(error);
     await recordDelivery(tx, {
       routeId: route.id,
       mentionIds,
-      status: definitive ? 'failed' : 'retrying',
-      lastError: error instanceof Error ? error.message : String(error),
+      status,
+      lastError,
       externalUrl: null,
       updatedAt: now(),
     });

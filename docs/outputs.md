@@ -1,6 +1,6 @@
 # Output adapters
 
-T8 implements `@openlisten/outputs`: `sendDigest`, `createLinearIssue`,
+T8/T8b implement `@openlisten/outputs`: `sendDigest`, `sendSpikeAlert`, `createLinearIssue`,
 `signWebhook`, `verifyWebhook`, `OutputRejectedError`, `outputConfigSchema`,
 and the shared delivery types. Routing, encrypted per-route credentials and
 persistent delivery state belong to the worker/core layer.
@@ -45,7 +45,8 @@ Platform references: [Slack Block Kit](https://docs.slack.dev/block-kit/),
 
 ## Signed webhooks
 
-The body is JSON `{ project, mentions, sentAt }`; dates serialize as ISO strings.
+The mention-digest body is JSON `{ type: 'mentions', project, mentions, sentAt }`;
+dates serialize as ISO strings. Spike event bodies are described below.
 The sender signs the exact UTF-8 body with HMAC-SHA256:
 
 ```text
@@ -95,3 +96,49 @@ accepted when errors are present. See [Linear rate limits](https://linear.app/de
 
 Tests use mocked HTTP only, including digest limits, mention suppression, exact
 signature verification, Linear URL dedupe and interrupted-create recovery.
+
+## Spike alerts (T8b)
+
+`sendSpikeAlert(config, alert, options)` accepts the same Slack, Discord or generic
+webhook configuration as a digest. Detection, selection of top posts, delivery
+records and the decision to grant X surge time belong to the worker.
+
+Chat alerts start with `URGENT: conversation spike for <project>`. They show the
+detection time, raw mention count, distinct author count and window, baseline
+per window, founder-weighted
+count, number of founder-tagged posts, label counts (including `unlabelled`), and
+the provided top posts with source links, dates, relevance and founder handles.
+Chat previews prefer each post’s summary and fall back to its text. Previews
+are capped at 280 UTF-16 units including an ellipsis; author names are capped
+at 80 units. Both limits preserve Unicode characters, without splitting a
+Unicode code point; raw post text and summaries remain uncapped in webhooks.
+Unclassified posts display `unlabelled` and `unscored`. Alerts with no selected
+top posts still send their counts and surge decision.
+
+When `surge` is present, the alert displays requested and granted hours, projected
+USD cost, remaining USD budget and the end time. A zero grant says that surge was
+skipped because it would exceed the X cap. With `surge: null` (no X source), no
+surge line is shown. Chat baselines, weighted counts and hours display at most one decimal place,
+without a trailing `.0`; webhook numbers retain their original precision.
+Formatting does not estimate spend or start polling.
+
+Spike delivery shares digest escaping, URL normalization, Unicode-safe splitting,
+mention suppression, request timeouts, signing and error behavior. A partial
+multi-message failure stops further sends and propagates to the caller; retrying
+can repeat previously sent parts.
+
+Signed webhook events now carry a discriminator:
+
+- Mention digests: `{ type: 'mentions', project, mentions, sentAt }`.
+- Spike alerts: `{ type: 'spike', ...alert, sentAt }`.
+
+The shared `spikeAlertSchema` parses stored JSON events and restores dates.
+`SpikeAlert`, `SpikePost`, `SpikeSurge` and `LabelCount` are inferred from the
+shared schemas and exported by the package. Authors are a nonnegative integer,
+and every post includes a nullable summary.
+
+The entire spike object is preserved, including nullable fields, the original
+post URLs, detection/window counts, label counts and surge decision. Dates are ISO
+strings in JSON. Signatures cover the exact discriminator-bearing body. Receivers
+should branch on `type` before interpreting the event; `type: 'mentions'` is an
+additive field to the earlier digest webhook payload.

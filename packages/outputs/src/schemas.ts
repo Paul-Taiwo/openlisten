@@ -65,3 +65,39 @@ export const linearCreateSchema = z.object({
 export const linearAttachSchema = z.object({
   attachmentCreate: z.object({ success: z.literal(true) }),
 });
+
+export const labelCountSchema = z.object({
+  label: z.string(),
+  count: z.int().nonnegative(),
+});
+export const spikePostSchema = z.object({
+  url: z.url({ protocol: /^https?$/ }),
+  sourceType: z.string(),
+  author: z.string().nullable(),
+  text: z.string(),
+  summary: z.string().nullable(),
+  label: z.string().nullable(),
+  relevance: z.int().min(0).max(100).nullable(),
+  createdAt: z.coerce.date(),
+  foundersTagged: z.array(z.string()),
+});
+export const spikeSurgeSchema = z.object({
+  requestedHours: z.number().nonnegative(),
+  grantedHours: z.number().nonnegative(),
+  until: z.coerce.date().nullable(),
+  projectedCostUsd: z.number().nonnegative(),
+  remainingBudgetUsd: z.number().nonnegative(),
+});
+export const spikeAlertSchema = z.object({
+  project: z.object({ id: z.uuid(), name: z.string() }),
+  detectedAt: z.coerce.date(),
+  windowMinutes: z.int().positive(),
+  mentions: z.int().nonnegative(),
+  authors: z.int().nonnegative(),
+  weightedCount: z.number().nonnegative(),
+  baselinePerWindow: z.number().nonnegative(),
+  founderTags: z.int().nonnegative(),
+  labelCounts: z.array(labelCountSchema),
+  topPosts: z.array(spikePostSchema),
+  surge: spikeSurgeSchema.nullable(),
+});

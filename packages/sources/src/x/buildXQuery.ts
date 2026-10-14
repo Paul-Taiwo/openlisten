@@ -1,6 +1,6 @@
+import { xHandleSchema } from '@openlisten/core';
 import { z } from 'zod';
 
-import { xHandleSchema } from '../schemas.ts';
 import type { XInput } from '../types.ts';
 
 function literal(value: string): string {

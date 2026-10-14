@@ -16,6 +16,8 @@ import {
   ENCRYPTION_KEY_BYTES,
   ENCRYPTION_TAG_BYTES,
   MAX_TIMER_MS,
+  MINUTES_PER_DAY,
+  X_HANDLE_PATTERN,
   MIN_POLL_INTERVAL_MINUTES,
   PRERELEASE_PART,
   REDDIT_MAX_PAGE_SIZE,
@@ -178,6 +180,19 @@ export const configSchema = z.object({
     (value) => (value === '' ? undefined : value),
     base64Bytes(ENCRYPTION_KEY_BYTES).optional(),
   ),
+  SPIKE_CHECK_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MINUTES_PER_DAY)
+    .default(5),
+  SPIKE_WINDOW_MINUTES: z.coerce.number().int().positive().default(60),
+  SPIKE_MIN_MENTIONS: z.coerce.number().int().positive().default(30),
+  SPIKE_MIN_AUTHORS: z.coerce.number().int().positive().default(10),
+  SPIKE_BASELINE_MULTIPLIER: z.coerce.number().positive().default(3),
+  SPIKE_BASELINE_DAYS: z.coerce.number().int().positive().default(7),
+  SPIKE_CEO_TAG_WEIGHT: z.coerce.number().min(1).default(3),
+  SPIKE_SURGE_HOURS: z.coerce.number().positive().default(3),
   OUTPUT_REQUEST_TIMEOUT_MS: z.coerce
     .number()
     .int()
@@ -315,7 +330,9 @@ export const semverSchema = z
     ),
     'Expected a semantic version',
   );
-export const xHandleSchema = z.string().regex(/^[A-Za-z0-9_]{1,15}$/);
+export const xHandleSchema = z
+  .string()
+  .regex(new RegExp(`^${X_HANDLE_PATTERN}$`));
 export const watchlistsSchema = z.record(
   labelIdSchema,
   z.array(

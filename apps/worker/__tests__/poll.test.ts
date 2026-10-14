@@ -18,6 +18,7 @@ import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
+import { MS_PER_HOUR } from '../src/constants.ts';
 import { dispatchClassify } from '../src/dispatch/dispatchClassify.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import { prefilter } from '../src/polling/prefilter.ts';
@@ -254,6 +255,29 @@ describe('pollSource', () => {
     await expect(pollSource(deps, source.id)).rejects.toBeInstanceOf(
       UnrecoverableError,
     );
+  });
+
+  it('refuses paid X reads at the cap while the source is in surge', async () => {
+    let surgeActive = false;
+    let paid = false;
+    const { source, deps } = await setup(async (context) => {
+      ({ surgeActive } = context);
+      await context.budget.reserve(0.01);
+      paid = true;
+      return { mentions: [], nextCursor: null, costUsd: 0 };
+    });
+    await db
+      .update(schema.sources)
+      .set({ surgeUntil: new Date(Date.now() + MS_PER_HOUR) })
+      .where(eq(schema.sources.id, source.id));
+    await expect(
+      pollSource(
+        { ...deps, config: { ...config, X_MONTHLY_CAP_USD: 0 } },
+        source.id,
+      ),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(surgeActive).toBe(true);
+    expect(paid).toBe(false);
   });
 
   it('runs a queued poll job through a BullMQ worker into a classify job', async () => {

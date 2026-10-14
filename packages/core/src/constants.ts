@@ -6,6 +6,10 @@ export const MAX_DATE_SECONDS = 8_640_000_000_000;
 export const HN_MAX_HITS_PER_PAGE = 1000;
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_HOUR = 3600;
+export const MINUTES_PER_DAY = 1440;
+export const X_HANDLE_CHARACTERS = 'A-Za-z0-9_';
+export const X_HANDLE_PATTERN = `[${X_HANDLE_CHARACTERS}]{1,15}`;
+export const UNLABELLED = 'unlabelled';
 export const SOURCE_USER_AGENT = 'openlisten';
 
 export const GITHUB_MAX_PAGE_SIZE = 100;
@@ -95,4 +99,9 @@ export const ENCRYPTION_KEY_BYTES = 32;
 export const ENCRYPTION_IV_BYTES = 12;
 export const ENCRYPTION_TAG_BYTES = 16;
 export const ENCRYPTED_SECRET_VERSION = 'v1';
-export const DELIVERY_STATUSES = ['sent', 'failed', 'retrying'] as const;
+export const DELIVERY_STATUSES = [
+  'pending',
+  'sent',
+  'failed',
+  'retrying',
+] as const;

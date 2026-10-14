@@ -76,6 +76,7 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
         issueUrl: `https://linear.app/issue/${request.mention.id}`,
       });
     },
+    sendSpikeAlert: () => Promise.reject(new Error('unexpected spike alert')),
   };
   return { outputs, sent };
 }

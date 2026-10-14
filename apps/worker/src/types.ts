@@ -5,6 +5,7 @@ import type {
   DeliveryStatus,
   Logger,
   Project,
+  RegionPack,
   Route,
   Source,
 } from '@openlisten/core';
@@ -24,6 +25,8 @@ import type {
   LinearOutputConfig,
   OutputConfig,
   OutputOptions,
+  SpikeAlert,
+  SpikeSurge,
 } from '@openlisten/outputs';
 import type { FetchResult } from '@openlisten/sources';
 import type { Queue } from 'bullmq';
@@ -124,6 +127,11 @@ export interface OutputClient {
     request: LinearIssueRequest,
     options: OutputOptions,
   ): Promise<LinearIssueResult>;
+  sendSpikeAlert(
+    output: DigestOutputConfig,
+    alert: SpikeAlert,
+    options: OutputOptions,
+  ): Promise<void>;
 }
 
 export interface AlertsDeps {
@@ -160,4 +168,59 @@ export interface DeliveryRecord {
   lastError: string | null;
   externalUrl: string | null;
   updatedAt: Date;
+}
+
+export interface SpikeSettings {
+  windowMinutes: number;
+  minMentions: number;
+  baselineMultiplier: number;
+  baselineDays: number;
+  ceoTagWeight: number;
+  surgeHours: number;
+  minAuthors: number;
+}
+
+export interface SpikeDeps {
+  db: Db;
+  outputs: OutputClient;
+  packs: RegionPack[];
+  config: Config;
+  logger: Logger;
+  now?: () => Date;
+}
+
+export interface SpikeMeasure extends Pick<
+  SpikeAlert,
+  | 'mentions'
+  | 'authors'
+  | 'weightedCount'
+  | 'baselinePerWindow'
+  | 'founderTags'
+  | 'labelCounts'
+  | 'topPosts'
+> {
+  triggered: boolean;
+}
+
+export interface SpikeCheckOutcome extends AlertsOutcome {
+  detected: number;
+}
+
+export interface SpikeDeliveryRecord {
+  spikeId: string;
+  routeId: string;
+  status: DeliveryStatus;
+  lastError: string | null;
+  updatedAt: Date;
+}
+
+export interface SurgePlan {
+  surge: SpikeSurge | null;
+  sourceIds: string[];
+}
+
+export interface DeliveryFailure {
+  status: Extract<DeliveryStatus, 'failed' | 'retrying'>;
+  lastError: string;
+  definitive: boolean;
 }

@@ -1,11 +1,11 @@
-import { decryptSecret, schema } from '@openlisten/core';
-import { outputConfigSchema, type OutputConfig } from '@openlisten/outputs';
+import { schema } from '@openlisten/core';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { lockRoute } from '../locks/lockRoute.ts';
 import type { AlertsDeps, AlertsJob, AlertsOutcome } from '../types.ts';
 import { deliverRoute } from './deliverRoute.ts';
 import { matchesRoute } from './matchesRoute.ts';
+import { readRouteOutput } from './readRouteOutput.ts';
 
 const { deliveries, mentions, projects, routes } = schema;
 
@@ -73,18 +73,8 @@ export async function alertsJob(
       matchesRoute(route.match, mention),
     );
     if (matching.length === 0) continue;
-    let output: OutputConfig;
-    try {
-      output = outputConfigSchema.parse(
-        JSON.parse(decryptSecret(route.outputConfig, key)),
-      );
-    } catch {
-      logger.error(
-        { routeId: route.id },
-        'Route output config cannot be decrypted or read; route skipped',
-      );
-      continue;
-    }
+    const output = readRouteOutput(route, key, logger);
+    if (output === null) continue;
     const result = await db.transaction(async (tx) => {
       await lockRoute(tx, route.id);
       const settled = new Set(

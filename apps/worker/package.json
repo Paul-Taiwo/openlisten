@@ -8,7 +8,8 @@
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p .",
     "migrate": "tsx src/migrate.ts",
-    "routes:add": "tsx src/routesAdd.ts"
+    "routes:add": "tsx src/routesAdd.ts",
+    "project:founders": "tsx src/projectFounders.ts"
   },
   "dependencies": {
     "@openlisten/core": "workspace:*",

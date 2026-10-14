@@ -1,7 +1,12 @@
 import { vi } from 'vitest';
 import { z } from 'zod';
 
-import type { AlertMention, Digest } from '../src/types.ts';
+import type {
+  AlertMention,
+  Digest,
+  SpikeAlert,
+  SpikePost,
+} from '../src/types.ts';
 
 export interface RecordedCall {
   url: URL;
@@ -62,4 +67,43 @@ export function firstMention(input: Digest): AlertMention {
   const [mention] = input.mentions;
   if (mention === undefined) throw new Error('fixture missing');
   return mention;
+}
+
+export function spikePost(): SpikePost {
+  return {
+    url: 'https://example.com/posts/1',
+    sourceType: 'x',
+    author: 'Somebody',
+    text: 'RAW POST TEXT',
+    summary: null,
+    label: 'complaint',
+    relevance: 75,
+    createdAt: new Date('2026-10-14T00:30:00Z'),
+    foundersTagged: ['zurifounder'],
+  };
+}
+export function spikeAlert(): SpikeAlert {
+  return {
+    project: { id: '11111111-1111-4111-8111-111111111111', name: 'Zuripay' },
+    detectedAt: new Date('2026-10-14T01:00:00Z'),
+    windowMinutes: 60,
+    mentions: 137,
+    authors: 43,
+    weightedCount: 151,
+    baselinePerWindow: 6,
+    founderTags: 7,
+    labelCounts: [
+      { label: 'complaint', count: 91 },
+      { label: 'bug', count: 44 },
+      { label: 'unlabelled', count: 2 },
+    ],
+    topPosts: [spikePost()],
+    surge: {
+      requestedHours: 3,
+      grantedHours: 2.5,
+      until: new Date('2026-10-14T03:30:00Z'),
+      projectedCostUsd: 1.2,
+      remainingBudgetUsd: 3.4,
+    },
+  };
 }

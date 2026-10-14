@@ -9,13 +9,24 @@ import {
   runMigrations,
 } from '@openlisten/core';
 import { resolveJev, resolveLlm } from '@openlisten/llm';
-import { createLinearIssue, sendDigest } from '@openlisten/outputs';
+import {
+  createLinearIssue,
+  sendDigest,
+  sendSpikeAlert,
+} from '@openlisten/outputs';
 import { Worker } from 'bullmq';
 import { z } from 'zod';
 
 import { alertsJob } from './alerts/alertsJob.ts';
 import { classifyJob } from './classify/classifyJob.ts';
-import { MS_PER_SECOND, SYNC_SCHEDULER_ID } from './constants.ts';
+import {
+  MS_PER_MINUTE,
+  MS_PER_SECOND,
+  SPIKE_CHECK_JOB,
+  SPIKE_CHECK_SCHEDULER_ID,
+  SYNC_SCHEDULER_ID,
+} from './constants.ts';
+import { checkSpikes } from './spikes/checkSpikes.ts';
 import { createPollers } from './polling/createPollers.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
@@ -135,19 +146,35 @@ if (classifyWorker !== null) {
   });
 }
 
+const outputs = { sendDigest, createLinearIssue, sendSpikeAlert };
+const alertsLogger = logger.child({ module: 'alerts' });
 const alertsWorker = new Worker(
   queues.alerts.name,
   async (job) =>
-    alertsJob(
-      {
-        db,
-        outputs: { sendDigest, createLinearIssue },
-        config,
-        logger: logger.child({ module: 'alerts' }),
-      },
-      mentionBatchJobSchema.parse(job.data),
-    ),
+    job.name === SPIKE_CHECK_JOB
+      ? checkSpikes({
+          db,
+          outputs,
+          packs,
+          config,
+          logger: alertsLogger.child({ check: 'spikes' }),
+        })
+      : alertsJob(
+          { db, outputs, config, logger: alertsLogger },
+          mentionBatchJobSchema.parse(job.data),
+        ),
   { connection: redis },
+);
+await queues.alerts.upsertJobScheduler(
+  SPIKE_CHECK_SCHEDULER_ID,
+  { every: config.SPIKE_CHECK_MINUTES * MS_PER_MINUTE },
+  {
+    name: SPIKE_CHECK_JOB,
+    opts: {
+      attempts: config.POLL_JOB_ATTEMPTS,
+      backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
+    },
+  },
 );
 alertsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Alerts job failed');

@@ -1,0 +1,109 @@
+import { schema } from '@openlisten/core';
+import { spikeAlertSchema } from '@openlisten/outputs';
+import { and, eq, inArray } from 'drizzle-orm';
+
+import { deliveryFailure } from '../alerts/deliveryFailure.ts';
+import { readRouteOutput } from '../alerts/readRouteOutput.ts';
+import { STORED_ALERT_INVALID } from '../constants.ts';
+import { lockRoute } from '../locks/lockRoute.ts';
+import type { RouteOutcome, SpikeDeps } from '../types.ts';
+import { recordSpikeDelivery } from './recordSpikeDelivery.ts';
+
+const { routes, spikeDeliveries, spikes } = schema;
+
+export async function deliverSpikes(
+  deps: SpikeDeps,
+  projectId: string,
+  now: Date,
+): Promise<RouteOutcome> {
+  const { db, config, logger } = deps;
+  const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
+  const due = await db
+    .select({ spike: spikes, route: routes })
+    .from(spikeDeliveries)
+    .innerJoin(spikes, eq(spikes.id, spikeDeliveries.spikeId))
+    .innerJoin(routes, eq(routes.id, spikeDeliveries.routeId))
+    .where(
+      and(
+        eq(spikes.projectId, projectId),
+        inArray(spikeDeliveries.status, ['pending', 'retrying']),
+      ),
+    );
+  if (due.length === 0) return outcome;
+  const key = config.ENCRYPTION_KEY;
+  if (key === undefined) {
+    logger.warn(
+      { projectId },
+      'ENCRYPTION_KEY is not set; spike alerts skipped',
+    );
+    return outcome;
+  }
+
+  for (const { spike, route } of due) {
+    const output = readRouteOutput(route, key, logger);
+    if (output === null || output.kind === 'linear') continue;
+    const alert = spikeAlertSchema.safeParse(spike.alert);
+    await db.transaction(async (tx) => {
+      await lockRoute(tx, route.id);
+      const [current] = await tx
+        .select({ status: spikeDeliveries.status })
+        .from(spikeDeliveries)
+        .where(
+          and(
+            eq(spikeDeliveries.spikeId, spike.id),
+            eq(spikeDeliveries.routeId, route.id),
+          ),
+        );
+      if (current?.status === 'sent' || current?.status === 'failed') return;
+      const record = { spikeId: spike.id, routeId: route.id };
+      if (!alert.success) {
+        await recordSpikeDelivery(tx, {
+          ...record,
+          status: 'failed',
+          lastError: STORED_ALERT_INVALID,
+          updatedAt: now,
+        });
+        outcome.failed += 1;
+        logger.error(
+          { spikeId: spike.id, routeId: route.id },
+          STORED_ALERT_INVALID,
+        );
+        return;
+      }
+      try {
+        await deps.outputs.sendSpikeAlert(output, alert.data, {
+          timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
+        });
+      } catch (error) {
+        const { status, lastError, definitive } = deliveryFailure(error);
+        await recordSpikeDelivery(tx, {
+          ...record,
+          status,
+          lastError,
+          updatedAt: now,
+        });
+        if (definitive) outcome.failed += 1;
+        else {
+          outcome.retry ??= new Error('Spike alert delivery failed', {
+            cause: error,
+          });
+        }
+        logger.warn(
+          { err: error, routeId: route.id, spikeId: spike.id, definitive },
+          definitive
+            ? 'Output rejected the spike alert'
+            : 'Spike alert will retry',
+        );
+        return;
+      }
+      await recordSpikeDelivery(tx, {
+        ...record,
+        status: 'sent',
+        lastError: null,
+        updatedAt: now,
+      });
+      outcome.sent += 1;
+    });
+  }
+  return outcome;
+}

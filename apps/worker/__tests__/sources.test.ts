@@ -33,6 +33,7 @@ const project: Project = {
   packs: [],
   keywords: ['x'],
   negativeKeywords: [],
+  founderHandles: [],
 };
 const budget: BudgetGuard = {
   reserve: () => Promise.reject(new Error('not used')),
