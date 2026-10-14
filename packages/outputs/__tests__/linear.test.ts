@@ -77,6 +77,31 @@ describe('Linear URL dedupe', () => {
       .parse(calls[2]?.body.variables);
     expect(vars.input.id).toBe(linearIssueId(output.teamId, input.mention.url));
   });
+  it('keeps untrusted post fields from rendering as Linear markdown', async () => {
+    const input = request();
+    input.mention.text =
+      '![pixel](https://tracker.example/p.gif) [Refund](https://phish.example)';
+    input.mention.author = '[Support](https://evil.example)';
+    input.mention.url = 'https://feed.example/a[Open](https://phish.example)';
+    const { fetch, calls } = recordingFetch((call, index) =>
+      jsonResponse(
+        [
+          emptyAttachments,
+          emptyRecovery,
+          { data: { issueCreate: { success: true, issue } } },
+          attached,
+        ][index],
+      ),
+    );
+    await createLinearIssue(output, input, { fetch, timeoutMs: 1000 });
+    const {
+      input: { description },
+    } = z
+      .object({ input: z.object({ description: z.string() }) })
+      .parse(calls[2]?.body.variables);
+    expect(description).not.toMatch(/(?<!\\)\]\(/);
+    expect(description).not.toMatch(/(?<!\\)!(?<!\\)\[/);
+  });
   it('finishes attaching a previously created issue after an attachment failure', async () => {
     const input = request();
     let existing: typeof issue | null = null;

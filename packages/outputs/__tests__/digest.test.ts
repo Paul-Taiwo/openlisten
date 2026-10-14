@@ -118,6 +118,20 @@ describe('chat digests', () => {
     expect(text).toContain('\\[Support\\]\\(https://evil.example\\)');
     expect(text).toContain(firstMention(input).url);
   });
+  it('keeps a feed-supplied URL from rendering as a Discord masked link', async () => {
+    const input = digest();
+    firstMention(input).url =
+      'https://feed.example/a[Zuripay refund](https://phish.example)';
+    const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
+    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    const text = calls
+      .map((call) => discordBody.parse(call.body).content)
+      .join('');
+    expect(text).not.toMatch(/(?<!\\)\]\(/);
+    expect(text).toContain(
+      'https://feed.example/a%5BZuripay%20refund%5D%28https://phish.example%29',
+    );
+  });
   it('keeps Discord escape pairs together when splitting long posts', async () => {
     const input = digest();
     firstMention(input).text = '*'.repeat(4000);

@@ -2,6 +2,7 @@ import { DISCORD_CONTENT_LIMIT } from '../constants.ts';
 import { checkOutputResponse } from '../http/checkOutputResponse.ts';
 import { fetchOutput } from '../http/fetchOutput.ts';
 import { discordResponseSchema } from '../schemas.ts';
+import { markdownSafeUrl } from '../text/markdownSafeUrl.ts';
 import { splitText } from '../text/splitText.ts';
 import type { Digest, OutputConfig, OutputOptions } from '../types.ts';
 import { escapeDiscord } from './escapeDiscord.ts';
@@ -27,7 +28,7 @@ export async function sendDiscordDigest(
         DISCORD_CONTENT_LIMIT,
         escapeDiscord,
       ),
-      ...splitText(mention.url, DISCORD_CONTENT_LIMIT),
+      ...splitText(markdownSafeUrl(mention.url), DISCORD_CONTENT_LIMIT),
     ]),
   ];
   const messages: string[] = [];

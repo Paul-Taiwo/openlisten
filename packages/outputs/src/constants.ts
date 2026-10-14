@@ -39,3 +39,4 @@ export const LINEAR_REJECTION_TYPES = new Map([
   ['user error', 400],
   ['graphql error', 400],
 ]);
+export const MARKDOWN_URL_CHARACTERS = /[()[\]<>*`|\\]/g;

@@ -12,7 +12,9 @@ import {
   linearCreateSchema,
   linearAttachSchema,
 } from '../schemas.ts';
+import { markdownSafeUrl } from '../text/markdownSafeUrl.ts';
 import { splitText } from '../text/splitText.ts';
+import { escapeLinearMarkdown } from './escapeLinearMarkdown.ts';
 import type {
   LinearOutputConfig,
   LinearIssueRequest,
@@ -68,12 +70,14 @@ export async function createLinearIssue(
                 LINEAR_TITLE_LIMIT,
               )[0] ?? 'Openlisten mention',
             description: [
-              `Source: ${mention.url}`,
-              `Label: ${mention.label} (${mention.parentLabel})`,
-              `Relevance: ${String(mention.relevance)}/100; sentiment: ${mention.sentiment}`,
-              `Author: ${mention.author ?? 'unknown'}; platform: ${mention.sourceType}`,
-              mention.summary ?? '',
-              mention.text,
+              `Source: ${markdownSafeUrl(mention.url)}`,
+              ...[
+                `Label: ${mention.label} (${mention.parentLabel})`,
+                `Relevance: ${String(mention.relevance)}/100; sentiment: ${mention.sentiment}`,
+                `Author: ${mention.author ?? 'unknown'}; platform: ${mention.sourceType}`,
+                mention.summary ?? '',
+                mention.text,
+              ].map(escapeLinearMarkdown),
             ].join('\n\n'),
           },
         },

@@ -26,8 +26,10 @@ The package never logs configuration, response bodies or credentials.
 Empty digests send nothing. Slack and Discord show the label, relevance,
 sentiment, source, author, summary (or post text when no summary exists), and
 source URL. Slack escapes untrusted `&<>` and disables automatic mention parsing;
-source links use controlled markup. Discord escapes untrusted Markdown (including masked links) while preserving
-controlled source URLs. It disables all mention notifications
+source links use controlled markup. Discord escapes untrusted Markdown (including masked links). Source URLs can come from a
+feed, so Markdown characters in them (`()[]<>*|` and backticks) are
+percent-encoded in the path, query and fragment before posting; the host is
+kept as is, and any userinfo is dropped. Discord disables all mention notifications
 with `allowed_mentions.parse = []` and uses `wait=true` to confirm persistence.
 
 Long content is preserved across multiple requests. Slack sections stay within
@@ -63,7 +65,10 @@ Any HTTP 2xx acknowledges a generic webhook; no response body is required.
 `attachmentsForURL`, including archived items. An existing attachment returns
 `{ created: false, issueUrl }`. Otherwise it creates an issue and attaches the
 mention URL. Issue titles are limited to 250 characters; descriptions retain
-source metadata and the full post.
+source metadata and the full post. The description is Markdown, so the
+untrusted fields (author, summary, post text) are backslash-escaped and the
+source URL is percent-encoded the same way as for Discord; a post cannot add
+links or images to the issue.
 
 A stable client UUID, derived from the team UUID and exact mention URL, lets a
 retry find an issue whose creation succeeded but whose attachment or response
