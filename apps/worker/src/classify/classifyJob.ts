@@ -1,45 +1,26 @@
-import {
-  BudgetExceededError,
-  createBudgetGuard,
-  schema,
-  type BudgetReservation,
-} from '@openlisten/core';
-import {
-  ClassifyBatchError,
-  classifyBatch,
-  estimateInputBytes,
-  type Classification,
-  type LlmSetup,
-  type LlmUsage,
-} from '@openlisten/llm';
-import { and, eq, inArray, isNull, or } from 'drizzle-orm';
+import { createBudgetGuard, schema } from '@openlisten/core';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 
-import {
-  BUDGET_QUERY_KEY,
-  CLASSIFY_ATTEMPTS,
-  PROVIDER_OVERHEAD_TOKENS,
-  TOKENS_PER_MTOK,
-} from '../constants.ts';
 import { dispatchAlerts } from '../dispatch/dispatchAlerts.ts';
 import { lockContentHashes } from '../locks/lockContentHashes.ts';
-import type { ClassifyDeps, ClassifyJob, ClassifyOutcome } from '../types.ts';
+import type {
+  ClassifyContext,
+  ClassifyDeps,
+  ClassifyJob,
+  ClassifyOutcome,
+} from '../types.ts';
+import { classifyWithJev } from './classifyWithJev.ts';
+import { classifyWithLlm } from './classifyWithLlm.ts';
+import { summarizeRelevant } from './summarizeRelevant.ts';
 
 const { mentions, projects } = schema;
-
-function costUsd(llm: LlmSetup, usage: LlmUsage): number {
-  return (
-    (usage.inputTokens * llm.priceInputPerMtok +
-      usage.outputTokens * llm.priceOutputPerMtok) /
-    TOKENS_PER_MTOK
-  );
-}
 
 export async function classifyJob(
   deps: ClassifyDeps,
   jobId: string,
   job: ClassifyJob,
 ): Promise<ClassifyOutcome> {
-  const { db, llm, config } = deps;
+  const { db, config } = deps;
   const now = deps.now ?? (() => new Date());
   const rows = await db
     .select({
@@ -59,6 +40,7 @@ export async function classifyJob(
   const pending = rows.filter((row) => row.classifiedAt === null);
   let classified = 0;
   let unclassified = 0;
+  let failure: Error | null = null;
 
   if (pending.length > 0) {
     const [project] = await db
@@ -66,132 +48,83 @@ export async function classifyJob(
       .from(projects)
       .where(eq(projects.id, job.projectId));
     if (!project) throw new Error(`Project ${job.projectId} is missing`);
-    const hashOf = new Map(pending.map((row) => [row.id, row.contentHash]));
-    const budget = createBudgetGuard({
-      db,
-      redis: deps.redis,
-      projectId: project.id,
-      provider: 'llm',
-      capUsd: config.LLM_MONTHLY_BUDGET_USD,
-      warningPercent: config.BUDGET_WARNING_PERCENT,
+    const context: ClassifyContext = {
+      deps,
+      jobId,
+      project,
       now,
-    });
-
-    const save = async (labels: Map<string, Classification>) => {
-      if (labels.size === 0) return;
-      await db.transaction(async (tx) => {
-        await lockContentHashes(
-          tx,
-          project.id,
-          [...labels.keys()].flatMap((id) => hashOf.get(id) ?? []),
-        );
-        for (const [id, classification] of labels) {
-          await tx
-            .update(mentions)
-            .set({ ...classification, classifiedAt: now() })
-            .where(
-              and(
-                or(eq(mentions.id, id), eq(mentions.duplicateOf, id)),
-                isNull(mentions.classifiedAt),
-              ),
-            );
-        }
-      });
-      classified += labels.size;
+      hashOf: new Map(pending.map((row) => [row.id, row.contentHash])),
+      budget: createBudgetGuard({
+        db,
+        redis: deps.redis,
+        projectId: project.id,
+        provider: 'llm',
+        capUsd: config.LLM_MONTHLY_BUDGET_USD,
+        warningPercent: config.BUDGET_WARNING_PERCENT,
+        now,
+      }),
     };
 
-    const classifyGroup = async (group: typeof pending) => {
-      const input = { project, packs: deps.packs, mentions: group };
-      const attemptWorstCase =
-        llm.provider.billedCallsPerRequest *
-        costUsd(llm, {
-          inputTokens: estimateInputBytes(input) + PROVIDER_OVERHEAD_TOKENS,
-          outputTokens: config.LLM_MAX_OUTPUT_TOKENS,
-        });
-      let reservation: BudgetReservation;
-      try {
-        reservation = await budget.reserve(
-          CLASSIFY_ATTEMPTS * attemptWorstCase,
-        );
-      } catch (error) {
-        if (!(error instanceof BudgetExceededError)) throw error;
-        deps.logger.warn(
-          { jobId, projectId: project.id },
-          'LLM budget exhausted; mentions left unclassified',
-        );
-        return { exhausted: true, failed: [] };
+    if (deps.jev !== null) {
+      const outcome = await classifyWithJev(context, deps.jev, pending);
+      classified = outcome.labels.size;
+      ({ failure } = outcome);
+      if (deps.llm !== null) {
+        await summarizeRelevant(context, deps.llm, pending, outcome.labels);
       }
-      try {
-        const result = await classifyBatch(llm.provider, input);
-        await reservation.settle(
-          result.usage === null
-            ? CLASSIFY_ATTEMPTS * attemptWorstCase
-            : costUsd(llm, result.usage),
-          BUDGET_QUERY_KEY,
-        );
-        if (result.refused) {
-          deps.logger.warn(
-            { jobId, mentions: group.length },
-            'LLM declined to classify',
-          );
+    } else if (deps.llm !== null) {
+      const { llm } = deps;
+      const batch = await classifyWithLlm(context, llm, pending);
+      classified = batch.labels.size;
+      if (!batch.exhausted && pending.length > 1) {
+        for (const row of pending.filter((item) =>
+          batch.failed.includes(item.id),
+        )) {
+          const single = await classifyWithLlm(context, llm, [row]);
+          classified += single.labels.size;
+          if (single.exhausted) break;
         }
-        await save(result.classifications);
-        return { exhausted: false, failed: result.unclassified };
-      } catch (error) {
-        if (!(error instanceof ClassifyBatchError)) throw error;
-        const spent =
-          (error.usage === null
-            ? error.completedAttempts * attemptWorstCase
-            : costUsd(llm, error.usage)) +
-          (error.definitive ? 0 : attemptWorstCase);
-        if (spent === 0) await reservation.release();
-        else await reservation.settle(spent, BUDGET_QUERY_KEY);
-        throw error;
       }
-    };
-
-    const batch = await classifyGroup(pending);
-    if (!batch.exhausted && pending.length > 1) {
-      for (const row of pending.filter((item) =>
-        batch.failed.includes(item.id),
-      )) {
-        if ((await classifyGroup([row])).exhausted) break;
-      }
+    } else {
+      throw new Error('Classification needs Jev or an LLM to be configured');
     }
 
-    await db.transaction(async (tx) => {
-      await lockContentHashes(tx, project.id, [...hashOf.values()]);
-      const leftover = await tx
-        .update(mentions)
-        .set({ classifiedAt: now() })
-        .where(
-          and(
-            inArray(
-              mentions.id,
-              pending.map((row) => row.id),
-            ),
-            isNull(mentions.classifiedAt),
-          ),
-        )
-        .returning({ id: mentions.id });
-      if (leftover.length > 0) {
-        await tx
+    if (failure === null) {
+      await db.transaction(async (tx) => {
+        await lockContentHashes(tx, project.id, [...context.hashOf.values()]);
+        const leftover = await tx
           .update(mentions)
           .set({ classifiedAt: now() })
           .where(
             and(
               inArray(
-                mentions.duplicateOf,
-                leftover.map((row) => row.id),
+                mentions.id,
+                pending.map((row) => row.id),
               ),
               isNull(mentions.classifiedAt),
             ),
-          );
-      }
-      unclassified = leftover.length;
-    });
+          )
+          .returning({ id: mentions.id });
+        if (leftover.length > 0) {
+          await tx
+            .update(mentions)
+            .set({ classifiedAt: now() })
+            .where(
+              and(
+                inArray(
+                  mentions.duplicateOf,
+                  leftover.map((row) => row.id),
+                ),
+                isNull(mentions.classifiedAt),
+              ),
+            );
+        }
+        unclassified = leftover.length;
+      });
+    }
   }
 
   const alerted = await dispatchAlerts(db, deps.alertsQueue, config, now);
+  if (failure !== null) throw failure;
   return { classified, unclassified, alerted };
 }

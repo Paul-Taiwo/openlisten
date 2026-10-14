@@ -9,12 +9,16 @@ import {
   loadConfig,
   runMigrations,
   schema,
+  type CoreLabel,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import {
   createOpenAiProvider,
+  LlmRejectedError,
+  type JevClassifier,
+  type JevInput,
   type LlmOutcome,
   type LlmProvider,
   type LlmRequest,
@@ -110,6 +114,7 @@ async function setup(provider: LlmProvider, capUsd = '5') {
     redis,
     alertsQueue,
     llm: { provider, priceInputPerMtok: 2, priceOutputPerMtok: 10 },
+    jev: null,
     packs: [],
     config: { ...config, LLM_MONTHLY_BUDGET_USD: Number(capUsd) },
     logger: createLogger({ name: 'test', level: 'silent' }),
@@ -448,5 +453,244 @@ describe('classifyJob alongside polling', () => {
     expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeGreaterThan(
       0,
     );
+  });
+});
+
+function fakeJev(
+  answer: (input: JevInput) => { label: CoreLabel; relevance: number },
+): JevClassifier {
+  return {
+    model: 'jev-test',
+    classify: (input) => {
+      const { label, relevance } = answer(input);
+      return Promise.resolve({
+        classification: {
+          label,
+          parentLabel: label,
+          labelConfidence: 0.9,
+          sentiment: 'negative',
+          relevance,
+          summary: null,
+        },
+        inputTokens: 1000,
+      });
+    },
+  };
+}
+
+const summarizeAll = (request: LlmRequest<unknown>): LlmOutcome<unknown> => {
+  const refs = [...request.prompt.matchAll(/ref="(m\d+)"/g)].map(
+    (match) => match[1],
+  );
+  const parsed = request.schema.safeParse({
+    results: refs.map((ref) => ({ ref, summary: 'Charged twice' })),
+  });
+  return parsed.success
+    ? { status: 'ok', value: parsed.data, usage }
+    : { status: 'invalid', usage };
+};
+
+async function insertMention(projectId: string, text: string) {
+  const [row] = await db
+    .insert(schema.mentions)
+    .values({
+      projectId,
+      sourceType: 'x',
+      externalId: randomUUID(),
+      url: 'https://x.com/i/web/status/1',
+      text,
+      createdAt: new Date(),
+      contentHash: randomUUID(),
+    })
+    .returning({ id: schema.mentions.id });
+  if (!row) throw new Error('no mention');
+  return row.id;
+}
+
+describe('classifyJob with Jev', () => {
+  it('labels with Jev and summarizes only relevant mentions with the LLM', async () => {
+    const prompts: string[] = [];
+    const { project, original, copy, deps } = await setup(
+      fakeProvider((request) => {
+        prompts.push(request.prompt);
+        return summarizeAll(request);
+      }),
+    );
+    const offTopic = await insertMention(project.id, 'nice weather today');
+    const jevDeps: ClassifyDeps = {
+      ...deps,
+      jev: {
+        classifier: fakeJev((input) =>
+          input.text.includes('weather')
+            ? { label: 'other', relevance: 0 }
+            : { label: 'complaint', relevance: 75 },
+        ),
+        pricePerMtok: 0.042,
+        concurrency: 5,
+      },
+    };
+    const outcome = await classifyJob(jevDeps, 'jev-1', {
+      projectId: project.id,
+      mentionIds: [original, offTopic],
+    });
+    expect(outcome.classified).toBe(2);
+    for (const id of [original, copy]) {
+      expect(await mention(id)).toMatchObject({
+        label: 'complaint',
+        labelConfidence: 0.9,
+        relevance: 75,
+        summary: 'Charged twice',
+      });
+    }
+    expect(await mention(offTopic)).toMatchObject({
+      label: 'other',
+      summary: null,
+    });
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).not.toContain('weather');
+    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeCloseTo(
+      0.007 + 2 * 0.000042,
+      6,
+    );
+  });
+
+  it('leaves summaries empty and charges only Jev without an LLM', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        llm: null,
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-2',
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(await mention(original)).toMatchObject({
+      label: 'complaint',
+      summary: null,
+    });
+    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeCloseTo(
+      0.000042,
+      9,
+    );
+  });
+
+  it('charges nothing and retries the job when Jev rejects the key', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    await expect(
+      classifyJob(
+        {
+          ...deps,
+          jev: {
+            classifier: {
+              model: 'jev-test',
+              classify: () =>
+                Promise.reject(new LlmRejectedError(401, { cause: null })),
+            },
+            pricePerMtok: 0.042,
+            concurrency: 5,
+          },
+        },
+        'jev-3',
+        { projectId: project.id, mentionIds: [original] },
+      ),
+    ).rejects.toThrow('Jev could not classify every mention');
+    expect((await mention(original))?.classifiedAt).toBeNull();
+    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBe(0);
+  });
+
+  it('saves the mentions Jev answered and retries the job for the rest', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const broken = await insertMention(project.id, 'FAIL this one');
+    await expect(
+      classifyJob(
+        {
+          ...deps,
+          llm: null,
+          jev: {
+            classifier: {
+              model: 'jev-test',
+              classify: (input) =>
+                input.text.startsWith('FAIL')
+                  ? Promise.reject(new Error('socket hang up'))
+                  : fakeJev(() => ({
+                      label: 'praise',
+                      relevance: 50,
+                    })).classify(input),
+            },
+            pricePerMtok: 0.042,
+            concurrency: 5,
+          },
+        },
+        'jev-4',
+        { projectId: project.id, mentionIds: [original, broken] },
+      ),
+    ).rejects.toThrow('Jev could not classify every mention');
+    expect(await mention(original)).toMatchObject({ label: 'praise' });
+    expect((await mention(broken))?.classifiedAt).toBeNull();
+    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeGreaterThan(
+      0.000042,
+    );
+  });
+});
+
+describe('classifyJob with Jev, retries and copies', () => {
+  it('gives late copies the Jev label confidence', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const jevDeps = {
+      ...deps,
+      llm: null,
+      jev: {
+        classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+        pricePerMtok: 0.042,
+        concurrency: 5,
+      },
+    };
+    await classifyJob(jevDeps, 'review-confidence', {
+      projectId: project.id,
+      mentionIds: [original],
+    });
+    const poll = await duplicatePoll(
+      project.id,
+      jevDeps,
+      'review-late-confidence',
+    );
+    try {
+      await poll.run();
+      expect(await savedByExternalId('review-late-confidence')).toMatchObject({
+        label: 'complaint',
+        labelConfidence: 0.9,
+      });
+    } finally {
+      await poll.close();
+    }
+  });
+  it('summarizes the mentions Jev answered before retrying the rest', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const broken = await insertMention(project.id, 'FAIL once');
+    let fail = true;
+    const classifier: JevClassifier = {
+      model: 'review',
+      classify: async (input) => {
+        if (fail && input.text.startsWith('FAIL')) throw new Error('timeout');
+        return fakeJev(() => ({ label: 'complaint', relevance: 75 })).classify(
+          input,
+        );
+      },
+    };
+    const jevDeps = {
+      ...deps,
+      jev: { classifier, pricePerMtok: 0.042, concurrency: 5 },
+    };
+    const job = { projectId: project.id, mentionIds: [original, broken] };
+    await expect(classifyJob(jevDeps, 'review-partial', job)).rejects.toThrow();
+    fail = false;
+    await classifyJob(jevDeps, 'review-partial', job);
+    expect((await mention(original))?.summary).toBe('Charged twice');
   });
 });

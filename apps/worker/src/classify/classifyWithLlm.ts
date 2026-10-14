@@ -1,0 +1,80 @@
+import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
+import {
+  ClassifyBatchError,
+  classifyBatch,
+  estimateInputBytes,
+  type LlmSetup,
+} from '@openlisten/llm';
+
+import {
+  BUDGET_QUERY_KEY,
+  CLASSIFY_ATTEMPTS,
+  PROVIDER_OVERHEAD_TOKENS,
+} from '../constants.ts';
+import type {
+  ClassifyContext,
+  GroupOutcome,
+  PendingMention,
+} from '../types.ts';
+import { llmCostUsd } from './llmCostUsd.ts';
+import { saveClassifications } from './saveClassifications.ts';
+
+export async function classifyWithLlm(
+  context: ClassifyContext,
+  llm: LlmSetup,
+  group: PendingMention[],
+): Promise<GroupOutcome> {
+  const { deps, project } = context;
+  const input = { project, packs: deps.packs, mentions: group };
+  const attemptWorstCase =
+    llm.provider.billedCallsPerRequest *
+    llmCostUsd(llm, {
+      inputTokens: estimateInputBytes(input) + PROVIDER_OVERHEAD_TOKENS,
+      outputTokens: deps.config.LLM_MAX_OUTPUT_TOKENS,
+    });
+  let reservation: BudgetReservation;
+  try {
+    reservation = await context.budget.reserve(
+      CLASSIFY_ATTEMPTS * attemptWorstCase,
+    );
+  } catch (error) {
+    if (!(error instanceof BudgetExceededError)) throw error;
+    deps.logger.warn(
+      { jobId: context.jobId, projectId: project.id },
+      'LLM budget exhausted; mentions left unclassified',
+    );
+    return { exhausted: true, failed: [], labels: new Map(), failure: null };
+  }
+  try {
+    const result = await classifyBatch(llm.provider, input);
+    await reservation.settle(
+      result.usage === null
+        ? CLASSIFY_ATTEMPTS * attemptWorstCase
+        : llmCostUsd(llm, result.usage),
+      BUDGET_QUERY_KEY,
+    );
+    if (result.refused) {
+      deps.logger.warn(
+        { jobId: context.jobId, mentions: group.length },
+        'LLM declined to classify',
+      );
+    }
+    await saveClassifications(context, result.classifications);
+    return {
+      exhausted: false,
+      failed: result.unclassified,
+      labels: result.classifications,
+      failure: null,
+    };
+  } catch (error) {
+    if (!(error instanceof ClassifyBatchError)) throw error;
+    const spent =
+      (error.usage === null
+        ? error.completedAttempts * attemptWorstCase
+        : llmCostUsd(llm, error.usage)) +
+      (error.definitive ? 0 : attemptWorstCase);
+    if (spent === 0) await reservation.release();
+    else await reservation.settle(spent, BUDGET_QUERY_KEY);
+    throw error;
+  }
+}

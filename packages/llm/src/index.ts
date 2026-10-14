@@ -1,8 +1,14 @@
 export { createAnthropicProvider } from './providers/createAnthropicProvider.ts';
-export { DEFAULT_ANTHROPIC_MODEL } from './constants.ts';
+export { DEFAULT_ANTHROPIC_MODEL, RELEVANCE_MAX } from './constants.ts';
 export { buildSystemPrompt } from './classify/buildSystemPrompt.ts';
 export { ClassifyBatchError } from './classify/classifyBatchError.ts';
 export { classifyBatch } from './classify/classifyBatch.ts';
+export { summarizeBatch } from './classify/summarizeBatch.ts';
+export { estimateSummaryInputBytes } from './classify/estimateSummaryInputBytes.ts';
+export { LlmRejectedError } from './providers/llmRejectedError.ts';
+export { createJevClassifier } from './jev/createJevClassifier.ts';
+export { buildJevQuestions } from './jev/buildJevQuestions.ts';
+export { resolveJev } from './jev/resolveJev.ts';
 export { estimateInputBytes } from './classify/estimateInputBytes.ts';
 export { createOpenAiProvider } from './providers/createOpenAiProvider.ts';
 export { resolveLlm } from './providers/resolveLlm.ts';
@@ -11,6 +17,13 @@ export type {
   ClassifierPack,
   ClassifyBatchResult,
   ClassifyInput,
+  JevClassifier,
+  JevInput,
+  JevResult,
+  JevSetup,
+  ResolvedJev,
+  SummarizeInput,
+  SummarizeResult,
   LlmOutcome,
   LlmProvider,
   LlmRequest,

@@ -145,6 +145,18 @@ export const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(120_000),
   CLASSIFY_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
+  TYPESAFE_API_KEY: optionalSourceCredential,
+  JEV_MODEL: z.string().trim().min(1).default('jev-1.13.0'),
+  JEV_PRICE_PER_MTOK: z.coerce.number().nonnegative().default(0.042),
+  JEV_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
+  JEV_MIN_LABEL_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.6),
+  JEV_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
+  SUMMARY_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
   LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
   BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   REDDIT_CLIENT_ID: optionalSourceCredential,

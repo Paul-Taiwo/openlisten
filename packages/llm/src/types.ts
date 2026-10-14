@@ -1,4 +1,4 @@
-import type { CoreLabel, LlmEffort, Sentiment } from '@openlisten/core';
+import type { Config, CoreLabel, LlmEffort, Sentiment } from '@openlisten/core';
 import type Anthropic from '@anthropic-ai/sdk';
 import type OpenAI from 'openai';
 import type { z } from 'zod';
@@ -63,7 +63,8 @@ export interface Classification {
   label: string;
   parentLabel: CoreLabel;
   sentiment: Sentiment;
-  summary: string;
+  summary: string | null;
+  labelConfidence: number | null;
 }
 
 export interface ClassifyBatchResult {
@@ -81,3 +82,56 @@ export interface LlmSetup {
 
 export type ResolvedLlm =
   { status: 'ready'; setup: LlmSetup } | { status: 'disabled'; reason: string };
+
+export interface JevOptions {
+  apiKey: string;
+  model: string;
+  timeoutMs: number;
+  minLabelConfidence: number;
+  fetch?: typeof globalThis.fetch;
+}
+
+export interface JevInput {
+  project: { name: string; description: string };
+  packs: ClassifierPack[];
+  text: string;
+}
+
+export interface JevResult {
+  classification: Classification;
+  inputTokens: number;
+}
+
+export interface JevClassifier {
+  model: string;
+  classify(input: JevInput): Promise<JevResult>;
+}
+
+export interface JevSetup {
+  classifier: JevClassifier;
+  pricePerMtok: number;
+  concurrency: number;
+}
+
+export type ResolvedJev =
+  { status: 'ready'; setup: JevSetup } | { status: 'disabled'; reason: string };
+
+export interface SummarizeInput {
+  project: { name: string; description: string };
+  mentions: { id: string; sourceType: string; text: string }[];
+}
+
+export interface SummarizeResult {
+  summaries: Map<string, string>;
+  usage: LlmUsage | null;
+}
+
+export type JevConfig = Pick<
+  Config,
+  | 'TYPESAFE_API_KEY'
+  | 'JEV_MODEL'
+  | 'JEV_PRICE_PER_MTOK'
+  | 'JEV_REQUEST_TIMEOUT_MS'
+  | 'JEV_MIN_LABEL_CONFIDENCE'
+  | 'JEV_CONCURRENCY'
+>;

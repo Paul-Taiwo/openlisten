@@ -6,7 +6,12 @@ import type {
   Project,
   Source,
 } from '@openlisten/core';
-import type { ClassifierPack, LlmSetup } from '@openlisten/llm';
+import type {
+  Classification,
+  ClassifierPack,
+  JevSetup,
+  LlmSetup,
+} from '@openlisten/llm';
 import type { FetchResult } from '@openlisten/sources';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
@@ -58,7 +63,8 @@ export interface ClassifyDeps {
   db: Db;
   redis: Redis;
   alertsQueue: Queue;
-  llm: LlmSetup;
+  llm: LlmSetup | null;
+  jev: JevSetup | null;
   packs: ClassifierPack[];
   config: Config;
   logger: Logger;
@@ -69,4 +75,27 @@ export interface ClassifyOutcome {
   classified: number;
   unclassified: number;
   alerted: number;
+}
+
+export interface PendingMention {
+  id: string;
+  text: string;
+  sourceType: string;
+  contentHash: string;
+}
+
+export interface ClassifyContext {
+  deps: ClassifyDeps;
+  jobId: string;
+  project: { id: string; name: string; description: string };
+  budget: BudgetGuard;
+  hashOf: Map<string, string>;
+  now: () => Date;
+}
+
+export interface GroupOutcome {
+  exhausted: boolean;
+  failed: string[];
+  labels: Map<string, Classification>;
+  failure: Error | null;
 }

@@ -78,6 +78,7 @@ export async function classifyBatch(
         parentLabel,
         sentiment: result.sentiment,
         summary: result.summary,
+        labelConfidence: null,
       });
     }
     break;

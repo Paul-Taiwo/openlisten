@@ -12,3 +12,5 @@ export const CLASSIFY_ATTEMPTS = 2;
 export const TOKENS_PER_MTOK = 1_000_000;
 export const PROVIDER_OVERHEAD_TOKENS = 2000;
 export const BUDGET_QUERY_KEY = 'classify';
+export const JEV_QUERY_KEY = 'jev';
+export const SUMMARY_QUERY_KEY = 'summary';

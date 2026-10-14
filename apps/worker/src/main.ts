@@ -8,7 +8,7 @@ import {
   rebuildBudgetCounters,
   runMigrations,
 } from '@openlisten/core';
-import { resolveLlm } from '@openlisten/llm';
+import { resolveJev, resolveLlm } from '@openlisten/llm';
 import { Worker } from 'bullmq';
 import { z } from 'zod';
 
@@ -85,8 +85,11 @@ pollWorker.on('error', (error) => {
 });
 
 const llm = resolveLlm(config);
+const jev = resolveJev(config);
+const llmSetup = llm.status === 'ready' ? llm.setup : null;
+const jevSetup = jev.status === 'ready' ? jev.setup : null;
 const classifyWorker =
-  llm.status === 'disabled'
+  llmSetup === null && jevSetup === null
     ? null
     : new Worker(
         queues.classify.name,
@@ -96,7 +99,8 @@ const classifyWorker =
               db,
               redis,
               alertsQueue: queues.alerts,
-              llm: llm.setup,
+              llm: llmSetup,
+              jev: jevSetup,
               packs,
               config,
               logger: logger.child({ module: 'classify' }),
@@ -106,22 +110,27 @@ const classifyWorker =
           ),
         { connection: redis, concurrency: config.CLASSIFY_CONCURRENCY },
       );
-if (classifyWorker === null) {
-  logger.warn(
-    { reason: llm.status === 'disabled' ? llm.reason : null },
-    'Classification is off; mentions stay queued until the LLM is configured',
-  );
-} else {
+logger.info(
+  {
+    classifier: jevSetup?.classifier.model ?? llmSetup?.provider.model ?? null,
+    summaries:
+      jevSetup === null
+        ? 'from classifier'
+        : (llmSetup?.provider.model ?? 'off'),
+    jev: jev.status === 'disabled' ? jev.reason : 'ready',
+    llm: llm.status === 'disabled' ? llm.reason : 'ready',
+  },
+  classifyWorker === null
+    ? 'Classification is off; mentions stay queued until Jev or an LLM is configured'
+    : 'Classification on',
+);
+if (classifyWorker !== null) {
   classifyWorker.on('failed', (job, error) => {
     logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
   });
   classifyWorker.on('error', (error) => {
     logger.error({ err: error }, 'Classify worker error');
   });
-  logger.info(
-    { model: llm.status === 'ready' ? llm.setup.provider.model : null },
-    'Classification on',
-  );
 }
 
 const scheduled = await syncSchedules(db, pollQueue, config);

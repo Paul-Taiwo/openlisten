@@ -1,0 +1,1 @@
+ALTER TABLE "mentions" ADD COLUMN "label_confidence" double precision;
