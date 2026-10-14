@@ -1,15 +1,12 @@
 import 'server-only';
 
-import { LOGIN_WINDOW_SECONDS } from '../constants.ts';
 import { serverRedis } from '../server/serverRedis.ts';
 import { loginKeys } from './loginKeys.ts';
 
-export async function recordLoginFailure(
+export async function releaseLoginAttempt(
   address: string | null,
 ): Promise<void> {
   const transaction = serverRedis().multi();
-  for (const key of loginKeys(address)) {
-    transaction.incr(key).expire(key, LOGIN_WINDOW_SECONDS, 'NX');
-  }
+  for (const key of loginKeys(address)) transaction.decr(key);
   await transaction.exec();
 }

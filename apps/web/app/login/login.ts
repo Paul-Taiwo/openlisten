@@ -5,9 +5,9 @@ import { redirect } from 'next/navigation';
 
 import { authSettings } from '../../lib/auth/authSettings.ts';
 import { clientAddress } from '../../lib/auth/clientAddress.ts';
-import { loginAllowed } from '../../lib/auth/loginAllowed.ts';
 import { passwordMatches } from '../../lib/auth/passwordMatches.ts';
-import { recordLoginFailure } from '../../lib/auth/recordLoginFailure.ts';
+import { releaseLoginAttempt } from '../../lib/auth/releaseLoginAttempt.ts';
+import { reserveLoginAttempt } from '../../lib/auth/reserveLoginAttempt.ts';
 import { signSession } from '../../lib/auth/signSession.ts';
 import {
   ADMIN_PASSWORD_MIN_LENGTH,
@@ -34,7 +34,7 @@ export async function login(
     };
   }
   const address = await clientAddress();
-  if (!(await loginAllowed(address))) {
+  if (!(await reserveLoginAttempt(address))) {
     return {
       error: `Too many attempts. Wait ${String(LOGIN_WINDOW_MINUTES)} minutes and try again.`,
     };
@@ -44,9 +44,9 @@ export async function login(
     !parsed.success ||
     !passwordMatches(parsed.data.password, settings.data.ADMIN_PASSWORD)
   ) {
-    await recordLoginFailure(address);
     return { error: 'That password is wrong.' };
   }
+  await releaseLoginAttempt(address);
   (await cookies()).set(
     SESSION_COOKIE,
     await signSession(settings.data.SESSION_SECRET),
