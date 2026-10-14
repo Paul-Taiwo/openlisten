@@ -7,6 +7,9 @@ import {
   PLACEHOLDER_PASSWORD,
   SESSION_SECRET_MIN_LENGTH,
   BUDGET_PROVIDERS,
+  CONNECTION_CHECKS,
+  CONNECTION_KEYS,
+  RSS_URLS_MAX,
   USD_COLUMN_MAX,
   HANDLE_PREFIX,
   KEYWORD_CHOICES_MAX,
@@ -133,5 +136,22 @@ export const packChoiceSchema = z.array(z.string());
 
 export const setupParamsSchema = z.object({
   step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),
+  from: z.enum(SETUP_STEP_IDS).optional().catch(undefined),
   project: z.union([z.string(), z.array(z.string())]).optional(),
 });
+
+export const connectionsFormSchema = z.object({
+  revision: z.int().nonnegative(),
+  password: z.string().min(1).nullable(),
+  set: z.partialRecord(z.enum(CONNECTION_KEYS), z.string().trim().min(1)),
+  clear: z.array(z.enum(CONNECTION_KEYS)),
+  sources: z.object({
+    hn: z.boolean(),
+    lobsters: z.boolean(),
+    rss: z.array(z.url({ protocol: /^https?$/ })).max(RSS_URLS_MAX),
+  }),
+});
+
+export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
+
+export const passwordSchema = z.string().min(1);

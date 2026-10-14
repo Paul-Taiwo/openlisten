@@ -148,3 +148,14 @@ export const SETTINGS_KEYS = [
 ] as const;
 export const UNREADABLE_SETTINGS = 'stored settings could not be decrypted';
 export const SETTINGS_LOCK_KEY = 'settings:instance';
+export const SECRET_SETTINGS_KEYS = [
+  'X_BEARER_TOKEN',
+  'REDDIT_CLIENT_SECRET',
+  'REDDIT_PASSWORD',
+  'GITHUB_TOKEN',
+  'BLUESKY_APP_PASSWORD',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'TYPESAFE_API_KEY',
+  'SMTP_PASSWORD',
+] as const;

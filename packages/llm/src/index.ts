@@ -24,6 +24,7 @@ export { resolveJev } from './jev/resolveJev.ts';
 export { estimateInputBytes } from './classify/estimateInputBytes.ts';
 export { createOpenAiProvider } from './providers/createOpenAiProvider.ts';
 export { resolveLlm } from './providers/resolveLlm.ts';
+export { checkLlm } from './providers/checkLlm.ts';
 export type {
   Classification,
   ClassifierPack,
@@ -42,6 +43,7 @@ export type {
   SuggestResult,
   SummarizeInput,
   SummarizeResult,
+  LlmCheck,
   LlmOutcome,
   LlmProvider,
   LlmRequest,

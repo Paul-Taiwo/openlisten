@@ -1,4 +1,5 @@
 export type {
+  ConnectionCheck,
   BlueskyConfig,
   FetchInput,
   FetchResult,
@@ -32,6 +33,9 @@ export { createXAdapter } from './x/createXAdapter.ts';
 export { buildXQuery } from './x/buildXQuery.ts';
 export { xPollIntervalMinutes } from './x/xPollIntervalMinutes.ts';
 export { xConfigFromEnv } from './x/xConfigFromEnv.ts';
+export { checkBluesky } from './checks/checkBluesky.ts';
+export { checkGitHub } from './checks/checkGitHub.ts';
+export { checkReddit } from './checks/checkReddit.ts';
 export { createRedditAdapter } from './reddit/createRedditAdapter.ts';
 export { redditConfigFromEnv } from './reddit/redditConfigFromEnv.ts';
 export { keywordFinder } from './text/keywordFinder.ts';

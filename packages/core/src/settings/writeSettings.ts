@@ -1,14 +1,20 @@
 import { eq, sql } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { SETTINGS_LOCK_KEY, SETTINGS_ROW_ID } from '../constants.ts';
+import {
+  SETTINGS_KEYS,
+  SETTINGS_LOCK_KEY,
+  SETTINGS_ROW_ID,
+} from '../constants.ts';
 import { encryptSecret } from '../crypto/encryptSecret.ts';
 import { settings } from '../db/schema.ts';
+import { configSchema } from '../schemas.ts';
 import type {
   Db,
   SettingsChange,
   SettingsValues,
   SettingsWriteOutcome,
+  SettingsWriteSteps,
 } from '../types.ts';
 import { decodeSettings } from './decodeSettings.ts';
 import { invalidSettings } from './invalidSettings.ts';
@@ -18,6 +24,7 @@ export async function writeSettings(
   env: NodeJS.ProcessEnv,
   change: SettingsChange,
   now: Date,
+  steps: SettingsWriteSteps,
 ): Promise<SettingsWriteOutcome> {
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   if (key === undefined) return 'no-key';
@@ -40,6 +47,15 @@ export async function writeSettings(
       ),
     );
     if (invalidSettings(merged).length > 0) return 'invalid';
+    const changed = SETTINGS_KEYS.some(
+      (name) => current[name] !== merged[name],
+    );
+    if (changed && !(await steps.authorize())) return 'password';
+    const config = configSchema.safeParse({ ...env, ...merged });
+    if (!config.success) return 'invalid';
+    if (steps.apply !== undefined && !(await steps.apply(tx, config.data)))
+      return 'failed';
+    if (!changed) return 'ok';
     const value = encryptSecret(JSON.stringify(merged), key);
     await tx
       .insert(settings)

@@ -1,4 +1,4 @@
-import type { KeywordGroup } from '@openlisten/core';
+import type { KeywordGroup, SettingsKey } from '@openlisten/core';
 
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
@@ -135,12 +135,14 @@ export const SETUP_STEP_IDS = [
   'product',
   'keywords',
   'region',
+  'connections',
   'ready',
 ] as const;
 export const SETUP_STEP_NAMES = {
   product: 'Product',
   keywords: 'Keywords',
   region: 'Region',
+  connections: 'Connections',
   ready: 'Ready',
 } as const;
 export const KEYWORD_GROUP_NAMES = {
@@ -216,4 +218,66 @@ export const START_PROBLEMS = {
   'x-query':
     'X would reject this search. Go back to Keywords and remove some terms.',
   failed: 'Couldn’t start listening. Try again.',
+} as const;
+export const CONNECTION_KEYS = [
+  'X_BEARER_TOKEN',
+  'REDDIT_CLIENT_ID',
+  'REDDIT_CLIENT_SECRET',
+  'REDDIT_USERNAME',
+  'REDDIT_PASSWORD',
+  'REDDIT_USER_AGENT',
+  'GITHUB_TOKEN',
+  'BLUESKY_HANDLE',
+  'BLUESKY_APP_PASSWORD',
+  'LLM_PROVIDER',
+  'LLM_MODEL',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OLLAMA_BASE_URL',
+  'LLM_PRICE_INPUT_PER_MTOK',
+  'LLM_PRICE_OUTPUT_PER_MTOK',
+  'TYPESAFE_API_KEY',
+] as const satisfies readonly SettingsKey[];
+export const RSS_URLS_MAX = 20;
+export const CONNECTION_CHECKS = ['ai', 'github', 'bluesky', 'reddit'] as const;
+export const CHECK_RESULTS = {
+  pending: 'Checking…',
+  ok: 'Connected.',
+  failed: 'Couldn’t connect. Check the details and try again.',
+  missing: 'Fill in every field for this connection first.',
+  invalid: 'One of the values isn’t valid.',
+  busy: 'Too many tests. Wait a minute and try again.',
+} as const;
+export const CONNECTION_PROBLEMS = {
+  conflict:
+    'Not saved. These settings changed somewhere else. Reload to see them, then make your changes again.',
+  invalid: 'Not saved. One of the values isn’t valid.',
+  password: `Not saved. Enter the admin password to save key and provider changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
+  unreadable: 'Not saved. Clear the saved keys first.',
+  failed: 'Not saved. Try again.',
+} as const;
+export const CONNECTION_TESTS_KEY = 'web:connection-tests';
+export const CONNECTION_TESTS_MAX = 10;
+export const CONNECTION_TESTS_WINDOW_SECONDS = 60;
+export const CREDENTIAL_SOURCE_TYPES: readonly string[] = [
+  'x',
+  'reddit',
+  'github',
+  'bluesky',
+];
+export const LLM_PROVIDER_OPTIONS = [
+  { value: 'anthropic', label: 'Anthropic' },
+  { value: 'openai', label: 'OpenAI' },
+  { value: 'ollama', label: 'Ollama' },
+] as const;
+export const NO_KEY_SOURCES = [
+  { key: 'hn', label: 'Hacker News' },
+  { key: 'lobsters', label: 'Lobsters' },
+] as const;
+export const RESET_PROBLEMS = {
+  password: `That password is wrong, or there were too many tries. After too many, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  'no-key': 'Set ENCRYPTION_KEY in .env and restart first.',
+  'not-needed': 'The saved keys can be read now. Nothing was cleared.',
+  conflict: 'The saved keys changed while you were here. Nothing was cleared.',
 } as const;

@@ -7,6 +7,7 @@ import { createDb, loadConfig, schema, writeSettings } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { describe, expect, it } from 'vitest';
 
+const allow = { authorize: () => Promise.resolve(true) };
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
 
@@ -86,6 +87,7 @@ describe('worker startup', () => {
           { ...process.env, ...env },
           { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
           new Date(),
+          allow,
         ),
       ).toBe('ok');
       await expect

@@ -1,0 +1,421 @@
+import { randomBytes } from 'node:crypto';
+
+import {
+  createDb,
+  createRedis,
+  encryptSecret,
+  loadBootstrapConfig,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
+import { eq } from 'drizzle-orm';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import { connectionsChange } from '../lib/connections/connectionsChange.ts';
+import { connectionsData } from '../lib/connections/connectionsData.ts';
+import { resetSettingsAction } from '../lib/connections/resetSettingsAction.ts';
+import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
+import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
+import {
+  CONNECTION_TESTS_KEY,
+  CONNECTION_TESTS_MAX,
+} from '../lib/constants.ts';
+import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
+import { saveProductAction } from '../lib/setup/saveProductAction.ts';
+import { startListeningAction } from '../lib/setup/startListeningAction.ts';
+import type { ConnectionsForm } from '../lib/types.ts';
+
+const {
+  mockCheckGitHub,
+  mockConfirmAdminPassword,
+  mockServerDb,
+  mockServerRedis,
+} = vi.hoisted(() => ({
+  mockCheckGitHub: vi.fn(),
+  mockConfirmAdminPassword: vi.fn(),
+  mockServerDb: vi.fn(),
+  mockServerRedis: vi.fn(),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('../lib/auth/requireSession.ts', () => ({
+  requireSession: () => Promise.resolve(),
+}));
+vi.mock('../lib/auth/confirmAdminPassword.ts', () => ({
+  confirmAdminPassword: mockConfirmAdminPassword,
+}));
+vi.mock('../lib/projects/selectProject.ts', () => ({
+  selectProject: () => Promise.resolve(),
+}));
+vi.mock('../lib/server/serverConfig.ts', () => ({
+  serverConfig: () => loadBootstrapConfig(process.env),
+}));
+vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
+vi.mock('../lib/server/serverRedis.ts', () => ({
+  serverRedis: mockServerRedis,
+}));
+vi.mock('../lib/server/serverPacks.ts', () => ({
+  serverPacks: () => Promise.resolve([]),
+}));
+vi.mock('@openlisten/sources', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@openlisten/sources')>()),
+  checkGitHub: mockCheckGitHub,
+}));
+
+const { projects, settings, sources } = schema;
+const KEY = randomBytes(32).toString('base64');
+const PRODUCT = {
+  name: 'Zuripay',
+  website: 'https://zuripay.example',
+  description: 'Payments',
+  xHandle: '',
+};
+const SOURCES = { hn: true, lobsters: false, rss: [] };
+
+let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+let db: ReturnType<typeof createDb>;
+let redis: ReturnType<typeof createRedis>;
+let draftId: string;
+
+function form(overrides: Partial<ConnectionsForm> = {}): ConnectionsForm {
+  return {
+    revision: 0,
+    password: null,
+    set: {},
+    clear: [],
+    sources: SOURCES,
+    ...overrides,
+  };
+}
+
+async function sourceTypes(projectId: string) {
+  const rows = await db
+    .select({ type: sources.type, enabled: sources.enabled })
+    .from(sources)
+    .where(eq(sources.projectId, projectId));
+  return rows.sort((a, b) => a.type.localeCompare(b.type));
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+  redis = createRedis(loadBootstrapConfig().REDIS_URL);
+  mockServerDb.mockReturnValue(db);
+  mockServerRedis.mockReturnValue(redis);
+});
+
+beforeEach(async () => {
+  vi.stubEnv('ENCRYPTION_KEY', KEY);
+  vi.stubEnv('X_BEARER_TOKEN', '');
+  vi.stubEnv('GITHUB_TOKEN', '');
+  await db.delete(settings);
+  await db.delete(projects);
+  await redis.del(CONNECTION_TESTS_KEY);
+  mockConfirmAdminPassword.mockReset();
+  mockCheckGitHub.mockReset();
+  const saved = await saveProductAction(null, PRODUCT);
+  if (saved.status !== 'ok') throw new Error('draft was not created');
+  draftId = saved.projectId;
+});
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await redis.del(CONNECTION_TESTS_KEY);
+  await redis.quit();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+describe('saveConnectionsAction', () => {
+  it('saves source choices without a password', async () => {
+    expect(await saveConnectionsAction(draftId, form())).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'hn', enabled: false },
+    ]);
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
+
+  it('saves nothing at all when a key change has no valid password', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ set: { GITHUB_TOKEN: 'gh-token' }, password: 'wrong' }),
+      ),
+    ).toBe('password');
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ set: { LLM_PRICE_INPUT_PER_MTOK: '0' } }),
+      ),
+    ).toBe('password');
+    expect(await sourceTypes(draftId)).toEqual([]);
+    expect(await db.select().from(settings)).toEqual([]);
+  });
+
+  it('saves keys after the password and adds their sources, all off', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({
+          set: { GITHUB_TOKEN: 'gh-token', X_BEARER_TOKEN: 'x-token' },
+          password: 'right',
+        }),
+      ),
+    ).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'github', enabled: false },
+      { type: 'hn', enabled: false },
+      { type: 'x', enabled: false },
+    ]);
+  });
+
+  it('never sends a saved secret to the page', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({
+        set: {
+          GITHUB_TOKEN: 'gh-secret-value',
+          BLUESKY_HANDLE: 'me.bsky.social',
+        },
+        password: 'right',
+      }),
+    );
+    const data = await connectionsData(draftId);
+    expect(JSON.stringify(data)).not.toContain('gh-secret-value');
+    expect(data.stored).toEqual(
+      expect.arrayContaining(['GITHUB_TOKEN', 'BLUESKY_HANDLE']),
+    );
+    expect(data.values.BLUESKY_HANDLE).toBe('me.bsky.social');
+    expect(data.secrets).toContain('GITHUB_TOKEN');
+  });
+
+  it('refuses a stale revision', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({ set: { GITHUB_TOKEN: 'one' }, password: 'right' }),
+    );
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ set: { GITHUB_TOKEN: 'two' }, password: 'right' }),
+      ),
+    ).toBe('conflict');
+  });
+
+  it('saves no keys for a project that went live meanwhile', async () => {
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, draftId));
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
+      ),
+    ).toBe('failed');
+    expect(await db.select().from(settings)).toEqual([]);
+  });
+});
+
+describe('connectionsData status', () => {
+  it('starts with the free sources ticked and reports a missing key', async () => {
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    const data = await connectionsData(draftId);
+    expect(data.status).toBe('no-key');
+    expect(data.sources).toEqual({ hn: true, lobsters: true, rss: [] });
+  });
+
+  it('adds sources for keys set in .env when there is no encryption key', async () => {
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    vi.stubEnv('GITHUB_TOKEN', 'env-token');
+    expect((await connectionsData(draftId)).status).toBe('no-key');
+    expect(await saveConnectionsAction(draftId, form())).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'github', enabled: false },
+      { type: 'hn', enabled: false },
+    ]);
+    expect(await db.select().from(settings)).toEqual([]);
+  });
+
+  it('reports a bad .env value even without an encryption key', async () => {
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    vi.stubEnv('LLM_PROVIDER', 'not-a-provider');
+    expect(await connectionsData(draftId)).toMatchObject({
+      status: 'env-invalid',
+      problems: ['LLM_PROVIDER'],
+    });
+    vi.stubEnv('LLM_PROVIDER', 'ollama');
+  });
+
+  it('saves free-source choices while a .env value is bad, with or without a key, keeping keyed rows', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
+    );
+    vi.stubEnv('LLM_PROVIDER', 'not-a-provider');
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({
+          revision: 1,
+          sources: { hn: false, lobsters: true, rss: [] },
+        }),
+      ),
+    ).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'github', enabled: false },
+      { type: 'lobsters', enabled: false },
+    ]);
+    await db.delete(settings);
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ sources: { hn: true, lobsters: false, rss: [] } }),
+      ),
+    ).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'github', enabled: false },
+      { type: 'hn', enabled: false },
+    ]);
+    vi.stubEnv('LLM_PROVIDER', 'ollama');
+  });
+
+  it('refuses a malformed project id', async () => {
+    expect(await saveConnectionsAction('not-a-uuid', form())).toBe('invalid');
+  });
+
+  it('reports locked keys when they were saved and the key is gone', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
+    );
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect((await connectionsData(draftId)).status).toBe('locked');
+    expect(await saveConnectionsAction(draftId, form({ revision: 1 }))).toBe(
+      'ok',
+    );
+  });
+});
+
+describe('resetSettingsAction', () => {
+  it('only clears keys that can no longer be read, after the password', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
+    );
+    expect(await resetSettingsAction('right')).toBe('not-needed');
+    vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+    expect((await connectionsData(draftId)).status).toBe('unreadable');
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await resetSettingsAction('wrong')).toBe('password');
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await resetSettingsAction('right')).toBe('ok');
+    expect((await connectionsData(draftId)).status).toBe('ok');
+  });
+});
+
+describe('resetSettingsAction when saved values fail validation', () => {
+  it('offers and performs the clear for a saved value that is no longer valid', async () => {
+    await db.insert(settings).values({
+      id: 'instance',
+      value: encryptSecret(
+        JSON.stringify({ OLLAMA_BASE_URL: 'file:///etc/passwd' }),
+        KEY,
+      ),
+      revision: 4,
+      updatedAt: new Date(),
+    });
+    expect((await connectionsData(draftId)).status).toBe('unreadable');
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await resetSettingsAction('right')).toBe('ok');
+    expect((await connectionsData(draftId)).status).toBe('ok');
+  });
+});
+
+describe('testConnectionAction', () => {
+  it('tests the unsaved values and stops after the per-minute limit', async () => {
+    mockCheckGitHub.mockResolvedValue('ok');
+    expect(
+      await testConnectionAction('github', {
+        set: { GITHUB_TOKEN: 'unsaved' },
+        clear: [],
+      }),
+    ).toBe('ok');
+    expect(mockCheckGitHub.mock.calls[0]?.[0]).toMatchObject({
+      GITHUB_TOKEN: 'unsaved',
+    });
+    for (let index = 1; index < CONNECTION_TESTS_MAX; index += 1)
+      await testConnectionAction('github', { set: {}, clear: [] });
+    expect(await testConnectionAction('github', { set: {}, clear: [] })).toBe(
+      'busy',
+    );
+    expect(await testConnectionAction('x', { set: {}, clear: [] })).toBe(
+      'invalid',
+    );
+  });
+});
+
+describe('connectionsChange', () => {
+  it('sends typed secrets, explicit clears and changed values only', async () => {
+    const data = await connectionsData(draftId);
+    const change = connectionsChange(
+      {
+        ...data,
+        stored: ['GITHUB_TOKEN', 'BLUESKY_HANDLE'],
+        values: { ...data.values, BLUESKY_HANDLE: 'old.bsky.social' },
+      },
+      {
+        ...data.values,
+        X_BEARER_TOKEN: '',
+        OPENAI_API_KEY: ' sk-typed ',
+        BLUESKY_HANDLE: '',
+      },
+      ['GITHUB_TOKEN'],
+    );
+    expect(change).toEqual({
+      set: { OPENAI_API_KEY: 'sk-typed' },
+      clear: ['GITHUB_TOKEN', 'BLUESKY_HANDLE'],
+    });
+  });
+});
+
+describe('startListeningAction', () => {
+  it('turns on the free and keyed sources but leaves X off for its consent', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    await saveConnectionsAction(
+      draftId,
+      form({
+        set: { GITHUB_TOKEN: 'gh', X_BEARER_TOKEN: 'x' },
+        password: 'right',
+      }),
+    );
+    await saveKeywordsAction(draftId, [
+      { term: 'Zuripay', group: 'brand', position: 0, kept: true },
+    ]);
+    expect(await startListeningAction(draftId)).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'github', enabled: true },
+      { type: 'hn', enabled: true },
+      { type: 'x', enabled: false },
+    ]);
+  });
+});

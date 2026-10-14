@@ -49,3 +49,4 @@ export const KEYWORD_GROUP_MEANINGS: Record<KeywordGroup, string> = {
   negative:
     'Words that mark posts as off-topic, such as an unrelated meaning of the name',
 };
+export const LLM_CHECK_TIMEOUT_MS = 5000;

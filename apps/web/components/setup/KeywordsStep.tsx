@@ -92,6 +92,7 @@ export function KeywordsStep({
         if (generating) return;
         const target = submitTarget(event, 'region');
         const forward =
+          target !== 'connections' &&
           SETUP_STEP_IDS.indexOf(target) > SETUP_STEP_IDS.indexOf('keywords');
         if (forward && !choices.some(isListeningTerm)) {
           setProblem('empty');
@@ -105,7 +106,13 @@ export function KeywordsStep({
             setProblem('unsaved');
             return;
           }
-          router.push(setupUrl(draftId, target));
+          router.push(
+            setupUrl(
+              draftId,
+              target,
+              target === 'connections' ? 'keywords' : undefined,
+            ),
+          );
         });
       }}
     >
@@ -119,6 +126,18 @@ export function KeywordsStep({
             <p className="mt-1 text-muted-foreground">
               {SUGGEST_NOTICES[notice].body}
             </p>
+            {notice === 'no-ai' ? (
+              <Button
+                type="submit"
+                name="step"
+                value="connections"
+                formNoValidate
+                variant="outline"
+                className="mt-3 h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
+              >
+                Add provider
+              </Button>
+            ) : null}
           </div>
         )}
         <div className="flex flex-wrap items-center justify-between gap-3">

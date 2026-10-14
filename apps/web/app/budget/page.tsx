@@ -1,10 +1,11 @@
-import { nextMonthStart } from '@openlisten/core';
+import { classifySettings, nextMonthStart } from '@openlisten/core';
 import type { Metadata } from 'next';
 
 import { AutoRefresh } from '../../components/AutoRefresh.tsx';
 import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
 import { BudgetCardView } from '../../components/budget/BudgetCardView.tsx';
 import { DraftSpend } from '../../components/budget/DraftSpend.tsx';
+import { SettingsPausedNotice } from '../../components/budget/SettingsPausedNotice.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
@@ -16,6 +17,7 @@ import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { projectChoice } from '../../lib/projects/projectChoice.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { serverDb } from '../../lib/server/serverDb.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 
@@ -29,6 +31,11 @@ export default async function BudgetPage() {
   const { current } = choice;
   const data = current === null ? null : await budgetData(current.id, now);
   const draftId = await firstDraftId();
+  const health = await classifySettings(serverDb(), process.env);
+  const paused =
+    health.status === 'damaged' ||
+    health.status === 'locked' ||
+    health.status === 'env-invalid';
   const draftCard =
     draftId === null
       ? undefined
@@ -49,6 +56,7 @@ export default async function BudgetPage() {
             </span>
           }
         />
+        {paused ? <SettingsPausedNotice draftId={draftId} /> : null}
         {draftCard === undefined ? null : (
           <DraftSpend
             card={draftCard}

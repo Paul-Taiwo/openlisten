@@ -174,3 +174,6 @@ export type JevConfig = Pick<
   | 'JEV_MIN_LABEL_CONFIDENCE'
   | 'JEV_CONCURRENCY'
 >;
+
+export type LlmCheck =
+  { status: 'ok' | 'failed' } | { status: 'missing'; reason: string };

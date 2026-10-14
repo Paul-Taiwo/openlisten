@@ -1,7 +1,7 @@
 'use server';
 
 import { schema } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
 import { selectProject } from '../projects/selectProject.ts';
@@ -13,7 +13,7 @@ import type { StartOutcome } from '../types.ts';
 import { lockDraft } from './lockDraft.ts';
 import { xQueryAccepted } from './xQueryAccepted.ts';
 
-const { keywordSuggestions, projects } = schema;
+const { keywordSuggestions, projects, sources } = schema;
 
 export async function startListeningAction(
   projectId: string,
@@ -49,6 +49,10 @@ export async function startListeningAction(
           eq(keywordSuggestions.status, 'pending'),
         ),
       );
+    await tx
+      .update(sources)
+      .set({ enabled: true })
+      .where(and(eq(sources.projectId, id.data), ne(sources.type, 'x')));
     await tx
       .update(projects)
       .set({ draft: false })

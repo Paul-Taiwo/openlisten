@@ -15,6 +15,8 @@ import type {
 } from './constants.ts';
 import type {
   authSettingsSchema,
+  connectionCheckSchema,
+  connectionsFormSchema,
   feedParamsSchema,
   keywordChoicesSchema,
   productFormSchema,
@@ -200,3 +202,32 @@ export interface TermRules {
 export type CapEditOutcome = 'ok' | 'invalid' | 'password';
 
 export type CapEditProblem = Exclude<CapEditOutcome, 'ok'> | 'unsaved';
+
+export type ConnectionsForm = z.input<typeof connectionsFormSchema>;
+export type ConnectionCheckKind = z.infer<typeof connectionCheckSchema>;
+export type ConnectionKey = ConnectionsForm['clear'][number];
+
+export interface ConnectionsData {
+  status: 'ok' | 'unreadable' | 'no-key' | 'locked' | 'env-invalid';
+  problems: string[];
+  revision: number;
+  stored: ConnectionKey[];
+  fromEnv: ConnectionKey[];
+  secrets: ConnectionKey[];
+  values: Partial<Record<ConnectionKey, string>>;
+  sources: { hn: boolean; lobsters: boolean; rss: string[] };
+}
+
+export type SaveConnectionsOutcome =
+  | 'ok'
+  | 'conflict'
+  | 'invalid'
+  | 'password'
+  | 'no-key'
+  | 'unreadable'
+  | 'failed';
+
+export type CheckOutcome = 'ok' | 'failed' | 'missing' | 'invalid' | 'busy';
+
+export type ResetSettingsOutcome =
+  'ok' | 'password' | 'no-key' | 'not-needed' | 'conflict';

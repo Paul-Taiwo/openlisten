@@ -30,7 +30,7 @@ export function RegionStep({
       id={SETUP_FORM_ID}
       onSubmit={(event) => {
         event.preventDefault();
-        const target = submitTarget(event, 'ready');
+        const target = submitTarget(event, 'connections');
         startTransition(async () => {
           const result = await saveRegionAction(draftId, [...selected]).catch(
             () => ({ ok: false }),

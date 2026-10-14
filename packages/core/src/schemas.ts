@@ -111,6 +111,12 @@ export const configSchema = z.object({
   X_MONTHLY_CAP_USD: z.coerce.number().nonnegative().default(10),
   X_PRICE_PER_POST_READ: z.coerce.number().nonnegative().default(0.005),
   X_PRICE_PER_USER_READ: z.coerce.number().nonnegative().default(0.01),
+  POLL_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .default(30),
   X_POLL_INTERVAL_MINUTES: z.coerce
     .number()
     .int()
@@ -156,6 +162,10 @@ export const configSchema = z.object({
   ANTHROPIC_API_KEY: optionalSourceCredential,
   OLLAMA_BASE_URL: z
     .url({ protocol: /^https?$/ })
+    .refine((value) => {
+      const url = new URL(value);
+      return url.username === '' && url.password === '';
+    }, 'must not contain a username or password')
     .default('http://localhost:11434/v1'),
   LLM_PRICE_INPUT_PER_MTOK: optionalPrice,
   LLM_PRICE_OUTPUT_PER_MTOK: optionalPrice,

@@ -36,6 +36,7 @@ export {
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   SENTIMENTS,
+  SECRET_SETTINGS_KEYS,
   SETTINGS_KEYS,
   SOURCE_USER_AGENT,
   X_MAX_PAGE_SIZE,
@@ -54,7 +55,9 @@ export { nextMonthStart } from './budget/nextMonthStart.ts';
 export { projectCap } from './budget/projectCap.ts';
 export { effectiveConfig } from './settings/effectiveConfig.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
+export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
+export { resetSettings } from './settings/resetSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
 export { writeSettings } from './settings/writeSettings.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
@@ -63,6 +66,7 @@ export { copyGroup } from './mentions/copyGroup.ts';
 export { setHandled } from './mentions/setHandled.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
+  configSchema,
   regionPackSchema,
   routeMatchSchema,
   xHandleSchema,
@@ -97,7 +101,10 @@ export type {
   Route,
   RouteMatch,
   Sentiment,
+  DbTransaction,
   EffectiveConfig,
+  SettingsHealth,
+  SettingsWriteSteps,
   SettingsChange,
   SettingsKey,
   SettingsValues,

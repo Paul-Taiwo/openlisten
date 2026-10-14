@@ -109,3 +109,4 @@ export interface XOptions {
   now: () => Date;
   cache?: XPreviewCache;
 }
+export type ConnectionCheck = 'ok' | 'failed' | 'missing';

@@ -127,4 +127,21 @@ export interface SettingsChange {
   revision: number;
 }
 export type SettingsWriteOutcome =
-  'ok' | 'conflict' | 'unreadable' | 'invalid' | 'no-key';
+  | 'ok'
+  | 'conflict'
+  | 'unreadable'
+  | 'invalid'
+  | 'password'
+  | 'failed'
+  | 'no-key';
+
+export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+export interface SettingsWriteSteps {
+  authorize: () => Promise<boolean>;
+  apply?: (tx: DbTransaction, config: Config) => Promise<boolean>;
+}
+export interface SettingsHealth {
+  status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'env-invalid';
+  revision: number;
+  problems: string[];
+}

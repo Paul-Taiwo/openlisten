@@ -255,3 +255,13 @@
   - The `.env` value is now a default, not a ceiling: a project cap raised with the password stays above it.
   - Lowering a cap needs only a session. That lets a stolen session stop paid polling, which is the safe direction, so it is accepted.
   - When the Settings slice makes the default caps editable, raising a default also needs the admin password, because it raises every project that has no cap of its own.
+- **Every saved-settings change needs the admin password (Codex's call, Paul deferred to Codex).** Found by the 4b-2b security review: a session alone could set LLM prices to 0, so spend was never recorded, or swap keys, the model or the Ollama endpoint. All stored settings keys are protected, including first entry, clearing, and falling back to env: secrets, LLM prices, provider, model, Ollama URL, account names. The check compares the requested patch with the stored values inside the settings lock, so an unchanged value never asks. One password covers one save. If it's missing or wrong, nothing is saved, sources included. Source choices with no settings change save with the session. Recovery of unreadable settings always needs the password. The later Settings slice uses the same guard. Rejected: protecting only prices, and only replacing already saved secrets.
+- **4b-2b review fixes.**
+  - "Clear saved keys" only works when the stored settings really can't be read.
+  - Without ENCRYPTION_KEY but with saved keys, the screen says the keys are locked, the worker stays paused, and free sources still save.
+  - The draft is checked before a save, and a failed save refreshes the page data.
+  - "Add provider" opens Connections and returns to Keywords.
+  - Hacker News and Lobsters start ticked. RSS rows the page doesn't show are kept.
+  - The AI test uses a 5 s timeout and refuses redirects. Tests are limited to 10 a minute.
+  - The Ollama URL can't carry a username or password.
+  - The secret key list lives in core.
