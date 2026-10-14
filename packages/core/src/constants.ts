@@ -105,3 +105,6 @@ export const DELIVERY_STATUSES = [
   'failed',
   'retrying',
 ] as const;
+export const BRIEF_QUIET_DAY_MODES = ['send', 'skip'] as const;
+export const BRIEF_MAX_ACTIONS = 3;
+export const ISO_DATE_LOCALE = 'en-CA';

@@ -4,6 +4,7 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { lockRoute } from '../locks/lockRoute.ts';
 import type { AlertsDeps, AlertsJob, AlertsOutcome } from '../types.ts';
 import { deliverRoute } from './deliverRoute.ts';
+import { labelledMentions } from '../mentions/labelledMentions.ts';
 import { matchesRoute } from './matchesRoute.ts';
 import { readRouteOutput } from './readRouteOutput.ts';
 
@@ -57,15 +58,7 @@ export async function alertsJob(
         isNull(mentions.duplicateOf),
       ),
     );
-  const labelled = rows.flatMap(
-    ({ label, parentLabel, sentiment, relevance, ...row }) =>
-      label === null ||
-      parentLabel === null ||
-      sentiment === null ||
-      relevance === null
-        ? []
-        : [{ ...row, label, parentLabel, sentiment, relevance }],
-  );
+  const labelled = labelledMentions(rows);
 
   let retry: Error | null = null;
   for (const route of projectRoutes) {

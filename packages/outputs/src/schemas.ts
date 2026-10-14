@@ -1,4 +1,7 @@
+import { BRIEF_MAX_ACTIONS, CORE_LABELS, SENTIMENTS } from '@openlisten/core';
 import { z } from 'zod';
+
+import { SMTP_REPLY_MAX, SMTP_TRANSIENT_MIN } from './constants.ts';
 
 export const httpUrlSchema = z.url({ protocol: /^https?$/ }).refine((value) => {
   const url = new URL(value);
@@ -100,4 +103,51 @@ export const spikeAlertSchema = z.object({
   labelCounts: z.array(labelCountSchema),
   topPosts: z.array(spikePostSchema),
   surge: spikeSurgeSchema.nullable(),
+});
+
+export const alertMentionSchema = z.object({
+  id: z.string().min(1),
+  url: z.url({ protocol: /^https?$/ }),
+  sourceType: z.string(),
+  author: z.string().nullable(),
+  text: z.string(),
+  label: z.string(),
+  parentLabel: z.enum(CORE_LABELS),
+  sentiment: z.enum(SENTIMENTS),
+  relevance: z.int().min(0).max(100),
+  summary: z.string().nullable(),
+  createdAt: z.coerce.date(),
+});
+export const briefGroupSchema = z.object({
+  label: z.string(),
+  summary: z.string().nullable(),
+  mentions: z.array(alertMentionSchema),
+});
+export const briefActionSchema = z.object({
+  mention: alertMentionSchema,
+  reason: z.string().nullable(),
+});
+export const briefSchema = z
+  .object({
+    project: z.object({ id: z.string().min(1), name: z.string() }),
+    date: z.iso.date(),
+    periodStart: z.coerce.date(),
+    periodEnd: z.coerce.date(),
+    mentionsSeen: z.int().nonnegative(),
+    relevantCount: z.int().nonnegative(),
+    overview: z.string().nullable(),
+    groups: z.array(briefGroupSchema),
+    actions: z.array(briefActionSchema).max(BRIEF_MAX_ACTIONS),
+    quiet: z.boolean(),
+  })
+  .refine(
+    (brief) => brief.periodStart < brief.periodEnd,
+    'periodStart must precede periodEnd',
+  );
+export const smtpErrorSchema = z.object({
+  code: z.string().optional(),
+  responseCode: z.int().min(SMTP_TRANSIENT_MIN).max(SMTP_REPLY_MAX).optional(),
+});
+export const smtpResultSchema = z.object({
+  rejected: z.array(z.unknown()),
 });

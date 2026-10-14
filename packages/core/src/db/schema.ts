@@ -80,6 +80,7 @@ export const mentions = pgTable(
     classifyQueuedAt: timestamp({ withTimezone: true }),
     alertsBatchId: uuid(),
     alertsQueuedAt: timestamp({ withTimezone: true }),
+    briefedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique('mentions_project_source_external_unique').on(
@@ -104,6 +105,7 @@ export const routes = pgTable('routes', {
   match: jsonb().$type<RouteMatch>().notNull(),
   outputType: text().notNull(),
   outputConfig: text().notNull(),
+  briefs: boolean().notNull().default(true),
 });
 
 export const deliveries = pgTable(
@@ -199,7 +201,10 @@ export const briefs = pgTable(
       .references(() => projects.id, { onDelete: 'cascade' }),
     date: date().notNull(),
     body: text().notNull(),
+    data: jsonb().notNull(),
+    destinations: jsonb().$type<string[]>().notNull().default([]),
     sentTo: jsonb().$type<string[]>().notNull().default([]),
+    rejectedTo: jsonb().$type<string[]>().notNull().default([]),
   },
   (t) => [unique('briefs_project_date_unique').on(t.projectId, t.date)],
 );

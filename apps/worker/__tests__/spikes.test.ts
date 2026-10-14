@@ -67,6 +67,8 @@ function fakeOutputs(fail?: () => Error | undefined) {
       alerts.push(alert);
       return Promise.resolve();
     },
+    sendBrief: () => Promise.reject(new Error('unexpected brief')),
+    sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
   };
   return { outputs, alerts };
 }

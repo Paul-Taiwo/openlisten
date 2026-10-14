@@ -28,3 +28,10 @@ export const X_HANDLE_MENTION = new RegExp(
   'g',
 );
 export const STORED_ALERT_INVALID = 'Stored spike alert is invalid';
+export const BRIEF_QUERY_KEY = 'brief';
+export const EMAIL_DESTINATION = 'email';
+export const BRIEFS_SCHEDULER_ID = 'daily-briefs';
+export const BRIEFS_JOB = 'daily-briefs';
+export const BRIEF_PERIOD_HOURS = 24;
+export const BRIEF_SWITCH = ['on', 'off'] as const;
+export const MS_PER_DAY = 86_400_000;

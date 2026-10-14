@@ -32,3 +32,5 @@ export const JEV_RELEVANCE_LEVELS = [
   'Clear feedback, question, request or buying interest about the product',
   'Urgent: a customer has lost money or many users are affected',
 ] as const;
+export const BRIEF_LINK_PATTERN =
+  /https?:|www[.．。]|[@＠][\p{L}\p{N}_]|[\p{L}\p{N}-]+[.．。][\p{L}]{2,}/iu;

@@ -11,6 +11,8 @@ import {
 import { resolveJev, resolveLlm } from '@openlisten/llm';
 import {
   createLinearIssue,
+  sendBrief,
+  sendBriefEmail,
   sendDigest,
   sendSpikeAlert,
 } from '@openlisten/outputs';
@@ -20,12 +22,16 @@ import { z } from 'zod';
 import { alertsJob } from './alerts/alertsJob.ts';
 import { classifyJob } from './classify/classifyJob.ts';
 import {
+  BRIEFS_JOB,
+  BRIEFS_SCHEDULER_ID,
   MS_PER_MINUTE,
   MS_PER_SECOND,
   SPIKE_CHECK_JOB,
   SPIKE_CHECK_SCHEDULER_ID,
   SYNC_SCHEDULER_ID,
 } from './constants.ts';
+import { briefCron } from './briefs/briefCron.ts';
+import { sendDailyBriefs } from './briefs/sendDailyBriefs.ts';
 import { checkSpikes } from './spikes/checkSpikes.ts';
 import { createPollers } from './polling/createPollers.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
@@ -146,7 +152,13 @@ if (classifyWorker !== null) {
   });
 }
 
-const outputs = { sendDigest, createLinearIssue, sendSpikeAlert };
+const outputs = {
+  sendDigest,
+  createLinearIssue,
+  sendSpikeAlert,
+  sendBrief,
+  sendBriefEmail,
+};
 const alertsLogger = logger.child({ module: 'alerts' });
 const alertsWorker = new Worker(
   queues.alerts.name,
@@ -189,6 +201,45 @@ logger.info(
     : 'Alerts on',
 );
 
+const briefsWorker = new Worker(
+  queues.briefs.name,
+  async () =>
+    sendDailyBriefs({
+      db,
+      redis,
+      outputs,
+      llm: llmSetup,
+      config,
+      logger: logger.child({ module: 'briefs' }),
+    }),
+  { connection: redis },
+);
+await queues.briefs.upsertJobScheduler(
+  BRIEFS_SCHEDULER_ID,
+  { pattern: briefCron(config.BRIEF_TIME), tz: config.BRIEF_TIMEZONE },
+  {
+    name: BRIEFS_JOB,
+    opts: {
+      attempts: config.POLL_JOB_ATTEMPTS,
+      backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
+    },
+  },
+);
+briefsWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Brief job failed');
+});
+briefsWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Brief worker error');
+});
+logger.info(
+  {
+    time: config.BRIEF_TIME,
+    timeZone: config.BRIEF_TIMEZONE,
+    writer: llmSetup === null ? 'code' : llmSetup.provider.model,
+  },
+  'Daily brief scheduled',
+);
+
 const scheduled = await syncSchedules(db, pollQueue, config);
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
@@ -202,6 +253,7 @@ const shutdown = async () => {
   await pollWorker.close();
   await classifyWorker?.close();
   await alertsWorker.close();
+  await briefsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();
   await db.$client.end();

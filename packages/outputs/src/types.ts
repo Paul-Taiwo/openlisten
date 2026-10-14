@@ -1,13 +1,14 @@
-import type { CoreLabel, Sentiment } from '@openlisten/core';
 import type { z } from 'zod';
 
 import type {
+  alertMentionSchema,
   outputConfigSchema,
   linearIssueSchema,
   spikeAlertSchema,
   spikePostSchema,
   spikeSurgeSchema,
   labelCountSchema,
+  briefSchema,
 } from './schemas.ts';
 
 export type OutputConfig = z.infer<typeof outputConfigSchema>;
@@ -19,19 +20,7 @@ export interface AlertProject {
   id: string;
   name: string;
 }
-export interface AlertMention {
-  id: string;
-  url: string;
-  sourceType: string;
-  author: string | null;
-  text: string;
-  label: string;
-  parentLabel: CoreLabel;
-  sentiment: Sentiment;
-  relevance: number;
-  summary: string | null;
-  createdAt: Date;
-}
+export type AlertMention = z.infer<typeof alertMentionSchema>;
 export interface Digest {
   project: AlertProject;
   mentions: AlertMention[];
@@ -58,6 +47,7 @@ export interface NewRoute {
   projectId: string;
   match: unknown;
   output: unknown;
+  briefs?: boolean;
 }
 
 export type SpikePost = z.infer<typeof spikePostSchema>;
@@ -74,4 +64,35 @@ export interface MentionWebhookPayload extends Digest {
 export interface SpikeWebhookPayload extends SpikeAlert {
   type: 'spike';
 }
-export type WebhookPayload = MentionWebhookPayload | SpikeWebhookPayload;
+export interface BriefWebhookPayload extends Brief {
+  type: 'brief';
+}
+export type WebhookPayload =
+  MentionWebhookPayload | SpikeWebhookPayload | BriefWebhookPayload;
+export type Brief = z.infer<typeof briefSchema>;
+export interface SmtpConfig {
+  host: string;
+  port: number;
+  secure: boolean;
+  user: string | undefined;
+  password: string | undefined;
+  from: string;
+  to: string[];
+}
+export interface BriefEmailMessage {
+  from: string;
+  to: string[];
+  subject: string;
+  text: string;
+  html: string;
+  disableFileAccess: true;
+  disableUrlAccess: true;
+}
+export interface EmailTransport {
+  sendMail: (message: BriefEmailMessage) => Promise<unknown>;
+  close: () => void;
+}
+export interface EmailOptions {
+  timeoutMs: number;
+  transport?: EmailTransport;
+}

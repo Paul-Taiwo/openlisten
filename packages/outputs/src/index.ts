@@ -4,7 +4,11 @@ export { createLinearIssue } from './linear/createLinearIssue.ts';
 export { signWebhook } from './webhook/signWebhook.ts';
 export { verifyWebhook } from './webhook/verifyWebhook.ts';
 export { OutputRejectedError } from './http/outputRejectedError.ts';
-export { outputConfigSchema, spikeAlertSchema } from './schemas.ts';
+export {
+  outputConfigSchema,
+  spikeAlertSchema,
+  briefSchema,
+} from './schemas.ts';
 export { addRoute } from './routes/addRoute.ts';
 export type {
   OutputConfig,
@@ -21,4 +25,11 @@ export type {
   SpikeSurge,
   SpikeAlert,
   LabelCount,
+  Brief,
+  SmtpConfig,
+  EmailOptions,
 } from './types.ts';
+
+export { sendBrief } from './brief/sendBrief.ts';
+export { briefText } from './brief/briefText.ts';
+export { sendBriefEmail } from './email/sendBriefEmail.ts';

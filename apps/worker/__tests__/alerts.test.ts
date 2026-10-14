@@ -77,6 +77,8 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
       });
     },
     sendSpikeAlert: () => Promise.reject(new Error('unexpected spike alert')),
+    sendBrief: () => Promise.reject(new Error('unexpected brief')),
+    sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
   };
   return { outputs, sent };
 }

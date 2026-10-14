@@ -63,7 +63,7 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** Add a spike detector per docs/ARCHITECTURE.md: mentions per hour vs baseline, founder tags weighted from the pack. Over threshold, send an urgent alert with top posts and counts by label and switch X queries to surge mode for surge_hours, within the spend cap, showing spend impact.
 **Acceptance:** synthetic data tests for trigger, no trigger, and cap respected during surge.
 
-### [ ] T9. Daily brief
+### [x] T9. Daily brief
 
 **Prompt:** Add a daily brief as a repeatable job on the briefs queue: gather the last 24h of relevant mentions, ask the LLM for a short brief grouped by label with links and the top 3 things to act on, send to configured outputs and SMTP email, store in briefs.
 **Acceptance:** mocked LLM and SMTP tests; empty day sends a short "quiet day" brief or nothing (configurable).

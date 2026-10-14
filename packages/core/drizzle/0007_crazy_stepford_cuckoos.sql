@@ -1,0 +1,1 @@
+ALTER TABLE "briefs" ADD COLUMN "destinations" jsonb DEFAULT '[]'::jsonb NOT NULL;

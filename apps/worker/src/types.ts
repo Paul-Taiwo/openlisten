@@ -1,12 +1,14 @@
 import type {
   BudgetGuard,
   Config,
+  CoreLabel,
   Db,
   DeliveryStatus,
   Logger,
   Project,
   RegionPack,
   Route,
+  Sentiment,
   Source,
 } from '@openlisten/core';
 import type {
@@ -18,13 +20,16 @@ import type {
 import type {
   AlertMention,
   AlertProject,
+  Brief,
   Digest,
   DigestOutputConfig,
+  EmailOptions,
   LinearIssueRequest,
   LinearIssueResult,
   LinearOutputConfig,
   OutputConfig,
   OutputOptions,
+  SmtpConfig,
   SpikeAlert,
   SpikeSurge,
 } from '@openlisten/outputs';
@@ -132,6 +137,16 @@ export interface OutputClient {
     alert: SpikeAlert,
     options: OutputOptions,
   ): Promise<void>;
+  sendBrief(
+    output: DigestOutputConfig,
+    brief: Brief,
+    options: OutputOptions,
+  ): Promise<void>;
+  sendBriefEmail(
+    smtp: SmtpConfig,
+    brief: Brief,
+    options: EmailOptions,
+  ): Promise<void>;
 }
 
 export interface AlertsDeps {
@@ -223,4 +238,57 @@ export interface DeliveryFailure {
   status: Extract<DeliveryStatus, 'failed' | 'retrying'>;
   lastError: string;
   definitive: boolean;
+}
+
+export interface BriefDeps {
+  db: Db;
+  redis: Redis;
+  outputs: OutputClient;
+  llm: LlmSetup | null;
+  config: Config;
+  logger: Logger;
+  now?: () => Date;
+}
+
+export interface BriefPeriod {
+  date: string;
+  start: Date;
+  end: Date;
+}
+
+export interface BriefMentions {
+  mentionsSeen: number;
+  relevantCount: number;
+  mentions: AlertMention[];
+}
+
+export interface BriefRunOutcome {
+  built: number;
+  sent: number;
+  failed: number;
+}
+
+export interface Unlabelled {
+  label: string | null;
+  parentLabel: CoreLabel | null;
+  sentiment: Sentiment | null;
+  relevance: number | null;
+}
+
+export type LabelledRow<T extends Unlabelled> = Omit<T, keyof Unlabelled> & {
+  label: string;
+  parentLabel: CoreLabel;
+  sentiment: Sentiment;
+  relevance: number;
+};
+
+export interface StoredBrief {
+  id: string;
+  brief: Brief;
+  created: boolean;
+}
+
+export interface BriefSend {
+  destination: string;
+  send: (() => Promise<void>) | null;
 }

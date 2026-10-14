@@ -1,0 +1,123 @@
+import { schema } from '@openlisten/core';
+import type { Brief } from '@openlisten/outputs';
+import { and, eq, inArray } from 'drizzle-orm';
+
+import { deliveryFailure } from '../alerts/deliveryFailure.ts';
+import { readRouteOutput } from '../alerts/readRouteOutput.ts';
+import { EMAIL_DESTINATION } from '../constants.ts';
+import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
+import { appended } from './appended.ts';
+import { briefRouteCondition } from './briefRouteCondition.ts';
+import { smtpConfig } from './smtpConfig.ts';
+
+const { briefs, routes } = schema;
+
+export async function deliverBrief(
+  deps: BriefDeps,
+  briefId: string,
+  brief: Brief,
+  destinations: string[],
+): Promise<RouteOutcome> {
+  const { db, config, logger } = deps;
+  const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
+  const options = { timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS };
+  const smtp = smtpConfig(config);
+  const key = config.ENCRYPTION_KEY;
+  const routeIds = destinations.filter(
+    (destination) => destination !== EMAIL_DESTINATION,
+  );
+  const reachable = new Map(
+    routeIds.length === 0
+      ? []
+      : (
+          await db
+            .select()
+            .from(routes)
+            .where(
+              and(
+                briefRouteCondition(brief.project.id),
+                inArray(routes.id, routeIds),
+              ),
+            )
+        ).map((route) => [route.id, route]),
+  );
+  const sends: BriefSend[] = destinations.map((destination) => {
+    if (destination === EMAIL_DESTINATION) {
+      return {
+        destination,
+        send:
+          smtp === null
+            ? null
+            : () => deps.outputs.sendBriefEmail(smtp, brief, options),
+      };
+    }
+    const route = reachable.get(destination);
+    const output =
+      route === undefined || key === undefined
+        ? null
+        : readRouteOutput(route, key, logger);
+    return {
+      destination,
+      send:
+        output === null || output.kind === 'linear'
+          ? null
+          : () => deps.outputs.sendBrief(output, brief, options),
+    };
+  });
+
+  for (const { destination, send } of sends) {
+    await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select({ sentTo: briefs.sentTo, rejectedTo: briefs.rejectedTo })
+        .from(briefs)
+        .where(eq(briefs.id, briefId))
+        .for('update');
+      if (row === undefined) throw new Error(`Brief ${briefId} is missing`);
+      if (
+        row.sentTo.includes(destination) ||
+        row.rejectedTo.includes(destination)
+      ) {
+        return;
+      }
+      const reject = async () => {
+        await tx
+          .update(briefs)
+          .set({ rejectedTo: appended(briefs.rejectedTo, destination) })
+          .where(eq(briefs.id, briefId));
+        outcome.failed += 1;
+      };
+      if (send === null) {
+        await reject();
+        logger.warn(
+          { briefId, destination },
+          'Destination can no longer receive briefs; not retried',
+        );
+        return;
+      }
+      try {
+        await send();
+      } catch (error) {
+        const { definitive } = deliveryFailure(error);
+        if (definitive) await reject();
+        else {
+          outcome.retry ??= new Error('Brief delivery failed', {
+            cause: error,
+          });
+        }
+        logger.warn(
+          { err: error, briefId, destination, definitive },
+          definitive
+            ? 'Output rejected the brief'
+            : 'Brief delivery will retry',
+        );
+        return;
+      }
+      await tx
+        .update(briefs)
+        .set({ sentTo: appended(briefs.sentTo, destination) })
+        .where(eq(briefs.id, briefId));
+      outcome.sent += 1;
+    });
+  }
+  return outcome;
+}

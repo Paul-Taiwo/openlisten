@@ -1,7 +1,11 @@
-import { SENTIMENTS } from '@openlisten/core';
+import { BRIEF_MAX_ACTIONS, SENTIMENTS } from '@openlisten/core';
 import { z } from 'zod';
 
-import { JEV_RELEVANCE_LEVELS, SUMMARY_MAX_LENGTH } from './constants.ts';
+import {
+  BRIEF_LINK_PATTERN,
+  JEV_RELEVANCE_LEVELS,
+  SUMMARY_MAX_LENGTH,
+} from './constants.ts';
 import { labelTable } from './classify/labelTable.ts';
 import type { ClassifierPack } from './types.ts';
 
@@ -14,6 +18,19 @@ export const summaryTextSchema = z
 
 export const summariesSchema = z.object({
   results: z.array(z.object({ ref: z.string(), summary: summaryTextSchema })),
+});
+
+const briefLineSchema = summaryTextSchema.refine(
+  (line) => !BRIEF_LINK_PATTERN.test(line),
+  'must not contain a link, domain or handle',
+);
+
+export const briefDraftSchema = z.object({
+  overview: briefLineSchema,
+  groups: z.array(z.object({ label: z.string(), summary: briefLineSchema })),
+  actions: z
+    .array(z.object({ ref: z.string(), reason: briefLineSchema }))
+    .max(BRIEF_MAX_ACTIONS),
 });
 
 function labelEnum(packs: ClassifierPack[]) {

@@ -126,6 +126,22 @@ export interface SummarizeResult {
   usage: LlmUsage | null;
 }
 
+export interface BriefInput {
+  project: { name: string; description: string };
+  mentions: { id: string; sourceType: string; label: string; text: string }[];
+}
+
+export interface BriefDraft {
+  overview: string;
+  groups: Map<string, string>;
+  actions: { mentionId: string; reason: string }[];
+}
+
+export interface BriefResult {
+  draft: BriefDraft | null;
+  usage: LlmUsage | null;
+}
+
 export type JevConfig = Pick<
   Config,
   | 'TYPESAFE_API_KEY'

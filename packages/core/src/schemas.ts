@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   BLUESKY_MAX_PAGE_SIZE,
+  BRIEF_QUIET_DAY_MODES,
   CORE_LABELS,
   GITHUB_MAX_PAGE_SIZE,
   GITHUB_MIN_BACKOFF_MS,
@@ -66,6 +67,19 @@ export const codeSchema = z
   .string()
   .max(64)
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+
+function commaList<T extends z.ZodType<unknown, string>>(item: T) {
+  return z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((entry) => entry.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(item));
+}
 
 function base64Bytes(length: number) {
   return z
@@ -133,16 +147,7 @@ export const configSchema = z.object({
     .max(X_RECENT_SEARCH_MINUTES)
     .default(60),
   X_PREVIEW_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(900),
-  X_QUERY_LANGUAGES: z
-    .string()
-    .default('')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((code) => code.trim())
-        .filter(Boolean),
-    )
-    .pipe(z.array(z.string().regex(/^[a-z]{2,3}$/))),
+  X_QUERY_LANGUAGES: commaList(z.string().regex(/^[a-z]{2,3}$/)),
   LLM_PROVIDER: z.enum(LLM_PROVIDERS).default('ollama'),
   LLM_MODEL: optionalSourceCredential,
   OPENAI_API_KEY: optionalSourceCredential,
@@ -193,6 +198,32 @@ export const configSchema = z.object({
   SPIKE_BASELINE_DAYS: z.coerce.number().int().positive().default(7),
   SPIKE_CEO_TAG_WEIGHT: z.coerce.number().min(1).default(3),
   SPIKE_SURGE_HOURS: z.coerce.number().positive().default(3),
+  BRIEF_TIME: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .default('08:00'),
+  BRIEF_TIMEZONE: z
+    .string()
+    .refine(
+      (zone) =>
+        zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone),
+      { error: 'must be an IANA time zone such as Africa/Lagos' },
+    )
+    .default('UTC'),
+  BRIEF_QUIET_DAY: z.enum(BRIEF_QUIET_DAY_MODES).default('send'),
+  BRIEF_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
+  BRIEF_MAX_MENTIONS: z.coerce.number().int().min(1).max(500).default(100),
+  BRIEF_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(30).default(7),
+  SMTP_HOST: optionalSourceCredential,
+  SMTP_PORT: z.coerce.number().int().min(1).max(65_535).default(587),
+  SMTP_SECURE: z.stringbool().default(false),
+  SMTP_USER: optionalSourceCredential,
+  SMTP_PASSWORD: optionalSourceCredential,
+  BRIEF_FROM: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.email().optional(),
+  ),
+  BRIEF_TO: commaList(z.email()),
   OUTPUT_REQUEST_TIMEOUT_MS: z.coerce
     .number()
     .int()
@@ -226,16 +257,7 @@ export const configSchema = z.object({
     .max(MAX_TIMER_MS)
     .default(60_000),
   REDDIT_RETRY_ATTEMPTS: z.coerce.number().int().nonnegative().default(2),
-  REGION_PACKS: z
-    .string()
-    .default('')
-    .transform((value) =>
-      value
-        .split(',')
-        .map((code) => code.trim())
-        .filter(Boolean),
-    )
-    .pipe(z.array(codeSchema)),
+  REGION_PACKS: commaList(codeSchema),
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
   WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),

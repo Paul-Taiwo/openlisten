@@ -149,6 +149,30 @@ describe('loadConfig', () => {
     ).toEqual(['ng', 'ke']);
   });
 
+  it('parses brief recipients and rejects a bad brief time or zone', () => {
+    const base = {
+      DATABASE_URL: 'postgres://u:p@localhost:5432/db',
+      REDIS_URL: 'redis://localhost:6379',
+    };
+    expect(
+      loadConfig({ ...base, BRIEF_TO: 'a@example.com, b@example.com' })
+        .BRIEF_TO,
+    ).toEqual(['a@example.com', 'b@example.com']);
+    expect(() => loadConfig({ ...base, BRIEF_TIME: '25:00' })).toThrow(
+      /BRIEF_TIME/,
+    );
+    expect(() => loadConfig({ ...base, BRIEF_TIMEZONE: 'Mars/Base' })).toThrow(
+      /BRIEF_TIMEZONE/,
+    );
+    expect(
+      loadConfig({ ...base, BRIEF_TIMEZONE: 'Africa/Lagos' }),
+    ).toMatchObject({
+      BRIEF_TIMEZONE: 'Africa/Lagos',
+      BRIEF_TIME: '08:00',
+      SMTP_SECURE: false,
+    });
+  });
+
   it('accepts every pack code a pack folder may use', () => {
     expect(
       loadConfig({

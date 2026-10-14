@@ -5,6 +5,8 @@ export { ClassifyBatchError } from './classify/classifyBatchError.ts';
 export { classifyBatch } from './classify/classifyBatch.ts';
 export { summarizeBatch } from './classify/summarizeBatch.ts';
 export { estimateSummaryInputBytes } from './classify/estimateSummaryInputBytes.ts';
+export { writeBrief } from './brief/writeBrief.ts';
+export { estimateBriefInputBytes } from './brief/estimateBriefInputBytes.ts';
 export { LlmRejectedError } from './providers/llmRejectedError.ts';
 export { createJevClassifier } from './jev/createJevClassifier.ts';
 export { buildJevQuestions } from './jev/buildJevQuestions.ts';
@@ -22,6 +24,9 @@ export type {
   JevResult,
   JevSetup,
   ResolvedJev,
+  BriefDraft,
+  BriefInput,
+  BriefResult,
   SummarizeInput,
   SummarizeResult,
   LlmOutcome,

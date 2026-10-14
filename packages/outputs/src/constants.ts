@@ -46,3 +46,30 @@ export const AUTHOR_DISPLAY_LIMIT = 80;
 export const SPIKE_NUMBER_DECIMALS = 1;
 export const CURRENCY_DECIMALS = 2;
 export const UNKNOWN_AUTHOR = 'unknown author';
+
+export const SMTP_TRANSIENT_MIN = 400;
+export const SMTP_REJECTION_MIN = 500;
+export const SMTP_REPLY_MAX = 599;
+export const SMTP_AUTH_REJECTION = 535;
+export const SMTP_PARTIAL_REJECTION = 550;
+export const SMTP_AUTH_CODES = new Set(['EAUTH', 'ENOAUTH', 'EOAUTH2']);
+export const SMTP_ERROR_CODES = new Set([
+  'ECONNECTION',
+  'ETIMEDOUT',
+  'EDNS',
+  'ESOCKET',
+  'ETLS',
+  'EREQUIRETLS',
+  'EAUTH',
+  'ENOAUTH',
+  'EOAUTH2',
+  'EENVELOPE',
+  'EMESSAGE',
+  'ESTREAM',
+  'EPROTOCOL',
+  'ECONFIG',
+  'EMAXRECIPIENTS',
+]);
+
+export const BRIEF_PROJECT_DISPLAY_LIMIT = 120;
+export const AI_SUMMARY_LABEL = 'AI summary:';

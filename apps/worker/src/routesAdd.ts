@@ -3,7 +3,9 @@ import { parseArgs } from 'node:util';
 
 import { createDb, createLogger, loadConfig } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
+import { z } from 'zod';
 
+import { BRIEF_SWITCH } from './constants.ts';
 import { findProjects } from './projects/findProjects.ts';
 
 const logger = createLogger({ name: 'routes:add' });
@@ -13,8 +15,13 @@ const { values } = parseArgs({
     label: { type: 'string' },
     'min-relevance': { type: 'string' },
     source: { type: 'string' },
+    briefs: { type: 'string', default: 'on' },
   },
 });
+if (!z.enum(BRIEF_SWITCH).safeParse(values.briefs).success) {
+  logger.fatal('Pass --briefs on or --briefs off');
+  process.exit(1);
+}
 const config = loadConfig();
 const key = config.ENCRYPTION_KEY;
 if (key === undefined) {
@@ -53,6 +60,7 @@ const routeId = await addRoute(db, key, {
     source: values.source,
   },
   output,
+  briefs: values.briefs === 'on',
 });
 logger.info({ routeId, projectId: project.id }, 'Route added');
 await db.$client.end();

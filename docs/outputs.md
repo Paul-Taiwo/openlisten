@@ -142,3 +142,47 @@ post URLs, detection/window counts, label counts and surge decision. Dates are I
 strings in JSON. Signatures cover the exact discriminator-bearing body. Receivers
 should branch on `type` before interpreting the event; `type: 'mentions'` is an
 additive field to the earlier digest webhook payload.
+
+## Daily briefs
+
+`sendBrief(output, brief, options)` sends to Slack, Discord or a signed webhook.
+The structured `Brief` includes its project, local date, period bounds, mention
+counts, optional overview, label groups and up to three actions. `briefSchema`
+validates stored JSON and restores dates. The worker owns scheduling, relevance
+selection, quiet-day policy and destination tracking.
+
+Chat output puts the actions before the overview and label groups. The LLM's overview, group lines and action reasons are prefixed `AI summary:` (the llm package's brief schema rejects LLM lines that contain a link, domain or handle). Quiet
+briefs send one short note with the mention counts; displayed project names
+are bounded by `BRIEF_PROJECT_DISPLAY_LIMIT`. Authors are capped at
+`AUTHOR_DISPLAY_LIMIT` and summaries (or post text when absent) at
+`SPIKE_POST_TEXT_LIMIT`, preserving Unicode boundaries. Shared chat senders
+escape fields, suppress Discord mentions and split within platform limits.
+Links come from the brief's database mentions and are normalised with
+`markdownSafeUrl`, preserving IPv6 origins and removing URL credentials.
+Webhook payloads retain complete structured data, with `type: 'brief'` and
+`sentAt`, signed using the existing timestamp and HMAC headers.
+
+`briefText(brief)` renders the same selected content and links as plain text
+for storage, MCP and email. `sendBriefEmail(smtp, brief, options)` uses
+[nodemailer](https://nodemailer.com/smtp) with `briefText` as its text part and
+HTML-escaped fields and links in its HTML part. Subject lines contain the
+project and date with header newlines removed. SMTP credentials are supplied
+by the worker; authenticated connections require TLS or STARTTLS. File and
+URL content loading are disabled.
+
+`EmailOptions` has `timeoutMs` and an optional `EmailTransport` with
+`sendMail(message): Promise<unknown>` and `close(): void`. Tests inject this
+transport and return `{ rejected: [] }`; they never open SMTP sockets.
+Connection, greeting, DNS and socket timeouts use `timeoutMs`; a total deadline
+also bounds how long the caller waits. A socket supplied through Nodemailer’s `getSocket` hook is destroyed on
+every completion path, including the total deadline; Nodemailer still owns
+TLS, authentication and MIME. The transport is also closed. A timeout can be ambiguous if the server accepted the mail
+before the connection failed, so a retry can duplicate that delivery.
+
+Permanent SMTP 5xx replies and authentication failures without a transient
+4xx reply throw `OutputRejectedError`; 4xx, network and timeout failures stay
+retryable. Partial recipient rejection is terminal for the email destination,
+to avoid resending to recipients already accepted. Errors contain fixed
+messages, allowlisted codes and numeric reply statuses, never raw SMTP
+responses, credentials or nested transport errors. Failure metadata follows
+[nodemailer's error reference](https://nodemailer.com/errors).

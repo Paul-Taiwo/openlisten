@@ -43,6 +43,20 @@
       "when": 1791941133747,
       "tag": "0005_bent_clea",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1791960465899,
+      "tag": "0006_chunky_owl",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1791961144452,
+      "tag": "0007_crazy_stepford_cuckoos",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,7 @@ export async function addRoute(
       match,
       outputType: output.kind,
       outputConfig: encryptSecret(JSON.stringify(output), encryptionKey),
+      briefs: route.briefs,
     })
     .returning({ id: schema.routes.id });
   if (!row) throw new Error('Route was not saved');
