@@ -1,5 +1,9 @@
+import type { Metadata } from 'next';
+
 import { Wordmark } from '../../components/Wordmark.tsx';
 import { LoginForm } from './LoginForm.tsx';
+
+export const metadata: Metadata = { title: 'Sign in' };
 
 export default function LoginPage() {
   return (

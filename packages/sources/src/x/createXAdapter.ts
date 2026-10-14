@@ -34,10 +34,7 @@ class XRequestError extends Error {
   }
 }
 function spendKey(input: XInput, query: string): string {
-  return (
-    input.config.queryKey ??
-    `x:${createHash('sha256').update(query).digest('hex').slice(0, 24)}`
-  );
+  return input.config.queryKey ?? query;
 }
 
 export function createXAdapter(options: XOptions): SourceAdapter<

@@ -64,6 +64,13 @@
       "when": 1791985305529,
       "tag": "0008_milky_power_man",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1791992468227,
+      "tag": "0009_rainy_paladin",
+      "breakpoints": true
     }
   ]
 }

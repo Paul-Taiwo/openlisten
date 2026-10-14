@@ -76,7 +76,12 @@
   --chip-other-ink: #686972;
   --chip-double_debit-bg: #f6efeb;
   --chip-double_debit-ink: #8a3800;
+  --meter-height: 6px;
+  --app-content-width: 1200px;
+  --warning: #684e00;
+  --reading-width: 720px;
 }
+
 :root[data-theme='dark'] {
   --canvas: #0f1011;
   --pane: #0f1011;
@@ -131,4 +136,5 @@
   --chip-other-ink: #8a8f98;
   --chip-double_debit-bg: #352d28;
   --chip-double_debit-ink: #ffb784;
+  --warning: #f1c21b;
 }

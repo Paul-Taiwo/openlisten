@@ -110,10 +110,7 @@ describe('X adapter', () => {
     expect(url.searchParams.get('expansions')).toBe('author_id');
     expect(url.searchParams.get('since_id')).toBe('2000000000000000000');
     expect(reserve).toHaveBeenCalledWith(0.5);
-    expect(settle).toHaveBeenCalledWith(
-      0.01,
-      expect.stringMatching(/^x:[a-f0-9]{24}$/),
-    );
+    expect(settle).toHaveBeenCalledWith(0.01, url.searchParams.get('query'));
   });
   it('drains pages keeping the original since_id and newest id', async () => {
     const { input, fetch } = setup();
@@ -373,7 +370,8 @@ describe('X adapter', () => {
     expect(result.mentions.every((mention) => mention.author === null)).toBe(
       true,
     );
-    expect(settle).toHaveBeenCalledWith(0.01, expect.stringMatching(/^x:/));
+    const url = new URL(z.string().parse(fetch.mock.calls[0]?.[0]));
+    expect(settle).toHaveBeenCalledWith(0.01, url.searchParams.get('query'));
   });
   it('bounds first polls and retains the same start time when resuming', async () => {
     const { input, fetch, reserve, settle, release } = setup();

@@ -1,8 +1,9 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 
+import { BRIEFS_PATH } from '../../lib/constants.ts';
 import { selectProject } from '../../lib/projects/selectProject.ts';
 import type { ShellProject } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -18,6 +19,7 @@ export function ProjectSwitcher({
   packLine: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   const summary = (
     <>
@@ -47,6 +49,9 @@ export function ProjectSwitcher({
       onChange={(id) => {
         startTransition(async () => {
           await selectProject(id);
+          router.replace(
+            pathname.startsWith(BRIEFS_PATH) ? BRIEFS_PATH : pathname,
+          );
           router.refresh();
         });
       }}

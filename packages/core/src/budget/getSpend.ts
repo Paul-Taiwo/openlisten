@@ -1,5 +1,7 @@
 import { budgetMonth } from './budgetMonth.ts';
 import { budgetRow } from './budgetRow.ts';
+import { effectiveCap } from './effectiveCap.ts';
+import { monthProjection } from './monthProjection.ts';
 import type { BudgetProvider, Db, Spend } from '../types.ts';
 
 export async function getSpend(
@@ -7,17 +9,14 @@ export async function getSpend(
   projectId: string,
   provider: BudgetProvider,
   now: Date,
+  envCapUsd: number,
 ): Promise<Spend | null> {
   const row = await budgetRow(db, projectId, provider, budgetMonth(now));
   if (!row) return null;
-  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
-  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
-  const elapsed = now.getTime() - start;
   return {
-    capUsd: row.capUsd,
+    capUsd: effectiveCap(envCapUsd, row.capOverrideUsd),
     spentUsd: row.spentUsd,
     perQuery: row.perQuery,
-    projectedUsd:
-      elapsed === 0 ? row.spentUsd : (row.spentUsd * (end - start)) / elapsed,
+    projectedUsd: monthProjection(row.spentUsd, now),
   };
 }

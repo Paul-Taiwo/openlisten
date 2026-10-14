@@ -16,6 +16,9 @@ const NOW = new Date('2026-10-14T12:00:00Z');
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 let projectId: string;
+let doneId: string;
+let copyId: string;
+let debitId: string;
 
 async function add(
   externalId: string,
@@ -39,7 +42,7 @@ async function add(
 }
 
 async function ids(params: Record<string, string>): Promise<string[]> {
-  const rows = await feedMentions(
+  const { mentions: rows } = await feedMentions(
     projectId,
     feedParamsSchema.parse(params),
     NOW,
@@ -65,7 +68,8 @@ beforeAll(async () => {
     relevance: 94,
     createdAt: new Date('2026-10-14T11:50:00Z'),
   });
-  await add('debit-copy', {
+  debitId = debit;
+  copyId = await add('debit-copy', {
     sourceType: 'rss',
     author: 'Payments newsletter',
     text: 'Zuripay charged me twice',
@@ -80,7 +84,7 @@ beforeAll(async () => {
     relevance: 91,
     createdAt: new Date('2026-10-14T11:40:00Z'),
   });
-  await add('done', {
+  doneId = await add('done', {
     label: 'praise',
     parentLabel: 'praise',
     relevance: 70,
@@ -94,9 +98,46 @@ afterAll(async () => {
   await testDb.drop();
 });
 
+describe('feedMentions with a linked mention', () => {
+  it('includes a linked mention the filters would hide, and focuses it', async () => {
+    const result = await feedMentions(
+      projectId,
+      feedParamsSchema.parse({ mention: doneId }),
+      NOW,
+    );
+    expect(result.mentions[0]?.id).toBe(doneId);
+    expect(result).toMatchObject({ focusId: doneId, missingMention: false });
+  });
+
+  it('focuses the original when the link names a copy', async () => {
+    const result = await feedMentions(
+      projectId,
+      feedParamsSchema.parse({ mention: copyId }),
+      NOW,
+    );
+    expect(result.focusId).toBe(debitId);
+    expect(result.mentions.map((row) => row.id)).not.toContain(copyId);
+  });
+
+  it('reports a linked mention that does not exist in the project', async () => {
+    const result = await feedMentions(
+      projectId,
+      feedParamsSchema.parse({
+        mention: '00000000-0000-4000-8000-000000000000',
+      }),
+      NOW,
+    );
+    expect(result.missingMention).toBe(true);
+  });
+});
+
 describe('feedMentions', () => {
   it('lists open originals newest first, with copies attached', async () => {
-    const rows = await feedMentions(projectId, feedParamsSchema.parse({}), NOW);
+    const { mentions: rows } = await feedMentions(
+      projectId,
+      feedParamsSchema.parse({}),
+      NOW,
+    );
     expect(
       rows.map((row) => row.url.replace('https://example.com/', '')),
     ).toEqual(['new', 'debit', 'bug']);
@@ -148,6 +189,7 @@ describe('feedParamsSchema', () => {
       label: null,
       source: null,
       min: 0,
+      mention: null,
     });
   });
 });

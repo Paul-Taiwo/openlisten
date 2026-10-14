@@ -46,6 +46,8 @@ export { BudgetExceededError } from './budget/budgetExceededError.ts';
 export { budgetMonth } from './budget/budgetMonth.ts';
 export { createBudgetGuard } from './budget/createBudgetGuard.ts';
 export { getSpend } from './budget/getSpend.ts';
+export { monthProjection } from './budget/monthProjection.ts';
+export { nextMonthStart } from './budget/nextMonthStart.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';

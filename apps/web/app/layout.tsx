@@ -18,7 +18,7 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Openlisten',
+  title: { default: 'Openlisten', template: '%s · Openlisten' },
 };
 
 export default async function RootLayout({

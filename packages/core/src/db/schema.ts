@@ -181,6 +181,7 @@ export const budgets = pgTable(
     provider: text().$type<'x' | 'llm'>().notNull(),
     month: text().notNull(),
     capUsd: usd().notNull(),
+    capOverrideUsd: usd(),
     spentUsd: usd().notNull().default(0),
     perQuery: jsonb().$type<Record<string, number>>().notNull().default({}),
   },

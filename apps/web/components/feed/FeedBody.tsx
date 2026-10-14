@@ -19,17 +19,23 @@ import { useFeed } from './useFeed.ts';
 import { useFeedParams } from './useFeedParams.ts';
 
 export function FeedBody({
+  projectId,
   initial,
+  focusId,
+  missingMention,
   params,
   labelOptions,
   grouped,
 }: {
+  projectId: string;
   initial: FeedMention[];
+  focusId: string | null;
+  missingMention: boolean;
   params: FeedParams;
   labelOptions: LabelOption[];
   grouped: boolean;
 }) {
-  const feed = useFeed(initial, params.status);
+  const feed = useFeed(projectId, initial, params.status, focusId);
   const { update } = useFeedParams();
   const [relabelOpen, setRelabelOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -166,6 +172,14 @@ export function FeedBody({
       tabIndex={-1}
       className="flex min-h-0 grow flex-col outline-none"
     >
+      {missingMention ? (
+        <div
+          role="status"
+          className="border-t bg-paper px-6 py-3 text-muted-foreground max-sm:px-4"
+        >
+          That mention is no longer in this project.
+        </div>
+      ) : null}
       {feed.failure === null ? null : (
         <div
           role="alert"
@@ -195,6 +209,7 @@ export function FeedBody({
               source: null,
               min: null,
               status: null,
+              mention: null,
             });
           }}
           onShowAll={() => {

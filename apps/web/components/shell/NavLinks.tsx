@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { NAV_ITEMS } from '../../lib/constants.ts';
+import { HOME_PATH, NAV_ITEMS } from '../../lib/constants.ts';
 import { Icon } from '../Icon.tsx';
 
 const variants = {
@@ -40,7 +40,9 @@ export function NavLinks({
   return (
     <div className={style.list}>
       {NAV_ITEMS.map((item) => {
-        const current = pathname === item.href;
+        const current =
+          pathname === item.href ||
+          (item.href !== HOME_PATH && pathname.startsWith(`${item.href}/`));
         return (
           <Link
             key={item.href}

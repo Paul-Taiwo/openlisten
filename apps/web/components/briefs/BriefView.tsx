@@ -1,0 +1,182 @@
+import Link from 'next/link';
+
+import { actionHeading } from '../../lib/briefs/actionHeading.ts';
+import { briefDay } from '../../lib/briefs/briefDay.ts';
+import { labelName } from '../../lib/feed/labelName.ts';
+import { feedUrl } from '../../lib/feed/feedUrl.ts';
+import { plural } from '../../lib/format/plural.ts';
+import type { BriefEntry } from '../../lib/types.ts';
+import { Icon } from '../Icon.tsx';
+
+export function BriefView({
+  entry,
+  timeZone,
+  briefTime,
+  permalink,
+}: {
+  entry: BriefEntry;
+  timeZone: string;
+  briefTime: string;
+  permalink: string | null;
+}) {
+  const { brief } = entry;
+  const withAi = brief.overview !== null;
+  let badge = 'Daily brief';
+  if (brief.quiet) badge = 'Quiet day';
+  else if (!withAi) badge = 'Built without AI';
+  return (
+    <article className="w-full max-w-(--reading-width) rounded-lg bg-paper p-8 max-sm:p-4 dark:border">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
+          {briefDay(entry.date)}
+        </h2>
+        <div className="flex items-center gap-3">
+          {permalink === null ? null : (
+            <Link
+              href={permalink}
+              className="flex items-center gap-1 text-xs font-medium text-brand"
+            >
+              Open full brief
+              <Icon name="arrow-right" className="size-3" />
+            </Link>
+          )}
+          <span className="rounded-sm bg-fill px-2 py-1 text-xs leading-[1.4] font-medium text-brand">
+            {badge}
+          </span>
+        </div>
+      </div>
+      <p className="mt-2.5 mb-[27px] text-xs text-muted-foreground">
+        Previous 24 hours · {timeZone} ·{' '}
+        {plural(brief.mentionsSeen, 'mention', 'mentions')} seen
+        {brief.quiet ? null : ` · ${String(brief.relevantCount)} relevant`}
+      </p>
+      {brief.quiet ? (
+        <>
+          <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
+            A quiet day for {brief.project.name}
+          </h2>
+          <p className="mt-3 mb-2 text-lg leading-[1.6]">
+            No new relevant mentions were ready for this brief.
+          </p>
+          <p className="text-muted-foreground">
+            Your sources are still listening. Briefs are written daily at{' '}
+            {briefTime} {timeZone}.
+          </p>
+          <Link
+            href={feedUrl({ project: brief.project.id })}
+            className="mt-2 inline-flex h-7 items-center font-medium text-brand"
+          >
+            View mentions
+          </Link>
+        </>
+      ) : (
+        <>
+          {withAi ? (
+            <>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <span className="rounded-sm bg-fill px-1 py-px text-ink">
+                  AI
+                </span>
+                Summary
+              </div>
+              <p className="mt-3 mb-6 max-w-[504px] text-lg leading-[1.6]">
+                {brief.overview}
+              </p>
+            </>
+          ) : (
+            <p className="mb-6 text-muted-foreground">
+              Built from relevance and recency. No AI framing was added.
+            </p>
+          )}
+          {brief.actions.length === 0 ? null : (
+            <>
+              <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
+                {actionHeading(brief.actions.length)}
+              </h2>
+              <ol className="mt-3 mb-8">
+                {brief.actions.map(({ mention, reason }, index) => (
+                  <li
+                    key={mention.id}
+                    className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 border-b py-4"
+                  >
+                    <span className="font-medium text-brand">
+                      {String(index + 1)}
+                    </span>
+                    <div>
+                      <b className="font-bold max-sm:text-base">
+                        {mention.summary ?? mention.text}
+                      </b>
+                      {reason === null ? null : (
+                        <p className="my-2 leading-[1.6] text-muted-foreground">
+                          {withAi ? `AI summary: ${reason}` : reason}
+                        </p>
+                      )}
+                      <Link
+                        href={feedUrl({
+                          project: brief.project.id,
+                          status: 'all',
+                          mention: mention.id,
+                        })}
+                        className="inline-flex h-7 items-center font-medium text-brand"
+                      >
+                        Review mention
+                      </Link>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+          {brief.groups.length === 0 ? null : (
+            <>
+              <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
+                By label
+              </h2>
+              {brief.groups.map((group) => {
+                const [first] = group.mentions;
+                const parent =
+                  first === undefined || first.parentLabel === group.label
+                    ? null
+                    : labelName(first.parentLabel);
+                const count = plural(
+                  group.mentions.length,
+                  'mention',
+                  'mentions',
+                );
+                return (
+                  <section key={group.label} className="border-t py-6">
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-base leading-[1.4] font-medium">
+                        {parent === null
+                          ? labelName(group.label)
+                          : `${parent} · ${labelName(group.label)}`}
+                      </h3>
+                      <span className="rounded-sm bg-fill px-2 py-1 text-xs leading-[1.4] font-medium">
+                        {count}
+                      </span>
+                    </div>
+                    {group.summary === null ? null : (
+                      <p className="my-2 leading-[1.6] text-muted-foreground">
+                        AI summary: {group.summary}
+                      </p>
+                    )}
+                    <Link
+                      href={feedUrl({
+                        project: brief.project.id,
+                        status: 'all',
+                        label: group.label,
+                      })}
+                      className="inline-flex h-7 items-center font-medium text-brand"
+                    >
+                      Open {count}
+                    </Link>
+                  </section>
+                );
+              })}
+            </>
+          )}
+        </>
+      )}
+    </article>
+  );
+}

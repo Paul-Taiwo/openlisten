@@ -6,7 +6,7 @@ import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 import { FEED_LIMIT } from '../constants.ts';
 import { sourceTypeSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
-import type { FeedMention, FeedParams } from '../types.ts';
+import type { FeedParams, FeedResult } from '../types.ts';
 import { mentionAge } from './mentionAge.ts';
 
 const { mentions } = schema;
@@ -17,7 +17,7 @@ export async function feedMentions(
   projectId: string,
   params: FeedParams,
   now: Date,
-): Promise<FeedMention[]> {
+): Promise<FeedResult> {
   const db = serverDb();
   const handled = handledByStatus[params.status];
   const parent = CORE_LABELS.find((core) => core === params.label);
@@ -52,6 +52,43 @@ export async function feedMentions(
         : [desc(mentions.createdAt)]),
     )
     .limit(FEED_LIMIT);
+  let missingMention = false;
+  let focusId: string | null = null;
+  if (params.mention !== null) focusId = params.mention;
+  if (
+    params.mention !== null &&
+    !rows.some((row) => row.id === params.mention)
+  ) {
+    const [requested] = await db
+      .select({ id: mentions.id, duplicateOf: mentions.duplicateOf })
+      .from(mentions)
+      .where(
+        and(eq(mentions.projectId, projectId), eq(mentions.id, params.mention)),
+      );
+    let originalId: string | null = null;
+    if (requested !== undefined) {
+      originalId = requested.id;
+      if (requested.duplicateOf !== null) originalId = requested.duplicateOf;
+    }
+    const [original] =
+      originalId === null
+        ? []
+        : await db
+            .select()
+            .from(mentions)
+            .where(
+              and(
+                eq(mentions.projectId, projectId),
+                eq(mentions.id, originalId),
+              ),
+            );
+    if (original === undefined) {
+      missingMention = true;
+    } else {
+      focusId = original.id;
+      if (!rows.some((row) => row.id === original.id)) rows.unshift(original);
+    }
+  }
   const copies =
     rows.length === 0
       ? []
@@ -69,7 +106,7 @@ export async function feedMentions(
             ),
           )
           .orderBy(desc(mentions.createdAt));
-  return rows.map((row) => ({
+  const list = rows.map((row) => ({
     id: row.id,
     sourceType: sourceTypeSchema.parse(row.sourceType),
     url: row.url,
@@ -90,4 +127,5 @@ export async function feedMentions(
         author,
       })),
   }));
+  return { mentions: list, missingMention, focusId };
 }

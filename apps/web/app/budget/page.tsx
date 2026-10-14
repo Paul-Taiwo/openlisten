@@ -1,0 +1,139 @@
+import { nextMonthStart } from '@openlisten/core';
+import type { Metadata } from 'next';
+
+import { AutoRefresh } from '../../components/AutoRefresh.tsx';
+import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
+import { BudgetCardView } from '../../components/budget/BudgetCardView.tsx';
+import { EmptyState } from '../../components/EmptyState.tsx';
+import { PageHeading } from '../../components/PageHeading.tsx';
+import { AppShell } from '../../components/shell/AppShell.tsx';
+import { requireSession } from '../../lib/auth/requireSession.ts';
+import { budgetData } from '../../lib/budget/budgetData.ts';
+import { BUDGET_REFRESH_MS, NON_BREAKING_HYPHEN } from '../../lib/constants.ts';
+import { formatCents } from '../../lib/format/formatCents.ts';
+import { formatDate } from '../../lib/format/formatDate.ts';
+import { plural } from '../../lib/format/plural.ts';
+import { projectChoice } from '../../lib/projects/projectChoice.ts';
+import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { shellData } from '../../lib/shell/shellData.ts';
+
+export const metadata: Metadata = { title: 'Budget' };
+
+export default async function BudgetPage() {
+  await requireSession();
+  const now = new Date();
+  const choice = await projectChoice();
+  const shell = await shellData(choice, now);
+  const { current } = choice;
+  const data = current === null ? null : await budgetData(current.id, now);
+  const empty = data === null ? true : !data.recorded;
+  return (
+    <AppShell shell={shell} title="Budget">
+      <AutoRefresh everyMs={BUDGET_REFRESH_MS} />
+      <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
+        <PageHeading
+          title="Budget"
+          description="Stay informed without surprises."
+          aside={
+            <span className="rounded-sm bg-fill px-2 py-1 text-xs leading-[1.4] font-medium">
+              {formatDate(now, 'UTC', { month: 'long', year: 'numeric' })}
+            </span>
+          }
+        />
+        {current === null || data === null || empty ? (
+          <EmptyState
+            title="No paid requests recorded yet"
+            body="Your caps are set. This page fills in after the first X or hosted LLM request."
+          />
+        ) : (
+          <>
+            {data.cards
+              .filter((card) => !card.local && (card.warning || card.exhausted))
+              .map((card) => (
+                <BudgetAlert key={card.provider} card={card} />
+              ))}
+            <div className="mb-8 grid gap-4 sm:grid-cols-2 wide:gap-6">
+              {data.cards.map((card) => (
+                <BudgetCardView
+                  key={card.provider}
+                  projectId={current.id}
+                  card={card}
+                  now={now}
+                  resetsOn={nextMonthStart(now)}
+                  warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
+                />
+              ))}
+            </div>
+            <div className="mb-4">
+              <h2 className="text-lg leading-[1.4] font-semibold">
+                X cost by query
+              </h2>
+              <p className="mt-[5px] text-xs text-muted-foreground">
+                Current month, including surge requests
+              </p>
+            </div>
+            <div className="overflow-hidden rounded-md border bg-paper">
+              <table className="w-full table-fixed text-left">
+                <thead className="bg-fill text-xs text-muted-foreground">
+                  <tr>
+                    <th className="w-[38.6%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                      Query
+                    </th>
+                    <th className="w-[16%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                      Spent
+                    </th>
+                    <th className="w-[21.5%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                      Projection
+                    </th>
+                    <th className="px-4 py-3 font-medium max-sm:hidden">
+                      Poll interval
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.queries.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={4}
+                        className="border-t p-4 text-muted-foreground"
+                      >
+                        No X spend this month.
+                      </td>
+                    </tr>
+                  ) : (
+                    data.queries.map((row) => (
+                      <tr key={row.query}>
+                        <td className="border-t p-4 font-bold break-words max-sm:p-3">
+                          {row.query.replaceAll('-', NON_BREAKING_HYPHEN)}
+                        </td>
+                        <td className="border-t p-4 max-sm:p-3">
+                          {formatCents(row.spentUsd)}
+                        </td>
+                        <td className="border-t p-4 max-sm:p-3">
+                          {formatCents(row.projectedUsd)}
+                        </td>
+                        <td className="border-t p-4 max-sm:hidden">
+                          {data.pollIntervalMinutes === null
+                            ? 'Off'
+                            : plural(
+                                data.pollIntervalMinutes,
+                                'minute',
+                                'minutes',
+                              )}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <p className="py-3 text-xs text-muted-foreground">
+              Projections are estimates based on recorded spend. Actual request
+              costs still pass the cap check.
+            </p>
+          </>
+        )}
+      </div>
+    </AppShell>
+  );
+}

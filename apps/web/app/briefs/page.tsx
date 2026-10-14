@@ -1,0 +1,81 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+
+import { BriefList } from '../../components/briefs/BriefList.tsx';
+import { BriefView } from '../../components/briefs/BriefView.tsx';
+import { EmptyState } from '../../components/EmptyState.tsx';
+import { PageHeading } from '../../components/PageHeading.tsx';
+import { AppShell } from '../../components/shell/AppShell.tsx';
+import { requireSession } from '../../lib/auth/requireSession.ts';
+import { briefHistory } from '../../lib/briefs/briefHistory.ts';
+import { briefOn } from '../../lib/briefs/briefOn.ts';
+import { briefPermalink } from '../../lib/briefs/briefPermalink.ts';
+import { feedUrl } from '../../lib/feed/feedUrl.ts';
+import { projectById } from '../../lib/projects/projectById.ts';
+import { briefParamsSchema } from '../../lib/schemas.ts';
+import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { shellData } from '../../lib/shell/shellData.ts';
+
+export const metadata: Metadata = { title: 'Briefs' };
+
+export default async function BriefsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  await requireSession();
+  const { date, project } = briefParamsSchema.parse(await searchParams);
+  const choice = await projectById(project);
+  if (choice === null) notFound();
+  const shell = await shellData(choice, new Date());
+  const config = serverConfig();
+  const { current } = choice;
+  const entries = current === null ? [] : await briefHistory(current.id);
+  const listed = entries.find((entry) => entry.date === date);
+  const older =
+    current === null || date === null || listed !== undefined
+      ? null
+      : await briefOn(current.id, date);
+  const selected = listed ?? older ?? entries[0];
+  const history =
+    older === null
+      ? entries
+      : [...entries, older].sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <AppShell shell={shell} title="Briefs">
+      <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
+        <PageHeading
+          title="Briefs"
+          description="A daily reading of what needs your attention."
+        />
+        {current === null || selected === undefined ? (
+          <EmptyState
+            title="The first brief is still ahead"
+            body={`It will be prepared at ${config.BRIEF_TIME} ${config.BRIEF_TIMEZONE}. You can keep reviewing the live feed.`}
+            action={
+              <Link href={feedUrl({})} className="font-medium text-brand">
+                Go to mentions
+              </Link>
+            }
+          />
+        ) : (
+          <div className="grid gap-6 sm:grid-cols-[240px_minmax(0,1fr)]">
+            <BriefList
+              projectId={current.id}
+              entries={history}
+              selected={selected.date}
+              briefTime={config.BRIEF_TIME}
+            />
+            <BriefView
+              entry={selected}
+              timeZone={config.BRIEF_TIMEZONE}
+              briefTime={config.BRIEF_TIME}
+              permalink={briefPermalink(current.id, selected.date)}
+            />
+          </div>
+        )}
+      </div>
+    </AppShell>
+  );
+}

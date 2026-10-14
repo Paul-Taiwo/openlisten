@@ -157,7 +157,15 @@ describe('classifyJob', () => {
       });
     }
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeCloseTo(0.007, 6);
     expect((await alertedIds(project.id)).sort()).toEqual(
       [original, copy].sort(),
@@ -209,7 +217,15 @@ describe('classifyJob', () => {
     ).rejects.toThrow('socket hang up');
     expect((await mention(original))?.classifiedAt).toBeNull();
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeGreaterThan(0);
   });
 
@@ -432,7 +448,15 @@ describe('classifyJob alongside polling', () => {
         }),
       ).rejects.toThrow();
       expect(
-        (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+        (
+          await getSpend(
+            db,
+            project.id,
+            'llm',
+            new Date(),
+            config.LLM_MONTHLY_BUDGET_USD,
+          )
+        )?.spentUsd,
       ).toBe(0);
     },
   );
@@ -454,7 +478,15 @@ describe('classifyJob alongside polling', () => {
       }),
     ).rejects.toThrow();
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeGreaterThan(0);
   });
 });
@@ -552,7 +584,15 @@ describe('classifyJob with Jev', () => {
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).not.toContain('weather');
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeCloseTo(0.007 + 2 * 0.000042, 6);
   });
 
@@ -577,7 +617,15 @@ describe('classifyJob with Jev', () => {
       summary: null,
     });
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeCloseTo(0.000042, 9);
   });
 
@@ -602,9 +650,17 @@ describe('classifyJob with Jev', () => {
       ),
     ).rejects.toThrow('Jev could not classify every mention');
     expect((await mention(original))?.classifiedAt).toBeNull();
-    expect((await getSpend(db, project.id, 'llm', new Date()))?.spentUsd).toBe(
-      0,
-    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
+    ).toBe(0);
   });
 
   it('saves the mentions Jev answered and retries the job for the rest', async () => {
@@ -637,7 +693,15 @@ describe('classifyJob with Jev', () => {
     expect(await mention(original)).toMatchObject({ label: 'praise' });
     expect((await mention(broken))?.classifiedAt).toBeNull();
     expect(
-      (await getSpend(db, project.id, 'llm', new Date()))?.spentUsd,
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          config.LLM_MONTHLY_BUDGET_USD,
+        )
+      )?.spentUsd,
     ).toBeGreaterThan(0.000042);
   });
 });

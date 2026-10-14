@@ -9,6 +9,7 @@ import {
   RESERVE_SCRIPT,
 } from '../constants.ts';
 import { counterKey } from './counterKey.ts';
+import { effectiveCap } from './effectiveCap.ts';
 import { budgets } from '../db/schema.ts';
 import { microsUp } from './microsUp.ts';
 import { nanos } from './nanos.ts';
@@ -40,13 +41,16 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
       const worstMicros = microsUp(worstCaseUsd);
       const month = budgetMonth(now());
       const key = counterKey(projectId, provider, month);
-      await db
+      const [stored] = await db
         .insert(budgets)
         .values({ projectId, provider, month, capUsd })
         .onConflictDoUpdate({
           target: [budgets.projectId, budgets.provider, budgets.month],
           set: { capUsd },
-        });
+        })
+        .returning({ capOverrideUsd: budgets.capOverrideUsd });
+      if (stored === undefined) throw new Error('Budget row was not saved');
+      const cap = effectiveCap(capUsd, stored.capOverrideUsd);
       if ((await redis.exists(key)) === 0) {
         const row = await budgetRow(db, projectId, provider, month);
         await redis.set(
@@ -62,9 +66,9 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
         1,
         key,
         worstMicros,
-        microsDown(capUsd),
+        microsDown(cap),
       );
-      if (reserved !== 1) throw new BudgetExceededError(provider, capUsd);
+      if (reserved !== 1) throw new BudgetExceededError(provider, cap);
 
       let open = true;
       const close = () => {
@@ -92,10 +96,17 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
                 eq(budgets.month, month),
               ),
             )
-            .returning({ spentUsd: budgets.spentUsd, capUsd: budgets.capUsd });
+            .returning({
+              spentUsd: budgets.spentUsd,
+              capUsd: budgets.capUsd,
+              capOverrideUsd: budgets.capOverrideUsd,
+            });
           if (!row) throw new Error('Budget row disappeared during a request');
           await redis.incrby(key, actualMicros - worstMicros);
-          return status(row.spentUsd, row.capUsd);
+          return status(
+            row.spentUsd,
+            effectiveCap(row.capUsd, row.capOverrideUsd),
+          );
         },
         async release() {
           close();

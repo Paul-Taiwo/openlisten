@@ -99,9 +99,10 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   mockRequireSession.mockResolvedValue(undefined);
+  const zuripay = { id: projectId, name: 'Zuripay', packs: ['ng'] };
   mockProjectChoice.mockResolvedValue({
-    all: [],
-    current: { id: projectId, name: 'Zuripay', packs: ['ng'] },
+    all: [zuripay, { id: otherProjectId, name: 'Elsewhere', packs: ['ng'] }],
+    current: zuripay,
   });
   await db.delete(labelCorrections);
   await db
@@ -116,7 +117,9 @@ afterAll(async () => {
 
 describe('relabelAction', () => {
   it('relabels the whole copy group and records the correction once', async () => {
-    expect(await relabelAction(copyId, 'double_debit')).toEqual({ ok: true });
+    expect(await relabelAction(projectId, copyId, 'double_debit')).toEqual({
+      ok: true,
+    });
     expect(await labels()).toEqual([
       'double_debit/complaint',
       'double_debit/complaint',
@@ -141,12 +144,16 @@ describe('relabelAction', () => {
   });
 
   it('writes nothing when the label does not change', async () => {
-    expect(await relabelAction(originalId, 'complaint')).toEqual({ ok: true });
+    expect(await relabelAction(projectId, originalId, 'complaint')).toEqual({
+      ok: true,
+    });
     expect(await db.select().from(labelCorrections)).toEqual([]);
   });
 
   it('refuses a label outside the core labels and active packs', async () => {
-    expect(await relabelAction(originalId, 'made_up')).toEqual({ ok: false });
+    expect(await relabelAction(projectId, originalId, 'made_up')).toEqual({
+      ok: false,
+    });
     expect(await labels()).toEqual([
       'complaint/complaint',
       'complaint/complaint',
@@ -154,7 +161,9 @@ describe('relabelAction', () => {
   });
 
   it('refuses a mention from another project', async () => {
-    expect(await relabelAction(foreignId, 'bug')).toEqual({ ok: false });
+    expect(await relabelAction(projectId, foreignId, 'bug')).toEqual({
+      ok: false,
+    });
     expect(await db.select().from(labelCorrections)).toEqual([]);
     const [foreign] = await db
       .select({ label: mentions.label })
@@ -164,18 +173,31 @@ describe('relabelAction', () => {
   });
 
   it('refuses input that is not a mention id', async () => {
-    expect(await relabelAction('not-a-uuid', 'bug')).toEqual({ ok: false });
+    expect(await relabelAction(projectId, 'not-a-uuid', 'bug')).toEqual({
+      ok: false,
+    });
   });
 
   it('writes nothing without a session', async () => {
     mockRequireSession.mockRejectedValue(new Error('NEXT_REDIRECT'));
-    await expect(relabelAction(originalId, 'bug')).rejects.toThrow(
+    await expect(relabelAction(projectId, originalId, 'bug')).rejects.toThrow(
       'NEXT_REDIRECT',
     );
     expect(await labels()).toEqual([
       'complaint/complaint',
       'complaint/complaint',
     ]);
+    expect(await db.select().from(labelCorrections)).toEqual([]);
+  });
+
+  it('refuses a project id that is not one of the projects', async () => {
+    expect(
+      await relabelAction(
+        '00000000-0000-4000-8000-000000000000',
+        originalId,
+        'bug',
+      ),
+    ).toEqual({ ok: false });
     expect(await db.select().from(labelCorrections)).toEqual([]);
   });
 });

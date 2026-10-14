@@ -42,11 +42,17 @@ export async function planSurge(
     windowRuns.reduce((total, run) => total + run.costUsd, 0) /
     (settings.windowMinutes / MINUTES_PER_HOUR);
   const projectedCostUsd = hourlyUsd * settings.surgeHours;
-  const spend = await getSpend(db, projectId, 'x', now);
-  const remainingBudgetUsd = Math.max(
-    0,
-    config.X_MONTHLY_CAP_USD - (spend === null ? 0 : spend.spentUsd),
+  const spend = await getSpend(
+    db,
+    projectId,
+    'x',
+    now,
+    config.X_MONTHLY_CAP_USD,
   );
+  const remainingBudgetUsd =
+    spend === null
+      ? config.X_MONTHLY_CAP_USD
+      : Math.max(0, spend.capUsd - spend.spentUsd);
   let fitted = settings.surgeHours;
   if (remainingBudgetUsd === 0) fitted = 0;
   else if (projectedCostUsd > remainingBudgetUsd) {

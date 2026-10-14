@@ -20,11 +20,18 @@ function attempt(action: Promise<ActionResult>): Promise<ActionResult> {
   return action.catch(() => FAILED);
 }
 
-export function useFeed(initial: FeedMention[], status: FeedParams['status']) {
+export function useFeed(
+  projectId: string,
+  initial: FeedMention[],
+  status: FeedParams['status'],
+  preferredId: string | null,
+) {
   const [mentions, setMentions] = useState(initial);
-  const [selectedId, setSelectedId] = useState<string | null>(
-    initial[0] === undefined ? null : initial[0].id,
-  );
+  const [selectedId, setSelectedId] = useState<string | null>(() => {
+    const preferred = initial.find((mention) => mention.id === preferredId);
+    if (preferred !== undefined) return preferred.id;
+    return initial[0] === undefined ? null : initial[0].id;
+  });
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<FeedNotice | null>(null);
   const [failure, setFailure] = useState<FeedRetry | null>(null);
@@ -71,7 +78,7 @@ export function useFeed(initial: FeedMention[], status: FeedParams['status']) {
     setPendingId(id);
     if (selectedId === id) setSelectedId(after(id));
     setHandledLocally(id, handled);
-    const result = await attempt(markHandledAction(id, handled));
+    const result = await attempt(markHandledAction(projectId, id, handled));
     if (!result.ok) {
       setPendingId(null);
       setHandledLocally(id, mention.handled);
@@ -100,7 +107,7 @@ export function useFeed(initial: FeedMention[], status: FeedParams['status']) {
     if (mention === undefined) return;
     const handled = !mention.handled;
     setNotice(null);
-    const result = await attempt(markHandledAction(id, handled));
+    const result = await attempt(markHandledAction(projectId, id, handled));
     if (!result.ok) {
       setFailure({ kind: 'undo', id });
       return;
@@ -128,7 +135,7 @@ export function useFeed(initial: FeedMention[], status: FeedParams['status']) {
           : item,
       ),
     );
-    const result = await attempt(relabelAction(id, option.id));
+    const result = await attempt(relabelAction(projectId, id, option.id));
     if (!result.ok) {
       setMentions((list) =>
         list.map((item) =>

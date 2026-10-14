@@ -1,9 +1,12 @@
 import { eq } from 'drizzle-orm';
 
 import { budgetMonth } from '../budget/budgetMonth.ts';
+import { MINUTES_PER_DAY } from '../constants.ts';
+import { localDate } from '../dates/localDate.ts';
 import { loadConfig } from '../config/loadConfig.ts';
 import { createDb } from '../db/createDb.ts';
 import {
+  briefs,
   budgets,
   keywordSuggestions,
   mentions,
@@ -16,6 +19,7 @@ import type { CoreLabel, Sentiment } from '../types.ts';
 
 const SEED_PROJECT = 'Zuripay';
 const MS_PER_MINUTE = 60_000;
+const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE;
 const POLL_MINUTES = 30;
 const SEED_SOURCE_TYPES = [
   'hn',
@@ -294,6 +298,7 @@ try {
           pollIntervalMinutes: POLL_MINUTES,
         },
       ]);
+      const seeded: { seed: SeedMention; id: string; index: number }[] = [];
       for (const [index, seed] of zuripayMentions.entries()) {
         const classified = {
           relevance: seed.relevance,
@@ -322,6 +327,7 @@ try {
           })
           .returning({ id: mentions.id });
         if (original === undefined) throw new Error('Seed mention missing');
+        seeded.push({ seed, id: original.id, index });
         for (const [copyIndex, copy] of (seed.copies ?? []).entries()) {
           await tx.insert(mentions).values({
             projectId: zuripay.id,
@@ -364,7 +370,11 @@ try {
           month,
           capUsd: 10,
           spentUsd: 4.24,
-          perQuery: { brand: 1.89, handle: 1.11, comparison: 1.24 },
+          perQuery: {
+            '("Zuripay" OR "Zuri pay") -is:retweet': 1.89,
+            '"@zuripay_demo" -is:retweet': 1.11,
+            '"Zuripay" "alternatives" -is:retweet': 1.24,
+          },
         },
         {
           projectId: zuripay.id,
@@ -372,6 +382,118 @@ try {
           month,
           capUsd: 5,
           spentUsd: 1.12,
+        },
+      ]);
+      const briefMention = (externalIndex: number) => {
+        const found = seeded.find((entry) => entry.index === externalIndex);
+        if (found === undefined) throw new Error('Seed brief mention missing');
+        const { seed, id } = found;
+        return {
+          id,
+          url: `https://zuripay.example/seed/${String(externalIndex)}`,
+          sourceType: seed.source,
+          author: seed.author,
+          text: seed.text,
+          label: seed.label,
+          parentLabel: seed.parent,
+          sentiment: seed.sentiment,
+          relevance: seed.relevance,
+          summary: seed.summary,
+          createdAt: minutesAgo(seed.minutesAgo).toISOString(),
+        };
+      };
+      const day = (daysAgo: number) =>
+        localDate(new Date(now.getTime() - daysAgo * MS_PER_DAY), 'UTC');
+      const period = (daysAgo: number) => ({
+        periodStart: new Date(
+          now.getTime() - (daysAgo + 1) * MS_PER_DAY,
+        ).toISOString(),
+        periodEnd: new Date(now.getTime() - daysAgo * MS_PER_DAY).toISOString(),
+      });
+      const project = { id: zuripay.id, name: SEED_PROJECT };
+      await tx.insert(briefs).values([
+        {
+          projectId: zuripay.id,
+          date: day(0),
+          body: 'Seeded brief',
+          data: {
+            project,
+            date: day(0),
+            ...period(0),
+            mentionsSeen: 36,
+            relevantCount: 14,
+            overview:
+              'Double debit reports need a closer look, and two developers are considering the payment API.',
+            groups: [
+              {
+                label: 'double_debit',
+                summary:
+                  'Several customers report duplicate charges and delayed refunds.',
+                mentions: [briefMention(0)],
+              },
+              {
+                label: 'lead',
+                summary:
+                  'Developers are comparing payment APIs and want reliable webhooks.',
+                mentions: [briefMention(2), briefMention(7)],
+              },
+            ],
+            actions: [
+              {
+                mention: briefMention(0),
+                reason:
+                  'Check whether today’s duplicate charges share a payment route.',
+              },
+              {
+                mention: briefMention(1),
+                reason: 'The report includes an SDK reproduction.',
+              },
+              {
+                mention: briefMention(2),
+                reason:
+                  'Settlement and webhook reliability are the buying criteria.',
+              },
+            ],
+            quiet: false,
+          },
+        },
+        {
+          projectId: zuripay.id,
+          date: day(1),
+          body: 'Seeded brief',
+          data: {
+            project,
+            date: day(1),
+            ...period(1),
+            mentionsSeen: 21,
+            relevantCount: 9,
+            overview: null,
+            groups: [
+              {
+                label: 'pending_transaction',
+                summary: null,
+                mentions: [briefMention(3)],
+              },
+            ],
+            actions: [{ mention: briefMention(3), reason: null }],
+            quiet: false,
+          },
+        },
+        {
+          projectId: zuripay.id,
+          date: day(2),
+          body: 'Quiet day.',
+          data: {
+            project,
+            date: day(2),
+            ...period(2),
+            mentionsSeen: 4,
+            relevantCount: 0,
+            overview: null,
+            groups: [],
+            actions: [],
+            quiet: true,
+          },
         },
       ]);
       await tx.insert(keywordSuggestions).values([

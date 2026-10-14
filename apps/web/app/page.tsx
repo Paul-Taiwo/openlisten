@@ -1,12 +1,19 @@
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+
 import { Feed } from '../components/feed/Feed.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
 import { requireSession } from '../lib/auth/requireSession.ts';
 import { feedMentions } from '../lib/feed/feedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { labelOptions } from '../lib/feed/labelOptions.ts';
-import { projectChoice } from '../lib/projects/projectChoice.ts';
-import { feedParamsSchema } from '../lib/schemas.ts';
+import { projectById } from '../lib/projects/projectById.ts';
+import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
 import { shellData } from '../lib/shell/shellData.ts';
+
+export const metadata: Metadata = {
+  title: { absolute: 'Mentions · Openlisten' },
+};
 
 export default async function MentionsPage({
   searchParams,
@@ -15,8 +22,10 @@ export default async function MentionsPage({
 }) {
   await requireSession();
   const now = new Date();
-  const params = feedParamsSchema.parse(await searchParams);
-  const choice = await projectChoice();
+  const query = await searchParams;
+  const params = feedParamsSchema.parse(query);
+  const choice = await projectById(projectParamSchema.parse(query).project);
+  if (choice === null) notFound();
   const shell = await shellData(choice, now);
   const { current } = choice;
   if (current === null) {
@@ -31,7 +40,7 @@ export default async function MentionsPage({
       </AppShell>
     );
   }
-  const [mentions, labels] = await Promise.all([
+  const [result, labels] = await Promise.all([
     feedMentions(current.id, params, now),
     labelOptions(current.packs),
   ]);
@@ -39,7 +48,10 @@ export default async function MentionsPage({
     <AppShell shell={shell} title="Mentions">
       <Feed
         listKey={JSON.stringify([current.id, params])}
-        initial={mentions}
+        projectId={current.id}
+        initial={result.mentions}
+        focusId={result.focusId}
+        missingMention={result.missingMention}
         params={params}
         labelOptions={labels}
         filterOptions={filterOptions(labels)}

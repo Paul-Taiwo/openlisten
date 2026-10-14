@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
-import type { CoreLabel, Sentiment } from '@openlisten/core';
+import type { BudgetProvider, CoreLabel, Sentiment } from '@openlisten/core';
+import type { Brief } from '@openlisten/outputs';
 
 import type {
   BRAND_ICON_NAMES,
@@ -108,3 +109,38 @@ export interface FilterOptions {
 }
 
 export type SessionPayload = z.infer<typeof sessionPayloadSchema>;
+
+export interface BudgetCard {
+  provider: BudgetProvider;
+  spentUsd: number;
+  capUsd: number;
+  envCapUsd: number;
+  projectedUsd: number;
+  warning: boolean;
+  exhausted: boolean;
+  local: boolean;
+}
+
+export interface BudgetQuery {
+  query: string;
+  spentUsd: number;
+  projectedUsd: number;
+}
+
+export interface BudgetData {
+  cards: BudgetCard[];
+  queries: BudgetQuery[];
+  recorded: boolean;
+  pollIntervalMinutes: number | null;
+}
+
+export interface BriefEntry {
+  date: string;
+  brief: Brief;
+}
+
+export interface FeedResult {
+  mentions: FeedMention[];
+  missingMention: boolean;
+  focusId: string | null;
+}

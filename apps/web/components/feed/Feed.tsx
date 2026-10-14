@@ -13,13 +13,19 @@ import { FeedToolbar } from './FeedToolbar.tsx';
 
 export function Feed({
   listKey,
+  projectId,
   initial,
+  focusId,
+  missingMention,
   params,
   labelOptions,
   filterOptions,
 }: {
   listKey: string;
+  projectId: string;
   initial: FeedMention[];
+  focusId: string | null;
+  missingMention: boolean;
   params: FeedParams;
   labelOptions: LabelOption[];
   filterOptions: FilterOptions;
@@ -36,7 +42,10 @@ export function Feed({
       />
       <FeedBody
         key={listKey}
+        projectId={projectId}
         initial={initial}
+        focusId={focusId}
+        missingMention={missingMention}
         params={params}
         labelOptions={labelOptions}
         grouped={grouped}

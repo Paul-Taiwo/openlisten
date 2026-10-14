@@ -29,7 +29,7 @@ export async function shellData(
     };
   }
   const [spend, [listening], packs] = await Promise.all([
-    getSpend(db, current.id, 'x', now),
+    getSpend(db, current.id, 'x', now, capUsd),
     db
       .select({ total: count() })
       .from(sources)

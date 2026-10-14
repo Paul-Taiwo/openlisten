@@ -4,7 +4,7 @@ import { copyGroup, schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
-import { projectChoice } from '../projects/projectChoice.ts';
+import { projectById } from '../projects/projectById.ts';
 import { labelIdSchema, mentionIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { ActionResult } from '../types.ts';
@@ -13,14 +13,17 @@ import { labelOptions } from './labelOptions.ts';
 const { labelCorrections, mentions } = schema;
 
 export async function relabelAction(
+  projectId: string,
   mentionId: string,
   labelId: string,
 ): Promise<ActionResult> {
   await requireSession();
   const id = mentionIdSchema.safeParse(mentionId);
   const label = labelIdSchema.safeParse(labelId);
-  const { current } = await projectChoice();
-  if (!id.success || !label.success || current === null) return { ok: false };
+  const choice = await projectById(projectId);
+  if (!id.success || !label.success || choice === null) return { ok: false };
+  const { current } = choice;
+  if (current === null) return { ok: false };
   const option = (await labelOptions(current.packs)).find(
     (candidate) => candidate.id === label.data,
   );

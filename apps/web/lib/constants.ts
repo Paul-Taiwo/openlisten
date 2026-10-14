@@ -24,14 +24,18 @@ export const DEFAULT_THEME = 'light';
 export const THEME_TTL_SECONDS = 365 * SECONDS_PER_DAY;
 export const UI_ICON_NAMES = [
   'arrow-right',
+  'arrow-left',
   'arrow-square-out',
+  'bell',
   'caret-down',
   'caret-left',
   'caret-right',
   'check',
   'circle',
   'copy',
+  'file-text',
   'funnel',
+  'gauge',
   'key',
   'list',
   'magnifying-glass',
@@ -40,6 +44,8 @@ export const UI_ICON_NAMES = [
   'question',
   'sign-out',
   'sun',
+  'tray',
+  'warning',
   'x',
 ] as const;
 export const BRAND_ICON_NAMES = [
@@ -55,6 +61,8 @@ export const PROJECT_COOKIE = 'openlisten_project';
 export const PROJECT_TTL_SECONDS = 365 * SECONDS_PER_DAY;
 export const NAV_ITEMS = [
   { href: HOME_PATH, label: 'Mentions', icon: 'list' },
+  { href: '/briefs', label: 'Briefs', icon: 'file-text' },
+  { href: '/budget', label: 'Budget', icon: 'gauge' },
 ] as const;
 export const FEED_STATUSES = ['open', 'all', 'handled'] as const;
 export const FEED_SORTS = ['latest', 'relevance'] as const;
@@ -110,3 +118,11 @@ export const MS_PER_MINUTE = SECONDS_PER_MINUTE * 1000;
 export const MINUTES_PER_HOUR = 60;
 export const HOURS_PER_DAY = 24;
 export const PERCENT_FULL = 100;
+export const BUDGET_PROVIDERS = ['x', 'llm'] as const;
+export const LOCAL_LLM_PROVIDER = 'ollama';
+export const BUDGET_NAMES = { x: 'X', llm: 'LLM' } as const;
+export const BRIEF_HISTORY_LIMIT = 30;
+export const COUNT_WORDS = ['One', 'Two', 'Three'] as const;
+export const BRIEFS_PATH = '/briefs';
+export const BUDGET_REFRESH_MS = 60_000;
+export const NON_BREAKING_HYPHEN = '\u2011';
