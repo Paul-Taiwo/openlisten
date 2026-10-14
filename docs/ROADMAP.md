@@ -75,7 +75,7 @@ Status: `[ ]` todo, `[x]` done.
 
 ### [ ] T11. Web UI
 
-**Prompt:** Build the Next.js UI: first-run setup wizard (product name and website, then LLM-suggested keywords grouped as brand, handles, misspellings, founders marked "please confirm", competitors, complaint phrases, negative keywords, with checkboxes; region pack picker; keys; LLM choice; test connection buttons; live X cost preview). Weekly suggested keywords inbox (accept or dismiss with estimated extra cost; dismissed never return). Mentions feed with filters by label, source, relevance and handled toggle, plus label correction. Brief history. Budget page with live X cost meter per query and monthly projection. Single admin password via env.
+**Prompt:** Build the Next.js UI: first-run setup wizard (product name and website, then LLM-suggested keywords grouped as brand, handles, misspellings, founders marked "please confirm", competitors, complaint phrases, negative keywords, with checkboxes; region pack picker; keys; LLM choice; test connection buttons; live X cost preview). Weekly suggested keywords inbox (accept or dismiss with estimated extra cost; dismissed never return). Mentions feed with filters by label, source, relevance and handled toggle, plus label correction. Brief history. Budget page with live X cost meter per query and monthly projection. Single admin password via env. Settings page (port of the approved settings.html): edit product, keywords, region, keys, routes and brief schedule after setup.
 **Acceptance:** wizard completes against mocked APIs; budget page matches getSpend; label corrections are stored.
 
 ### [ ] T12. Docker and docs

@@ -266,3 +266,4 @@ const shutdown = async () => {
 };
 process.once('SIGTERM', () => void shutdown());
 process.once('SIGINT', () => void shutdown());
+logger.info('Worker ready');

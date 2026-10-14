@@ -4,6 +4,7 @@ import type { z } from 'zod';
 
 import type {
   CORE_LABELS,
+  KEYWORD_GROUPS,
   DELIVERY_STATUSES,
   LLM_EFFORTS,
   LLM_PROVIDERS,
@@ -28,6 +29,7 @@ export type LogFormat = (typeof LOG_FORMATS)[number];
 export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
 export type LlmEffort = (typeof LLM_EFFORTS)[number];
 export type CoreLabel = (typeof CORE_LABELS)[number];
+export type KeywordGroup = (typeof KEYWORD_GROUPS)[number];
 export type Sentiment = (typeof SENTIMENTS)[number];
 export type QueueName = (typeof QUEUE_NAMES)[number];
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];

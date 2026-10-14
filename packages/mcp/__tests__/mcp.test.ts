@@ -181,6 +181,12 @@ describe('projects', () => {
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()),
     ).toHaveLength(1);
+    await db
+      .insert(schema.projects)
+      .values({ name: 'Unfinished', description: 'draft', draft: true });
+    expect(
+      ids((await call('search_mentions', { query: 'charged' })).json()),
+    ).toHaveLength(1);
     await project('Other');
     const ambiguous = await call('search_mentions', { query: 'charged' });
     expect(ambiguous.isError).toBe(true);

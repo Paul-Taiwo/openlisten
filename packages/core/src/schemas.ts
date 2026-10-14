@@ -379,6 +379,7 @@ export const watchlistsSchema = z.record(
 export const regionPackFields = {
   id: codeSchema,
   name: textSchema,
+  description: textSchema,
   version: semverSchema,
   maintainers: z
     .array(

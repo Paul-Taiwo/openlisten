@@ -1,3 +1,5 @@
+import type { KeywordGroup } from '@openlisten/core';
+
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
@@ -41,6 +43,7 @@ export const UI_ICON_NAMES = [
   'magnifying-glass',
   'moon',
   'pencil-simple',
+  'plus',
   'question',
   'sign-out',
   'sun',
@@ -126,3 +129,90 @@ export const COUNT_WORDS = ['One', 'Two', 'Three'] as const;
 export const BRIEFS_PATH = '/briefs';
 export const BUDGET_REFRESH_MS = 60_000;
 export const NON_BREAKING_HYPHEN = '\u2011';
+export const SETUP_PATH = '/setup';
+export const SETUP_STEP_IDS = [
+  'product',
+  'keywords',
+  'region',
+  'ready',
+] as const;
+export const SETUP_STEP_NAMES = {
+  product: 'Product',
+  keywords: 'Keywords',
+  region: 'Region',
+  ready: 'Ready',
+} as const;
+export const KEYWORD_GROUP_NAMES = {
+  brand: 'Brand',
+  handle: 'Handles',
+  misspelling: 'Misspellings',
+  founder: 'Founders',
+  competitor: 'Competitors',
+  complaint_phrase: 'Complaint phrases',
+  negative: 'Negative keywords',
+} as const;
+export const KEYWORD_GROUPS_KEPT_BY_DEFAULT: readonly KeywordGroup[] = [
+  'brand',
+  'handle',
+  'negative',
+];
+export const HANDLE_GROUPS: readonly KeywordGroup[] = ['handle', 'founder'];
+export const NOT_LISTENED_GROUPS: readonly KeywordGroup[] = [
+  'negative',
+  'founder',
+];
+export const KEYWORD_CHOICES_MAX = 200;
+export const PRODUCT_PROBLEMS = {
+  invalid: 'Not saved. Check each field and try again.',
+  full: `Not saved. The keyword list already has ${String(KEYWORD_CHOICES_MAX)} terms, so this handle can’t be added. Keep the earlier handle or leave it blank.`,
+} as const;
+export const KEYWORD_TERM_PROBLEMS = {
+  invalid: 'Keywords can’t contain quotes, backslashes or line breaks.',
+  handle:
+    'Handles look like @name, with up to 15 letters, numbers or underscores.',
+  full: `Setup keeps up to ${String(KEYWORD_CHOICES_MAX)} keywords.`,
+} as const;
+export const KEYWORD_POSITION_MAX = 10_000;
+export const SETUP_FORM_ID = 'setup-step';
+export const MANUAL_KEYWORD_GROUP = 'brand';
+export const SUGGEST_QUERY_KEY = 'keywords';
+export const PRODUCT_NAME_MAX_LENGTH = 120;
+export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
+export const HANDLE_PREFIX = '@';
+export const SUGGEST_NOTICES = {
+  'no-ai': {
+    title: 'No AI provider configured',
+    body: 'Add keywords yourself below. Setup works without AI.',
+  },
+  failed: {
+    title: 'Couldn’t get suggestions',
+    body: 'Try again, or add keywords yourself below.',
+  },
+  full: {
+    title: 'The keyword list is full',
+    body: `Setup keeps up to ${String(KEYWORD_CHOICES_MAX)} keywords. Untick the ones you don’t need.`,
+  },
+  budget: {
+    title: 'This month’s LLM budget is used up',
+    body: 'Add keywords yourself below. Suggestions come back when the budget resets next month.',
+  },
+} as const;
+export const QUIET_DAY_NAMES = {
+  send: 'short note on quiet days',
+  skip: 'no brief on quiet days',
+} as const;
+export const EMPTY_PRODUCT = {
+  name: '',
+  website: '',
+  description: '',
+  xHandle: '',
+};
+export const CHECKBOX_CLASS =
+  'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
+export const START_PROBLEMS = {
+  'no-keywords':
+    'Couldn’t start listening. Go back to Keywords and tick at least one keyword.',
+  'x-query':
+    'X would reject this search. Go back to Keywords and remove some terms.',
+  failed: 'Couldn’t start listening. Try again.',
+} as const;

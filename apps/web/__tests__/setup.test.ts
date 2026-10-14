@@ -1,0 +1,497 @@
+import {
+  createDb,
+  createRedis,
+  loadConfig,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
+import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
+import { eq } from 'drizzle-orm';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import { KEYWORD_CHOICES_MAX } from '../lib/constants.ts';
+import { projectChoice } from '../lib/projects/projectChoice.ts';
+import { generateSuggestionsAction } from '../lib/setup/generateSuggestionsAction.ts';
+import { keywordChoices } from '../lib/setup/keywordChoices.ts';
+import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
+import { saveProductAction } from '../lib/setup/saveProductAction.ts';
+import { saveRegionAction } from '../lib/setup/saveRegionAction.ts';
+import { startListeningAction } from '../lib/setup/startListeningAction.ts';
+
+const {
+  mockResolveLlm,
+  mockSelectProject,
+  mockServerConfig,
+  mockServerDb,
+  mockServerRedis,
+} = vi.hoisted(() => ({
+  mockResolveLlm: vi.fn(),
+  mockSelectProject: vi.fn(),
+  mockServerConfig: vi.fn(),
+  mockServerDb: vi.fn(),
+  mockServerRedis: vi.fn(),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('@openlisten/llm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@openlisten/llm')>()),
+  resolveLlm: mockResolveLlm,
+}));
+vi.mock('../lib/auth/requireSession.ts', () => ({
+  requireSession: () => Promise.resolve(),
+}));
+vi.mock('../lib/projects/selectProject.ts', () => ({
+  selectProject: mockSelectProject,
+}));
+vi.mock('../lib/projects/selectedProjectId.ts', () => ({
+  selectedProjectId: () => Promise.resolve(null),
+}));
+vi.mock('../lib/server/serverConfig.ts', () => ({
+  serverConfig: mockServerConfig,
+}));
+vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
+vi.mock('../lib/server/serverRedis.ts', () => ({
+  serverRedis: mockServerRedis,
+}));
+vi.mock('../lib/server/serverPacks.ts', () => ({
+  serverPacks: () =>
+    Promise.resolve([{ id: 'ng', name: 'Nigeria', description: 'Local' }]),
+}));
+vi.mock('../lib/server/serverLogger.ts', () => ({
+  serverLogger: () => ({ warn: vi.fn() }),
+}));
+
+const { budgets, keywordSuggestions, projects } = schema;
+const config = loadConfig();
+const redis = createRedis(config.REDIS_URL);
+const PRODUCT = {
+  name: 'Zuripay',
+  website: 'https://zuripay.example',
+  description: 'Payments for Nigerian businesses',
+  xHandle: '@zuripay_demo',
+};
+const usage = { inputTokens: 100, outputTokens: 50 };
+
+let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+let db: ReturnType<typeof createDb>;
+
+function provider(answer: unknown, calls: LlmRequest<unknown>[]) {
+  const fake: LlmProvider = {
+    model: 'fake',
+    billedCallsPerRequest: 1,
+    complete: ((request: LlmRequest<unknown>): Promise<LlmOutcome<unknown>> => {
+      calls.push(request);
+      return Promise.resolve({
+        status: 'ok',
+        value: request.schema.parse(answer),
+        usage,
+      });
+    }) as LlmProvider['complete'],
+  };
+  return {
+    status: 'ready',
+    setup: { provider: fake, priceInputPerMtok: 1, priceOutputPerMtok: 1 },
+  };
+}
+
+async function newDraft(): Promise<string> {
+  const saved = await saveProductAction(null, PRODUCT);
+  if (saved.status !== 'ok') throw new Error('draft was not created');
+  return saved.projectId;
+}
+
+async function project(id: string) {
+  const [row] = await db.select().from(projects).where(eq(projects.id, id));
+  return row;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+  mockServerDb.mockReturnValue(db);
+  mockServerRedis.mockReturnValue(redis);
+});
+
+beforeEach(async () => {
+  await db.delete(projects).where(eq(projects.draft, true));
+  mockServerConfig.mockReturnValue({
+    ...config,
+    LLM_MONTHLY_BUDGET_USD: 5,
+    X_BEARER_TOKEN: undefined,
+  });
+  mockResolveLlm.mockReset();
+  mockSelectProject.mockReset();
+});
+
+afterAll(async () => {
+  await redis.quit();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+describe('saveProductAction', () => {
+  it('creates a draft with the handle stored without @', async () => {
+    const id = await newDraft();
+    expect(await project(id)).toMatchObject({
+      draft: true,
+      xHandle: 'zuripay_demo',
+      website: 'https://zuripay.example',
+    });
+  });
+
+  it('keeps one draft: starting setup again reuses it', async () => {
+    const first = await newDraft();
+    const again = await saveProductAction(null, { ...PRODUCT, name: 'Again' });
+    expect(again).toEqual({ status: 'ok', projectId: first });
+    expect((await project(first))?.name).toBe('Again');
+  });
+
+  it('stores an empty handle as null and needs a website', async () => {
+    const id = await newDraft();
+    await saveProductAction(id, { ...PRODUCT, xHandle: '' });
+    expect((await project(id))?.xHandle).toBeNull();
+    expect(await saveProductAction(id, { ...PRODUCT, website: '' })).toEqual({
+      status: 'invalid',
+    });
+  });
+
+  it('refuses a new handle when the keyword list is full, but not one already listed', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, [
+      { term: '@zuripay_demo', group: 'handle', position: null, kept: true },
+      ...[...Array(KEYWORD_CHOICES_MAX - 1).keys()].map((index) => ({
+        term: `term ${String(index)}`,
+        group: 'brand' as const,
+        position: index,
+        kept: false,
+      })),
+    ]);
+    expect(
+      await saveProductAction(id, { ...PRODUCT, xHandle: '@zuripay_new' }),
+    ).toEqual({ status: 'full' });
+    expect((await project(id))?.xHandle).toBe('zuripay_demo');
+    expect(await keywordChoices(id)).toHaveLength(KEYWORD_CHOICES_MAX);
+    expect(
+      await saveProductAction(id, { ...PRODUCT, name: 'Renamed' }),
+    ).toEqual({ status: 'ok', projectId: id });
+  });
+
+  it('offers the product handle as a Handles keyword', async () => {
+    const id = await newDraft();
+    expect(await keywordChoices(id)).toEqual([
+      { term: '@zuripay_demo', group: 'handle', position: null, kept: true },
+    ]);
+  });
+
+  it('refuses a malformed handle or a non-web address', async () => {
+    expect(
+      await saveProductAction(null, { ...PRODUCT, xHandle: '@not a handle' }),
+    ).toEqual({ status: 'invalid' });
+    expect(
+      await saveProductAction(null, {
+        ...PRODUCT,
+        website: 'javascript:alert(1)',
+      }),
+    ).toEqual({ status: 'invalid' });
+  });
+
+  it('never edits a live project', async () => {
+    const id = await newDraft();
+    await db.update(projects).set({ draft: false }).where(eq(projects.id, id));
+    expect(
+      await saveProductAction(id, { ...PRODUCT, name: 'Renamed' }),
+    ).toEqual({ status: 'invalid' });
+    expect((await project(id))?.name).toBe('Zuripay');
+  });
+});
+
+describe('saveKeywordsAction', () => {
+  it('splits kept terms by group and records every choice', async () => {
+    const id = await newDraft();
+    expect(
+      await saveKeywordsAction(id, [
+        { term: 'Zuripay', group: 'brand', position: 0, kept: true },
+        { term: '@zuri_founder', group: 'founder', position: 1, kept: true },
+        { term: 'jobs', group: 'negative', position: 2, kept: true },
+        { term: 'Zuri pay', group: 'misspelling', position: 3, kept: false },
+      ]),
+    ).toEqual({ ok: true });
+    expect(await project(id)).toMatchObject({
+      keywords: ['Zuripay'],
+      negativeKeywords: ['jobs'],
+      founderHandles: ['zuri_founder'],
+    });
+    const stored = await db
+      .select()
+      .from(keywordSuggestions)
+      .where(eq(keywordSuggestions.projectId, id));
+    expect(
+      stored.map(({ term, status, position }) => ({ term, status, position })),
+    ).toEqual(
+      expect.arrayContaining([
+        { term: 'Zuri pay', status: 'dismissed', position: 3 },
+        { term: '@zuri_founder', status: 'accepted', position: 1 },
+      ]),
+    );
+  });
+
+  it('keeps the last spelling of a term repeated in another case', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, [
+      { term: 'Zuripay', group: 'brand', position: 0, kept: false },
+      { term: 'zuripay', group: 'brand', position: null, kept: true },
+    ]);
+    expect((await project(id))?.keywords).toEqual(['zuripay']);
+  });
+
+  it('refuses an @ term that is not a valid handle in any group', async () => {
+    const id = await newDraft();
+    expect(
+      await saveKeywordsAction(id, [
+        { term: '@acme hq', group: 'brand', position: null, kept: true },
+      ]),
+    ).toEqual({ ok: false });
+  });
+
+  it('refuses a founder term that is not a handle, and quoted terms', async () => {
+    const id = await newDraft();
+    expect(
+      await saveKeywordsAction(id, [
+        { term: 'Ada Founder', group: 'founder', position: null, kept: true },
+      ]),
+    ).toEqual({ ok: false });
+    expect(
+      await saveKeywordsAction(id, [
+        { term: 'say "hi"', group: 'brand', position: null, kept: true },
+      ]),
+    ).toEqual({ ok: false });
+    expect((await project(id))?.founderHandles).toEqual([]);
+  });
+});
+
+describe('generateSuggestionsAction', () => {
+  it('reports no AI when no provider is set up', async () => {
+    mockResolveLlm.mockReturnValue({ status: 'disabled', reason: 'none' });
+    expect(await generateSuggestionsAction(await newDraft())).toEqual({
+      status: 'no-ai',
+    });
+  });
+
+  it('stores suggestions in reply order, drops non-handles and charges the budget', async () => {
+    const id = await newDraft();
+    const calls: LlmRequest<unknown>[] = [];
+    mockResolveLlm.mockReturnValue(
+      provider(
+        {
+          suggestions: [
+            { term: 'Zuripay', group: 'brand' },
+            { term: 'Ada the founder', group: 'founder' },
+            { term: '@acme hq', group: 'brand' },
+            { term: 'jobs', group: 'negative' },
+            { term: 'Zuripay refund', group: 'complaint_phrase' },
+          ],
+        },
+        calls,
+      ),
+    );
+    const outcome = await generateSuggestionsAction(id);
+    expect(calls).toHaveLength(1);
+    expect(outcome).toEqual({
+      status: 'ok',
+      suggestions: [
+        { term: 'Zuripay', group: 'brand', position: 0, kept: true },
+        { term: 'jobs', group: 'negative', position: 3, kept: true },
+        {
+          term: 'Zuripay refund',
+          group: 'complaint_phrase',
+          position: 4,
+          kept: false,
+        },
+        { term: '@zuripay_demo', group: 'handle', position: null, kept: true },
+      ],
+    });
+    const [spend] = await db
+      .select()
+      .from(budgets)
+      .where(eq(budgets.projectId, id));
+    expect(spend?.spentUsd).toBeCloseTo(
+      (usage.inputTokens + usage.outputTokens) / 1_000_000,
+    );
+  });
+
+  it('keeps earlier choices and places when suggestions run again', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, [
+      { term: 'Zuripay', group: 'brand', position: 0, kept: false },
+    ]);
+    mockResolveLlm.mockReturnValue(
+      provider(
+        {
+          suggestions: [
+            { term: 'Zuripay', group: 'brand' },
+            { term: 'Zuri pay', group: 'misspelling' },
+          ],
+        },
+        [],
+      ),
+    );
+    expect(await generateSuggestionsAction(id)).toEqual({
+      status: 'ok',
+      suggestions: [
+        { term: 'Zuripay', group: 'brand', position: 0, kept: false },
+        { term: 'Zuri pay', group: 'misspelling', position: 2, kept: false },
+      ],
+    });
+  });
+
+  it('stores nothing when setup finished while the AI was answering', async () => {
+    const id = await newDraft();
+    mockResolveLlm.mockReturnValue({
+      status: 'ready',
+      setup: {
+        provider: {
+          model: 'fake',
+          billedCallsPerRequest: 1,
+          complete: async (request: LlmRequest<unknown>) => {
+            await db
+              .update(projects)
+              .set({ draft: false })
+              .where(eq(projects.id, id));
+            return {
+              status: 'ok',
+              value: request.schema.parse({
+                suggestions: [{ term: 'Zuripay', group: 'brand' }],
+              }),
+              usage,
+            };
+          },
+        },
+        priceInputPerMtok: 1,
+        priceOutputPerMtok: 1,
+      },
+    });
+    expect(await generateSuggestionsAction(id)).toEqual({ status: 'failed' });
+    expect(
+      (
+        await db
+          .select()
+          .from(keywordSuggestions)
+          .where(eq(keywordSuggestions.projectId, id))
+      ).map((row) => row.term),
+    ).toEqual(['@zuripay_demo']);
+  });
+
+  it('stops at the keyword limit and makes no call once the list is full', async () => {
+    const id = await newDraft();
+    const calls: LlmRequest<unknown>[] = [];
+    await saveKeywordsAction(
+      id,
+      [...Array(KEYWORD_CHOICES_MAX - 2).keys()].map((index) => ({
+        term: `term ${String(index)}`,
+        group: 'brand' as const,
+        position: index,
+        kept: false,
+      })),
+    );
+    mockResolveLlm.mockReturnValue(
+      provider(
+        {
+          suggestions: [
+            { term: 'one more', group: 'brand' },
+            { term: 'two more', group: 'brand' },
+            { term: 'three more', group: 'brand' },
+          ],
+        },
+        calls,
+      ),
+    );
+    const outcome = await generateSuggestionsAction(id);
+    expect(outcome.status).toBe('ok');
+    const terms = (await keywordChoices(id)).map((choice) => choice.term);
+    expect(terms).toHaveLength(KEYWORD_CHOICES_MAX);
+    expect(terms).not.toContain('three more');
+    expect(await generateSuggestionsAction(id)).toEqual({ status: 'full' });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('makes no call once the LLM budget is used up', async () => {
+    const id = await newDraft();
+    const calls: LlmRequest<unknown>[] = [];
+    mockServerConfig.mockReturnValue({ ...config, LLM_MONTHLY_BUDGET_USD: 0 });
+    mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
+    expect(await generateSuggestionsAction(id)).toEqual({ status: 'budget' });
+    expect(calls).toHaveLength(0);
+  });
+});
+
+describe('saveRegionAction', () => {
+  it('saves a known pack and refuses one that is not installed', async () => {
+    const id = await newDraft();
+    expect(await saveRegionAction(id, ['ng'])).toEqual({ ok: true });
+    expect(await saveRegionAction(id, ['ke'])).toEqual({ ok: false });
+    expect((await project(id))?.packs).toEqual(['ng']);
+  });
+});
+
+describe('startListeningAction', () => {
+  it('refuses a draft with no keywords', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, []);
+    expect(await startListeningAction(id)).toBe('no-keywords');
+    expect((await project(id))?.draft).toBe(true);
+  });
+
+  it('makes the project live, selects it and dismisses undecided suggestions', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(id, [
+      { term: 'Zuripay', group: 'brand', position: 0, kept: true },
+    ]);
+    await db
+      .insert(keywordSuggestions)
+      .values({ projectId: id, term: 'Zuri pay', group: 'misspelling' });
+    expect(await startListeningAction(id)).toBe('ok');
+    expect((await project(id))?.draft).toBe(false);
+    expect(mockSelectProject).toHaveBeenCalledWith(id);
+    const [left] = await db
+      .select()
+      .from(keywordSuggestions)
+      .where(eq(keywordSuggestions.term, 'Zuri pay'));
+    expect(left?.status).toBe('dismissed');
+  });
+
+  it('refuses a query X would reject, only when X is set up', async () => {
+    const id = await newDraft();
+    await saveKeywordsAction(
+      id,
+      [...Array(10).keys()].map((index) => ({
+        term: `${'long keyword phrase '.repeat(3)}${String(index)}`,
+        group: 'brand' as const,
+        position: index,
+        kept: true,
+      })),
+    );
+    mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: 'token' });
+    expect(await startListeningAction(id)).toBe('x-query');
+    expect((await project(id))?.draft).toBe(true);
+    mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: undefined });
+    expect(await startListeningAction(id)).toBe('ok');
+  });
+});
+
+describe('drafts outside setup', () => {
+  it('are left out of the project list', async () => {
+    const id = await newDraft();
+    const { all } = await projectChoice();
+    expect(all.map((item) => item.id)).not.toContain(id);
+  });
+});

@@ -22,7 +22,10 @@ export async function sendDailyBriefs(
   ).date;
   const outcome: BriefRunOutcome = { built: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;
-  for (const project of await deps.db.select().from(projects)) {
+  for (const project of await deps.db
+    .select()
+    .from(projects)
+    .where(eq(projects.draft, false))) {
     try {
       if (await ensureBrief(deps, project, period, now)) outcome.built += 1;
       const recent = await deps.db

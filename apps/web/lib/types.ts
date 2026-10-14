@@ -1,6 +1,11 @@
 import type { z } from 'zod';
 
-import type { BudgetProvider, CoreLabel, Sentiment } from '@openlisten/core';
+import type {
+  BudgetProvider,
+  CoreLabel,
+  Db,
+  Sentiment,
+} from '@openlisten/core';
 import type { Brief } from '@openlisten/outputs';
 
 import type {
@@ -11,7 +16,10 @@ import type {
 import type {
   authSettingsSchema,
   feedParamsSchema,
+  keywordChoicesSchema,
+  productFormSchema,
   sessionPayloadSchema,
+  setupParamsSchema,
   themeSchema,
 } from './schemas.ts';
 
@@ -143,4 +151,47 @@ export interface FeedResult {
   mentions: FeedMention[];
   missingMention: boolean;
   focusId: string | null;
+}
+
+export type SetupStep = z.infer<typeof setupParamsSchema>['step'];
+export type ProductForm = z.input<typeof productFormSchema>;
+export type ProductFields = z.infer<typeof productFormSchema>;
+export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+
+export type StartOutcome = 'ok' | 'no-keywords' | 'x-query' | 'failed';
+export type KeywordChoice = z.infer<typeof keywordChoicesSchema>[number];
+
+export interface SetupDraft {
+  id: string;
+  name: string;
+  website: string | null;
+  description: string;
+  xHandle: string | null;
+  packs: string[];
+  keywords: string[];
+}
+
+export type SuggestOutcome =
+  | { status: 'ok'; suggestions: KeywordChoice[] }
+  | { status: 'no-ai' | 'failed' | 'budget' | 'full' };
+
+export type SaveProductResult =
+  { status: 'ok'; projectId: string } | { status: 'invalid' | 'full' };
+
+export interface PackOption {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface BudgetStatusView {
+  text: string;
+  tone: string;
+  meter: string;
+}
+
+export interface TermRules {
+  termPattern: string;
+  handlePattern: string;
+  maxLength: number;
 }

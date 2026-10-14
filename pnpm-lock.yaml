@@ -56,9 +56,15 @@ importers:
       '@openlisten/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@openlisten/llm':
+        specifier: workspace:*
+        version: link:../../packages/llm
       '@openlisten/outputs':
         specifier: workspace:*
         version: link:../../packages/outputs
+      '@openlisten/sources':
+        specifier: workspace:*
+        version: link:../../packages/sources
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1

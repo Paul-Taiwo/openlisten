@@ -1,4 +1,10 @@
-import type { Config, CoreLabel, LlmEffort, Sentiment } from '@openlisten/core';
+import type {
+  Config,
+  CoreLabel,
+  KeywordGroup,
+  LlmEffort,
+  Sentiment,
+} from '@openlisten/core';
 import type Anthropic from '@anthropic-ai/sdk';
 import type OpenAI from 'openai';
 import type { z } from 'zod';
@@ -123,6 +129,23 @@ export interface SummarizeInput {
 
 export interface SummarizeResult {
   summaries: Map<string, string>;
+  usage: LlmUsage | null;
+}
+
+export interface SuggestInput {
+  name: string;
+  website: string | null;
+  xHandle: string | null;
+  description: string;
+}
+
+export interface KeywordSuggestion {
+  term: string;
+  group: KeywordGroup;
+}
+
+export interface SuggestResult {
+  suggestions: KeywordSuggestion[] | null;
   usage: LlmUsage | null;
 }
 

@@ -1,4 +1,5 @@
 import { schema, type Db, type Project } from '@openlisten/core';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { McpToolError } from './mcpToolError.ts';
@@ -7,7 +8,10 @@ export async function resolveProject(
   db: Db,
   nameOrId: string | undefined,
 ): Promise<Project> {
-  const all = await db.select().from(schema.projects);
+  const all = await db
+    .select()
+    .from(schema.projects)
+    .where(eq(schema.projects.draft, false));
   const isId = z.uuid().safeParse(nameOrId).success;
   const matches =
     nameOrId === undefined

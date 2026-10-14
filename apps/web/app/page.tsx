@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
 import { Feed } from '../components/feed/Feed.tsx';
@@ -8,6 +9,7 @@ import { feedMentions } from '../lib/feed/feedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { labelOptions } from '../lib/feed/labelOptions.ts';
 import { projectById } from '../lib/projects/projectById.ts';
+import { SETUP_PATH } from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
 import { shellData } from '../lib/shell/shellData.ts';
 
@@ -35,7 +37,13 @@ export default async function MentionsPage({
           <h1 className="mb-2 text-base font-medium text-ink">
             No project yet
           </h1>
-          <p>Create a project to start listening.</p>
+          <p>Set up a project to start listening.</p>
+          <Link
+            href={SETUP_PATH}
+            className="mt-2 inline-flex h-7 items-center font-medium text-brand"
+          >
+            Start setup
+          </Link>
         </div>
       </AppShell>
     );

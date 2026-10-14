@@ -50,9 +50,10 @@ describe('worker startup', () => {
         REDIS_URL,
         REGION_PACKS: 'ng',
       });
-      await expect
-        .poll(output, { timeout: 15_000 })
-        .toContain('Queues connected: poll-source, classify, alerts, briefs');
+      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      expect(output()).toContain(
+        'Queues connected: poll-source, classify, alerts, briefs',
+      );
       expect(output()).toContain('Migrations applied');
       expect(output()).toContain('"packs":["ng"]');
       child.kill('SIGTERM');

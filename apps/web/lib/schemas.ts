@@ -1,3 +1,5 @@
+import { KEYWORD_GROUPS, xHandleSchema } from '@openlisten/core';
+import { keywordTermSchema } from '@openlisten/llm';
 import { z } from 'zod';
 
 import {
@@ -5,6 +7,12 @@ import {
   PLACEHOLDER_PASSWORD,
   SESSION_SECRET_MIN_LENGTH,
   BUDGET_PROVIDERS,
+  HANDLE_PREFIX,
+  KEYWORD_CHOICES_MAX,
+  KEYWORD_POSITION_MAX,
+  PRODUCT_DESCRIPTION_MAX_LENGTH,
+  PRODUCT_NAME_MAX_LENGTH,
+  SETUP_STEP_IDS,
   FEED_SORTS,
   FEED_STATUSES,
   RELEVANCE_MAX,
@@ -13,6 +21,7 @@ import {
   SOURCE_TYPES,
   THEMES,
 } from './constants.ts';
+import { usableTerm } from './setup/usableTerm.ts';
 
 export const authSettingsSchema = z.object({
   ADMIN_PASSWORD: z
@@ -78,5 +87,49 @@ export const capEditSchema = z.object({
 
 export const briefParamsSchema = z.object({
   date: z.iso.date().nullable().catch(null),
+  project: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+const optionalText = z
+  .string()
+  .trim()
+  .transform((value) => (value === '' ? null : value));
+
+export const productFormSchema = z.object({
+  name: z.string().trim().min(1).max(PRODUCT_NAME_MAX_LENGTH),
+  website: z
+    .string()
+    .trim()
+    .pipe(z.url({ protocol: /^https?$/ })),
+  description: z.string().trim().min(1).max(PRODUCT_DESCRIPTION_MAX_LENGTH),
+  xHandle: z
+    .string()
+    .trim()
+    .transform((value) =>
+      value.startsWith(HANDLE_PREFIX)
+        ? value.slice(HANDLE_PREFIX.length)
+        : value,
+    )
+    .pipe(optionalText)
+    .pipe(xHandleSchema.nullable()),
+});
+
+export const keywordChoicesSchema = z
+  .array(
+    z
+      .object({
+        term: keywordTermSchema,
+        group: z.enum(KEYWORD_GROUPS),
+        position: z.int().min(0).max(KEYWORD_POSITION_MAX).nullable(),
+        kept: z.boolean(),
+      })
+      .refine(({ term, group }) => usableTerm(term, group)),
+  )
+  .max(KEYWORD_CHOICES_MAX);
+
+export const packChoiceSchema = z.array(z.string());
+
+export const setupParamsSchema = z.object({
+  step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),
   project: z.union([z.string(), z.array(z.string())]).optional(),
 });

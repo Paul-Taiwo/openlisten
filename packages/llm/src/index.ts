@@ -1,11 +1,21 @@
 export { createAnthropicProvider } from './providers/createAnthropicProvider.ts';
-export { DEFAULT_ANTHROPIC_MODEL } from './constants.ts';
+export {
+  DEFAULT_ANTHROPIC_MODEL,
+  KEYWORD_TERM_MAX_LENGTH,
+  KEYWORD_TERM_PATTERN,
+  PROVIDER_OVERHEAD_TOKENS,
+  TOKENS_PER_MTOK,
+} from './constants.ts';
+export { llmCostUsd } from './cost/llmCostUsd.ts';
 export { buildSystemPrompt } from './classify/buildSystemPrompt.ts';
 export { ClassifyBatchError } from './classify/classifyBatchError.ts';
 export { classifyBatch } from './classify/classifyBatch.ts';
 export { summarizeBatch } from './classify/summarizeBatch.ts';
 export { estimateSummaryInputBytes } from './classify/estimateSummaryInputBytes.ts';
 export { writeBrief } from './brief/writeBrief.ts';
+export { keywordTermSchema } from './schemas.ts';
+export { suggestKeywords } from './suggest/suggestKeywords.ts';
+export { estimateSuggestInputBytes } from './suggest/estimateSuggestInputBytes.ts';
 export { estimateBriefInputBytes } from './brief/estimateBriefInputBytes.ts';
 export { LlmRejectedError } from './providers/llmRejectedError.ts';
 export { createJevClassifier } from './jev/createJevClassifier.ts';
@@ -27,6 +37,9 @@ export type {
   BriefDraft,
   BriefInput,
   BriefResult,
+  KeywordSuggestion,
+  SuggestInput,
+  SuggestResult,
   SummarizeInput,
   SummarizeResult,
   LlmOutcome,

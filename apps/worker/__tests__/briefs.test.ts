@@ -300,6 +300,19 @@ describe('daily brief', () => {
     });
   });
 
+  it('skips a project whose setup is still a draft', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 10, 1);
+    await db
+      .update(schema.projects)
+      .set({ draft: true })
+      .where(eq(schema.projects.id, project.id));
+    const { outputs, sent } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    expect(sent).toHaveLength(0);
+    expect(await storedBrief(project.id)).toBeUndefined();
+  });
+
   it('sends a short quiet-day brief without calling the LLM', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 10, 1);

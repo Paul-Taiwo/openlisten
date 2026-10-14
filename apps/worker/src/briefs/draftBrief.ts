@@ -5,14 +5,15 @@ import {
 } from '@openlisten/core';
 import {
   estimateBriefInputBytes,
+  llmCostUsd,
   LlmRejectedError,
+  PROVIDER_OVERHEAD_TOKENS,
   writeBrief,
   type BriefDraft,
 } from '@openlisten/llm';
 import type { AlertMention } from '@openlisten/outputs';
 
-import { llmCostUsd } from '../classify/llmCostUsd.ts';
-import { BRIEF_QUERY_KEY, PROVIDER_OVERHEAD_TOKENS } from '../constants.ts';
+import { BRIEF_QUERY_KEY } from '../constants.ts';
 import type { BriefDeps } from '../types.ts';
 
 export async function draftBrief(

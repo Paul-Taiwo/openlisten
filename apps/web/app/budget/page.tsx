@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { AutoRefresh } from '../../components/AutoRefresh.tsx';
 import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
 import { BudgetCardView } from '../../components/budget/BudgetCardView.tsx';
+import { DraftSpend } from '../../components/budget/DraftSpend.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
@@ -15,6 +16,7 @@ import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { projectChoice } from '../../lib/projects/projectChoice.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 
 export const metadata: Metadata = { title: 'Budget' };
@@ -26,6 +28,13 @@ export default async function BudgetPage() {
   const shell = await shellData(choice, now);
   const { current } = choice;
   const data = current === null ? null : await budgetData(current.id, now);
+  const draftId = await firstDraftId();
+  const draftCard =
+    draftId === null
+      ? undefined
+      : (await budgetData(draftId, now)).cards.find(
+          (card) => card.provider === 'llm',
+        );
   const empty = data === null ? true : !data.recorded;
   return (
     <AppShell shell={shell} title="Budget">
@@ -40,6 +49,12 @@ export default async function BudgetPage() {
             </span>
           }
         />
+        {draftCard === undefined ? null : (
+          <DraftSpend
+            card={draftCard}
+            warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
+          />
+        )}
         {current === null || data === null || empty ? (
           <EmptyState
             title="No paid requests recorded yet"

@@ -71,6 +71,27 @@
       "when": 1791992468227,
       "tag": "0009_rainy_paladin",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1792010642144,
+      "tag": "0010_slippery_scream",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1792012181644,
+      "tag": "0011_fast_morlun",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1792013828908,
+      "tag": "0012_sad_ego",
+      "breakpoints": true
     }
   ]
 }

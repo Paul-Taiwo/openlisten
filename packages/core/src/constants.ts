@@ -107,6 +107,15 @@ export const DELIVERY_STATUSES = [
 ] as const;
 export const BRIEF_QUIET_DAY_MODES = ['send', 'skip'] as const;
 export const BRIEF_MAX_ACTIONS = 3;
+export const KEYWORD_GROUPS = [
+  'brand',
+  'handle',
+  'misspelling',
+  'founder',
+  'competitor',
+  'complaint_phrase',
+  'negative',
+] as const;
 export const ISO_DATE_LOCALE = 'en-CA';
 export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;

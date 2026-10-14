@@ -1,9 +1,16 @@
-import { BRIEF_MAX_ACTIONS, SENTIMENTS } from '@openlisten/core';
+import {
+  BRIEF_MAX_ACTIONS,
+  KEYWORD_GROUPS,
+  SENTIMENTS,
+} from '@openlisten/core';
 import { z } from 'zod';
 
 import {
   BRIEF_LINK_PATTERN,
   JEV_RELEVANCE_LEVELS,
+  KEYWORD_SUGGESTIONS_MAX,
+  KEYWORD_TERM_PATTERN,
+  KEYWORD_TERM_MAX_LENGTH,
   SUMMARY_MAX_LENGTH,
 } from './constants.ts';
 import { labelTable } from './classify/labelTable.ts';
@@ -31,6 +38,19 @@ export const briefDraftSchema = z.object({
   actions: z
     .array(z.object({ ref: z.string(), reason: briefLineSchema }))
     .max(BRIEF_MAX_ACTIONS),
+});
+
+export const keywordTermSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(KEYWORD_TERM_MAX_LENGTH)
+  .regex(KEYWORD_TERM_PATTERN);
+
+export const keywordDraftSchema = z.object({
+  suggestions: z
+    .array(z.object({ term: keywordTermSchema, group: z.enum(KEYWORD_GROUPS) }))
+    .max(KEYWORD_SUGGESTIONS_MAX),
 });
 
 function labelEnum(packs: ClassifierPack[]) {

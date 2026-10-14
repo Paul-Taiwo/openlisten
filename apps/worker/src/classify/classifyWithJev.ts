@@ -2,15 +2,13 @@ import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
 import {
   buildJevQuestions,
   LlmRejectedError,
+  PROVIDER_OVERHEAD_TOKENS,
+  TOKENS_PER_MTOK,
   type Classification,
   type JevSetup,
 } from '@openlisten/llm';
 
-import {
-  JEV_QUERY_KEY,
-  PROVIDER_OVERHEAD_TOKENS,
-  TOKENS_PER_MTOK,
-} from '../constants.ts';
+import { JEV_QUERY_KEY } from '../constants.ts';
 import type {
   ClassifyContext,
   GroupOutcome,

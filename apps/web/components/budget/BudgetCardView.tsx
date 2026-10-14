@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 
 import { BUDGET_NAMES, PERCENT_FULL } from '../../lib/constants.ts';
+import { budgetStatus } from '../../lib/budget/budgetStatus.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import { spendPercent } from '../../lib/shell/spendPercent.ts';
@@ -22,18 +23,7 @@ export function BudgetCardView({
 }) {
   const percent = spendPercent(card.spentUsd, card.capUsd);
   const name = BUDGET_NAMES[card.provider];
-  let status = { text: 'Within cap', tone: 'text-brand', meter: 'bg-primary' };
-  if (card.local) {
-    status = { ...status, text: 'Local · no API charge' };
-  } else if (card.exhausted) {
-    status = { text: 'Paused', tone: 'text-danger', meter: 'bg-danger' };
-  } else if (card.warning) {
-    status = {
-      text: `${String(warningPercent)}% warning`,
-      tone: 'text-(--warning)',
-      meter: 'bg-(--warning)',
-    };
-  }
+  const status = budgetStatus(card, warningPercent);
   return (
     <section className="rounded-lg bg-paper p-4 wide:p-6 dark:border">
       <div className="flex items-center justify-between gap-3">

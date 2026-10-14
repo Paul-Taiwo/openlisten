@@ -1,23 +1,12 @@
 import { logout } from '../../app/login/logout.ts';
-import { currentTheme } from '../../lib/theme/currentTheme.ts';
-import { toggleTheme } from '../../lib/theme/toggleTheme.ts';
 import { Icon } from '../Icon.tsx';
+import { ThemeToggle } from '../ThemeToggle.tsx';
 import { Button } from '../ui/button.tsx';
 
-export async function FooterActions() {
-  const dark = (await currentTheme()) === 'dark';
+export function FooterActions() {
   return (
     <div className="flex items-center">
-      <form action={toggleTheme}>
-        <Button
-          type="submit"
-          variant="ghost"
-          aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-          className="h-[34px] w-8"
-        >
-          <Icon name={dark ? 'sun' : 'moon'} />
-        </Button>
-      </form>
+      <ThemeToggle />
       <form action={logout}>
         <Button
           type="submit"

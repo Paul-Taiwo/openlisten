@@ -12,29 +12,40 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
 
 import type {
   CoreLabel,
   DeliveryStatus,
+  KeywordGroup,
   RouteMatch,
   Sentiment,
 } from '../types.ts';
 
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
 
-export const projects = pgTable('projects', {
-  id: uuid().primaryKey().defaultRandom(),
-  name: text().notNull(),
-  website: text(),
-  description: text().notNull(),
-  xHandle: text(),
-  packs: jsonb().$type<string[]>().notNull().default([]),
-  keywords: jsonb().$type<string[]>().notNull().default([]),
-  negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
-  founderHandles: jsonb().$type<string[]>().notNull().default([]),
-});
+export const projects = pgTable(
+  'projects',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    website: text(),
+    description: text().notNull(),
+    xHandle: text(),
+    packs: jsonb().$type<string[]>().notNull().default([]),
+    keywords: jsonb().$type<string[]>().notNull().default([]),
+    negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
+    founderHandles: jsonb().$type<string[]>().notNull().default([]),
+    draft: boolean().notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('projects_one_draft')
+      .on(t.draft)
+      .where(sql`${t.draft}`),
+  ],
+);
 
 export const sources = pgTable('sources', {
   id: uuid().primaryKey().defaultRandom(),
@@ -219,7 +230,8 @@ export const keywordSuggestions = pgTable(
       .notNull()
       .references(() => projects.id, { onDelete: 'cascade' }),
     term: text().notNull(),
-    group: text().notNull(),
+    group: text().$type<KeywordGroup>().notNull(),
+    position: integer(),
     estMonthlyCost: usd(),
     status: text()
       .$type<'pending' | 'accepted' | 'dismissed'>()
