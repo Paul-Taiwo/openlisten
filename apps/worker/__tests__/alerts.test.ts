@@ -19,7 +19,15 @@ import {
   type OutputConfig,
 } from '@openlisten/outputs';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { alertsJob } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
@@ -33,6 +41,13 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -168,6 +183,24 @@ describe('alertsJob', () => {
     ]);
     expect(sent[0]?.mentionIds).toHaveLength(2);
     expect(outcome).toEqual({ sent: 2, failed: 0 });
+  });
+
+  it('sends nothing for a project whose setup is a draft', async () => {
+    const { project, insert, addRoute } = await setup();
+    const complaint = await insert({});
+    await addRoute({ minRelevance: 0 }, slack);
+    await db
+      .update(schema.projects)
+      .set({ draft: true })
+      .where(eq(schema.projects.id, project.id));
+    const { outputs, sent } = fakeOutputs();
+    expect(
+      await alertsJob(deps(outputs), {
+        projectId: project.id,
+        mentionIds: [complaint],
+      }),
+    ).toEqual({ sent: 0, failed: 0 });
+    expect(sent).toEqual([]);
   });
 
   it('never sends a mention twice through the same route', async () => {

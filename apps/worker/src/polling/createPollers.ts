@@ -1,4 +1,4 @@
-import type { Config, Logger, RegionPack } from '@openlisten/core';
+import { type Config, type Logger, type RegionPack } from '@openlisten/core';
 import {
   blueskyConfigSchema,
   createBlueskyAdapter,
@@ -16,16 +16,8 @@ import {
   xConfigFromEnv,
 } from '@openlisten/sources';
 
-import type { PollContext, Poller } from '../types.ts';
-
-function searchInput(context: PollContext, packs: RegionPack[]) {
-  return {
-    cursor: context.source.cursor,
-    keywords: context.project.keywords,
-    negativeKeywords: context.project.negativeKeywords,
-    packs,
-  };
-}
+import type { Poller } from '../types.ts';
+import { searchInput } from './searchInput.ts';
 
 export function createPollers(
   config: Config,

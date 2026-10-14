@@ -16,7 +16,15 @@ import {
 import { createTestDatabase } from '@openlisten/core/testing';
 import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { MS_PER_HOUR } from '../src/constants.ts';
 import { dispatchClassify } from '../src/dispatch/dispatchClassify.ts';
@@ -42,6 +50,13 @@ beforeAll(async () => {
   classifyQueue = new Queue(`test-classify-${randomUUID()}`, {
     connection: redis,
   });
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -222,6 +237,26 @@ describe('pollSource', () => {
     await redis.set(`poll-lock:${source.id}`, 'other', 'EX', 60);
     expect(await pollSource(deps, source.id)).toEqual({ status: 'locked' });
     await redis.del(`poll-lock:${source.id}`);
+  });
+
+  it('skips a source whose project is still a setup draft', async () => {
+    let called = false;
+    const { project, source, deps } = await setup(() => {
+      called = true;
+      return null;
+    });
+    await db
+      .update(schema.projects)
+      .set({ draft: true })
+      .where(eq(schema.projects.id, project.id));
+    expect(await pollSource(deps, source.id)).toEqual({ status: 'skipped' });
+    expect(called).toBe(false);
+    expect(
+      await db
+        .select()
+        .from(schema.runs)
+        .where(eq(schema.runs.sourceId, source.id)),
+    ).toEqual([]);
   });
 
   it('records a disabled source without polling', async () => {

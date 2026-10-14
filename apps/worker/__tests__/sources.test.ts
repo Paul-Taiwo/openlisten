@@ -1,6 +1,7 @@
 import {
   createLogger,
   loadConfig,
+  loadPacks,
   type BudgetGuard,
   type Project,
   type Source,
@@ -8,6 +9,7 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import { createPollers } from '../src/polling/createPollers.ts';
+import { searchInput } from '../src/polling/searchInput.ts';
 
 const base = {
   DATABASE_URL: 'postgres://u:p@localhost:5432/db',
@@ -35,6 +37,8 @@ const project: Project = {
   negativeKeywords: [],
   founderHandles: [],
   draft: false,
+  xCapUsd: null,
+  llmBudgetUsd: null,
 };
 const budget: BudgetGuard = {
   reserve: () => Promise.reject(new Error('not used')),
@@ -42,6 +46,23 @@ const budget: BudgetGuard = {
 const context = { source, project, budget, surgeActive: false };
 
 const silent = createLogger({ name: 'test', level: 'silent' });
+
+describe('searchInput', () => {
+  it('gives a poller only the installed packs the project chose, in its order', async () => {
+    const [ng] = await loadPacks(['ng']);
+    if (ng === undefined) throw new Error('no ng pack');
+    const other = { ...ng, id: 'zz' };
+    expect(
+      searchInput(context, [ng, other]).packs.map((pack) => pack.id),
+    ).toEqual([]);
+    expect(
+      searchInput(
+        { ...context, project: { ...project, packs: ['zz', 'ng'] } },
+        [ng, other],
+      ).packs.map((pack) => pack.id),
+    ).toEqual(['zz', 'ng']);
+  });
+});
 
 describe('createPollers', () => {
   it.each(['github', 'bluesky', 'reddit', 'x'])(

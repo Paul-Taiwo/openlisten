@@ -48,6 +48,7 @@ export async function classifyJob(
       .from(projects)
       .where(eq(projects.id, job.projectId));
     if (!project) throw new Error(`Project ${job.projectId} is missing`);
+    if (project.draft) return { classified: 0, unclassified: 0, alerted: 0 };
     const context: ClassifyContext = {
       deps,
       jobId,

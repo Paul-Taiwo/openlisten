@@ -38,6 +38,7 @@ import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
 import { mentionBatchJobSchema, pollJobSchema } from './schemas.ts';
+import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
 
 const config = (() => {
@@ -94,6 +95,7 @@ const pollWorker = new Worker(
           syncSchedules(db, pollQueue, config, now()),
           dispatchClassify(db, queues.classify, config, now),
           dispatchAlerts(db, queues.alerts, config, now),
+          warnUnavailablePacks(db, packs, logger),
         ])
       : pollSource(deps, pollJobSchema.parse(job.data).sourceId),
   { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
@@ -245,6 +247,7 @@ logger.info(
   'Daily brief scheduled',
 );
 
+await warnUnavailablePacks(db, packs, logger);
 const scheduled = await syncSchedules(db, pollQueue, config, now());
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,

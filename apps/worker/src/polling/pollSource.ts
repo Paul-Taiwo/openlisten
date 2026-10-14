@@ -72,6 +72,7 @@ export async function pollSource(
       .from(projects)
       .where(eq(projects.id, source.projectId));
     if (!project) throw new Error(`Project of source ${source.id} is missing`);
+    if (project.draft) return { status: 'skipped' };
     const ownsLease = async () =>
       !lease.lost && (await redis.get(lockKey)) === owner;
 

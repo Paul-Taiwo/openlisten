@@ -17,6 +17,11 @@ export async function alertsJob(
   const { db, config, logger } = deps;
   const { now } = deps;
   const outcome: AlertsOutcome = { sent: 0, failed: 0 };
+  const [live] = await db
+    .select({ id: projects.id })
+    .from(projects)
+    .where(and(eq(projects.id, job.projectId), eq(projects.draft, false)));
+  if (live === undefined) return outcome;
   const projectRoutes = await db
     .select()
     .from(routes)

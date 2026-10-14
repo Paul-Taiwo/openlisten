@@ -42,8 +42,8 @@ export async function shellData(
     packNames: packs
       .filter((pack) => current.packs.includes(pack.id))
       .map((pack) => pack.name),
-    spentUsd: spend === null ? 0 : spend.spentUsd,
-    capUsd: spend === null ? capUsd : spend.capUsd,
+    spentUsd: spend.spentUsd,
+    capUsd: spend.capUsd,
     sourceCount: listening === undefined ? 0 : listening.total,
   };
 }

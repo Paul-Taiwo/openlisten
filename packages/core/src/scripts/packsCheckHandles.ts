@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { checkPackHandles } from '../packs/checkPackHandles.ts';
@@ -29,7 +29,7 @@ async function main(): Promise<void> {
     const [project] = await db
       .select({ id: projects.id })
       .from(projects)
-      .where(eq(projects.id, projectId));
+      .where(and(eq(projects.id, projectId), eq(projects.draft, false)));
     if (!project)
       throw new Error(
         '--project must identify an existing project; handle costs are charged to its X budget',

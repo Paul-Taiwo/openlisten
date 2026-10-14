@@ -1,4 +1,8 @@
-import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  projectPacks,
+  type BudgetReservation,
+} from '@openlisten/core';
 import {
   ClassifyBatchError,
   classifyBatch,
@@ -22,7 +26,11 @@ export async function classifyWithLlm(
   group: PendingMention[],
 ): Promise<GroupOutcome> {
   const { deps, project } = context;
-  const input = { project, packs: deps.packs, mentions: group };
+  const input = {
+    project,
+    packs: projectPacks(deps.packs, project),
+    mentions: group,
+  };
   const attemptWorstCase =
     llm.provider.billedCallsPerRequest *
     llmCostUsd(llm, {

@@ -26,7 +26,7 @@ export function BudgetAlert({ card }: { card: BudgetCard }) {
         </b>
         <p className="mt-1">
           {stopped
-            ? `The ${formatCents(card.capUsd)} cap has been reached. Other sources keep listening. Raise the cap in .env or wait for the UTC month to reset.`
+            ? `The ${formatCents(card.capUsd)} cap has been reached. Other sources keep listening. Raise the cap with Edit cap or wait for the UTC month to reset.`
             : `The current pace projects ${formatCents(card.projectedUsd)} against a ${formatCents(card.capUsd)} cap. ${name} stops at the cap.`}
         </p>
       </div>

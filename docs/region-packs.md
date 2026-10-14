@@ -1,7 +1,9 @@
 # Region packs
 
 A pack is local YAML data in `packs/<code>/pack.yaml`. Nigeria (`ng`) ships first.
-Set `REGION_PACKS=ng` to enable it, or leave the setting blank for the global core.
+Set `REGION_PACKS=ng` to install it, or leave the setting blank for the global core.
+Each project then turns on the installed packs it wants in the setup wizard's
+Region step; a project uses only its own packs.
 The worker calls `loadPacks(REGION_PACKS)` at startup and fails startup if an
 active pack is invalid. Packs supply classifier labels/examples, onboarding
 phrases/nicknames, watchlists, X language filters and spike settings; they never

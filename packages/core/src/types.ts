@@ -70,6 +70,7 @@ export interface Spend {
   spentUsd: number;
   perQuery: Record<string, number>;
   projectedUsd: number;
+  recorded: boolean;
 }
 
 export interface BudgetGuardOptions {

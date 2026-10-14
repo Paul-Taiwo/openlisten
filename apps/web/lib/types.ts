@@ -123,6 +123,7 @@ export interface BudgetCard {
   spentUsd: number;
   capUsd: number;
   envCapUsd: number;
+  custom: boolean;
   projectedUsd: number;
   warning: boolean;
   exhausted: boolean;
@@ -195,3 +196,7 @@ export interface TermRules {
   handlePattern: string;
   maxLength: number;
 }
+
+export type CapEditOutcome = 'ok' | 'invalid' | 'password';
+
+export type CapEditProblem = Exclude<CapEditOutcome, 'ok'> | 'unsaved';

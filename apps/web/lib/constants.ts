@@ -122,6 +122,7 @@ export const MINUTES_PER_HOUR = 60;
 export const HOURS_PER_DAY = 24;
 export const PERCENT_FULL = 100;
 export const BUDGET_PROVIDERS = ['x', 'llm'] as const;
+export const USD_COLUMN_MAX = 999_999;
 export const LOCAL_LLM_PROVIDER = 'ollama';
 export const BUDGET_NAMES = { x: 'X', llm: 'LLM' } as const;
 export const BRIEF_HISTORY_LIMIT = 30;

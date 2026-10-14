@@ -1,4 +1,8 @@
-import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  projectPacks,
+  type BudgetReservation,
+} from '@openlisten/core';
 import {
   buildJevQuestions,
   LlmRejectedError,
@@ -22,7 +26,8 @@ export async function classifyWithJev(
   group: PendingMention[],
 ): Promise<GroupOutcome> {
   const { deps, project } = context;
-  const questions = buildJevQuestions(deps.packs);
+  const packs = projectPacks(deps.packs, project);
+  const questions = buildJevQuestions(packs);
   const questionBytes = Buffer.byteLength(JSON.stringify(questions));
   const questionCount = Object.keys(questions).length;
   const usd = (tokens: number) => (tokens * jev.pricePerMtok) / TOKENS_PER_MTOK;
@@ -60,7 +65,7 @@ export async function classifyWithJev(
         group.slice(index, index + jev.concurrency).map(async (mention) => {
           const result = await jev.classifier.classify({
             project,
-            packs: deps.packs,
+            packs,
             text: mention.text,
           });
           return {

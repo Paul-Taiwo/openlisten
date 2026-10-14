@@ -16,11 +16,13 @@ import { budgetData } from '../lib/budget/budgetData.ts';
 import { editCapAction } from '../lib/budget/editCapAction.ts';
 
 const {
+  mockConfirmAdminPassword,
   mockProjectChoice,
   mockRequireSession,
   mockServerConfig,
   mockServerDb,
 } = vi.hoisted(() => ({
+  mockConfirmAdminPassword: vi.fn(),
   mockProjectChoice: vi.fn(),
   mockRequireSession: vi.fn(),
   mockServerConfig: vi.fn(),
@@ -30,6 +32,9 @@ const {
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/requireSession.ts', () => ({
   requireSession: mockRequireSession,
+}));
+vi.mock('../lib/auth/confirmAdminPassword.ts', () => ({
+  confirmAdminPassword: mockConfirmAdminPassword,
 }));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
@@ -89,6 +94,8 @@ beforeEach(async () => {
   mockServerConfig.mockReturnValue(CONFIG);
   await db.delete(budgets);
   await db.update(sources).set({ surgeUntil: null });
+  await db.update(projects).set({ xCapUsd: null, llmBudgetUsd: null });
+  mockConfirmAdminPassword.mockReset();
 });
 
 afterEach(() => {
@@ -148,13 +155,15 @@ describe('budgetData', () => {
 });
 
 describe('editCapAction', () => {
-  it('lowers this month’s cap without touching the env cap', async () => {
-    expect(await editCapAction(projectId, 'x', 4)).toEqual({ ok: true });
-    expect(await xRow()).toMatchObject({ capUsd: 10, capOverrideUsd: 4 });
-    expect((await budgetData(projectId, NOW)).cards[0]?.capUsd).toBe(4);
-  });
+  async function caps() {
+    const [row] = await db
+      .select({ x: projects.xCapUsd, llm: projects.llmBudgetUsd })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    return row;
+  }
 
-  it('changes only the override on a month that already has spend', async () => {
+  it('lowers the project cap without a password and leaves spend alone', async () => {
     await db.insert(budgets).values({
       projectId,
       provider: 'x',
@@ -162,34 +171,68 @@ describe('editCapAction', () => {
       capUsd: 10,
       spentUsd: 3.25,
     });
-    expect(await editCapAction(projectId, 'x', 6)).toEqual({ ok: true });
-    expect(await xRow()).toMatchObject({
-      capUsd: 10,
-      spentUsd: 3.25,
-      capOverrideUsd: 6,
-    });
+    expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
+    expect(await caps()).toEqual({ x: 4, llm: null });
+    expect(await xRow()).toMatchObject({ spentUsd: 3.25 });
+    expect((await budgetData(projectId, NOW)).cards[0]?.capUsd).toBe(4);
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
-  it('accepts exactly the env cap and refuses anything above it or below zero', async () => {
-    expect(await editCapAction(projectId, 'x', 10.01)).toEqual({ ok: false });
-    expect(await editCapAction(projectId, 'x', -1)).toEqual({ ok: false });
-    expect(await xRow()).toBeUndefined();
-    expect(await editCapAction(projectId, 'x', 10)).toEqual({ ok: true });
+  it('raises a cap above the env default only with the admin password', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await editCapAction(projectId, 'x', 25, null)).toBe('password');
+    expect(await editCapAction(projectId, 'x', 25, 'wrong')).toBe('password');
+    expect((await caps())?.x).toBeNull();
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await editCapAction(projectId, 'llm', 25, 'right')).toBe('ok');
+    expect(await caps()).toEqual({ x: null, llm: 25 });
+  });
+
+  it('treats going back up after lowering as a raise', async () => {
+    expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await editCapAction(projectId, 'x', 6, 'wrong')).toBe('password');
+    expect((await caps())?.x).toBe(4);
+  });
+
+  it('goes back to the env default, asking for the password only when that raises the cap', async () => {
+    expect(await editCapAction(projectId, 'x', 12, null)).toBe('password');
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await editCapAction(projectId, 'x', 12, 'right')).toBe('ok');
+    mockConfirmAdminPassword.mockReset();
+    expect(await editCapAction(projectId, 'x', null, null)).toBe('ok');
+    expect((await caps())?.x).toBeNull();
+    expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await editCapAction(projectId, 'x', null, 'wrong')).toBe('password');
+    expect((await caps())?.x).toBe(4);
+  });
+
+  it('pins a cap typed equal to the env default', async () => {
+    expect(await editCapAction(projectId, 'x', 10, null)).toBe('ok');
+    expect((await caps())?.x).toBe(10);
+    expect((await budgetData(projectId, NOW)).cards[0]?.custom).toBe(true);
+  });
+
+  it('refuses a negative or oversized amount', async () => {
+    expect(await editCapAction(projectId, 'x', -1, null)).toBe('invalid');
+    expect(await editCapAction(projectId, 'x', 1_000_000, 'x')).toBe('invalid');
+    expect((await caps())?.x).toBeNull();
   });
 
   it('writes nothing without a session', async () => {
     mockRequireSession.mockRejectedValue(new Error('NEXT_REDIRECT'));
-    await expect(editCapAction(projectId, 'x', 1)).rejects.toThrow(
+    await expect(editCapAction(projectId, 'x', 1, null)).rejects.toThrow(
       'NEXT_REDIRECT',
     );
-    expect(await xRow()).toBeUndefined();
+    expect((await caps())?.x).toBeNull();
   });
 
   it('refuses an unknown project or provider', async () => {
     expect(
-      await editCapAction('00000000-0000-4000-8000-000000000000', 'x', 1),
-    ).toEqual({ ok: false });
-    expect(await editCapAction(projectId, 'reddit', 1)).toEqual({ ok: false });
-    expect(await xRow()).toBeUndefined();
+      await editCapAction('00000000-0000-4000-8000-000000000000', 'x', 1, null),
+    ).toBe('invalid');
+    expect(await editCapAction(projectId, 'reddit', 1, null)).toBe('invalid');
+    expect((await caps())?.x).toBeNull();
   });
 });

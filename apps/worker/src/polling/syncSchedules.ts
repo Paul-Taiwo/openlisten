@@ -1,6 +1,6 @@
 import { schema, type Config, type Db } from '@openlisten/core';
 import type { Queue } from 'bullmq';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { MS_PER_MINUTE, SOURCE_SCHEDULER_PREFIX } from '../constants.ts';
 
@@ -11,9 +11,19 @@ export async function syncSchedules(
   now: Date,
 ): Promise<number> {
   const enabled = await db
-    .select()
+    .select({
+      id: schema.sources.id,
+      surgeUntil: schema.sources.surgeUntil,
+      pollIntervalMinutes: schema.sources.pollIntervalMinutes,
+    })
     .from(schema.sources)
-    .where(eq(schema.sources.enabled, true));
+    .innerJoin(
+      schema.projects,
+      eq(schema.projects.id, schema.sources.projectId),
+    )
+    .where(
+      and(eq(schema.sources.enabled, true), eq(schema.projects.draft, false)),
+    );
   const wanted = new Set<string>();
   for (const source of enabled) {
     const id = `${SOURCE_SCHEDULER_PREFIX}${source.id}`;

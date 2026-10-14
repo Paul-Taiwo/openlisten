@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  loadPacks,
   contentHash,
   createDb,
   createLogger,
@@ -25,7 +26,15 @@ import {
 } from '@openlisten/llm';
 import { Queue } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { classifyJob } from '../src/classify/classifyJob.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
@@ -43,6 +52,13 @@ beforeAll(async () => {
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
   alertsQueue = new Queue(`test-alerts-${randomUUID()}`, { connection: redis });
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -140,6 +156,45 @@ const mention = async (id: string) => {
 };
 
 describe('classifyJob', () => {
+  it('classifies with only the packs the project chose', async () => {
+    const [ng] = await loadPacks(['ng']);
+    if (ng === undefined) throw new Error('no ng pack');
+    const systems: string[] = [];
+    const { project, original, deps } = await setup(
+      fakeProvider((request) => {
+        systems.push(request.system);
+        return labelAll('complaint')(request);
+      }),
+    );
+    await classifyJob({ ...deps, packs: [ng] }, 'packs-off', {
+      projectId: project.id,
+      mentionIds: [original],
+    });
+    expect(systems.join('\n')).not.toContain('double_debit');
+  });
+
+  it('leaves mentions of a draft project for later without calling the AI', async () => {
+    const calls: string[] = [];
+    const { project, original, deps } = await setup(
+      fakeProvider((request) => {
+        calls.push(request.prompt);
+        return labelAll('complaint')(request);
+      }),
+    );
+    await db
+      .update(schema.projects)
+      .set({ draft: true })
+      .where(eq(schema.projects.id, project.id));
+    expect(
+      await classifyJob(deps, 'draft-batch', {
+        projectId: project.id,
+        mentionIds: [original],
+      }),
+    ).toEqual({ classified: 0, unclassified: 0, alerted: 0 });
+    expect(calls).toEqual([]);
+    expect((await mention(original))?.classifiedAt).toBeNull();
+  });
+
   it('labels the original and its duplicates, records spend and queues alerts', async () => {
     const { project, original, copy, deps } = await setup(
       fakeProvider(labelAll('complaint')),
@@ -165,7 +220,7 @@ describe('classifyJob', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeCloseTo(0.007, 6);
     expect((await alertedIds(project.id)).sort()).toEqual(
       [original, copy].sort(),
@@ -225,7 +280,7 @@ describe('classifyJob', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeGreaterThan(0);
   });
 
@@ -456,7 +511,7 @@ describe('classifyJob alongside polling', () => {
             new Date(),
             config.LLM_MONTHLY_BUDGET_USD,
           )
-        )?.spentUsd,
+        ).spentUsd,
       ).toBe(0);
     },
   );
@@ -486,7 +541,7 @@ describe('classifyJob alongside polling', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeGreaterThan(0);
   });
 });
@@ -592,7 +647,7 @@ describe('classifyJob with Jev', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeCloseTo(0.007 + 2 * 0.000042, 6);
   });
 
@@ -625,7 +680,7 @@ describe('classifyJob with Jev', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeCloseTo(0.000042, 9);
   });
 
@@ -659,7 +714,7 @@ describe('classifyJob with Jev', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBe(0);
   });
 
@@ -701,7 +756,7 @@ describe('classifyJob with Jev', () => {
           new Date(),
           config.LLM_MONTHLY_BUDGET_USD,
         )
-      )?.spentUsd,
+      ).spentUsd,
     ).toBeGreaterThan(0.000042);
   });
 });

@@ -6,7 +6,13 @@ import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, useTransition } from 'react';
 
 import { editCapAction } from '../../lib/budget/editCapAction.ts';
-import { BUDGET_NAMES } from '../../lib/constants.ts';
+import {
+  BUDGET_NAMES,
+  CHECKBOX_CLASS,
+  LOGIN_WINDOW_MINUTES,
+  USD_COLUMN_MAX,
+} from '../../lib/constants.ts';
+import type { CapEditProblem } from '../../lib/types.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
@@ -26,26 +32,34 @@ export function EditCapDialog({
   provider,
   capUsd,
   envCapUsd,
+  custom,
   spentUsd,
 }: {
   projectId: string;
   provider: BudgetProvider;
   capUsd: number;
   envCapUsd: number;
+  custom: boolean;
   spentUsd: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState(String(capUsd));
-  const [problem, setProblem] = useState<'invalid' | 'unsaved' | null>(null);
+  const [password, setPassword] = useState('');
+  const [useDefault, setUseDefault] = useState(false);
+  const [problem, setProblem] = useState<CapEditProblem | null>(null);
   const [pending, startTransition] = useTransition();
   const name = BUDGET_NAMES[provider];
   const fieldId = `cap-${provider}`;
+  const target = useDefault ? envCapUsd : Number(value);
+  const raising = target > capUsd || problem === 'password';
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
         setValue(String(capUsd));
+        setPassword('');
+        setUseDefault(false);
         setProblem(null);
         setOpen(next);
       }}
@@ -68,17 +82,14 @@ export function EditCapDialog({
             onSubmit={(event) => {
               event.preventDefault();
               startTransition(async () => {
-                const result = await editCapAction(
+                const outcome = await editCapAction(
                   projectId,
                   provider,
-                  Number(value),
-                ).catch(() => null);
-                if (result === null) {
-                  setProblem('unsaved');
-                  return;
-                }
-                if (!result.ok) {
-                  setProblem('invalid');
+                  useDefault ? null : Number(value),
+                  raising ? password : null,
+                ).catch(() => 'unsaved' as const);
+                if (outcome !== 'ok') {
+                  setProblem(outcome);
                   return;
                 }
                 setOpen(false);
@@ -110,9 +121,10 @@ export function EditCapDialog({
                 type="number"
                 inputMode="decimal"
                 min="0"
-                max={envCapUsd}
+                max={USD_COLUMN_MAX}
                 step="0.01"
                 required
+                disabled={useDefault}
                 value={value}
                 aria-invalid={problem === 'invalid'}
                 onChange={(event) => {
@@ -124,12 +136,57 @@ export function EditCapDialog({
                 id={`${fieldId}-help`}
                 className="mt-1 text-xs text-muted-foreground"
               >
-                USD, up to {formatCents(envCapUsd)} set in .env. Lowering below
+                USD. Now {formatCents(capUsd)},{' '}
+                {custom ? 'custom' : 'the .env default'}. Lowering below
                 recorded spend pauses paid requests immediately.
               </p>
+              {custom ? (
+                <label className="mt-1 flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={useDefault}
+                    onChange={(event) => {
+                      setUseDefault(event.target.checked);
+                    }}
+                    className={CHECKBOX_CLASS}
+                  />
+                  Use the .env default ({formatCents(envCapUsd)})
+                </label>
+              ) : null}
               {problem === 'invalid' ? (
                 <p role="alert" className="text-xs text-danger">
-                  Enter an amount from $0 to {formatCents(envCapUsd)}.
+                  Enter an amount from $0 to {formatCents(USD_COLUMN_MAX)}.
+                </p>
+              ) : null}
+              {raising ? (
+                <div className="mt-3 grid gap-[7px]">
+                  <Label
+                    htmlFor={`${fieldId}-password`}
+                    className="leading-normal font-medium"
+                  >
+                    Admin password
+                  </Label>
+                  <Input
+                    id={`${fieldId}-password`}
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    aria-invalid={problem === 'password'}
+                    onChange={(event) => {
+                      setPassword(event.target.value);
+                    }}
+                    className="h-[37.5px] bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Raising a cap needs the admin password.
+                  </p>
+                </div>
+              ) : null}
+              {problem === 'password' ? (
+                <p role="alert" className="text-xs text-danger">
+                  That password is wrong, or there were too many attempts. Wait{' '}
+                  {String(LOGIN_WINDOW_MINUTES)} minutes and try again.
                 </p>
               ) : null}
               {problem === 'unsaved' ? (

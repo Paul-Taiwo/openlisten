@@ -56,37 +56,39 @@ async function guardFor(capUsd: number, clock: () => Date = () => now) {
   return { projectId, guard };
 }
 
-describe('edited caps', () => {
-  async function override(projectId: string, capOverrideUsd: number) {
+describe('project caps', () => {
+  it('fails loudly for a project that does not exist', async () => {
+    await expect(getSpend(db, randomUUID(), 'x', now, 1)).rejects.toThrow(
+      'is missing',
+    );
+  });
+
+  async function setCap(projectId: string, xCapUsd: number | null) {
     await db
-      .update(budgets)
-      .set({ capOverrideUsd })
-      .where(eq(budgets.projectId, projectId));
+      .update(projects)
+      .set({ xCapUsd })
+      .where(eq(projects.id, projectId));
   }
 
-  it('enforces an edited cap over the env cap', async () => {
+  it('enforces a lower project cap over the env default', async () => {
     const { projectId, guard } = await guardFor(1);
-    await (await guard.reserve(0.1)).release();
-    await override(projectId, 0.25);
+    await setCap(projectId, 0.25);
     await expect(guard.reserve(0.3)).rejects.toBeInstanceOf(
       BudgetExceededError,
     );
     await expect(guard.reserve(0.25)).resolves.toBeDefined();
   });
 
-  it('never lets an edited cap rise above the env cap', async () => {
+  it('lets a project cap go above the env default', async () => {
     const { projectId, guard } = await guardFor(1);
-    await (await guard.reserve(0.1)).release();
-    await override(projectId, 3);
-    await expect(guard.reserve(1.5)).rejects.toBeInstanceOf(
-      BudgetExceededError,
-    );
+    await setCap(projectId, 3);
+    await expect(guard.reserve(1.5)).resolves.toBeDefined();
     expect(await getSpend(db, projectId, 'x', now, 1)).toMatchObject({
-      capUsd: 1,
+      capUsd: 3,
     });
   });
 
-  it('follows the env cap when nothing was edited', async () => {
+  it('follows the env default when the project has no cap', async () => {
     const { projectId, guard } = await guardFor(1);
     await (await guard.reserve(0.1)).release();
     const lowered = createBudgetGuard({
@@ -101,22 +103,22 @@ describe('edited caps', () => {
     await expect(lowered.reserve(0.3)).rejects.toBeInstanceOf(
       BudgetExceededError,
     );
-  });
-
-  it('reports a lowered env cap before the next reservation', async () => {
-    const { projectId, guard } = await guardFor(1);
-    await (await guard.reserve(0.1)).release();
     expect(await getSpend(db, projectId, 'x', now, 0.5)).toMatchObject({
       capUsd: 0.5,
     });
   });
 
-  it('reports the edited cap in getSpend', async () => {
-    const { projectId, guard } = await guardFor(1);
-    await (await guard.reserve(0.1)).release();
-    await override(projectId, 0.4);
+  it('keeps project caps per provider', async () => {
+    const { projectId } = await guardFor(1);
+    await db
+      .update(projects)
+      .set({ llmBudgetUsd: 7 })
+      .where(eq(projects.id, projectId));
     expect(await getSpend(db, projectId, 'x', now, 1)).toMatchObject({
-      capUsd: 0.4,
+      capUsd: 1,
+    });
+    expect(await getSpend(db, projectId, 'llm', now, 1)).toMatchObject({
+      capUsd: 7,
     });
   });
 });
@@ -151,9 +153,9 @@ describe('budget guard', () => {
 
     await expect(guard.reserve(0.65)).resolves.toBeDefined();
     const spend = await getSpend(db, projectId, 'x', now, 1);
-    expect(spend?.spentUsd).toBeCloseTo(0.35, 6);
-    expect(spend?.perQuery.brand).toBeCloseTo(0.3, 6);
-    expect(spend?.perQuery.competitors).toBeCloseTo(0.05, 6);
+    expect(spend.spentUsd).toBeCloseTo(0.35, 6);
+    expect(spend.perQuery.brand).toBeCloseTo(0.3, 6);
+    expect(spend.perQuery.competitors).toBeCloseTo(0.05, 6);
   });
 
   it('warns from 80% and reports exhaustion at 100%', async () => {
@@ -216,7 +218,7 @@ describe('budget guard safety', () => {
     await expect(reservation.settle(-1, 'q')).rejects.toBeInstanceOf(
       RangeError,
     );
-    expect((await getSpend(db, projectId, 'x', now, 1))?.spentUsd).toBeCloseTo(
+    expect((await getSpend(db, projectId, 'x', now, 1)).spentUsd).toBeCloseTo(
       0.2,
       6,
     );
@@ -233,7 +235,7 @@ describe('budget guard precision and lifecycle', () => {
     await expect(guard.reserve(0.0000004)).rejects.toBeInstanceOf(
       BudgetExceededError,
     );
-    expect((await getSpend(db, projectId, 'x', now, 1))?.spentUsd).toBeCloseTo(
+    expect((await getSpend(db, projectId, 'x', now, 1)).spentUsd).toBeCloseTo(
       0.000003,
       6,
     );
@@ -270,14 +272,14 @@ describe('budget guard precision and lifecycle', () => {
     await expect(guard.reserve(0.6)).rejects.toBeInstanceOf(
       BudgetExceededError,
     );
-    expect((await getSpend(db, projectId, 'x', now, 1))?.spentUsd).toBe(0);
+    expect((await getSpend(db, projectId, 'x', now, 1)).spentUsd).toBe(0);
     await reservation.settle(0.5, 'q');
   });
 
   it('validates a reservation before writing the budget row', async () => {
     const { projectId, guard } = await guardFor(1);
     await expect(guard.reserve(-1)).rejects.toBeInstanceOf(RangeError);
-    expect(await getSpend(db, projectId, 'x', now, 1)).toBeNull();
+    expect((await getSpend(db, projectId, 'x', now, 1)).recorded).toBe(false);
   });
 
   it('settles into the month it reserved in', async () => {
@@ -288,9 +290,9 @@ describe('budget guard precision and lifecycle', () => {
     await reservation.settle(0.2, 'q');
     expect(
       (await getSpend(db, projectId, 'x', new Date('2026-10-31T12:00:00Z'), 1))
-        ?.spentUsd,
+        .spentUsd,
     ).toBeCloseTo(0.2, 6);
-    expect(await getSpend(db, projectId, 'x', clock, 1)).toBeNull();
+    expect((await getSpend(db, projectId, 'x', clock, 1)).recorded).toBe(false);
   });
 
   it('keeps the hold when settlement cannot be recorded', async () => {
@@ -321,10 +323,17 @@ describe('getSpend', () => {
     const { projectId, guard } = await guardFor(100);
     await (await guard.reserve(3)).settle(3, 'q');
     const spend = await getSpend(db, projectId, 'x', now, 1);
-    expect(spend?.projectedUsd).toBeCloseTo(9.3, 6);
+    expect(spend.projectedUsd).toBeCloseTo(9.3, 6);
   });
 
-  it('returns null when nothing has been spent this month', async () => {
-    expect(await getSpend(db, randomUUID(), 'x', now, 1)).toBeNull();
+  it('reports the cap and nothing recorded before the first spend this month', async () => {
+    const { projectId } = await guardFor(1);
+    expect(await getSpend(db, projectId, 'x', now, 1)).toEqual({
+      capUsd: 1,
+      spentUsd: 0,
+      perQuery: {},
+      projectedUsd: 0,
+      recorded: false,
+    });
   });
 });

@@ -119,3 +119,4 @@ export const KEYWORD_GROUPS = [
 export const ISO_DATE_LOCALE = 'en-CA';
 export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;
+export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;

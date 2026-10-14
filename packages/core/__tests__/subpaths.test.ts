@@ -12,6 +12,7 @@ describe('public subpaths', () => {
         'DEFAULT_PACKS_DIR',
         'loadPacks',
         'packCodes',
+        'projectPacks',
         'regionPackSchema',
         'xHandleSchema',
       ],

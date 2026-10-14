@@ -7,6 +7,7 @@ import {
   PLACEHOLDER_PASSWORD,
   SESSION_SECRET_MIN_LENGTH,
   BUDGET_PROVIDERS,
+  USD_COLUMN_MAX,
   HANDLE_PREFIX,
   KEYWORD_CHOICES_MAX,
   KEYWORD_POSITION_MAX,
@@ -82,7 +83,8 @@ export const sourceTypeSchema = z.enum(SOURCE_TYPES);
 
 export const capEditSchema = z.object({
   provider: z.enum(BUDGET_PROVIDERS),
-  capUsd: z.number().nonnegative(),
+  capUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
+  password: z.string().min(1).nullable(),
 });
 
 export const briefParamsSchema = z.object({

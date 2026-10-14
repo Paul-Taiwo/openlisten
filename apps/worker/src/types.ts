@@ -109,7 +109,7 @@ export interface PendingMention {
 export interface ClassifyContext {
   deps: ClassifyDeps;
   jobId: string;
-  project: { id: string; name: string; description: string };
+  project: { id: string; name: string; description: string; packs: string[] };
   budget: BudgetGuard;
   hashOf: Map<string, string>;
   now: () => Date;

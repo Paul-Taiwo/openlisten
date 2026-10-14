@@ -1,4 +1,4 @@
-import { schema } from '@openlisten/core';
+import { projectPacks, schema } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
 import type { SpikeCheckOutcome, SpikeDeps } from '../types.ts';
@@ -8,7 +8,6 @@ import { spikeSettings } from './spikeSettings.ts';
 
 export async function checkSpikes(deps: SpikeDeps): Promise<SpikeCheckOutcome> {
   const now = deps.now();
-  const settings = spikeSettings(deps.packs, deps.config);
   const outcome: SpikeCheckOutcome = { detected: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;
   for (const project of await deps.db
@@ -16,6 +15,10 @@ export async function checkSpikes(deps: SpikeDeps): Promise<SpikeCheckOutcome> {
     .from(schema.projects)
     .where(eq(schema.projects.draft, false))) {
     try {
+      const settings = spikeSettings(
+        projectPacks(deps.packs, project),
+        deps.config,
+      );
       if (await detectSpike(deps, project, settings, now))
         outcome.detected += 1;
       const delivered = await deliverSpikes(deps, project.id, now);

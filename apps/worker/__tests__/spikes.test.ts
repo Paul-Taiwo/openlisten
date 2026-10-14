@@ -84,11 +84,16 @@ function deps(outputs: OutputClient): SpikeDeps {
   };
 }
 
-async function project(founderHandles: string[] = []) {
+async function project(founderHandles: string[] = [], packs: string[] = []) {
   await db.delete(schema.projects);
   const [row] = await db
     .insert(schema.projects)
-    .values({ name: 'Zuripay', description: 'payments app', founderHandles })
+    .values({
+      name: 'Zuripay',
+      description: 'payments app',
+      founderHandles,
+      packs,
+    })
     .returning();
   if (!row) throw new Error('no project');
   const mentions = async (
@@ -333,6 +338,30 @@ describe('spike edges', () => {
     });
   });
 
+  it('ignores an installed pack the project did not choose', async () => {
+    const [ng] = await loadPacks(['ng']);
+    if (ng === undefined) throw new Error('no ng pack');
+    const zuripay = await project();
+    await zuripay.mentions(2, (index) => minutesAgo(index));
+    await zuripay.mentions(1, () => minutesAgo(30), { author: 'third' });
+    const { outputs } = fakeOutputs();
+    expect(
+      await checkSpikes({
+        ...deps(outputs),
+        packs: [
+          {
+            ...ng,
+            spike_alerts: {
+              ...ng.spike_alerts,
+              min_mentions: 3,
+              baseline_days: 1,
+            },
+          },
+        ],
+      }),
+    ).toMatchObject({ detected: 0 });
+  });
+
   it('takes thresholds from the first pack and founders from every pack', async () => {
     const [ng] = await loadPacks(['ng']);
     if (ng === undefined) throw new Error('no ng pack');
@@ -351,7 +380,7 @@ describe('spike edges', () => {
         founders: [{ brand: 'Zuripay', handle: 'zuriboss' }],
       },
     };
-    const zuripay = await project();
+    const zuripay = await project([], ['ng']);
     await zuripay.mentions(2, (index) => minutesAgo(index), {
       text: 'refund @ZuriBoss',
     });

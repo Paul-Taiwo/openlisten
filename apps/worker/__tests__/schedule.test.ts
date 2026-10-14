@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import {
   createDb,
+  createLogger,
+  loadPacks,
   createRedis,
   loadConfig,
   runMigrations,
@@ -12,8 +14,18 @@ import {
 import { createTestDatabase } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
+import { findProjects } from '../src/projects/findProjects.ts';
+import { warnUnavailablePacks } from '../src/packs/warnUnavailablePacks.ts';
 import { syncSchedules } from '../src/polling/syncSchedules.ts';
 
 const config = loadConfig();
@@ -30,6 +42,10 @@ beforeAll(async () => {
   queue = new Queue(`test-poll-${randomUUID()}`, { connection: redis });
 });
 
+afterEach(async () => {
+  await db.delete(schema.projects);
+});
+
 afterAll(async () => {
   await queue.obliterate({ force: true });
   await queue.close();
@@ -38,7 +54,44 @@ afterAll(async () => {
   await testDb.drop();
 });
 
+describe('warnUnavailablePacks', () => {
+  it('warns once per live project whose chosen pack is not installed', async () => {
+    const [project] = await db
+      .insert(schema.projects)
+      .values({ name: 'packs', description: 'd', packs: ['ng', 'ke'] })
+      .returning();
+    if (!project) throw new Error('no project');
+    const logger = createLogger({ name: 'test', level: 'silent' });
+    const warn = vi.spyOn(logger, 'warn');
+    const [ng] = await loadPacks(['ng']);
+    if (ng === undefined) throw new Error('no ng pack');
+    expect(await warnUnavailablePacks(db, [ng], logger)).toBe(1);
+    expect(warn).toHaveBeenCalledOnce();
+    expect(warn.mock.calls[0]?.[0]).toEqual({
+      projectId: project.id,
+      unavailable: ['ke'],
+    });
+  });
+});
+
 describe('syncSchedules', () => {
+  it('schedules nothing for a project whose setup is a draft', async () => {
+    const [draft] = await db
+      .insert(schema.projects)
+      .values({ name: 'draft', description: 'd', draft: true })
+      .returning();
+    if (!draft) throw new Error('no project');
+    const [source] = await db
+      .insert(schema.sources)
+      .values({ projectId: draft.id, type: 'hn', pollIntervalMinutes: 30 })
+      .returning();
+    if (!source) throw new Error('no source');
+    await syncSchedules(db, queue, config, now);
+    const keys = (await queue.getJobSchedulers()).map((s) => s.key);
+    expect(keys).not.toContain(`source:${source.id}`);
+    expect(await findProjects(db, 'draft')).toEqual([]);
+  });
+
   it('keeps one scheduler per enabled source across restarts', async () => {
     const [project] = await db
       .insert(schema.projects)

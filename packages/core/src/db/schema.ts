@@ -39,6 +39,8 @@ export const projects = pgTable(
     negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
     founderHandles: jsonb().$type<string[]>().notNull().default([]),
     draft: boolean().notNull().default(false),
+    xCapUsd: usd(),
+    llmBudgetUsd: usd(),
   },
   (t) => [
     uniqueIndex('projects_one_draft')
@@ -192,7 +194,6 @@ export const budgets = pgTable(
     provider: text().$type<'x' | 'llm'>().notNull(),
     month: text().notNull(),
     capUsd: usd().notNull(),
-    capOverrideUsd: usd(),
     spentUsd: usd().notNull().default(0),
     perQuery: jsonb().$type<Record<string, number>>().notNull().default({}),
   },

@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { CORE_LABELS } from '../src/constants.ts';
 import { loadPacks } from '../src/packs/loadPacks.ts';
 import { packCodes } from '../src/packs/packCodes.ts';
+import { projectPacks } from '../src/packs/projectPacks.ts';
 import { regionPackSchema } from '../src/schemas.ts';
 import type { RegionPack } from '../src/types.ts';
 
@@ -177,5 +178,16 @@ describe('region packs', () => {
         await rm(external, { recursive: true, force: true });
       }
     });
+  });
+});
+
+describe('projectPacks', () => {
+  it('keeps only the installed packs a project chose, and none for a global project', () => {
+    const installed = [{ id: 'ng' }, { id: 'ke' }];
+    expect(projectPacks(installed, { packs: ['ke', 'zz', 'ng'] })).toEqual([
+      { id: 'ke' },
+      { id: 'ng' },
+    ]);
+    expect(projectPacks(installed, { packs: [] })).toEqual([]);
   });
 });

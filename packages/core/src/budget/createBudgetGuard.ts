@@ -9,10 +9,10 @@ import {
   RESERVE_SCRIPT,
 } from '../constants.ts';
 import { counterKey } from './counterKey.ts';
-import { effectiveCap } from './effectiveCap.ts';
 import { budgets } from '../db/schema.ts';
 import { microsUp } from './microsUp.ts';
 import { nanos } from './nanos.ts';
+import { projectCap } from './projectCap.ts';
 import type {
   BudgetGuard,
   BudgetGuardOptions,
@@ -41,16 +41,14 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
       const worstMicros = microsUp(worstCaseUsd);
       const month = budgetMonth(now());
       const key = counterKey(projectId, provider, month);
-      const [stored] = await db
+      const cap = await projectCap(db, projectId, provider, capUsd);
+      await db
         .insert(budgets)
-        .values({ projectId, provider, month, capUsd })
+        .values({ projectId, provider, month, capUsd: cap })
         .onConflictDoUpdate({
           target: [budgets.projectId, budgets.provider, budgets.month],
-          set: { capUsd },
-        })
-        .returning({ capOverrideUsd: budgets.capOverrideUsd });
-      if (stored === undefined) throw new Error('Budget row was not saved');
-      const cap = effectiveCap(capUsd, stored.capOverrideUsd);
+          set: { capUsd: cap },
+        });
       if ((await redis.exists(key)) === 0) {
         const row = await budgetRow(db, projectId, provider, month);
         await redis.set(
@@ -96,16 +94,12 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
                 eq(budgets.month, month),
               ),
             )
-            .returning({
-              spentUsd: budgets.spentUsd,
-              capUsd: budgets.capUsd,
-              capOverrideUsd: budgets.capOverrideUsd,
-            });
+            .returning({ spentUsd: budgets.spentUsd });
           if (!row) throw new Error('Budget row disappeared during a request');
           await redis.incrby(key, actualMicros - worstMicros);
           return status(
             row.spentUsd,
-            effectiveCap(row.capUsd, row.capOverrideUsd),
+            await projectCap(db, projectId, provider, capUsd),
           );
         },
         async release() {

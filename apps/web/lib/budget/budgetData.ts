@@ -13,7 +13,7 @@ import { serverDb } from '../server/serverDb.ts';
 import type { BudgetData } from '../types.ts';
 import { envCap } from './envCap.ts';
 
-const { sources } = schema;
+const { projects, sources } = schema;
 
 export async function budgetData(
   projectId: string,
@@ -21,7 +21,7 @@ export async function budgetData(
 ): Promise<BudgetData> {
   const db = serverDb();
   const config = serverConfig();
-  const [spends, xSources] = await Promise.all([
+  const [spends, xSources, [caps]] = await Promise.all([
     Promise.all(
       BUDGET_PROVIDERS.map(async (provider) => ({
         provider,
@@ -47,16 +47,20 @@ export async function budgetData(
           eq(sources.enabled, true),
         ),
       ),
+    db
+      .select({ x: projects.xCapUsd, llm: projects.llmBudgetUsd })
+      .from(projects)
+      .where(eq(projects.id, projectId)),
   ]);
   const cards = spends.map(({ provider, spend }) => {
-    const spentUsd = spend === null ? 0 : spend.spentUsd;
-    const capUsd = spend === null ? envCap(provider, config) : spend.capUsd;
+    const { spentUsd, capUsd } = spend;
     return {
       provider,
       spentUsd,
       capUsd,
       envCapUsd: envCap(provider, config),
-      projectedUsd: spend === null ? 0 : spend.projectedUsd,
+      custom: (caps?.[provider] ?? null) !== null,
+      projectedUsd: spend.projectedUsd,
       warning:
         spentUsd * PERCENT_FULL >= capUsd * config.BUDGET_WARNING_PERCENT,
       exhausted: spentUsd >= capUsd,
@@ -65,9 +69,7 @@ export async function budgetData(
   });
   const queries = spends
     .filter(({ provider }) => provider === 'x')
-    .flatMap(({ spend }) =>
-      spend === null ? [] : Object.entries(spend.perQuery),
-    )
+    .flatMap(({ spend }) => Object.entries(spend.perQuery))
     .map(([query, spentUsd]) => ({
       query,
       spentUsd,
@@ -82,7 +84,7 @@ export async function budgetData(
   return {
     cards,
     queries,
-    recorded: spends.some(({ spend }) => spend !== null),
+    recorded: spends.some(({ spend }) => spend.recorded),
     pollIntervalMinutes: intervals.length === 0 ? null : Math.min(...intervals),
   };
 }

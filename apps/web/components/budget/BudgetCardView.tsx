@@ -74,6 +74,7 @@ export function BudgetCardView({
           provider={card.provider}
           capUsd={card.capUsd}
           envCapUsd={card.envCapUsd}
+          custom={card.custom}
           spentUsd={card.spentUsd}
         />
       </div>

@@ -18,6 +18,7 @@ export {
   GITHUB_MAX_SEARCH_RESULTS,
   GITHUB_MIN_BACKOFF_MS,
   HN_MAX_HITS_PER_PAGE,
+  CAP_COLUMNS,
   KEYWORD_GROUPS,
   LLM_EFFORTS,
   LLM_PROVIDERS,
@@ -49,6 +50,7 @@ export { createBudgetGuard } from './budget/createBudgetGuard.ts';
 export { getSpend } from './budget/getSpend.ts';
 export { monthProjection } from './budget/monthProjection.ts';
 export { nextMonthStart } from './budget/nextMonthStart.ts';
+export { projectCap } from './budget/projectCap.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';
@@ -61,6 +63,7 @@ export {
 } from './schemas.ts';
 export { loadPacks } from './packs/loadPacks.ts';
 export { packCodes } from './packs/packCodes.ts';
+export { projectPacks } from './packs/projectPacks.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
   BudgetGuard,

@@ -1,42 +1,49 @@
 'use server';
 
-import { budgetMonth, schema } from '@openlisten/core';
+import { CAP_COLUMNS, schema } from '@openlisten/core';
+import { eq } from 'drizzle-orm';
 
+import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import { projectById } from '../projects/projectById.ts';
 import { capEditSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import type { ActionResult } from '../types.ts';
+import type { CapEditOutcome } from '../types.ts';
 import { envCap } from './envCap.ts';
 
-const { budgets } = schema;
+const { projects } = schema;
 
 export async function editCapAction(
   projectId: string,
   provider: string,
-  capUsd: number,
-): Promise<ActionResult> {
+  capUsd: number | null,
+  password: string | null,
+): Promise<CapEditOutcome> {
   await requireSession();
-  const edit = capEditSchema.safeParse({ provider, capUsd });
+  const edit = capEditSchema.safeParse({ provider, capUsd, password });
   const choice = await projectById(projectId);
-  if (!edit.success || choice === null) return { ok: false };
-  const { current } = choice;
-  if (current === null) return { ok: false };
-  const ceiling = envCap(edit.data.provider, serverConfig());
-  if (edit.data.capUsd > ceiling) return { ok: false };
-  await serverDb()
-    .insert(budgets)
-    .values({
-      projectId: current.id,
-      provider: edit.data.provider,
-      month: budgetMonth(new Date()),
-      capUsd: ceiling,
-      capOverrideUsd: edit.data.capUsd,
-    })
-    .onConflictDoUpdate({
-      target: [budgets.projectId, budgets.provider, budgets.month],
-      set: { capOverrideUsd: edit.data.capUsd },
-    });
-  return { ok: true };
+  const current = choice?.current ?? null;
+  if (!edit.success || current === null) return 'invalid';
+  const { data } = edit;
+  return serverDb().transaction(async (tx) => {
+    const column = CAP_COLUMNS[data.provider];
+    const [row] = await tx
+      .select({ cap: projects[column] })
+      .from(projects)
+      .where(eq(projects.id, current.id))
+      .for('update');
+    if (row === undefined) return 'invalid';
+    const defaultCap = envCap(data.provider, serverConfig());
+    if (
+      (data.capUsd ?? defaultCap) > (row.cap ?? defaultCap) &&
+      (data.password === null || !(await confirmAdminPassword(data.password)))
+    )
+      return 'password';
+    await tx
+      .update(projects)
+      .set({ [column]: data.capUsd })
+      .where(eq(projects.id, current.id));
+    return 'ok';
+  });
 }

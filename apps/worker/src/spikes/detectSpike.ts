@@ -1,4 +1,4 @@
-import { schema, type Project } from '@openlisten/core';
+import { projectPacks, schema, type Project } from '@openlisten/core';
 import type { SpikeAlert } from '@openlisten/outputs';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 
@@ -30,7 +30,7 @@ export async function detectSpike(
       tx,
       project.id,
       settings,
-      founderHandles(project.founderHandles, deps.packs),
+      founderHandles(project.founderHandles, projectPacks(deps.packs, project)),
       now,
     );
     if (!measure.triggered) return false;

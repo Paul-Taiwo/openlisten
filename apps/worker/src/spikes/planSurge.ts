@@ -49,10 +49,7 @@ export async function planSurge(
     now,
     config.X_MONTHLY_CAP_USD,
   );
-  const remainingBudgetUsd =
-    spend === null
-      ? config.X_MONTHLY_CAP_USD
-      : Math.max(0, spend.capUsd - spend.spentUsd);
+  const remainingBudgetUsd = Math.max(0, spend.capUsd - spend.spentUsd);
   let fitted = settings.surgeHours;
   if (remainingBudgetUsd === 0) fitted = 0;
   else if (projectedCostUsd > remainingBudgetUsd) {
