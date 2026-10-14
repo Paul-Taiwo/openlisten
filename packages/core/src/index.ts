@@ -2,6 +2,8 @@ export { createDb } from './db/createDb.ts';
 export { runMigrations } from './db/runMigrations.ts';
 export * as schema from './db/schema.ts';
 export { loadConfig } from './config/loadConfig.ts';
+export { decryptSecret } from './crypto/decryptSecret.ts';
+export { encryptSecret } from './crypto/encryptSecret.ts';
 export { createQueues } from './queues/createQueues.ts';
 export { createRedis } from './queues/createRedis.ts';
 export { rawMentionSchema, httpsOriginSchema } from './schemas.ts';
@@ -9,6 +11,7 @@ export {
   BLUESKY_MAX_PAGE_SIZE,
   CORE_LABELS,
   DEFAULT_PACKS_DIR,
+  DELIVERY_STATUSES,
   GITHUB_MAX_PAGE_SIZE,
   GITHUB_MAX_SEARCH_RESULTS,
   GITHUB_MIN_BACKOFF_MS,
@@ -38,7 +41,11 @@ export { getSpend } from './budget/getSpend.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { createLogger } from './logger/createLogger.ts';
-export { regionPackSchema, xHandleSchema } from './schemas.ts';
+export {
+  regionPackSchema,
+  routeMatchSchema,
+  xHandleSchema,
+} from './schemas.ts';
 export { loadPacks } from './packs/loadPacks.ts';
 export { packCodes } from './packs/packCodes.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
@@ -50,6 +57,7 @@ export type {
   Config,
   CoreLabel,
   Db,
+  DeliveryStatus,
   HandleCheckOptions,
   HandleCheckResult,
   LlmEffort,
@@ -63,6 +71,8 @@ export type {
   QueueName,
   RawMention,
   RegionPack,
+  Route,
+  RouteMatch,
   Sentiment,
   Source,
   Spend,

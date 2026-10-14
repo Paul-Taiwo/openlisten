@@ -9,16 +9,18 @@ import {
   runMigrations,
 } from '@openlisten/core';
 import { resolveJev, resolveLlm } from '@openlisten/llm';
+import { createLinearIssue, sendDigest } from '@openlisten/outputs';
 import { Worker } from 'bullmq';
 import { z } from 'zod';
 
+import { alertsJob } from './alerts/alertsJob.ts';
 import { classifyJob } from './classify/classifyJob.ts';
 import { MS_PER_SECOND, SYNC_SCHEDULER_ID } from './constants.ts';
 import { createPollers } from './polling/createPollers.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
-import { classifyJobSchema, pollJobSchema } from './schemas.ts';
+import { mentionBatchJobSchema, pollJobSchema } from './schemas.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
 
 const config = (() => {
@@ -106,7 +108,7 @@ const classifyWorker =
               logger: logger.child({ module: 'classify' }),
             },
             z.string().min(1).parse(job.id),
-            classifyJobSchema.parse(job.data),
+            mentionBatchJobSchema.parse(job.data),
           ),
         { connection: redis, concurrency: config.CLASSIFY_CONCURRENCY },
       );
@@ -133,6 +135,33 @@ if (classifyWorker !== null) {
   });
 }
 
+const alertsWorker = new Worker(
+  queues.alerts.name,
+  async (job) =>
+    alertsJob(
+      {
+        db,
+        outputs: { sendDigest, createLinearIssue },
+        config,
+        logger: logger.child({ module: 'alerts' }),
+      },
+      mentionBatchJobSchema.parse(job.data),
+    ),
+  { connection: redis },
+);
+alertsWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Alerts job failed');
+});
+alertsWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Alerts worker error');
+});
+logger.info(
+  { encryption: config.ENCRYPTION_KEY === undefined ? 'off' : 'on' },
+  config.ENCRYPTION_KEY === undefined
+    ? 'Alerts on, but routes are skipped until ENCRYPTION_KEY is set'
+    : 'Alerts on',
+);
+
 const scheduled = await syncSchedules(db, pollQueue, config);
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
@@ -145,6 +174,7 @@ const shutdown = async () => {
   logger.info('Shutting down');
   await pollWorker.close();
   await classifyWorker?.close();
+  await alertsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();
   await db.$client.end();

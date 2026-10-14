@@ -2,8 +2,10 @@ import type {
   BudgetGuard,
   Config,
   Db,
+  DeliveryStatus,
   Logger,
   Project,
+  Route,
   Source,
 } from '@openlisten/core';
 import type {
@@ -12,6 +14,17 @@ import type {
   JevSetup,
   LlmSetup,
 } from '@openlisten/llm';
+import type {
+  AlertMention,
+  AlertProject,
+  Digest,
+  DigestOutputConfig,
+  LinearIssueRequest,
+  LinearIssueResult,
+  LinearOutputConfig,
+  OutputConfig,
+  OutputOptions,
+} from '@openlisten/outputs';
 import type { FetchResult } from '@openlisten/sources';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
@@ -98,4 +111,53 @@ export interface GroupOutcome {
   failed: string[];
   labels: Map<string, Classification>;
   failure: Error | null;
+}
+
+export interface OutputClient {
+  sendDigest(
+    output: DigestOutputConfig,
+    digest: Digest,
+    options: OutputOptions,
+  ): Promise<void>;
+  createLinearIssue(
+    output: LinearOutputConfig,
+    request: LinearIssueRequest,
+    options: OutputOptions,
+  ): Promise<LinearIssueResult>;
+}
+
+export interface AlertsDeps {
+  db: Db;
+  outputs: OutputClient;
+  config: Config;
+  logger: Logger;
+  now?: () => Date;
+}
+
+export interface AlertsOutcome {
+  sent: number;
+  failed: number;
+}
+
+export interface RouteDelivery {
+  deps: AlertsDeps;
+  tx: Transaction;
+  route: Route;
+  output: OutputConfig;
+  project: AlertProject;
+  mentions: AlertMention[];
+  now: () => Date;
+}
+
+export interface RouteOutcome extends AlertsOutcome {
+  retry: Error | null;
+}
+
+export interface DeliveryRecord {
+  routeId: string;
+  mentionIds: string[];
+  status: DeliveryStatus;
+  lastError: string | null;
+  externalUrl: string | null;
+  updatedAt: Date;
 }

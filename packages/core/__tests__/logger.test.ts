@@ -55,6 +55,21 @@ describe('createLogger redaction', () => {
     }
   });
 
+  it('redacts the encryption key and output webhook URLs', () => {
+    const { logger, output } = capture();
+    logger.info(
+      {
+        config: { ENCRYPTION_KEY: 'fake-encryption-secret' },
+        output: {
+          webhookUrl: 'https://hooks.slack.com/services/fake-hook-secret',
+        },
+      },
+      'test',
+    );
+    expect(output()).not.toContain('fake-encryption-secret');
+    expect(output()).not.toContain('fake-hook-secret');
+  });
+
   it('redacts child bindings', () => {
     const { logger, output } = capture();
     logger.child({ session: 'fake-binding-secret', source: 'x' }).info('test');

@@ -11,6 +11,10 @@ import {
   LOG_FORMATS,
   LOG_LEVELS,
   MAX_POLL_INTERVAL_MINUTES,
+  ENCRYPTED_SECRET_VERSION,
+  ENCRYPTION_IV_BYTES,
+  ENCRYPTION_KEY_BYTES,
+  ENCRYPTION_TAG_BYTES,
   MAX_TIMER_MS,
   MIN_POLL_INTERVAL_MINUTES,
   PRERELEASE_PART,
@@ -60,6 +64,14 @@ export const codeSchema = z
   .string()
   .max(64)
   .regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+
+function base64Bytes(length: number) {
+  return z
+    .base64()
+    .refine((value) => Buffer.from(value, 'base64').length === length, {
+      error: `must be ${String(length)} bytes, base64`,
+    });
+}
 
 export const configSchema = z.object({
   DATABASE_URL: z.url({ error: 'is not a valid URL' }),
@@ -162,6 +174,16 @@ export const configSchema = z.object({
   JEV_MIN_LABEL_CONFIDENCE: z.coerce.number().min(0).max(1).default(0.6),
   JEV_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(5),
   SUMMARY_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
+  ENCRYPTION_KEY: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    base64Bytes(ENCRYPTION_KEY_BYTES).optional(),
+  ),
+  OUTPUT_REQUEST_TIMEOUT_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(10_000),
   LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
   BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   REDDIT_CLIENT_ID: optionalSourceCredential,
@@ -279,6 +301,11 @@ export const textSchema = z.string().trim().min(1);
 export const labelIdSchema = z
   .string()
   .regex(/^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/);
+export const routeMatchSchema = z.strictObject({
+  label: labelIdSchema.optional(),
+  minRelevance: z.coerce.number().int().min(0).max(100).optional(),
+  source: z.string().min(1).optional(),
+});
 export const languageSchema = z.string().regex(/^[a-z]{2,3}$/);
 export const semverSchema = z
   .string()
@@ -392,3 +419,10 @@ export const handleLookupResponseSchema = z
     'Expected user data or lookup errors',
   )
   .transform((value) => ({ ...value, data: value.data ?? [] }));
+
+export const encryptedSecretSchema = z.tuple([
+  z.literal(ENCRYPTED_SECRET_VERSION),
+  base64Bytes(ENCRYPTION_IV_BYTES),
+  base64Bytes(ENCRYPTION_TAG_BYTES),
+  z.base64(),
+]);

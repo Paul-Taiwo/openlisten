@@ -53,7 +53,7 @@ Status: `[ ]` todo, `[x]` done.
 
 ## Milestone 2: Delivery (week 2)
 
-### [ ] T8. Outputs and routing
+### [x] T8. Outputs and routing
 
 **Prompt:** In packages/outputs implement Slack incoming webhook, Discord webhook, generic webhook (HMAC signed) and Linear (create issue via API key, skip if an issue with the same mention URL exists). Add a routes engine matching label, min relevance, source, run by the alerts queue consumer and idempotent per (mention, route).
 **Acceptance:** mocked HTTP tests for each output; HMAC signature verified in test; Linear dedupe tested.

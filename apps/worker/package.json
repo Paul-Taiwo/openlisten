@@ -7,11 +7,13 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p .",
-    "migrate": "tsx src/migrate.ts"
+    "migrate": "tsx src/migrate.ts",
+    "routes:add": "tsx src/routesAdd.ts"
   },
   "dependencies": {
     "@openlisten/core": "workspace:*",
     "@openlisten/llm": "workspace:*",
+    "@openlisten/outputs": "workspace:*",
     "@openlisten/sources": "workspace:*",
     "bullmq": "^6.3.14",
     "drizzle-orm": "^0.45.4",

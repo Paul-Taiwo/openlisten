@@ -84,6 +84,9 @@ importers:
       '@openlisten/llm':
         specifier: workspace:*
         version: link:../../packages/llm
+      '@openlisten/outputs':
+        specifier: workspace:*
+        version: link:../../packages/outputs
       '@openlisten/sources':
         specifier: workspace:*
         version: link:../../packages/sources
@@ -154,7 +157,14 @@ importers:
 
   packages/mcp: {}
 
-  packages/outputs: {}
+  packages/outputs:
+    dependencies:
+      '@openlisten/core':
+        specifier: workspace:*
+        version: link:../core
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   packages/sources:
     dependencies:

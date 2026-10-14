@@ -73,7 +73,7 @@ export const LINK = /https?:\/\/\S+/g;
 
 export const REDACTED = '[redacted]';
 export const SECRET_KEY =
-  /pass(word)?|secret|token|jwt|authorization|cookie|credential|api[-_]?key|bearer|session|^(database|redis)_url$/i;
+  /pass(word)?|secret|token|jwt|authorization|cookie|credential|api[-_]?key|encryption[-_]?key|webhook[-_]?url|bearer|session|^(database|redis)_url$/i;
 
 export const MIGRATIONS_FOLDER = resolve(
   dirname(fileURLToPath(import.meta.url)),
@@ -89,3 +89,10 @@ export const SEMVER_PART = '(?:0|[1-9][0-9]*)';
 export const PRERELEASE_PART = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
 
 export const X_MAX_USERS_PER_LOOKUP = 100;
+
+export const ENCRYPTION_ALGORITHM = 'aes-256-gcm';
+export const ENCRYPTION_KEY_BYTES = 32;
+export const ENCRYPTION_IV_BYTES = 12;
+export const ENCRYPTION_TAG_BYTES = 16;
+export const ENCRYPTED_SECRET_VERSION = 'v1';
+export const DELIVERY_STATUSES = ['sent', 'failed', 'retrying'] as const;

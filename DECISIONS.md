@@ -112,3 +112,16 @@
 - **One Jev request per mention**, `JEV_CONCURRENCY` (default 5) in flight. The SDK's own retries are off so BullMQ owns retries and the budget sees every attempt.
 - **Summaries are best effort.** A failed or over-budget summary call is logged and skipped; the labels still save and alerts still go out. A Jev failure on some mentions still saves, summarizes and alerts the answered ones, then throws so the job retries only the failed ones. Jev answers are zod-validated like any external response; an out-of-range answer is charged its worst case.
 - **Model is pinned** (`JEV_MODEL=jev-1.13.0`), not `jev-latest`, so labels do not shift under a running install.
+
+## 2026-10-14: Outputs and routing (T8)
+
+- **Output credentials live in the database, encrypted (Paul's call).** Each route stores its own output config (webhook URL, Linear API key, signing secret), encrypted with AES-256-GCM under `ENCRYPTION_KEY` (32 random bytes, base64). One key covers every secret stored in the DB, including the T11 wizard's keys later. If the key is missing, the alerts worker logs a warning and skips routes. Rejected: env vars per output kind (one channel each), named env outputs (no UI editing), plain-text jsonb (readable from backups).
+- **A `deliveries` table enforces idempotency (Paul's call).** One row per (route, mention), unique, with status, attempts, last error and the external link. Rejected: Redis keys (lost on flush, no record).
+- **Chat outputs get one digest per alerts job (Paul's call).** Slack, Discord and the signed webhook receive one message listing every matching mention in the job. Linear gets one issue per mention.
+- **Linear dedupes by asking Linear (Paul's call).** Before creating, look up issues with the mention URL attached, and attach the URL to every new issue, so issues made by hand or by the MCP tool also count.
+- **Route labels match the label or its parent (Paul's call).** A `complaint` route also receives pack labels such as `double_debit`; a `double_debit` route receives only that.
+- **Only originals are alerted (Paul's call).** Copies (`duplicate_of` set) stay in the feed and count toward spikes, but get no alert.
+- **Routes are added with a CLI until T11 (Paul's call).** `pnpm routes:add` encrypts the config and inserts the route; the T11 UI reuses the same helper.
+- **One route at a time.** Each route's check, sends and delivery records run under a per-route advisory lock in one transaction, so overlapping jobs or workers cannot both send. The lock is held during the HTTP calls, bounded by `OUTPUT_REQUEST_TIMEOUT_MS`.
+- **Unreadable route configs are logged without the error text,** because a JSON parse error can quote the decrypted secret.
+- **Failures:** an HTTP 4xx other than 429 marks the delivery failed with no retry. Anything else (network, 5xx, 429, timeout) records the attempt and the job throws, so BullMQ retries. Routes already sent are skipped on retry.

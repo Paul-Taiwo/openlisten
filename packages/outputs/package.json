@@ -8,5 +8,9 @@
   },
   "scripts": {
     "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@openlisten/core": "workspace:*",
+    "zod": "^4.6.7"
   }
 }

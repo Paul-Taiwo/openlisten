@@ -15,7 +15,12 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-import type { RouteMatch } from '../types.ts';
+import type {
+  CoreLabel,
+  DeliveryStatus,
+  RouteMatch,
+  Sentiment,
+} from '../types.ts';
 
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
 
@@ -62,8 +67,8 @@ export const mentions = pgTable(
     relevance: integer(),
     labelConfidence: doublePrecision(),
     label: text(),
-    parentLabel: text(),
-    sentiment: text(),
+    parentLabel: text().$type<CoreLabel>(),
+    sentiment: text().$type<Sentiment>(),
     summary: text(),
     handled: boolean().notNull().default(false),
     classifiedAt: timestamp({ withTimezone: true }),
@@ -96,8 +101,27 @@ export const routes = pgTable('routes', {
     .references(() => projects.id, { onDelete: 'cascade' }),
   match: jsonb().$type<RouteMatch>().notNull(),
   outputType: text().notNull(),
-  outputConfig: jsonb().$type<Record<string, unknown>>().notNull(),
+  outputConfig: text().notNull(),
 });
+
+export const deliveries = pgTable(
+  'deliveries',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    routeId: uuid()
+      .notNull()
+      .references(() => routes.id, { onDelete: 'cascade' }),
+    mentionId: uuid()
+      .notNull()
+      .references(() => mentions.id, { onDelete: 'cascade' }),
+    status: text().$type<DeliveryStatus>().notNull(),
+    attempts: integer().notNull().default(1),
+    lastError: text(),
+    externalUrl: text(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [unique('deliveries_route_mention_unique').on(t.routeId, t.mentionId)],
+);
 
 export const runs = pgTable('runs', {
   id: uuid().primaryKey().defaultRandom(),

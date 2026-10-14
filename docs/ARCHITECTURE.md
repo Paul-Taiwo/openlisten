@@ -46,7 +46,8 @@ Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Auth
 | `projects`            | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json)                                                                        |
 | `sources`             | id, project_id, type, config (json), cursor, poll_interval_minutes, surge_until, enabled                                                                                                                     |
 | `mentions`            | id, project_id, source_id, source_type, external_id, url, author, text, created_at, content_hash, duplicate_of, relevance, label, parent_label, label_confidence, sentiment, summary, handled, classified_at |
-| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config                                                                                                                             |
+| `routes`              | id, project_id, match (label, min_relevance, source), output_type, output_config (encrypted)                                                                                                                 |
+| `deliveries`          | id, route_id, mention_id, status (sent, failed, retrying), attempts, last_error, external_url, updated_at; unique (route_id, mention_id)                                                                     |
 | `runs`                | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                                                                   |
 | `budgets`             | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                                                                               |
 | `briefs`              | id, project_id, date, body, sent_to                                                                                                                                                                          |
@@ -133,6 +134,23 @@ timestamps. Details in `packages/sources/README.md`.
 5. Label: core labels plus active pack labels, sentiment, one-line summary. Pack labels carry `parent_label`.
 6. Spike check (see below).
 7. Route: match rules, send to outputs. Linear dedupes by mention URL.
+
+## Routing and outputs
+
+The `alerts` consumer takes each alerts job (one project, up to `ALERTS_BATCH_SIZE` labelled mentions) and checks every route of that project. Only originals are alerted; copies (`duplicate_of` set) are skipped. A route matches when every field it sets matches: `label` equals the mention's label or its parent label (a `complaint` route also gets `double_debit`), `minRelevance` is at most the mention's relevance, and `source` equals its source type. Each route is handled under a Postgres advisory lock (`route:<id>`) held in a transaction: the consumer rechecks which mentions already have a `sent` or `failed` delivery for that route, sends the rest and records them before releasing it. Two jobs or workers touching the same route therefore wait for each other, and a mention is never sent twice through one route.
+
+Slack, Discord and the signed webhook get one digest per job listing every matching mention (split into several messages only when a platform limit requires it). Linear gets one issue per mention, with the mention URL attached; before creating, it asks Linear for an issue that already has that URL attached and links to it instead. Output code lives in `packages/outputs` (details in [outputs.md](outputs.md)); the webhook signs `<timestamp>.<body>` with HMAC-SHA256 and sends `X-Openlisten-Timestamp` and `X-Openlisten-Signature: v1=<hex>`.
+
+Each delivery is recorded in `deliveries`. An HTTP 4xx other than 429 marks it `failed` with no retry. Any other error marks it `retrying`, and the job throws so BullMQ retries with backoff; routes already sent are skipped on the retry. Delivery is at least once: a crash between sending and recording can repeat a message.
+
+Route output configs (webhook URLs, API keys, signing secrets) are stored encrypted with AES-256-GCM under `ENCRYPTION_KEY`, as `v1.<iv>.<tag>.<data>` in base64, with a 12-byte IV and a full 16-byte authentication tag (shorter tags are refused). Without the key, the alerts consumer logs a warning and skips routes. A route whose config cannot be decrypted or parsed is logged by id, without the error text, and skipped. Add a route with:
+
+```bash
+echo '{"kind":"slack","webhookUrl":"https://hooks.slack.com/services/..."}' \
+  | pnpm routes:add --project "My product" --label lead --min-relevance 70
+```
+
+Pipe the JSON from a file (`< route.json`) to keep secrets out of shell history. Output kinds: `slack` (`webhookUrl`), `discord` (`webhookUrl`), `webhook` (`url`, `secret` of 32+ characters), `linear` (`apiKey`, `teamId`).
 
 Two classifiers fill steps 4 and 5. With `TYPESAFE_API_KEY` set, TypeSafe's Jev (`JEV_MODEL`, pinned) answers three typed questions per mention through `@typesafe-ai/sdk`: label (Choice over core plus pack labels, pack labels sent with `kind_of` their parent), relevance (Score over five described levels, mapped to 0, 25, 50, 75, 100) and sentiment (Choice). Requests run `JEV_CONCURRENCY` at a time. Jev's label confidence is stored in `label_confidence`; a pack label below `JEV_MIN_LABEL_CONFIDENCE` falls back to its parent core label. The LLM then writes one-line summaries in one batch call, only for mentions at or above `SUMMARY_MIN_RELEVANCE`; with no LLM configured, summaries stay empty. A failed summary call is logged and skipped, labels are kept. Without a TypeSafe key, the LLM classifier below does everything.
 

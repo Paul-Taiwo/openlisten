@@ -4,6 +4,7 @@ import type { z } from 'zod';
 
 import type {
   CORE_LABELS,
+  DELIVERY_STATUSES,
   LLM_EFFORTS,
   LLM_PROVIDERS,
   LOG_FORMATS,
@@ -12,11 +13,12 @@ import type {
   SENTIMENTS,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
-import type { mentions, projects, sources } from './db/schema.ts';
+import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
   configSchema,
   rawMentionSchema,
   regionPackSchema,
+  routeMatchSchema,
 } from './schemas.ts';
 
 export type { Logger } from 'pino';
@@ -28,6 +30,7 @@ export type LlmEffort = (typeof LLM_EFFORTS)[number];
 export type CoreLabel = (typeof CORE_LABELS)[number];
 export type Sentiment = (typeof SENTIMENTS)[number];
 export type QueueName = (typeof QUEUE_NAMES)[number];
+export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export type RawMention = z.infer<typeof rawMentionSchema>;
 export type Config = z.infer<typeof configSchema>;
@@ -38,12 +41,9 @@ export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
 export type Project = typeof projects.$inferSelect;
 export type Source = typeof sources.$inferSelect;
+export type Route = typeof routes.$inferSelect;
 
-export interface RouteMatch {
-  label?: string;
-  minRelevance?: number;
-  source?: string;
-}
+export type RouteMatch = z.infer<typeof routeMatchSchema>;
 
 export type BudgetProvider = 'x' | 'llm';
 

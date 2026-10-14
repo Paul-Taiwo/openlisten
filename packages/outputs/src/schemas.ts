@@ -1,0 +1,67 @@
+import { z } from 'zod';
+
+export const httpUrlSchema = z.url({ protocol: /^https?$/ }).refine((value) => {
+  const url = new URL(value);
+  return url.username === '' && url.password === '';
+}, 'must not contain URL credentials');
+export const httpsUrlSchema = z.url({ protocol: /^https$/ }).refine((value) => {
+  const url = new URL(value);
+  return url.username === '' && url.password === '';
+}, 'must not contain URL credentials');
+export const outputConfigSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('slack'), webhookUrl: httpsUrlSchema }),
+  z.object({ kind: z.literal('discord'), webhookUrl: httpsUrlSchema }),
+  z.object({
+    kind: z.literal('webhook'),
+    url: httpUrlSchema,
+    secret: z.string().min(32),
+  }),
+  z.object({
+    kind: z.literal('linear'),
+    apiKey: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(/^[\x21-\x7e]+$/),
+    teamId: z.string().trim().min(1),
+  }),
+]);
+export const slackResponseSchema = z.literal('ok');
+export const discordResponseSchema = z.object({
+  id: z.string().regex(/^\d+$/),
+});
+export const webhookSignatureSchema = z.string().regex(/^v1=[a-f\d]{64}$/i);
+export const linearEnvelopeSchema = z.object({
+  data: z.unknown().optional(),
+  errors: z
+    .array(
+      z.object({
+        message: z.string(),
+        extensions: z
+          .object({
+            code: z.string().optional(),
+            type: z.string().optional(),
+          })
+          .optional(),
+      }),
+    )
+    .optional(),
+});
+export const linearIssueSchema = z.object({
+  id: z.string().min(1),
+  url: httpsUrlSchema,
+});
+export const linearAttachmentsSchema = z.object({
+  attachmentsForURL: z.object({
+    nodes: z.array(z.object({ issue: linearIssueSchema })),
+  }),
+});
+export const linearRecoverySchema = z.object({
+  issues: z.object({ nodes: z.array(linearIssueSchema) }),
+});
+export const linearCreateSchema = z.object({
+  issueCreate: z.object({ success: z.literal(true), issue: linearIssueSchema }),
+});
+export const linearAttachSchema = z.object({
+  attachmentCreate: z.object({ success: z.literal(true) }),
+});
