@@ -52,6 +52,7 @@ export const projects = pgTable(
     briefTime: text(),
     briefTimezone: text(),
     briefQuietDay: text().$type<BriefQuietDay>(),
+    suggestedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     uniqueIndex('projects_one_draft')
@@ -250,6 +251,8 @@ export const keywordSuggestions = pgTable(
       .$type<'pending' | 'accepted' | 'dismissed'>()
       .notNull()
       .default('pending'),
+    evidence: jsonb().$type<string[]>(),
+    suggestedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     unique('keyword_suggestions_project_term_unique').on(t.projectId, t.term),

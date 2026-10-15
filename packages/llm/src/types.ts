@@ -149,6 +149,23 @@ export interface SuggestResult {
   usage: LlmUsage | null;
 }
 
+export interface DiscoveryInput {
+  project: { name: string; description: string; keywords: string[] };
+  posts: { id: string; text: string }[];
+  maxTerms: number;
+}
+
+export interface DiscoveredTerm {
+  term: string;
+  group: KeywordGroup;
+  evidence: string[];
+}
+
+export interface DiscoveryResult {
+  terms: DiscoveredTerm[] | null;
+  usage: LlmUsage | null;
+}
+
 export interface BriefInput {
   project: { name: string; description: string };
   mentions: { id: string; sourceType: string; label: string; text: string }[];

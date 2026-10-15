@@ -11,6 +11,9 @@ import {
   KEYWORD_SUGGESTIONS_MAX,
   KEYWORD_TERM_PATTERN,
   KEYWORD_TERM_MAX_LENGTH,
+  DISCOVERED_TERMS_MAX,
+  DISCOVERY_KIND_NAMES,
+  DISCOVERY_REFS_MAX,
   SUMMARY_MAX_LENGTH,
 } from './constants.ts';
 import { labelTable } from './classify/labelTable.ts';
@@ -98,3 +101,15 @@ export function jevResponseSchema(packs: ClassifierPack[]) {
     usage: z.object({ input_tokens: z.int().nonnegative() }),
   });
 }
+
+export const discoveryDraftSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        term: keywordTermSchema,
+        kind: z.enum(DISCOVERY_KIND_NAMES),
+        refs: z.array(z.string()).min(1).max(DISCOVERY_REFS_MAX),
+      }),
+    )
+    .max(DISCOVERED_TERMS_MAX),
+});

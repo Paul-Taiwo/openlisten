@@ -603,22 +603,25 @@ describe('scheduleBriefChecks', () => {
     const queue = new Queue(`briefs-test-${randomUUID()}`, {
       connection: { url: config.REDIS_URL },
     });
-    await queue.upsertJobScheduler(
-      'daily-briefs',
-      { pattern: '0 8 * * *', tz: 'Africa/Lagos' },
-      { name: 'daily-briefs' },
-    );
-    await scheduleBriefChecks(queue, config);
-    const schedulers = await queue.getJobSchedulers();
-    expect(schedulers).toHaveLength(1);
-    expect(schedulers[0]).toMatchObject({
-      key: 'daily-briefs',
-      every: config.BRIEF_TICK_MINUTES * 60_000,
-    });
-    expect(schedulers[0]?.pattern).toBeUndefined();
-    expect(schedulers[0]?.tz).toBeUndefined();
-    await queue.obliterate({ force: true });
-    await queue.close();
+    try {
+      await queue.upsertJobScheduler(
+        'daily-briefs',
+        { pattern: '0 8 * * *', tz: 'Africa/Lagos' },
+        { name: 'daily-briefs' },
+      );
+      await scheduleBriefChecks(queue, config);
+      const schedulers = await queue.getJobSchedulers();
+      expect(schedulers).toHaveLength(1);
+      expect(schedulers[0]).toMatchObject({
+        key: 'daily-briefs',
+        every: config.BRIEF_TICK_MINUTES * 60_000,
+      });
+      expect(schedulers[0]?.pattern).toBeUndefined();
+      expect(schedulers[0]?.tz).toBeUndefined();
+    } finally {
+      await queue.obliterate({ force: true });
+      await queue.close();
+    }
   });
 });
 

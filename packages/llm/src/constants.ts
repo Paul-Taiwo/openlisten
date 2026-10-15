@@ -38,6 +38,25 @@ export const BRIEF_LINK_PATTERN =
 export const KEYWORD_TERM_MAX_LENGTH = 80;
 export const KEYWORD_TERM_PATTERN = /^[^\r\n"\\]+$/;
 export const KEYWORD_SUGGESTIONS_MAX = 40;
+export const DISCOVERED_TERMS_MAX = 20;
+export const DISCOVERY_REFS_MAX = 5;
+export const DISCOVERY_KIND_NAMES = [
+  'nickname',
+  'hashtag',
+  'misspelling',
+  'handle',
+] as const;
+export const DISCOVERY_KINDS = {
+  nickname: 'brand',
+  hashtag: 'brand',
+  misspelling: 'misspelling',
+  handle: 'handle',
+} as const satisfies Record<
+  (typeof DISCOVERY_KIND_NAMES)[number],
+  KeywordGroup
+>;
+export const HASHTAG_PREFIX = '#';
+export const HANDLE_PREFIX = '@';
 export const KEYWORD_GROUP_MEANINGS: Record<KeywordGroup, string> = {
   brand: 'The product name and close variants people type',
   handle: 'The product’s own social handles, starting with @',

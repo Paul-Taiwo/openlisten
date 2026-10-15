@@ -28,8 +28,12 @@ import {
   SPIKE_CHECK_JOB,
   SPIKE_CHECK_SCHEDULER_ID,
   SYNC_SCHEDULER_ID,
+  SUGGEST_DISPATCH_JOB,
 } from './constants.ts';
 import { scheduleBriefChecks } from './briefs/scheduleBriefChecks.ts';
+import { discoverSuggestions } from './suggestions/discoverSuggestions.ts';
+import { dispatchSuggestions } from './suggestions/dispatchSuggestions.ts';
+import { scheduleSuggestionChecks } from './suggestions/scheduleSuggestionChecks.ts';
 import { sendDailyBriefs } from './briefs/sendDailyBriefs.ts';
 import { checkSpikes } from './spikes/checkSpikes.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
@@ -37,7 +41,11 @@ import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
 import { buildRuntime } from './runtime/buildRuntime.ts';
 import type { Runtime } from './types.ts';
-import { mentionBatchJobSchema, pollJobSchema } from './schemas.ts';
+import {
+  mentionBatchJobSchema,
+  pollJobSchema,
+  suggestJobSchema,
+} from './schemas.ts';
 import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
 
@@ -236,6 +244,34 @@ logger.info(
   'Daily brief check scheduled',
 );
 
+const suggestionsWorker = new Worker(
+  queues.suggestions.name,
+  async (job) => {
+    if (job.name === SUGGEST_DISPATCH_JOB)
+      return dispatchSuggestions(db, queues.suggestions, runtime.config, now);
+    const { config: current, llm } = runtime;
+    return discoverSuggestions(
+      {
+        db,
+        redis,
+        llm,
+        config: current,
+        logger: logger.child({ module: 'suggestions' }),
+        now,
+      },
+      suggestJobSchema.parse(job.data).projectId,
+    );
+  },
+  { connection: redis, autorun: false },
+);
+await scheduleSuggestionChecks(queues.suggestions, config);
+suggestionsWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Suggestion job failed');
+});
+suggestionsWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Suggestion worker error');
+});
+
 async function setRunning(worker: Worker, running: boolean): Promise<void> {
   if (!running) {
     if (started.has(worker)) await worker.pause(true);
@@ -263,6 +299,7 @@ async function applyState(
     await Promise.all([
       setRunning(alertsWorker, false),
       setRunning(briefsWorker, false),
+      setRunning(suggestionsWorker, false),
     ]);
   runtime = next;
   paused = nextPaused;
@@ -277,6 +314,7 @@ async function applyState(
   await Promise.all([
     setRunning(alertsWorker, true),
     setRunning(briefsWorker, true),
+    setRunning(suggestionsWorker, true),
   ]);
   logger.info(
     {
@@ -337,6 +375,7 @@ const shutdown = async () => {
   await classifyWorker.close();
   await alertsWorker.close();
   await briefsWorker.close();
+  await suggestionsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();
   await db.$client.end();

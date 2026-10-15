@@ -13,6 +13,8 @@ export { classifyBatch } from './classify/classifyBatch.ts';
 export { summarizeBatch } from './classify/summarizeBatch.ts';
 export { estimateSummaryInputBytes } from './classify/estimateSummaryInputBytes.ts';
 export { writeBrief } from './brief/writeBrief.ts';
+export { discoverKeywords } from './discover/discoverKeywords.ts';
+export { estimateDiscoveryInputBytes } from './discover/estimateDiscoveryInputBytes.ts';
 export { keywordTermSchema } from './schemas.ts';
 export { suggestKeywords } from './suggest/suggestKeywords.ts';
 export { estimateSuggestInputBytes } from './suggest/estimateSuggestInputBytes.ts';
@@ -38,6 +40,9 @@ export type {
   BriefDraft,
   BriefInput,
   BriefResult,
+  DiscoveredTerm,
+  DiscoveryInput,
+  DiscoveryResult,
   KeywordSuggestion,
   SuggestInput,
   SuggestResult,

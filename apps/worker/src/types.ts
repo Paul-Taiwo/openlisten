@@ -241,6 +241,18 @@ export interface DeliveryFailure {
   definitive: boolean;
 }
 
+export interface SuggestDeps {
+  db: Db;
+  redis: Redis;
+  llm: LlmSetup | null;
+  config: Config;
+  logger: Logger;
+  now: () => Date;
+}
+
+export type SuggestOutcome =
+  'missing' | 'not-due' | 'no-llm' | 'no-posts' | 'suggested' | 'nothing-new';
+
 export interface BriefDeps {
   db: Db;
   redis: Redis;

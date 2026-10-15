@@ -54,7 +54,9 @@ export const QUEUE_NAMES = [
   'classify',
   'alerts',
   'briefs',
+  'suggestions',
 ] as const;
+export const SUGGEST_INTERVAL_DAYS = 7;
 
 export const MICROS_PER_USD = 1_000_000;
 export const NANOS_PER_MICRO = 1000;

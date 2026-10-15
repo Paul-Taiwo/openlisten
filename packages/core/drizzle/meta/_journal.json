@@ -120,6 +120,13 @@
       "when": 1792059901423,
       "tag": "0016_opposite_puff_adder",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792062750024,
+      "tag": "0017_wise_emma_frost",
+      "breakpoints": true
     }
   ]
 }
