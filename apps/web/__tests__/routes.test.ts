@@ -8,7 +8,11 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { addRoute, outputConfigSchema } from '@openlisten/outputs';
+import {
+  addRoute,
+  outputConfigSchema,
+  type OutputConfig,
+} from '@openlisten/outputs';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -223,7 +227,7 @@ describe('saveRoutesAction', () => {
 });
 
 describe('saveRouteAction on a live project', () => {
-  async function live(match: unknown = {}) {
+  async function live(match: unknown = {}, output: OutputConfig = SLACK) {
     await db
       .update(projects)
       .set({ draft: false })
@@ -232,8 +236,8 @@ describe('saveRouteAction on a live project', () => {
       projectId: draftId,
       name: null,
       match,
-      output: SLACK,
-      briefs: true,
+      output,
+      briefs: output.kind !== 'linear',
     });
   }
 
@@ -278,6 +282,78 @@ describe('saveRouteAction on a live project', () => {
       await saveRouteAction(draftId, update(id, { name: 'Inbox' }), 'right'),
     ).toBe('ok');
     expect(await row()).toMatchObject({ name: 'Inbox', match: {} });
+  });
+
+  const WEBHOOK = {
+    kind: 'webhook' as const,
+    url: 'https://hook.example/in',
+    secret: 'w'.repeat(32),
+  };
+  const LINEAR = {
+    kind: 'linear' as const,
+    apiKey: 'lin_api_invented',
+    teamId: 'team-invented',
+  };
+
+  it.each([
+    {
+      saved: SLACK,
+      guesses: [
+        { kind: 'slack' as const, webhookUrl: SLACK.webhookUrl },
+        {
+          kind: 'slack' as const,
+          webhookUrl: 'https://hooks.slack.com/services/x',
+        },
+      ],
+    },
+    {
+      saved: WEBHOOK,
+      guesses: [
+        { kind: 'webhook' as const, url: WEBHOOK.url, secret: '' },
+        {
+          kind: 'webhook' as const,
+          url: 'https://hook.example/other',
+          secret: '',
+        },
+        { kind: 'webhook' as const, url: '', secret: WEBHOOK.secret },
+        { kind: 'webhook' as const, url: '', secret: 'x'.repeat(32) },
+      ],
+    },
+    {
+      saved: LINEAR,
+      guesses: [
+        { kind: 'linear' as const, apiKey: LINEAR.apiKey, teamId: '' },
+        { kind: 'linear' as const, apiKey: 'lin_api_other', teamId: '' },
+        { kind: 'linear' as const, apiKey: '', teamId: LINEAR.teamId },
+        { kind: 'linear' as const, apiKey: '', teamId: 'team-other' },
+      ],
+    },
+  ])(
+    'gives the same refusal for right and wrong guesses of a saved $saved.kind destination',
+    async ({ saved: output, guesses }) => {
+      const id = await live({}, output);
+      const before = await row();
+      mockConfirmAdminPassword.mockResolvedValue(false);
+      for (const guess of guesses)
+        for (const password of [null, 'wrong'])
+          expect(
+            await saveRouteAction(
+              draftId,
+              update(id, { output: guess }),
+              password,
+            ),
+          ).toBe('password');
+      expect((await row()).outputConfig).toBe(before.outputConfig);
+    },
+  );
+
+  it('writes nothing for a confirmed request that equals the saved route', async () => {
+    const id = await live();
+    const before = await row();
+    expect(
+      await saveRouteAction(draftId, update(id, { output: SLACK }), 'right'),
+    ).toBe('ok');
+    expect((await row()).outputConfig).toBe(before.outputConfig);
   });
 
   it('treats an explicit 0 floor as a change from no floor', async () => {

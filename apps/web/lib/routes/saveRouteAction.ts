@@ -16,6 +16,7 @@ import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { RouteChange, RouteSaveOutcome } from '../types.ts';
 import { planRouteUpdate } from './planRouteUpdate.ts';
+import { routeUntouched } from './routeUntouched.ts';
 
 const { routes } = schema;
 
@@ -33,9 +34,9 @@ export async function saveRouteAction(
   if (key === undefined) return 'no-key';
   const request = parsed.data;
   if (request.op === 'update') {
-    const plan = await planRouteUpdate(serverDb(), key, id.data, request);
-    if (plan.status === 'unchanged') return 'ok';
-    if (plan.status !== 'changed') return plan.status;
+    const touched = await routeUntouched(serverDb(), id.data, request);
+    if (touched === 'untouched') return 'ok';
+    if (touched === 'missing') return 'missing';
   }
   if (typed.data === null || !(await confirmAdminPassword(typed.data)))
     return 'password';

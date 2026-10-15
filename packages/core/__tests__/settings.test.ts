@@ -302,7 +302,7 @@ describe('settings', () => {
     });
   });
 
-  it('asks for authorization only for a real change, and writes nothing when refused', async () => {
+  it('asks for authorization for any submitted key, so a guess cannot be checked, and writes nothing when refused', async () => {
     await writeSettings(
       db,
       env,
@@ -316,6 +316,12 @@ describe('settings', () => {
       return Promise.resolve(false);
     };
     expect(
+      await writeSettings(db, env, { set: {}, clear: [], revision: 1 }, NOW, {
+        authorize: refuse,
+      }),
+    ).toBe('ok');
+    expect(asked).toBe(0);
+    expect(
       await writeSettings(
         db,
         env,
@@ -323,8 +329,8 @@ describe('settings', () => {
         NOW,
         { authorize: refuse },
       ),
-    ).toBe('ok');
-    expect(asked).toBe(0);
+    ).toBe('password');
+    expect(asked).toBe(1);
     expect(
       await writeSettings(
         db,
@@ -334,7 +340,17 @@ describe('settings', () => {
         { authorize: refuse },
       ),
     ).toBe('password');
-    expect(asked).toBe(1);
+    expect(asked).toBe(2);
+    expect(
+      await writeSettings(
+        db,
+        env,
+        { set: { GITHUB_TOKEN: 'gh' }, clear: [], revision: 1 },
+        NOW,
+        allow,
+      ),
+    ).toBe('ok');
+    expect(await settingsRevision(db)).toBe(1);
     expect(await readSettings(db, KEY)).toMatchObject({
       values: { GITHUB_TOKEN: 'gh' },
       revision: 1,

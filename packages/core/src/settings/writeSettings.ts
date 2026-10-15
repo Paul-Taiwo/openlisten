@@ -37,6 +37,9 @@ export async function writeSettings(
     if (revision !== change.revision) return 'conflict';
     const current = row === undefined ? {} : decodeSettings(row.value, key);
     if (current === null) return 'unreadable';
+    const requested =
+      Object.keys(change.set).length > 0 || change.clear.length > 0;
+    if (requested && !(await steps.authorize())) return 'password';
     const merged: SettingsValues = Object.fromEntries(
       Object.entries({ ...current, ...change.set }).filter(
         ([name]) => !change.clear.some((cleared) => cleared === name),
@@ -46,7 +49,6 @@ export async function writeSettings(
     const changed = SETTINGS_KEYS.some(
       (name) => current[name] !== merged[name],
     );
-    if (changed && !(await steps.authorize())) return 'password';
     const config = configSchema.safeParse({ ...env, ...merged });
     if (!config.success) return 'invalid';
     if (steps.apply !== undefined && !(await steps.apply(tx, config.data)))
