@@ -73,10 +73,11 @@ Status: `[ ]` todo, `[x]` done.
 **Prompt:** In packages/mcp build an MCP server with the official TypeScript SDK, stdio and streamable HTTP, with tools search_mentions, get_brief, list_leads, mark_handled, create_linear_issue_from_mention. Bearer token for HTTP. Add a README section for Claude Desktop and Codex setup.
 **Acceptance:** tool schema tests; HTTP rejects missing or wrong token.
 
-### [ ] T11. Web UI
+### [x] T11. Web UI
 
 **Prompt:** Build the Next.js UI: first-run setup wizard (product name and website, then LLM-suggested keywords grouped as brand, handles, misspellings, founders marked "please confirm", competitors, complaint phrases, negative keywords, with checkboxes; region pack picker; keys; LLM choice; test connection buttons; live X cost preview). Weekly suggested keywords inbox (accept or dismiss with estimated extra cost; dismissed never return). Mentions feed with filters by label, source, relevance and handled toggle, plus label correction. Brief history. Budget page with live X cost meter per query and monthly projection. Single admin password via env. Settings page (port of the approved settings.html): edit product, keywords, region, keys, routes and brief schedule after setup.
 **Acceptance:** wizard completes against mocked APIs; budget page matches getSpend; label corrections are stored.
+**Note:** suggestion cards say "Extra X cost not estimated" instead of an estimated extra cost, and offer the consented whole-query X preview (see DECISIONS.md, 15 Oct 2026). Binding route configs to their purpose and id is in the backlog below.
 
 ### [ ] T12. Docker and docs
 
