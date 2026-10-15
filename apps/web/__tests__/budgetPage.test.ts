@@ -40,7 +40,9 @@ vi.mock('../lib/shell/shellData.ts', () => ({
 vi.mock('../lib/setup/firstDraftId.ts', () => ({
   firstDraftId: () => Promise.resolve(null),
 }));
-vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: () => ({}) }));
+vi.mock('../lib/server/settingsDb.ts', () => ({
+  settingsDb: () => Promise.resolve({}),
+}));
 vi.mock('../lib/server/serverConfig.ts', () => ({
   serverConfig: () => ({ BUDGET_WARNING_PERCENT: 80 }),
 }));

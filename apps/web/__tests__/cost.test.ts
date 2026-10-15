@@ -56,7 +56,7 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
 }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
-  serverLogger: () => ({ warn: vi.fn() }),
+  serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
 }));
 vi.mock('@openlisten/sources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/sources')>()),

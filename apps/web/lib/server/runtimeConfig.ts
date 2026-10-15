@@ -2,8 +2,9 @@ import 'server-only';
 
 import { effectiveConfig, type EffectiveConfig } from '@openlisten/core';
 
-import { serverDb } from './serverDb.ts';
+import { settingsDb } from './settingsDb.ts';
 
 export async function runtimeConfig(): Promise<EffectiveConfig> {
-  return effectiveConfig(serverDb(), process.env);
+  const db = await settingsDb();
+  return effectiveConfig(db, process.env);
 }

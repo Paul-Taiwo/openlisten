@@ -102,6 +102,8 @@ export const ENCRYPTION_KEY_BYTES = 32;
 export const ENCRYPTION_IV_BYTES = 12;
 export const ENCRYPTION_TAG_BYTES = 16;
 export const ENCRYPTED_SECRET_VERSION = 'v1';
+export const BOUND_SECRET_VERSION = 'v2';
+export const SETTINGS_SECRET_PURPOSE = 'openlisten:settings';
 export const DELIVERY_STATUSES = [
   'pending',
   'sent',
@@ -124,6 +126,7 @@ export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;
 export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
 export const SETTINGS_ROW_ID = 'instance';
+export const SETTINGS_SECRET_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const SETTINGS_KEYS = [
   'X_BEARER_TOKEN',
   'REDDIT_CLIENT_ID',

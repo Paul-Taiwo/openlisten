@@ -15,7 +15,7 @@ import { lockProject } from '../projects/lockProject.ts';
 import { applySchedule } from './applySchedule.ts';
 import { projectIdSchema, settingsTabFormSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type {
   LiveSourcesOutcome,
@@ -42,14 +42,15 @@ export async function saveSettingsTabAction(
   const packs = await serverPacks();
   const confirm = passwordGate(password);
   const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
-  const health = await classifySettings(serverDb(), process.env);
+  const db = await settingsDb();
+  const health = await classifySettings(db, process.env);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
   if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
     const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
       outcome: 'ok',
     };
     const outcome = await writeSettings(
-      serverDb(),
+      db,
       process.env,
       { set, clear, revision },
       new Date(),
@@ -87,7 +88,7 @@ export async function saveSettingsTabAction(
   }
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
   if (choices === null && brief === null) return 'ok';
-  return serverDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await lockSettings(tx);
     const credentials =
       health.status === 'no-key'

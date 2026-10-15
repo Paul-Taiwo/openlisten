@@ -90,7 +90,7 @@ Status: `[ ]` todo, `[x]` done.
 
 ## After v1 (backlog)
 
-Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. Teams and multi-user. Publish MCP server as its own npm package.
+Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. Bind route output configs to their purpose and route id (AAD, generating the id before insert), as settings already are. Teams and multi-user. Publish MCP server as its own npm package.
 
 ## Dogfooding and launch (from day 8)
 

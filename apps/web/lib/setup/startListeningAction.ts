@@ -11,7 +11,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { requireSession } from '../auth/requireSession.ts';
 import { selectProject } from '../projects/selectProject.ts';
 import { xStartConsentSchema, projectIdSchema } from '../schemas.ts';
-import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
 import { lockProject } from '../projects/lockProject.ts';
@@ -28,7 +28,8 @@ export async function startListeningAction(
   const consent = xStartConsentSchema.safeParse(xConsent);
   if (!id.success || !consent.success) return 'failed';
   const packs = await serverPacks();
-  const outcome = await serverDb().transaction(async (tx) => {
+  const db = await settingsDb();
+  const outcome = await db.transaction(async (tx) => {
     await lockSettings(tx);
     const effective = await effectiveConfig(tx, process.env);
     if (effective.status === 'unreadable') return 'failed';

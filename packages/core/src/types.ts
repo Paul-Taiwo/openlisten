@@ -121,6 +121,8 @@ export type SettingsValues = z.infer<typeof settingsValuesSchema>;
 export type StoredSettings =
   | { status: 'ok'; values: SettingsValues; revision: number }
   | { status: 'none' | 'unreadable'; revision: number };
+export type SettingsUpgrade =
+  'none' | 'current' | 'upgraded' | 'no-key' | 'unreadable';
 export interface EffectiveConfig {
   status: 'ok' | 'unreadable';
   config: Config;

@@ -370,7 +370,12 @@ export type ResetSettingsOutcome =
 
 declare global {
   var openlistenClients:
-    { db?: Db; redis?: ReturnType<typeof createRedis> } | undefined;
+    | {
+        db?: Db;
+        redis?: ReturnType<typeof createRedis>;
+        settingsUpgrade?: Promise<void>;
+      }
+    | undefined;
 }
 
 export type CostForm = z.input<typeof costFormSchema>;

@@ -39,6 +39,7 @@ import { checkSpikes } from './spikes/checkSpikes.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
+import { loadSettings } from './settings/loadSettings.ts';
 import { buildRuntime } from './runtime/buildRuntime.ts';
 import type { Runtime } from './types.ts';
 import {
@@ -85,7 +86,7 @@ logger.info(
 );
 
 const pollQueue = queues['poll-source'];
-const loaded = await effectiveConfig(db, process.env);
+const loaded = await loadSettings(db, process.env, logger);
 let { revision } = loaded;
 let paused = true;
 let runtime = buildRuntime(loaded.config, logger, packs, now);

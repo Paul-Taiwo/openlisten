@@ -5,8 +5,10 @@ import {
   createRedis,
   encryptSecret,
   loadBootstrapConfig,
+  readSettings,
   runMigrations,
   schema,
+  sealSettings,
 } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
@@ -149,6 +151,32 @@ describe('saveConnectionsAction', () => {
       { type: 'hn', enabled: false },
     ]);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
+
+  it('upgrades a legacy row before the first save merges into it', async () => {
+    globalThis.openlistenClients = undefined;
+    await db.insert(settings).values({
+      id: 'instance',
+      value: encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh-legacy' }), KEY),
+      revision: 3,
+      updatedAt: new Date(),
+    });
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({
+          revision: 3,
+          set: { BLUESKY_HANDLE: 'me.bsky.social' },
+          password: 'right',
+        }),
+      ),
+    ).toBe('ok');
+    expect(await readSettings(db, KEY)).toEqual({
+      status: 'ok',
+      values: { GITHUB_TOKEN: 'gh-legacy', BLUESKY_HANDLE: 'me.bsky.social' },
+      revision: 4,
+    });
   });
 
   it('saves nothing at all when a key change has no valid password', async () => {
@@ -394,10 +422,7 @@ describe('resetSettingsAction when saved values fail validation', () => {
   it('offers and performs the clear for a saved value that is no longer valid', async () => {
     await db.insert(settings).values({
       id: 'instance',
-      value: encryptSecret(
-        JSON.stringify({ OLLAMA_BASE_URL: 'file:///etc/passwd' }),
-        KEY,
-      ),
+      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY),
       revision: 4,
       updatedAt: new Date(),
     });

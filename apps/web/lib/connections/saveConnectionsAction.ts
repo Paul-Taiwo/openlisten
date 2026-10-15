@@ -12,7 +12,7 @@ import { requireSession } from '../auth/requireSession.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import type { ConnectionsForm, SaveConnectionsOutcome } from '../types.ts';
 import { addsFeeds } from './addsFeeds.ts';
 import { syncDraftSources } from './syncDraftSources.ts';
@@ -27,12 +27,13 @@ export async function saveConnectionsAction(
   if (!parsed.success || !id.success) return 'invalid';
   const { set, clear, revision, sources, password } = parsed.data;
   const confirm = passwordGate(password);
-  const health = await classifySettings(serverDb(), process.env);
+  const db = await settingsDb();
+  const health = await classifySettings(db, process.env);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
   if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
     const refused = { password: false };
     const outcome = await writeSettings(
-      serverDb(),
+      db,
       process.env,
       { set, clear, revision },
       new Date(),
@@ -55,7 +56,7 @@ export async function saveConnectionsAction(
     return refused.password ? 'password' : outcome;
   }
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
-  return serverDb().transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     await lockSettings(tx);
     const credentials =
       health.status === 'no-key'

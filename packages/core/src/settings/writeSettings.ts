@@ -2,7 +2,6 @@ import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { SETTINGS_KEYS, SETTINGS_ROW_ID } from '../constants.ts';
-import { encryptSecret } from '../crypto/encryptSecret.ts';
 import { settings } from '../db/schema.ts';
 import { configSchema } from '../schemas.ts';
 import type {
@@ -12,9 +11,10 @@ import type {
   SettingsWriteOutcome,
   SettingsWriteSteps,
 } from '../types.ts';
-import { decodeSettings } from './decodeSettings.ts';
 import { invalidSettings } from './invalidSettings.ts';
 import { lockSettings } from './lockSettings.ts';
+import { openSettings } from './openSettings.ts';
+import { sealSettings } from './sealSettings.ts';
 import { stopXSources } from './stopXSources.ts';
 
 export async function writeSettings(
@@ -35,7 +35,7 @@ export async function writeSettings(
       .for('update');
     const revision = row?.revision ?? 0;
     if (revision !== change.revision) return 'conflict';
-    const current = row === undefined ? {} : decodeSettings(row.value, key);
+    const current = row === undefined ? {} : openSettings(row.value, key);
     if (current === null) return 'unreadable';
     const requested =
       Object.keys(change.set).length > 0 || change.clear.length > 0;
@@ -59,7 +59,7 @@ export async function writeSettings(
     )
       await stopXSources(tx);
     if (!changed) return 'ok';
-    const value = encryptSecret(JSON.stringify(merged), key);
+    const value = sealSettings(merged, key);
     await tx
       .insert(settings)
       .values({

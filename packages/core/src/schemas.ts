@@ -12,6 +12,7 @@ import {
   LOG_FORMATS,
   LOG_LEVELS,
   MAX_POLL_INTERVAL_MINUTES,
+  BOUND_SECRET_VERSION,
   ENCRYPTED_SECRET_VERSION,
   ENCRYPTION_IV_BYTES,
   ENCRYPTION_KEY_BYTES,
@@ -501,6 +502,13 @@ export const handleLookupResponseSchema = z
 
 export const encryptedSecretSchema = z.tuple([
   z.literal(ENCRYPTED_SECRET_VERSION),
+  base64Bytes(ENCRYPTION_IV_BYTES),
+  base64Bytes(ENCRYPTION_TAG_BYTES),
+  z.base64(),
+]);
+
+export const boundSecretSchema = z.tuple([
+  z.literal(BOUND_SECRET_VERSION),
   base64Bytes(ENCRYPTION_IV_BYTES),
   base64Bytes(ENCRYPTION_TAG_BYTES),
   z.base64(),

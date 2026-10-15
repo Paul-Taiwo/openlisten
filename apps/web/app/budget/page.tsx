@@ -19,7 +19,7 @@ import { plural } from '../../lib/format/plural.ts';
 import { projectById } from '../../lib/projects/projectById.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
-import { serverDb } from '../../lib/server/serverDb.ts';
+import { settingsDb } from '../../lib/server/settingsDb.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 
@@ -39,7 +39,8 @@ export default async function BudgetPage({
   const { current } = choice;
   const data = current === null ? null : await budgetData(current.id, now);
   const draftId = await firstDraftId();
-  const health = await classifySettings(serverDb(), process.env);
+  const db = await settingsDb();
+  const health = await classifySettings(db, process.env);
   const paused =
     health.status === 'damaged' ||
     health.status === 'locked' ||

@@ -8,7 +8,7 @@ import { CONNECTION_KEYS } from '../constants.ts';
 import { isSecret } from './isSecret.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import type { ConnectionKey, ConnectionsData } from '../types.ts';
 
 const { sources } = schema;
@@ -17,9 +17,10 @@ export async function connectionsData(
   projectId: string,
 ): Promise<ConnectionsData> {
   const key = serverConfig().ENCRYPTION_KEY;
+  const db = await settingsDb();
   const [stored, rows] = await Promise.all([
-    readSettings(serverDb(), key),
-    serverDb()
+    readSettings(db, key),
+    db
       .select({ type: sources.type, config: sources.config })
       .from(sources)
       .where(eq(sources.projectId, projectId)),
@@ -35,7 +36,7 @@ export async function connectionsData(
     const value = effective.config[name];
     if (value !== undefined) values[name] = String(value);
   }
-  const health = await classifySettings(serverDb(), process.env);
+  const health = await classifySettings(db, process.env);
   return {
     status: health.status === 'damaged' ? 'unreadable' : health.status,
     problems: health.problems,

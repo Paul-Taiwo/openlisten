@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { SETTINGS_SECRET_CONTEXT } from '../src/constants.ts';
+import { encryptBound } from '../src/crypto/encryptBound.ts';
 import { encryptSecret } from '../src/crypto/encryptSecret.ts';
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
@@ -10,7 +12,9 @@ import { classifySettings } from '../src/settings/classifySettings.ts';
 import { effectiveConfig } from '../src/settings/effectiveConfig.ts';
 import { readSettings } from '../src/settings/readSettings.ts';
 import { resetSettings } from '../src/settings/resetSettings.ts';
+import { sealSettings } from '../src/settings/sealSettings.ts';
 import { settingsRevision } from '../src/settings/settingsRevision.ts';
+import { upgradeSettings } from '../src/settings/upgradeSettings.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import type { Db, TestDatabase } from '../src/types.ts';
@@ -156,9 +160,10 @@ describe('settings', () => {
   it('treats a stored infrastructure key as unreadable instead of applying it', async () => {
     await db.insert(settings).values({
       id: 'instance',
-      value: encryptSecret(
+      value: encryptBound(
         JSON.stringify({ DATABASE_URL: 'postgres://attacker/db' }),
         KEY,
+        SETTINGS_SECRET_CONTEXT,
       ),
       revision: 1,
       updatedAt: NOW,
@@ -171,10 +176,7 @@ describe('settings', () => {
   it('names a stored value that fails validation, without its value', async () => {
     await db.insert(settings).values({
       id: 'instance',
-      value: encryptSecret(
-        JSON.stringify({ OLLAMA_BASE_URL: 'file:///etc/passwd' }),
-        KEY,
-      ),
+      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY),
       revision: 1,
       updatedAt: NOW,
     });
@@ -241,10 +243,7 @@ describe('settings', () => {
     ).toBe('no-key');
     await db.insert(settings).values({
       id: 'instance',
-      value: encryptSecret(
-        JSON.stringify({ OLLAMA_BASE_URL: 'file:///etc/passwd' }),
-        KEY,
-      ),
+      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY),
       revision: 3,
       updatedAt: NOW,
     });
@@ -362,5 +361,117 @@ describe('settings', () => {
       status: 'ok',
       revision: 0,
     });
+  });
+});
+
+describe('settings envelope', () => {
+  const LEGACY_AT = new Date('2026-09-01T08:00:00Z');
+
+  async function storeLegacy(plaintext: string, key = KEY) {
+    await db.insert(settings).values({
+      id: 'instance',
+      value: encryptSecret(plaintext, key),
+      revision: 5,
+      updatedAt: LEGACY_AT,
+    });
+    const [row] = await db.select().from(settings);
+    return row?.value;
+  }
+
+  async function storedRow() {
+    const [row] = await db.select().from(settings);
+    return row;
+  }
+
+  it('writes v2 on a normal save and on a reset', async () => {
+    await writeSettings(
+      db,
+      env,
+      { set: { GITHUB_TOKEN: 'gh' }, clear: [], revision: 0 },
+      NOW,
+      allow,
+    );
+    expect((await storedRow())?.value.startsWith('v2.')).toBe(true);
+    expect(await resetSettings(db, env, NOW, 1)).toBe('ok');
+    expect((await storedRow())?.value.startsWith('v2.')).toBe(true);
+  });
+
+  it('reads a legacy v1 row as unreadable until it is upgraded', async () => {
+    await storeLegacy(JSON.stringify({ GITHUB_TOKEN: 'gh' }));
+    expect(await readSettings(db, KEY)).toEqual({
+      status: 'unreadable',
+      revision: 5,
+    });
+  });
+
+  it('re-seals a valid legacy row once, keeping its values, revision and time', async () => {
+    await storeLegacy(
+      JSON.stringify({ GITHUB_TOKEN: 'gh', BLUESKY_HANDLE: 'me.bsky.social' }),
+    );
+    const outcomes = await Promise.all([
+      upgradeSettings(db, env),
+      upgradeSettings(db, env),
+    ]);
+    expect(outcomes.sort()).toEqual(['current', 'upgraded']);
+    const row = await storedRow();
+    expect(row?.value.startsWith('v2.')).toBe(true);
+    expect(row?.revision).toBe(5);
+    expect(row?.updatedAt).toEqual(LEGACY_AT);
+    expect(await readSettings(db, KEY)).toEqual({
+      status: 'ok',
+      values: { GITHUB_TOKEN: 'gh', BLUESKY_HANDLE: 'me.bsky.social' },
+      revision: 5,
+    });
+    expect(await upgradeSettings(db, env)).toBe('current');
+    expect((await storedRow())?.value).toBe(row?.value);
+  });
+
+  it('leaves a corrupt, invalid, foreign-key or keyless legacy row untouched', async () => {
+    const cases: [string, string, NodeJS.ProcessEnv, string][] = [
+      ['not json', KEY, env, 'unreadable'],
+      [
+        JSON.stringify({ DATABASE_URL: 'postgres://x/db' }),
+        KEY,
+        env,
+        'unreadable',
+      ],
+      [
+        JSON.stringify({ GITHUB_TOKEN: 'gh' }),
+        randomBytes(32).toString('base64'),
+        env,
+        'unreadable',
+      ],
+      [
+        JSON.stringify({ GITHUB_TOKEN: 'gh' }),
+        KEY,
+        { ...env, ENCRYPTION_KEY: undefined },
+        'no-key',
+      ],
+    ];
+    for (const [plaintext, sealKey, upgradeEnv, outcome] of cases) {
+      await db.delete(settings);
+      const before = await storeLegacy(plaintext, sealKey);
+      expect(await upgradeSettings(db, upgradeEnv)).toBe(outcome);
+      expect(await storedRow()).toMatchObject({
+        value: before,
+        revision: 5,
+        updatedAt: LEGACY_AT,
+      });
+    }
+  });
+
+  it('leaves an unknown envelope untouched and reports it unreadable', async () => {
+    for (const value of ['v3.a.b.c', 'garbage']) {
+      await db.delete(settings);
+      await db
+        .insert(settings)
+        .values({ id: 'instance', value, revision: 5, updatedAt: LEGACY_AT });
+      expect(await upgradeSettings(db, env)).toBe('unreadable');
+      expect((await storedRow())?.value).toBe(value);
+    }
+  });
+
+  it('has nothing to do when no settings are stored', async () => {
+    expect(await upgradeSettings(db, env)).toBe('none');
   });
 });

@@ -62,7 +62,9 @@ export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
 export { resetSettings } from './settings/resetSettings.ts';
+export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
+export { upgradeSettings } from './settings/upgradeSettings.ts';
 export { writeSettings } from './settings/writeSettings.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
@@ -114,6 +116,7 @@ export type {
   SettingsWriteSteps,
   SettingsChange,
   SettingsKey,
+  SettingsUpgrade,
   SettingsValues,
   SettingsWriteOutcome,
   StoredSettings,

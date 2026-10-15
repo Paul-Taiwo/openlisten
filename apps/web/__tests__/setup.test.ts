@@ -79,7 +79,7 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
     Promise.resolve([{ id: 'ng', name: 'Nigeria', description: 'Local' }]),
 }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
-  serverLogger: () => ({ warn: vi.fn() }),
+  serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
 }));
 
 const { budgets, keywordSuggestions, projects } = schema;

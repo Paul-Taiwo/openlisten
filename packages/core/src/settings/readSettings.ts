@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { SETTINGS_ROW_ID } from '../constants.ts';
 import { settings } from '../db/schema.ts';
 import type { Db, DbTransaction, StoredSettings } from '../types.ts';
-import { decodeSettings } from './decodeSettings.ts';
+import { openSettings } from './openSettings.ts';
 
 export async function readSettings(
   db: Db | DbTransaction,
@@ -16,7 +16,7 @@ export async function readSettings(
   if (row === undefined) return { status: 'none', revision: 0 };
   if (key === undefined)
     return { status: 'unreadable', revision: row.revision };
-  const values = decodeSettings(row.value, key);
+  const values = openSettings(row.value, key);
   if (values === null) return { status: 'unreadable', revision: row.revision };
   return { status: 'ok', values, revision: row.revision };
 }
