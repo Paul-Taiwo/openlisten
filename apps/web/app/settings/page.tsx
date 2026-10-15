@@ -1,4 +1,7 @@
-import { roleAllows } from '@openlisten/core';
+import { INVITATION_TTL_DAYS, roleAllows } from '@openlisten/core';
+import { membersData } from '../../lib/members/membersData.ts';
+import { settingsCapability } from '../../lib/settings/settingsCapability.ts';
+import { MembersTab } from '../../components/members/MembersTab.tsx';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -28,6 +31,7 @@ import {
   READ_ONLY_SETTINGS,
   SETTINGS_SECTION_NAMES,
   SETUP_PATH,
+  WORKSPACE_SETTINGS_SECTIONS,
 } from '../../lib/constants.ts';
 import { routesData } from '../../lib/routes/routesData.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
@@ -47,10 +51,7 @@ export default async function SettingsPage({
   );
   if (section === null) notFound();
   const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
-  const settings = await settingsPage(
-    inProject ? 'read' : 'manage-settings',
-    requested,
-  );
+  const settings = await settingsPage(settingsCapability(section), requested);
   if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
   const { workspace } = shell.identity;
@@ -65,7 +66,7 @@ export default async function SettingsPage({
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
-        {project === null ? (
+        {project === null && section !== 'members' ? (
           <EmptyState
             title="No project yet"
             body={
@@ -84,16 +85,18 @@ export default async function SettingsPage({
         ) : (
           <div className="grid gap-[18px] wide:grid-cols-[220px_minmax(0,1fr)] wide:gap-10">
             <SettingsNav
-              projectId={project.id}
-              projectName={project.product.name}
+              projectId={project?.id ?? null}
+              projectName={project?.product.name ?? 'No project'}
               workspaceName={workspace.name}
-              workspaceSections={can.settings}
+              workspaceSections={WORKSPACE_SETTINGS_SECTIONS.filter((id) =>
+                roleAllows(context.role, settingsCapability(id)),
+              )}
               current={section}
             />
             <div className="max-w-[760px] min-w-0">
               <div className="mb-[22px]">
                 <p className="text-xs font-semibold text-muted-foreground">
-                  {inProject
+                  {inProject && project !== null
                     ? `This project · ${project.product.name}`
                     : `Workspace · ${workspace.name}`}
                 </p>
@@ -102,74 +105,89 @@ export default async function SettingsPage({
                 </h1>
               </div>
               {editable ? null : <ScopeNote>{READ_ONLY_SETTINGS}</ScopeNote>}
-              {section === 'project' ? (
-                editable ? (
-                  <ProjectTab key={project.id} project={project} />
-                ) : (
-                  <ProjectFacts project={project} />
-                )
-              ) : null}
-              {section === 'sources' ? (
-                editable ? (
-                  <SourcesTab
-                    key={project.id}
-                    projectId={project.id}
-                    manageKeys={can.settings}
-                    data={await liveSourcesData(context, project)}
-                  />
-                ) : (
-                  <SourcesFacts
-                    data={await memberSourcesData(context, project)}
-                  />
-                )
-              ) : null}
-              {section === 'routes' ? (
-                <RoutesTab
-                  projectId={project.id}
-                  editable={editable}
-                  data={await routesData(context, {
-                    id: project.id,
-                    packs: project.packs.map((pack) => pack.id),
-                  })}
-                />
-              ) : null}
-              {section === 'brief' ? (
-                editable ? (
-                  <BriefTab
-                    key={project.id}
-                    projectId={project.id}
-                    projectName={project.product.name}
-                    emailLink={can.settings}
-                    data={await briefTabData(context, project.id)}
-                  />
-                ) : (
-                  <BriefFacts data={await memberBrief(context, project.id)} />
-                )
-              ) : null}
-              {section === 'connections' ? (
-                <ConnectionsTab
-                  key={project.id}
-                  projectId={project.id}
+              {section === 'members' ? (
+                <MembersTab
+                  invitationDays={INVITATION_TTL_DAYS}
+                  key={context.workspaceId}
+                  data={await membersData(context.workspaceId)}
+                  workspaceId={context.workspaceId}
                   workspaceName={workspace.name}
-                  data={await connectionsData(context, project.id)}
+                  userId={context.principal.userId}
                 />
-              ) : null}
-              {section === 'ai' ? (
-                <AiTab
-                  key={project.id}
-                  projectId={project.id}
-                  workspaceName={workspace.name}
-                  data={await connectionsData(context, project.id)}
-                />
-              ) : null}
-              {section === 'email' ? (
-                <EmailTab
-                  key={project.id}
-                  projectId={project.id}
-                  workspaceName={workspace.name}
-                  data={await connectionsData(context, project.id)}
-                />
-              ) : null}
+              ) : project === null ? null : (
+                <>
+                  {section === 'project' ? (
+                    editable ? (
+                      <ProjectTab key={project.id} project={project} />
+                    ) : (
+                      <ProjectFacts project={project} />
+                    )
+                  ) : null}
+                  {section === 'sources' ? (
+                    editable ? (
+                      <SourcesTab
+                        key={project.id}
+                        projectId={project.id}
+                        manageKeys={can.settings}
+                        data={await liveSourcesData(context, project)}
+                      />
+                    ) : (
+                      <SourcesFacts
+                        data={await memberSourcesData(context, project)}
+                      />
+                    )
+                  ) : null}
+                  {section === 'routes' ? (
+                    <RoutesTab
+                      projectId={project.id}
+                      editable={editable}
+                      data={await routesData(context, {
+                        id: project.id,
+                        packs: project.packs.map((pack) => pack.id),
+                      })}
+                    />
+                  ) : null}
+                  {section === 'brief' ? (
+                    editable ? (
+                      <BriefTab
+                        key={project.id}
+                        projectId={project.id}
+                        projectName={project.product.name}
+                        emailLink={can.settings}
+                        data={await briefTabData(context, project.id)}
+                      />
+                    ) : (
+                      <BriefFacts
+                        data={await memberBrief(context, project.id)}
+                      />
+                    )
+                  ) : null}
+                  {section === 'connections' ? (
+                    <ConnectionsTab
+                      key={project.id}
+                      projectId={project.id}
+                      workspaceName={workspace.name}
+                      data={await connectionsData(context, project.id)}
+                    />
+                  ) : null}
+                  {section === 'ai' ? (
+                    <AiTab
+                      key={project.id}
+                      projectId={project.id}
+                      workspaceName={workspace.name}
+                      data={await connectionsData(context, project.id)}
+                    />
+                  ) : null}
+                  {section === 'email' ? (
+                    <EmailTab
+                      key={project.id}
+                      projectId={project.id}
+                      workspaceName={workspace.name}
+                      data={await connectionsData(context, project.id)}
+                    />
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
         )}

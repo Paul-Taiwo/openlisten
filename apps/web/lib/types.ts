@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import type {
+  MemberChangeResult,
   BriefSchedule,
   BudgetProvider,
   Capability,
@@ -579,3 +580,18 @@ export interface AccountFormRules {
   tokenLength: number;
   sessionDays: number;
 }
+
+export type MembershipOutcome =
+  | Exclude<MemberChangeResult, { status: 'invited' }>
+  | { status: 'failed' }
+  | { status: 'invited'; url: string; expiresAt: string };
+export type MembershipTarget =
+  | { kind: 'invite' }
+  | { kind: 'revoke'; invitationId: string; email: string }
+  | {
+      kind: 'role' | 'remove' | 'transfer';
+      userId: string;
+      email: string;
+      role: 'owner' | 'admin' | 'member';
+    }
+  | { kind: 'leave' };

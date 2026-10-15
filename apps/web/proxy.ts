@@ -10,6 +10,6 @@ export function proxy(request: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    '/((?!login(?:/|$)|bootstrap(?:/|$)|reset(?:/|$)|_next/|favicon\\.ico$).*)',
+    '/((?!login(?:/|$)|bootstrap(?:/|$)|reset(?:/|$)|invite(?:/|$)|_next/|favicon\\.ico$).*)',
   ],
 };

@@ -233,3 +233,10 @@ export const CAPABILITY_SCOPES: Partial<Record<Capability, McpScope>> = {
   triage: 'triage',
   'linear-write': 'linear-write',
 };
+
+export const INVITATION_ROLES = ['member', 'admin'] as const;
+export const INVITATION_TTL_DAYS = 7;
+export const INVITATION_TTL_MS =
+  INVITATION_TTL_DAYS * MINUTES_PER_DAY * SECONDS_PER_MINUTE * MS_PER_SECOND;
+export const MEMBERS_LOCK_PREFIX = 'members:workspace:';
+export const ACCOUNT_EMAIL_LOCK_PREFIX = 'accounts:email:';

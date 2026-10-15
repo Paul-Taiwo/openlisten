@@ -101,7 +101,7 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Resolve the actor and workspace on the server for every page, action, route handler and export. Workspace and project switchers. Read-only and forbidden states from the role matrix. Workspace-safe Redis keys, crypto contexts and outboxes.
 **Acceptance:** the M3 done criteria in docs/TENANCY.md.
 
-### [ ] M4. Members and invitations
+### [x] M4. Members and invitations
 
 **Owner:** Codex; Claude reviews.
 **Prompt:** Invite, accept, remove, leave, change role and transfer ownership, with last-owner safeguards and system SMTP or copy-link delivery.

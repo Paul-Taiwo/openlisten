@@ -23,6 +23,7 @@ import type {
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
+  memberChangeSchema,
   briefScheduleSchema,
   configSchema,
   rawMentionSchema,
@@ -211,3 +212,48 @@ export interface PasswordParameters {
   r: number;
   p: number;
 }
+
+export type MemberChangeResult =
+  | {
+      status:
+        | 'ok'
+        | 'invalid'
+        | 'forbidden'
+        | 'password'
+        | 'last-owner'
+        | 'gate'
+        | 'already-member';
+    }
+  | { status: 'invited'; token: string; expiresAt: Date };
+export interface WorkspaceMember {
+  userId: string;
+  email: string;
+  role: WorkspaceRole;
+}
+export interface PendingInvitation {
+  id: string;
+  email: string;
+  role: WorkspaceRole;
+  expiresAt: Date;
+}
+export interface MembersData {
+  people: WorkspaceMember[];
+  pending: PendingInvitation[];
+  enabled: boolean;
+}
+export type InvitationInspection =
+  | { status: 'invalid' }
+  | { status: 'wrong-account' }
+  | { status: 'gate' }
+  | {
+      status: 'ready';
+      workspaceName: string;
+      email: string;
+      role: WorkspaceRole;
+      signedIn: boolean;
+    };
+export interface InvitationAcceptance {
+  status: 'ok' | 'invalid' | 'wrong-account' | 'sign-in' | 'gate' | 'busy';
+}
+
+export type MemberChange = z.infer<typeof memberChangeSchema>;

@@ -1,3 +1,4 @@
+export { createMembers } from './accounts/createMembers.ts';
 export { createAccounts } from './accounts/createAccounts.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
 export { roleAllows } from './accounts/roleAllows.ts';
@@ -14,8 +15,15 @@ export { decryptSecret } from './crypto/decryptSecret.ts';
 export { encryptSecret } from './crypto/encryptSecret.ts';
 export { createQueues } from './queues/createQueues.ts';
 export { createRedis } from './queues/createRedis.ts';
-export { rawMentionSchema, httpsOriginSchema } from './schemas.ts';
 export {
+  rawMentionSchema,
+  httpsOriginSchema,
+  memberChangeSchema,
+  memberRoleSchema,
+  acceptInvitationSchema,
+} from './schemas.ts';
+export {
+  INVITATION_TTL_DAYS,
   ACCOUNT_EMAIL_MAX_LENGTH,
   ACCOUNT_TOKEN_LENGTH,
   ACCOUNT_SESSION_DAYS,
@@ -106,6 +114,12 @@ export { packCodes } from './packs/packCodes.ts';
 export { projectPacks } from './packs/projectPacks.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
+  MemberChangeResult,
+  MembersData,
+  InvitationInspection,
+  InvitationAcceptance,
+  WorkspaceMember,
+  PendingInvitation,
   AccountSession,
   AccountsOptions,
   McpPrincipal,
@@ -158,3 +172,5 @@ export type {
   Spend,
   TestDatabase,
 } from './types.ts';
+
+export { memberCapability } from './accounts/memberCapability.ts';

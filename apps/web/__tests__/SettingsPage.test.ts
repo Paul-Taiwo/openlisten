@@ -1,4 +1,8 @@
-import type { Capability, WorkspaceRole } from '@openlisten/core';
+import {
+  roleAllows,
+  type Capability,
+  type WorkspaceRole,
+} from '@openlisten/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import SettingsPage from '../app/settings/page.tsx';
@@ -11,12 +15,16 @@ const SENTINELS = [
 ];
 
 const {
+  mockMembersList,
+  mockMembersTab,
   mockAppShell,
   mockSettingsPage,
   mockConnectionsData,
   mockProjectSources,
   mockProjectBrief,
 } = vi.hoisted(() => ({
+  mockMembersList: vi.fn(),
+  mockMembersTab: vi.fn(() => null),
   mockAppShell: vi.fn(({ children }: { children: unknown }) => children),
   mockSettingsPage: vi.fn(),
   mockConnectionsData: vi.fn(),
@@ -24,6 +32,15 @@ const {
   mockProjectBrief: vi.fn(),
 }));
 
+vi.mock('../components/members/MembersTab.tsx', () => ({
+  MembersTab: mockMembersTab,
+}));
+vi.mock('next/headers', () => ({
+  cookies: () => Promise.resolve({ get: () => ({ value: 'test-session' }) }),
+}));
+vi.mock('../lib/server/serverMembers.ts', () => ({
+  serverMembers: () => ({ list: mockMembersList }),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({
   notFound: () => {
@@ -56,10 +73,9 @@ vi.mock('../lib/settings/projectBrief.ts', () => ({
 
 const schedule = { time: '08:00', timezone: 'UTC', quietDay: 'send' };
 
-function asRole(role: WorkspaceRole) {
+function asRole(role: WorkspaceRole, withProject = true) {
   mockSettingsPage.mockImplementation((capability: Capability) => {
-    if (role === 'member' && capability !== 'read')
-      throw new Error('not-found');
+    if (!roleAllows(role, capability)) throw new Error('not-found');
     return Promise.resolve({
       shell: {
         identity: {
@@ -80,20 +96,22 @@ function asRole(role: WorkspaceRole) {
         sourceCount: 0,
         suggestionCount: 0,
       },
-      project: {
-        id: '00000000-0000-4000-8000-0000000000a1',
-        product: {
-          name: 'Zuripay',
-          website: 'https://zuripay.example',
-          description: 'Payments',
-          xHandle: '',
-        },
-        keywords: ['Zuripay'],
-        packs: [],
-        installedPacks: [],
-        xPolling: false,
-        previewWorstCaseUsd: 0,
-      },
+      project: withProject
+        ? {
+            id: '00000000-0000-4000-8000-0000000000a1',
+            product: {
+              name: 'Zuripay',
+              website: 'https://zuripay.example',
+              description: 'Payments',
+              xHandle: '',
+            },
+            keywords: ['Zuripay'],
+            packs: [],
+            installedPacks: [],
+            xPolling: false,
+            previewWorstCaseUsd: 0,
+          }
+        : null,
       context: { ...ownerContext, role },
     });
   });
@@ -107,6 +125,12 @@ async function render(section: string) {
 }
 
 beforeEach(() => {
+  mockMembersList.mockReset();
+  mockMembersList.mockResolvedValue({
+    people: [],
+    pending: [],
+    enabled: false,
+  });
   mockConnectionsData.mockReset();
   mockConnectionsData.mockResolvedValue({
     projectId: '00000000-0000-4000-8000-0000000000a1',
@@ -186,4 +210,30 @@ describe('settings data a member receives', () => {
       expect(mockConnectionsData).not.toHaveBeenCalled();
     },
   );
+});
+
+describe('Members section permissions', () => {
+  it.each(['admin', 'member'] as const)(
+    'refuses %s before loading member data',
+    async (role) => {
+      asRole(role);
+      await expect(render('members')).rejects.toThrow('not-found');
+      expect(mockSettingsPage).toHaveBeenCalledWith(
+        'manage-members',
+        undefined,
+      );
+      expect(mockMembersList).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe('Members without a project', () => {
+  it('loads an owner’s workspace membership before the first project exists', async () => {
+    asRole('owner', false);
+    await render('members');
+    expect(mockMembersList).toHaveBeenCalledWith(
+      'test-session',
+      ownerContext.workspaceId,
+    );
+  });
 });

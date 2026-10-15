@@ -228,6 +228,7 @@ export const WORKSPACE_SETTINGS_SECTIONS = [
   'connections',
   'ai',
   'email',
+  'members',
 ] as const;
 export const SETTINGS_SECTION_IDS = [
   ...PROJECT_SETTINGS_SECTIONS,
@@ -241,6 +242,7 @@ export const SETTINGS_SECTION_NAMES = {
   connections: 'Connections',
   ai: 'AI',
   email: 'Email',
+  members: 'Members',
 } as const;
 export const READ_ONLY_SETTINGS =
   'Ask a workspace admin to change these settings.';
@@ -542,3 +544,27 @@ export const PAID_PROJECT_CAPABILITIES: Capability[] = [
   'manage-project',
   'spend',
 ];
+
+export const TEAM_ACCESS_DISABLED =
+  'Team access isn’t enabled on this instance yet.';
+export const INVITE_REPLACEMENT = 'Creating a new link cancels the old one.';
+export const MEMBERSHIP_BUTTONS = {
+  invite: 'Create invite link',
+  revoke: 'Revoke invite',
+  leave: 'Leave workspace',
+  transfer: 'Transfer ownership',
+  remove: 'Remove member',
+  role: 'Save role',
+} as const;
+
+export const MEMBERSHIP_PROBLEMS = {
+  invalid: 'This change is no longer available. Reload and try again.',
+  forbidden:
+    'You no longer have permission for this change. Reload to continue.',
+  password: 'Check your password and try again.',
+  'last-owner':
+    'Transfer ownership before you leave. A workspace must have at least one owner.',
+  gate: TEAM_ACCESS_DISABLED,
+  'already-member': 'This account already belongs to the workspace.',
+  failed: 'The change was not saved. Check the connection and try again.',
+} as const;

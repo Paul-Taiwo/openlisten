@@ -9,7 +9,6 @@ import {
   SELECT_CLASS,
   SETTINGS_SECTION_IDS,
   SETTINGS_SECTION_NAMES,
-  WORKSPACE_SETTINGS_SECTIONS,
 } from '../../lib/constants.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { SettingsSection } from '../../lib/types.ts';
@@ -21,10 +20,10 @@ export function SettingsNav({
   workspaceSections,
   current,
 }: {
-  projectId: string;
+  projectId: string | null;
   projectName: string;
   workspaceName: string;
-  workspaceSections: boolean;
+  workspaceSections: readonly SettingsSection[];
   current: SettingsSection;
 }) {
   const router = useRouter();
@@ -34,12 +33,12 @@ export function SettingsNav({
       scope: projectName,
       items: PROJECT_SETTINGS_SECTIONS,
     },
-    ...(workspaceSections
+    ...(workspaceSections.length > 0
       ? [
           {
             title: 'Workspace',
             scope: workspaceName,
-            items: WORKSPACE_SETTINGS_SECTIONS,
+            items: workspaceSections,
           },
         ]
       : []),

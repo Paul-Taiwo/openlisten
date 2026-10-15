@@ -414,3 +414,11 @@ the global core. See [region-packs.md](region-packs.md)
 for all field constraints and offline/paid validation commands. The paid handle
 checker uses the existing project's BudgetGuard and configured user-read price;
 normal CI only runs the offline `packs:validate` command.
+
+### Workspace memberships and invitations (M4)
+
+Core `createMembers` owns membership writes and invitation lifecycle. Web actions derive session and trusted address server-side, verify Origin and capabilities, then delegate. Its workspace advisory lock serializes owner counts and invite replacement/consumption; acceptance also serializes by email to handle two workspaces inviting the same new account. Email uniqueness remains a database constraint. Password work stays outside transactions; live authority and the password snapshot are rechecked after the workspace lock. Existing account acceptance requires its matching session and never writes its password. Invitations are single-use digest-backed seven-day bearer links. Plaintext appears only in the copy-once action result and fragment; persistence/audit logs contain IDs and digests only. New accounts do not get an automatic session.
+
+Settings → Members is owner-only and uses email identities. Personal leave lives under Account. Removal affects one workspace membership; subsequent actor authorization rejects access without revoking unrelated sessions. The last active owner cannot leave, be removed or be demoted, even concurrently. The production rollout gate still refuses invitation issuance/inspection/acceptance until M9. There is no worker or mail send in M4; links are shared manually until operator system SMTP is implemented.
+
+Next Server Function invocation logging is disabled explicitly, including in development: it otherwise prints action arguments before the application logger can redact them. This covers invitation fragments and password-bearing action objects. Incoming request logging remains, with tokens confined to fragments/action bodies rather than query strings.

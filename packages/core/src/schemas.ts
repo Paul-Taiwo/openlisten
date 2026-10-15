@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  INVITATION_ROLES,
   ACCOUNT_ADDRESS_MAX_LENGTH,
   ACCOUNT_EMAIL_MAX_LENGTH,
   ACCOUNT_TOKEN_LENGTH,
@@ -627,6 +628,47 @@ export const accountChangeSchema = z.object({
 
 export const unlockAccountSchema = z.object({
   email: accountEmailSchema,
+  address: z
+    .string()
+    .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+    .nullable()
+    .optional()
+    .default(null),
+});
+
+export const memberRoleSchema = z.enum(INVITATION_ROLES);
+export const memberChangeSchema = z.intersection(
+  z.object({
+    workspaceId: z.uuid(),
+    password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+    address: z
+      .string()
+      .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+      .nullable()
+      .optional()
+      .default(null),
+  }),
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('invite'),
+      email: accountEmailSchema,
+      role: memberRoleSchema,
+    }),
+    z.object({ kind: z.literal('revoke'), invitationId: z.uuid() }),
+    z.object({
+      kind: z.literal('role'),
+      userId: z.uuid(),
+      role: memberRoleSchema,
+    }),
+    z.object({ kind: z.literal('remove'), userId: z.uuid() }),
+    z.object({ kind: z.literal('transfer'), userId: z.uuid() }),
+    z.object({ kind: z.literal('leave') }),
+  ]),
+);
+export const acceptInvitationSchema = z.object({
+  token: opaqueTokenSchema,
+  session: opaqueTokenSchema.nullable(),
+  password: accountPasswordSchema.nullable(),
   address: z
     .string()
     .max(ACCOUNT_ADDRESS_MAX_LENGTH)

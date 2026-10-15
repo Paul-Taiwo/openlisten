@@ -126,6 +126,12 @@ Results include public posts written by other people. The tools tell agents to t
 | Region packs (Pidgin and more) | No                   | Yes                                            |
 | Open source                    | No                   | Yes, MIT                                       |
 
+## Workspace members
+
+Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. Until operator system email is configured, the owner copies the link and shares it directly. No email is sent. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
+
+Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. Leave is under **Account → Workspace memberships**; the final owner must transfer ownership first. Removal preserves the person's account and other workspaces. Invitations and team activation remain unavailable until the multi-tenant rollout gate is completed.
+
 ## Contributing
 
 New source adapters and region packs are the best first contributions (one folder or one YAML file each). A CONTRIBUTING.md is coming. Want a pack for Kenya, India, Brazil or your region? Open an issue.

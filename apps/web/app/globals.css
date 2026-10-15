@@ -233,3 +233,16 @@
 .account-action[data-slot='button'] {
   @apply h-8 max-sm:h-11;
 }
+
+@layer components {
+  .member-list-row {
+    @apply flex flex-wrap items-center gap-4 border-b border-line py-4;
+  }
+  .member-row-actions {
+    @apply flex flex-wrap items-center gap-2 max-sm:w-full;
+  }
+}
+
+.member-row-actions [data-slot='button'] {
+  @apply px-2.5 text-xs;
+}
