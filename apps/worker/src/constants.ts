@@ -33,3 +33,5 @@ export const BRIEFS_JOB = 'daily-briefs';
 export const BRIEF_PERIOD_HOURS = 24;
 export const BRIEF_SWITCH = ['on', 'off'] as const;
 export const MS_PER_DAY = 86_400_000;
+export const ISO_DATE_LENGTH = 10;
+export const LATE_TICKS = 2;

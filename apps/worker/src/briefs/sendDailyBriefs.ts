@@ -1,4 +1,4 @@
-import { schema } from '@openlisten/core';
+import { briefSchedule, localDate, schema } from '@openlisten/core';
 import { briefSchema } from '@openlisten/outputs';
 import { and, eq, gte } from 'drizzle-orm';
 
@@ -7,27 +7,47 @@ import type { BriefDeps, BriefRunOutcome } from '../types.ts';
 import { briefPeriod } from './briefPeriod.ts';
 import { deliverBrief } from './deliverBrief.ts';
 import { ensureBrief } from './ensureBrief.ts';
+import { dueBrief } from './dueBrief.ts';
 
 const { briefs, projects } = schema;
 
 export async function sendDailyBriefs(
   deps: BriefDeps,
 ): Promise<BriefRunOutcome> {
-  const { now } = deps;
-  const { config } = deps;
-  const period = briefPeriod(now(), config.BRIEF_TIMEZONE);
-  const earliest = briefPeriod(
-    new Date(period.end.getTime() - config.BRIEF_LOOKBACK_DAYS * MS_PER_DAY),
-    config.BRIEF_TIMEZONE,
-  ).date;
+  const { now, config } = deps;
   const outcome: BriefRunOutcome = { built: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;
   for (const project of await deps.db
     .select()
     .from(projects)
     .where(eq(projects.draft, false))) {
+    const schedule = briefSchedule(project, config);
+    const current = now();
+    const due = dueBrief(schedule, current, config.BRIEF_TICK_MINUTES);
     try {
-      if (await ensureBrief(deps, project, period, now)) outcome.built += 1;
+      if (
+        due !== null &&
+        (await ensureBrief(
+          deps,
+          project,
+          briefPeriod(due, schedule.timezone),
+          schedule.quietDay,
+          now,
+        ))
+      )
+        outcome.built += 1;
+    } catch (error) {
+      deps.logger.error(
+        { err: error, projectId: project.id },
+        'Brief build failed for this project; stored briefs still retry',
+      );
+      retry ??= new Error('Brief build failed', { cause: error });
+    }
+    try {
+      const earliest = localDate(
+        new Date(current.getTime() - config.BRIEF_LOOKBACK_DAYS * MS_PER_DAY),
+        schedule.timezone,
+      );
       const recent = await deps.db
         .select()
         .from(briefs)
@@ -52,9 +72,9 @@ export async function sendDailyBriefs(
     } catch (error) {
       deps.logger.error(
         { err: error, projectId: project.id },
-        'Brief failed for this project; other projects continue',
+        'Brief delivery failed for this project; other projects continue',
       );
-      retry ??= new Error('Brief failed', { cause: error });
+      retry ??= new Error('Brief delivery failed', { cause: error });
     }
   }
   if (retry !== null) throw retry;

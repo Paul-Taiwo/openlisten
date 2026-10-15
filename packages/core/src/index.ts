@@ -2,7 +2,9 @@ export { createDb } from './db/createDb.ts';
 export { runMigrations } from './db/runMigrations.ts';
 export * as schema from './db/schema.ts';
 export { loadConfig } from './config/loadConfig.ts';
+export { briefSchedule } from './dates/briefSchedule.ts';
 export { localDate } from './dates/localDate.ts';
+export { timeZones } from './dates/timeZones.ts';
 export { decryptSecret } from './crypto/decryptSecret.ts';
 export { encryptSecret } from './crypto/encryptSecret.ts';
 export { createQueues } from './queues/createQueues.ts';
@@ -67,6 +69,7 @@ export { copyGroup } from './mentions/copyGroup.ts';
 export { setHandled } from './mentions/setHandled.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
+  briefScheduleSchema,
   configSchema,
   regionPackSchema,
   routeMatchSchema,
@@ -96,6 +99,8 @@ export type {
   Mention,
   NewMention,
   Project,
+  BriefQuietDay,
+  BriefSchedule,
   QueueName,
   RawMention,
   RegionPack,

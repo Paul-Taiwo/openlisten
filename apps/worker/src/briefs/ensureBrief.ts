@@ -1,4 +1,4 @@
-import { schema, type Project } from '@openlisten/core';
+import { schema, type BriefQuietDay, type Project } from '@openlisten/core';
 import { briefText } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -15,6 +15,7 @@ export async function ensureBrief(
   deps: BriefDeps,
   project: Project,
   period: BriefPeriod,
+  quietDay: BriefQuietDay,
   now: () => Date,
 ): Promise<boolean> {
   return deps.db.transaction(async (tx) => {
@@ -32,10 +33,7 @@ export async function ensureBrief(
       period,
       deps.config,
     );
-    if (
-      gathered.mentions.length === 0 &&
-      deps.config.BRIEF_QUIET_DAY === 'skip'
-    ) {
+    if (gathered.mentions.length === 0 && quietDay === 'skip') {
       return false;
     }
     const brief = composeBrief(

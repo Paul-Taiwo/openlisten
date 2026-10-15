@@ -17,6 +17,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import type {
+  BriefQuietDay,
   CoreLabel,
   DeliveryStatus,
   KeywordGroup,
@@ -48,6 +49,9 @@ export const projects = pgTable(
     draft: boolean().notNull().default(false),
     xCapUsd: usd(),
     llmBudgetUsd: usd(),
+    briefTime: text(),
+    briefTimezone: text(),
+    briefQuietDay: text().$type<BriefQuietDay>(),
   },
   (t) => [
     uniqueIndex('projects_one_draft')

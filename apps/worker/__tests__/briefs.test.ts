@@ -18,15 +18,19 @@ import {
   OutputRejectedError,
   type Brief,
 } from '@openlisten/outputs';
+import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { briefCron } from '../src/briefs/briefCron.ts';
 import { briefPeriod } from '../src/briefs/briefPeriod.ts';
+import { dueBrief } from '../src/briefs/dueBrief.ts';
+import { scheduleBriefChecks } from '../src/briefs/scheduleBriefChecks.ts';
+import { scheduledInstant } from '../src/briefs/scheduledInstant.ts';
 import { sendDailyBriefs } from '../src/briefs/sendDailyBriefs.ts';
 import {
   BRIEF_PERIOD_HOURS,
   EMAIL_DESTINATION,
+  MS_PER_DAY,
   MS_PER_HOUR,
 } from '../src/constants.ts';
 import type { BriefDeps, OutputClient } from '../src/types.ts';
@@ -41,6 +45,8 @@ const config = loadConfig({
   ENCRYPTION_KEY: key,
   LLM_MONTHLY_BUDGET_USD: '5',
   BRIEF_MIN_RELEVANCE: '50',
+  BRIEF_TIME: '07:00',
+  BRIEF_TIMEZONE: 'UTC',
   SMTP_HOST: 'smtp.example.com',
   BRIEF_FROM: 'brief@example.com',
   BRIEF_TO: 'team@example.com',
@@ -442,17 +448,177 @@ describe('daily brief', () => {
   });
 });
 
-describe('briefCron', () => {
-  it('runs once a day at the configured hour and minute', () => {
-    expect(briefCron('08:05')).toBe('5 8 * * *');
-  });
-});
-
 describe('briefPeriod', () => {
   it('dates the brief in the configured time zone', () => {
     const late = new Date('2026-10-14T23:30:00Z');
     expect(briefPeriod(late, 'Africa/Lagos').date).toBe('2026-10-15');
     expect(briefPeriod(late, 'UTC').date).toBe('2026-10-14');
+  });
+});
+
+describe('scheduledInstant', () => {
+  it.each([
+    ['2026-10-14', '08:00', 'UTC', '2026-10-14T08:00:00.000Z'],
+    ['2026-10-14', '08:00', 'Africa/Lagos', '2026-10-14T07:00:00.000Z'],
+    ['2026-10-15', '00:00', 'Pacific/Kiritimati', '2026-10-14T10:00:00.000Z'],
+    ['2026-10-15', '23:59', 'Pacific/Pago_Pago', '2026-10-16T10:59:00.000Z'],
+    ['2026-03-08', '02:30', 'America/New_York', '2026-03-08T07:00:00.000Z'],
+    ['2026-11-01', '01:30', 'America/New_York', '2026-11-01T05:30:00.000Z'],
+    ['2026-10-04', '02:15', 'Australia/Lord_Howe', '2026-10-03T15:30:00.000Z'],
+    ['2026-04-05', '01:45', 'Australia/Lord_Howe', '2026-04-04T14:45:00.000Z'],
+  ])('turns %s %s in %s into %s', (date, time, zone, instant) => {
+    expect(scheduledInstant(date, time, zone).toISOString()).toBe(instant);
+  });
+});
+
+describe('dueBrief', () => {
+  const schedule = {
+    time: '23:59',
+    timezone: 'UTC',
+    quietDay: 'send' as const,
+  };
+
+  it('keeps a late-night time that a check catches just after midnight', () => {
+    expect(
+      dueBrief(schedule, new Date('2026-10-15T00:00:00Z'), 15)?.toISOString(),
+    ).toBe('2026-10-14T23:59:00.000Z');
+  });
+
+  it('builds nothing older than two checks back', () => {
+    expect(
+      dueBrief(
+        { ...schedule, time: '08:00' },
+        new Date('2026-10-15T07:00:00Z'),
+        15,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('per-project schedule', () => {
+  async function setSchedule(
+    projectId: string,
+    time: string,
+    timezone: string,
+  ) {
+    await db
+      .update(schema.projects)
+      .set({ briefTime: time, briefTimezone: timezone })
+      .where(eq(schema.projects.id, projectId));
+  }
+
+  async function dates(projectId: string) {
+    return (
+      await db
+        .select({ date: schema.briefs.date })
+        .from(schema.briefs)
+        .where(eq(schema.briefs.projectId, projectId))
+    )
+      .map((row) => row.date)
+      .sort();
+  }
+
+  it('builds nothing before the project send time', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    await setSchedule(project.id, '07:30', 'UTC');
+    const { outputs } = fakeOutputs();
+    expect((await sendDailyBriefs(deps(outputs))).built).toBe(0);
+    expect(await dates(project.id)).toEqual([]);
+  });
+
+  it('builds each project on its own time zone', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const [other] = await db
+      .insert(schema.projects)
+      .values({ name: 'Ledgerly', description: 'books' })
+      .returning();
+    if (!other) throw new Error('no project');
+    await setSchedule(project.id, '07:30', 'Africa/Lagos');
+    await setSchedule(other.id, '07:30', 'UTC');
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    expect(await dates(project.id)).toEqual(['2026-10-14']);
+    expect(await dates(other.id)).toEqual([]);
+  });
+
+  it('does not build a second brief for a date after the schedule changes', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    await setSchedule(project.id, '07:15', 'UTC');
+    const later = new Date(now.getTime() + MS_PER_HOUR);
+    await sendDailyBriefs(deps(outputs, { now: () => later }));
+    expect(await dates(project.id)).toEqual(['2026-10-14']);
+  });
+
+  it('builds only the latest due brief after days of downtime', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { outputs } = fakeOutputs();
+    const back = new Date(now.getTime() + 3 * MS_PER_DAY + MS_PER_HOUR);
+    await sendDailyBriefs(deps(outputs, { now: () => back }));
+    expect(await dates(project.id)).toEqual(['2026-10-17']);
+  });
+
+  it('builds a 23:59 brief for its own date when the next check is after midnight', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    await setSchedule(project.id, '23:59', 'UTC');
+    const { outputs, sent } = fakeOutputs();
+    const before = new Date('2026-10-14T23:45:00Z');
+    const after = new Date('2026-10-15T00:00:00Z');
+    expect(
+      (await sendDailyBriefs(deps(outputs, { now: () => before }))).built,
+    ).toBe(0);
+    expect(
+      (await sendDailyBriefs(deps(outputs, { now: () => after }))).built,
+    ).toBe(1);
+    expect(await dates(project.id)).toEqual(['2026-10-14']);
+    expect(sent[0]?.brief.date).toBe('2026-10-14');
+  });
+
+  it('still retries stored briefs when building a new one fails', async () => {
+    const { labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const broken = fakeOutputs(() => new Error('temporary outage'));
+    await expect(sendDailyBriefs(deps(broken.outputs))).rejects.toThrow();
+    const build = vi
+      .spyOn(db, 'transaction')
+      .mockRejectedValueOnce(new Error('build exploded'));
+    const healthy = fakeOutputs();
+    const nextDay = new Date(now.getTime() + MS_PER_DAY);
+    await expect(
+      sendDailyBriefs(deps(healthy.outputs, { now: () => nextDay })),
+    ).rejects.toThrow('Brief build failed');
+    expect(healthy.sent.map(({ brief }) => brief.date)).toEqual(['2026-10-14']);
+    build.mockRestore();
+  });
+});
+
+describe('scheduleBriefChecks', () => {
+  it('replaces the old daily cron with a repeating check under the same id', async () => {
+    const queue = new Queue(`briefs-test-${randomUUID()}`, {
+      connection: { url: config.REDIS_URL },
+    });
+    await queue.upsertJobScheduler(
+      'daily-briefs',
+      { pattern: '0 8 * * *', tz: 'Africa/Lagos' },
+      { name: 'daily-briefs' },
+    );
+    await scheduleBriefChecks(queue, config);
+    const schedulers = await queue.getJobSchedulers();
+    expect(schedulers).toHaveLength(1);
+    expect(schedulers[0]).toMatchObject({
+      key: 'daily-briefs',
+      every: config.BRIEF_TICK_MINUTES * 60_000,
+    });
+    expect(schedulers[0]?.pattern).toBeUndefined();
+    expect(schedulers[0]?.tz).toBeUndefined();
+    await queue.obliterate({ force: true });
+    await queue.close();
   });
 });
 

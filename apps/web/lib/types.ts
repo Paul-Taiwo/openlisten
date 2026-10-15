@@ -1,6 +1,7 @@
 import type { z } from 'zod';
 
 import type {
+  BriefSchedule,
   BudgetProvider,
   CoreLabel,
   createRedis,
@@ -30,6 +31,7 @@ import type {
   productFormSchema,
   projectChangeSchema,
   sessionPayloadSchema,
+  briefChoiceSchema,
   liveSourcesSchema,
   settingsParamsSchema,
   settingsTabFormSchema,
@@ -296,10 +298,19 @@ export interface ConnectionsFormState {
 
 export type ListenSourceType = (typeof LISTEN_SOURCE_TYPES)[number];
 export type LiveSources = z.infer<typeof liveSourcesSchema>;
+export type BriefChoice = z.infer<typeof briefChoiceSchema>;
 export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
 export type LiveSourcesOutcome = 'ok' | 'credentials' | 'x-consent' | 'x-query';
 export type SettingsTabOutcome =
   SaveConnectionsOutcome | Exclude<LiveSourcesOutcome, 'ok'>;
+
+export interface BriefTabData {
+  connections: ConnectionsData;
+  useDefault: boolean;
+  schedule: BriefSchedule;
+  defaults: BriefSchedule;
+  zones: string[];
+}
 
 export interface LiveSourcesData {
   projectName: string;

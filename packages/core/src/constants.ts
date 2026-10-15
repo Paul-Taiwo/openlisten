@@ -7,6 +7,7 @@ export const HN_MAX_HITS_PER_PAGE = 1000;
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_HOUR = 3600;
 export const MINUTES_PER_DAY = 1440;
+export const MINUTES_PER_HOUR = 60;
 export const X_HANDLE_CHARACTERS = 'A-Za-z0-9_';
 export const X_HANDLE_PATTERN = `[${X_HANDLE_CHARACTERS}]{1,15}`;
 export const UNLABELLED = 'unlabelled';

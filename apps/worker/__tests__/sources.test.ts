@@ -39,6 +39,9 @@ const project: Project = {
   draft: false,
   xCapUsd: null,
   llmBudgetUsd: null,
+  briefTime: null,
+  briefTimezone: null,
+  briefQuietDay: null,
 };
 const budget: BudgetGuard = {
   reserve: () => Promise.reject(new Error('not used')),

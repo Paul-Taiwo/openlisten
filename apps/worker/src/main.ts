@@ -23,15 +23,13 @@ import { z } from 'zod';
 import { alertsJob } from './alerts/alertsJob.ts';
 import { classifyJob } from './classify/classifyJob.ts';
 import {
-  BRIEFS_JOB,
-  BRIEFS_SCHEDULER_ID,
   MS_PER_MINUTE,
   MS_PER_SECOND,
   SPIKE_CHECK_JOB,
   SPIKE_CHECK_SCHEDULER_ID,
   SYNC_SCHEDULER_ID,
 } from './constants.ts';
-import { briefCron } from './briefs/briefCron.ts';
+import { scheduleBriefChecks } from './briefs/scheduleBriefChecks.ts';
 import { sendDailyBriefs } from './briefs/sendDailyBriefs.ts';
 import { checkSpikes } from './spikes/checkSpikes.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
@@ -226,17 +224,7 @@ const briefsWorker = new Worker(
   },
   { connection: redis, autorun: false },
 );
-await queues.briefs.upsertJobScheduler(
-  BRIEFS_SCHEDULER_ID,
-  { pattern: briefCron(config.BRIEF_TIME), tz: config.BRIEF_TIMEZONE },
-  {
-    name: BRIEFS_JOB,
-    opts: {
-      attempts: config.POLL_JOB_ATTEMPTS,
-      backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
-    },
-  },
-);
+await scheduleBriefChecks(queues.briefs, config);
 briefsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Brief job failed');
 });
@@ -244,8 +232,8 @@ briefsWorker.on('error', (error) => {
   logger.error({ err: error }, 'Brief worker error');
 });
 logger.info(
-  { time: config.BRIEF_TIME, timeZone: config.BRIEF_TIMEZONE },
-  'Daily brief scheduled',
+  { everyMinutes: config.BRIEF_TICK_MINUTES },
+  'Daily brief check scheduled',
 );
 
 async function setRunning(worker: Worker, running: boolean): Promise<void> {

@@ -354,9 +354,11 @@ export function SourcesTab({
   data: LiveSourcesData;
 }) {
   const [saved, setSaved] = useState(false);
+  const [saves, setSaves] = useState(0);
   return (
     <SourcesForm
       key={JSON.stringify([
+        saves,
         data.connections.revision,
         data.listen,
         data.rss,
@@ -365,7 +367,10 @@ export function SourcesTab({
       projectId={projectId}
       data={data}
       saved={saved}
-      onSaved={setSaved}
+      onSaved={(done) => {
+        setSaved(done);
+        if (done) setSaves((count) => count + 1);
+      }}
     />
   );
 }

@@ -1,4 +1,5 @@
 import {
+  briefScheduleSchema,
   KEYWORD_GROUPS,
   MAX_POLL_INTERVAL_MINUTES,
   routeMatchSchema,
@@ -195,9 +196,17 @@ export const liveSourcesSchema = z.object({
   xConsent: z.boolean(),
 });
 
+export const briefChoiceSchema = z.object({
+  useDefault: z.boolean(),
+  schedule: briefScheduleSchema,
+});
+
 export const settingsTabFormSchema = connectionsFormSchema
   .omit({ sources: true })
-  .extend({ sources: liveSourcesSchema.nullable() });
+  .extend({
+    sources: liveSourcesSchema.nullable(),
+    brief: briefChoiceSchema.nullable().default(null),
+  });
 
 export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
 

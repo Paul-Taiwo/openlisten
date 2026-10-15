@@ -3,6 +3,7 @@ import type { DestinationStream } from 'pino';
 import type { z } from 'zod';
 
 import type {
+  BRIEF_QUIET_DAY_MODES,
   CORE_LABELS,
   KEYWORD_GROUPS,
   DELIVERY_STATUSES,
@@ -17,6 +18,7 @@ import type {
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
+  briefScheduleSchema,
   configSchema,
   rawMentionSchema,
   regionPackSchema,
@@ -43,6 +45,8 @@ export type RegionPack = z.infer<typeof regionPackSchema>;
 export type Db = ReturnType<typeof createDb>;
 export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
+export type BriefQuietDay = (typeof BRIEF_QUIET_DAY_MODES)[number];
+export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
 export type Source = typeof sources.$inferSelect;
 export type Route = typeof routes.$inferSelect;

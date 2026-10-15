@@ -129,13 +129,17 @@ export function AiTab({
   data: ConnectionsData;
 }) {
   const [saved, setSaved] = useState(false);
+  const [saves, setSaves] = useState(0);
   return (
     <AiForm
-      key={data.revision}
+      key={JSON.stringify([saves, data.revision])}
       projectId={projectId}
       data={data}
       saved={saved}
-      onSaved={setSaved}
+      onSaved={(done) => {
+        setSaved(done);
+        if (done) setSaves((count) => count + 1);
+      }}
     />
   );
 }

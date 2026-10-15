@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AiTab } from '../../components/settings/AiTab.tsx';
+import { BriefTab } from '../../components/settings/BriefTab.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
 import { RoutesTab } from '../../components/settings/RoutesTab.tsx';
 import { SettingsTabs } from '../../components/settings/SettingsTabs.tsx';
@@ -15,6 +16,7 @@ import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { liveSourcesData } from '../../lib/connections/liveSourcesData.ts';
 import { SETUP_PATH } from '../../lib/constants.ts';
 import { routesData } from '../../lib/routes/routesData.ts';
+import { briefTabData } from '../../lib/settings/briefTabData.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
 import { settingsPage } from '../../lib/settings/settingsPage.ts';
 
@@ -72,6 +74,14 @@ export default async function SettingsPage({
                   id: project.id,
                   packs: project.packs.map((pack) => pack.id),
                 })}
+              />
+            ) : null}
+            {tab === 'brief' ? (
+              <BriefTab
+                key={project.id}
+                projectId={project.id}
+                projectName={project.product.name}
+                data={await briefTabData(project.id)}
               />
             ) : null}
             {tab === 'ai' ? (

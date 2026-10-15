@@ -330,6 +330,70 @@ describe('new feed addresses', () => {
   });
 });
 
+describe('brief schedule', () => {
+  const custom = {
+    useDefault: false,
+    schedule: {
+      time: '09:30',
+      timezone: 'Africa/Lagos',
+      quietDay: 'skip' as const,
+    },
+  };
+
+  async function schedule() {
+    const [row] = await db
+      .select({
+        time: projects.briefTime,
+        zone: projects.briefTimezone,
+        quiet: projects.briefQuietDay,
+      })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    return row;
+  }
+
+  it('saves a custom schedule with the session, and clears it back to .env', async () => {
+    expect(await save({ sources: null, brief: custom })).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    expect(await schedule()).toEqual({
+      time: '09:30',
+      zone: 'Africa/Lagos',
+      quiet: 'skip',
+    });
+    expect(
+      await save({ sources: null, brief: { ...custom, useDefault: true } }),
+    ).toBe('ok');
+    expect(await schedule()).toEqual({ time: null, zone: null, quiet: null });
+  });
+
+  it('refuses a time zone outside the list', async () => {
+    expect(
+      await save({
+        sources: null,
+        brief: {
+          ...custom,
+          schedule: { ...custom.schedule, timezone: 'Mars/Olympus' },
+        },
+      }),
+    ).toBe('invalid');
+    expect(await schedule()).toEqual({ time: null, zone: null, quiet: null });
+  });
+
+  it('writes neither email settings nor the schedule when the password is wrong', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await save({
+        set: { SMTP_HOST: 'smtp.example.com' },
+        password: 'wrong',
+        sources: null,
+        brief: custom,
+      }),
+    ).toBe('password');
+    expect(await schedule()).toEqual({ time: null, zone: null, quiet: null });
+    expect(await revision()).toBe(0);
+  });
+});
+
 describe('clearing the saved X token', () => {
   it('turns X off on every project and keeps the cursors', async () => {
     expect(

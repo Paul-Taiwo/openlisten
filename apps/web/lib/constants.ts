@@ -221,12 +221,19 @@ export const EMPTY_PRODUCT = {
 };
 export const CHECKBOX_CLASS =
   'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
-export const SETTINGS_TAB_IDS = ['project', 'sources', 'ai', 'routes'] as const;
+export const SETTINGS_TAB_IDS = [
+  'project',
+  'sources',
+  'ai',
+  'routes',
+  'brief',
+] as const;
 export const SETTINGS_TAB_NAMES = {
   project: 'Project',
   sources: 'Sources',
   ai: 'AI',
   routes: 'Routes',
+  brief: 'Brief',
 } as const;
 export const QUERY_CHECK_DEBOUNCE_MS = 400;
 export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
@@ -267,6 +274,12 @@ export const CONNECTION_KEYS = [
   'LLM_PRICE_INPUT_PER_MTOK',
   'LLM_PRICE_OUTPUT_PER_MTOK',
   'TYPESAFE_API_KEY',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASSWORD',
+  'BRIEF_FROM',
+  'BRIEF_TO',
 ] as const satisfies readonly SettingsKey[];
 export const RSS_URLS_MAX = 20;
 export const CONNECTION_CHECKS = ['ai', 'github', 'bluesky', 'reddit'] as const;

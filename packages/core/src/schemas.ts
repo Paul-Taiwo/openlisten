@@ -19,6 +19,7 @@ import {
   MAX_TIMER_MS,
   MAX_PORT,
   MINUTES_PER_DAY,
+  MINUTES_PER_HOUR,
   X_HANDLE_PATTERN,
   MIN_POLL_INTERVAL_MINUTES,
   PRERELEASE_PART,
@@ -30,6 +31,7 @@ import {
   X_MIN_PAGE_SIZE,
   X_RECENT_SEARCH_MINUTES,
 } from './constants.ts';
+import { timeZones } from './dates/timeZones.ts';
 
 export const rawMentionSchema = z.object({
   sourceType: z.string().min(1),
@@ -90,6 +92,20 @@ function base64Bytes(length: number) {
       error: `must be ${String(length)} bytes, base64`,
     });
 }
+
+export const briefTimeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+
+export const briefTimeZoneSchema = z
+  .string()
+  .refine((zone) => timeZones().includes(zone), {
+    error: 'must be an IANA time zone such as Africa/Lagos',
+  });
+
+export const briefScheduleSchema = z.object({
+  time: briefTimeSchema,
+  timezone: briefTimeZoneSchema,
+  quietDay: z.enum(BRIEF_QUIET_DAY_MODES),
+});
 
 export const configSchema = z.object({
   DATABASE_URL: z.url({ error: 'is not a valid URL' }),
@@ -212,18 +228,14 @@ export const configSchema = z.object({
   SPIKE_BASELINE_DAYS: z.coerce.number().int().positive().default(7),
   SPIKE_CEO_TAG_WEIGHT: z.coerce.number().min(1).default(3),
   SPIKE_SURGE_HOURS: z.coerce.number().positive().default(3),
-  BRIEF_TIME: z
-    .string()
-    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
-    .default('08:00'),
-  BRIEF_TIMEZONE: z
-    .string()
-    .refine(
-      (zone) =>
-        zone === 'UTC' || Intl.supportedValuesOf('timeZone').includes(zone),
-      { error: 'must be an IANA time zone such as Africa/Lagos' },
-    )
-    .default('UTC'),
+  BRIEF_TIME: briefTimeSchema.default('08:00'),
+  BRIEF_TIMEZONE: briefTimeZoneSchema.default('UTC'),
+  BRIEF_TICK_MINUTES: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MINUTES_PER_HOUR)
+    .default(15),
   BRIEF_QUIET_DAY: z.enum(BRIEF_QUIET_DAY_MODES).default('send'),
   BRIEF_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
   BRIEF_MAX_MENTIONS: z.coerce.number().int().min(1).max(500).default(100),

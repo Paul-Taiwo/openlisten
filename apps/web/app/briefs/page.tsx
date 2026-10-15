@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { BriefList } from '../../components/briefs/BriefList.tsx';
 import { BriefView } from '../../components/briefs/BriefView.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { requireSession } from '../../lib/auth/requireSession.ts';
@@ -14,6 +15,7 @@ import { briefPermalink } from '../../lib/briefs/briefPermalink.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { projectById } from '../../lib/projects/projectById.ts';
 import { briefParamsSchema } from '../../lib/schemas.ts';
+import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 
@@ -48,6 +50,17 @@ export default async function BriefsPage({
         <PageHeading
           title="Briefs"
           description="A daily reading of what needs your attention."
+          aside={
+            current === null ? null : (
+              <Link
+                href={settingsUrl(current.id, 'brief')}
+                className="hidden items-center gap-1 font-medium text-brand sm:flex"
+              >
+                <Icon name="gear-six" className="size-4" />
+                Schedule
+              </Link>
+            )
+          }
         />
         {current === null || selected === undefined ? (
           <EmptyState
