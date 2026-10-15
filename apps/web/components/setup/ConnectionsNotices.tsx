@@ -2,7 +2,16 @@ import type { ConnectionsData } from '../../lib/types.ts';
 import { RouteRepairLinks } from './RouteRepairLinks.tsx';
 import { SettingsRecovery } from './SettingsRecovery.tsx';
 
-export function ConnectionsNotices({ data }: { data: ConnectionsData }) {
+export function ConnectionsNotices({
+  data,
+  sourcesBelow = true,
+}: {
+  data: ConnectionsData;
+  sourcesBelow?: boolean;
+}) {
+  const free = sourcesBelow
+    ? ' You can still choose the free sources below.'
+    : '';
   if (data.status === 'unreadable')
     return <SettingsRecovery projectId={data.projectId} />;
   if (data.status === 'locked')
@@ -12,8 +21,7 @@ export function ConnectionsNotices({ data }: { data: ConnectionsData }) {
         <p className="mt-1 text-muted-foreground">
           Keys were saved with an ENCRYPTION_KEY that isn’t set now. Set the
           same ENCRYPTION_KEY in .env and restart. Polling, classification and
-          alerts are paused until then. You can still choose the free sources
-          below.
+          alerts are paused until then.{free}
         </p>
       </div>
     );
@@ -55,7 +63,7 @@ export function ConnectionsNotices({ data }: { data: ConnectionsData }) {
         <b className="font-medium">Keys can’t be saved here yet</b>
         <p className="mt-1 text-muted-foreground">
           Set ENCRYPTION_KEY in .env and restart. Until then, Openlisten uses
-          the keys in .env. You can still choose the free sources below.
+          the keys in .env.{free}
         </p>
       </div>
     );

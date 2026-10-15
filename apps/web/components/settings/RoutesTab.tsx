@@ -9,19 +9,25 @@ import { RoutesNotice } from '../setup/RoutesNotice.tsx';
 
 export function RoutesTab({
   projectId,
+  editable,
   data,
 }: {
   projectId: string;
+  editable: boolean;
   data: RoutesData;
 }) {
+  const canSave = editable && data.canSave;
+  const canRemove = editable && data.canRemove;
   return (
     <section className="max-w-[760px]">
-      <h2 className="settings-heading">Routes</h2>
       <p className="settings-lead">
         Send mentions by label, relevance and source. Daily briefs are
         selectable per route.
       </p>
-      <RoutesNotice blocked={data.blocked} repairs={data.routeRepairs} />
+      <RoutesNotice
+        blocked={data.blocked}
+        repairs={editable ? data.routeRepairs : []}
+      />
       {data.routes.length === 0 ? (
         <p className="text-muted-foreground">
           No routes yet. Mentions stay in the feed.
@@ -31,24 +37,19 @@ export function RoutesTab({
           {data.routes.map((route) => {
             const summary = routeSummary(route, data.labels);
             return (
-              <li
-                key={route.id}
-                className="flex items-center justify-between gap-4 border-b py-4"
-              >
+              <li key={route.id} className="setting-row">
                 <div>
                   <b className="font-semibold">{summary.title}</b>
-                  <p className="mt-[5px] text-xs text-muted-foreground">
-                    {summary.detail}
-                  </p>
+                  <p className="setting-detail">{summary.detail}</p>
                 </div>
-                {data.canRemove ? (
+                {canRemove ? (
                   <Button
                     asChild
                     variant="outline"
                     className="h-8 px-2.5 font-semibold max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
                   >
                     <Link href={settingsUrl(projectId, 'route', route.id)}>
-                      {data.canSave ? 'Edit' : 'Remove'}
+                      {canSave ? 'Edit' : 'Remove'}
                     </Link>
                   </Button>
                 ) : null}
@@ -57,7 +58,7 @@ export function RoutesTab({
           })}
         </ul>
       )}
-      {data.canSave ? (
+      {canSave ? (
         <Button
           asChild
           variant="outline"

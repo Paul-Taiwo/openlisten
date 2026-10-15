@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: 'Account' };
 
 export default async function AccountPage() {
   const actor = await requireActor();
-  const data = await accountPageData(actor.userId, new Date());
+  const data = await accountPageData(actor, new Date());
   return (
     <AppShell shell={data.shell} title="Account">
       <section className="w-full max-w-(--reading-width) p-6 max-sm:px-4 wide:p-8">

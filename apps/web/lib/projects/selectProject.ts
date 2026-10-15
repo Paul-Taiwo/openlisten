@@ -11,9 +11,9 @@ import {
   WORKSPACE_TTL_SECONDS,
 } from '../constants.ts';
 
-export async function selectProject(projectId: string): Promise<void> {
+export async function selectProject(projectId: string): Promise<boolean> {
   const context = await actionScope(['read'], { projectId });
-  if (context === null) return;
+  if (context === null) return false;
   const jar = await cookies();
   const options = { httpOnly: true, sameSite: 'lax' as const, path: HOME_PATH };
   jar.set(WORKSPACE_COOKIE, context.workspaceId, {
@@ -24,4 +24,5 @@ export async function selectProject(projectId: string): Promise<void> {
     ...options,
     maxAge: PROJECT_TTL_SECONDS,
   });
+  return true;
 }

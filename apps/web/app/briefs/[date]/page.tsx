@@ -28,14 +28,14 @@ export default async function DailyBriefPage({
     date: (await params).date,
   });
   const page = await pageProject('read', project);
-  if (page === null) return <NoWorkspace />;
+  if (page === null) return <NoWorkspace title="Briefs" />;
   const { choice } = page;
   if (date === null) notFound();
   const { current } = choice;
   if (current === null) notFound();
   const entry = await briefOn(current.id, date);
   if (entry === null) notFound();
-  const shell = await shellData(choice, new Date());
+  const shell = await shellData(page.scope, choice, new Date());
   const config = serverConfig();
   return (
     <AppShell shell={shell} title="Daily brief">

@@ -1,11 +1,16 @@
 import { cn } from 'cn';
 
-import { BUDGET_NAMES, PERCENT_FULL } from '../../lib/constants.ts';
+import {
+  BUDGET_NAMES,
+  CAPS_REASON_ID,
+  PERCENT_FULL,
+} from '../../lib/constants.ts';
 import { budgetStatus } from '../../lib/budget/budgetStatus.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import { spendPercent } from '../../lib/shell/spendPercent.ts';
 import type { BudgetCard } from '../../lib/types.ts';
+import { Button } from '../ui/button.tsx';
 import { EditCapDialog } from './EditCapDialog.tsx';
 
 export function BudgetCardView({
@@ -14,12 +19,14 @@ export function BudgetCardView({
   now,
   resetsOn,
   warningPercent,
+  canEdit,
 }: {
   projectId: string;
   card: BudgetCard;
   now: Date;
   resetsOn: Date;
   warningPercent: number;
+  canEdit: boolean;
 }) {
   const percent = spendPercent(card.spentUsd, card.capUsd);
   const name = BUDGET_NAMES[card.provider];
@@ -69,14 +76,25 @@ export function BudgetCardView({
         <span className="text-muted-foreground">
           {formatCents(Math.max(0, card.capUsd - card.spentUsd))} remaining
         </span>
-        <EditCapDialog
-          projectId={projectId}
-          provider={card.provider}
-          capUsd={card.capUsd}
-          envCapUsd={card.envCapUsd}
-          custom={card.custom}
-          spentUsd={card.spentUsd}
-        />
+        {canEdit ? (
+          <EditCapDialog
+            projectId={projectId}
+            provider={card.provider}
+            capUsd={card.capUsd}
+            envCapUsd={card.envCapUsd}
+            custom={card.custom}
+            spentUsd={card.spentUsd}
+          />
+        ) : (
+          <Button
+            variant="ghost"
+            disabled
+            aria-describedby={CAPS_REASON_ID}
+            className="h-7 px-0 text-brand hover:bg-transparent"
+          >
+            Edit cap
+          </Button>
+        )}
       </div>
       <dl className="mt-6 mb-[13px] grid grid-cols-2 gap-4">
         <div>

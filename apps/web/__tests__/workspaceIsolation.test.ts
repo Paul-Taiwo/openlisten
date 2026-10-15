@@ -659,9 +659,12 @@ describe('a workspace owner aiming at another workspace', () => {
     jar.set(PROJECT_COOKIE, ids.foreignProject);
     expect((await pageScope('read'))?.workspace.id).toBe(DEFAULT_WORKSPACE_ID);
     expect(await selectWorkspace(otherWorkspace)).toBe(false);
-    await selectProject(ids.foreignProject);
+    expect(await selectProject(ids.foreignProject)).toBe(false);
     expect(jar.get(WORKSPACE_COOKIE)).toBe(otherWorkspace);
     expect(jar.get(PROJECT_COOKIE)).toBe(ids.foreignProject);
+    expect(await selectProject(ids.ownProject)).toBe(true);
+    expect(jar.get(WORKSPACE_COOKIE)).toBe(DEFAULT_WORKSPACE_ID);
+    expect(jar.get(PROJECT_COOKIE)).toBe(ids.ownProject);
   });
 });
 
@@ -698,10 +701,10 @@ describe('a request from another origin', () => {
     requestHeaders.delete('origin');
     const cookiesBefore = new Map(jar);
     expect(await selectWorkspace(DEFAULT_WORKSPACE_ID)).toBe(false);
-    await selectProject(ids.ownProject);
+    expect(await selectProject(ids.ownProject)).toBe(false);
     await toggleTheme();
     requestHeaders.set('origin', 'https://elsewhere.example');
-    await selectProject(ids.ownProject);
+    expect(await selectProject(ids.ownProject)).toBe(false);
     await toggleTheme();
     expect(jar).toEqual(cookiesBefore);
     expect(jar.has(THEME_COOKIE)).toBe(false);

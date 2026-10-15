@@ -270,7 +270,22 @@ describe('suggestionsData and the nav count', () => {
       ['older', 0],
       ['legacy', 0],
     ]);
+    await db
+      .insert(schema.users)
+      .values({
+        id: ownerContext.principal.userId,
+        email: 'owner@example.test',
+        passwordHash: 'invented-hash',
+        operator: true,
+        passwordChangedAt: NOW,
+      })
+      .onConflictDoNothing();
     const shell = await shellData(
+      {
+        actor: { userId: ownerContext.principal.userId, operator: true },
+        workspace: null,
+        workspaces: [],
+      },
       {
         all: [{ id: projectId, name: 'Zuripay', packs: [] }],
         current: { id: projectId, name: 'Zuripay', packs: [] },

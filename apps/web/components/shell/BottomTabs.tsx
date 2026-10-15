@@ -1,24 +1,24 @@
-import type { Theme } from '../../lib/types.ts';
+import type { ShellData, Theme } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { MobileMenu } from './MobileMenu.tsx';
 import { NavLinks } from './NavLinks.tsx';
 
 export function BottomTabs({
   theme,
-  suggestionCount,
+  shell,
 }: {
   theme: Theme;
-  suggestionCount: number;
+  shell: ShellData;
 }) {
   return (
     <nav
       aria-label="Mobile navigation"
       className="fixed inset-x-0 bottom-0 z-40 flex h-(--mobile-nav-height) justify-around border-t bg-paper px-1.5 pt-2 pb-[env(safe-area-inset-bottom)] sm:hidden"
     >
-      <NavLinks variant="tabs" suggestionCount={suggestionCount} />
+      <NavLinks variant="tabs" suggestionCount={shell.suggestionCount} />
       <MobileMenu
         theme={theme}
-        suggestionCount={suggestionCount}
+        shell={shell}
         trigger={
           <button
             type="button"

@@ -5,6 +5,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   createDb,
   loadBootstrapConfig,
+  readSettings,
   runMigrations,
   schema,
 } from '@openlisten/core';
@@ -38,7 +39,7 @@ vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
   confirmAccountPassword: mockConfirmAdminPassword,
 }));
 vi.mock('../lib/projects/selectProject.ts', () => ({
-  selectProject: () => Promise.resolve(),
+  selectProject: () => Promise.resolve(true),
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({
   serverConfig: () => loadBootstrapConfig(process.env),
@@ -259,6 +260,83 @@ describe('saveSettingsTabAction sources', () => {
     ).toBe('password');
     expect(await rows()).toEqual([]);
     expect(await revision()).toBe(0);
+  });
+});
+
+describe('split Connections, Sources, Brief and Email saves', () => {
+  const githubOn = () =>
+    choices({ listen: { ...choices().listen, github: true } });
+
+  async function stored() {
+    const settings = await readSettings(db, KEY, DEFAULT_WORKSPACE_ID);
+    return settings.status === 'ok' ? settings.values : {};
+  }
+
+  it('turns a source on only through an explicit Sources save after its key is saved', async () => {
+    expect(
+      await save({
+        set: { GITHUB_TOKEN: 'gh-token' },
+        password: 'right',
+        sources: null,
+      }),
+    ).toBe('ok');
+    expect(await rows()).toEqual([]);
+    expect(await save({ sources: githubOn() })).toBe('ok');
+    expect(await rows()).toEqual([
+      expect.objectContaining({ type: 'github', enabled: true }),
+    ]);
+  });
+
+  it('cannot turn a source on after its key save was refused', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await save({
+        set: { GITHUB_TOKEN: 'gh-token' },
+        password: 'wrong',
+        sources: null,
+      }),
+    ).toBe('password');
+    expect(await save({ sources: githubOn() })).toBe('credentials');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('keeps the other sections’ keys, sources and schedule on each save', async () => {
+    await save({
+      set: { X_BEARER_TOKEN: 'x-token', GITHUB_TOKEN: 'gh-token' },
+      password: 'right',
+      sources: null,
+    });
+    await save({ sources: githubOn() });
+    expect(
+      await save({
+        set: { SMTP_HOST: 'smtp.example.com' },
+        password: 'right',
+        sources: null,
+      }),
+    ).toBe('ok');
+    expect(
+      await save({
+        sources: null,
+        brief: {
+          useDefault: false,
+          schedule: { time: '07:15', timezone: 'UTC', quietDay: 'send' },
+        },
+      }),
+    ).toBe('ok');
+    expect(await save({ sources: githubOn() })).toBe('ok');
+    expect(await stored()).toMatchObject({
+      X_BEARER_TOKEN: 'x-token',
+      GITHUB_TOKEN: 'gh-token',
+      SMTP_HOST: 'smtp.example.com',
+    });
+    expect(await rows()).toEqual([
+      expect.objectContaining({ type: 'github', enabled: true }),
+    ]);
+    const [project] = await db
+      .select({ time: projects.briefTime })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    expect(project?.time).toBe('07:15');
   });
 });
 

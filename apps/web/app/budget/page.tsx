@@ -1,4 +1,4 @@
-import { classifySettings, nextMonthStart } from '@openlisten/core';
+import { classifySettings, nextMonthStart, roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 
 import { AutoRefresh } from '../../components/AutoRefresh.tsx';
@@ -8,10 +8,16 @@ import { DraftSpend } from '../../components/budget/DraftSpend.tsx';
 import { SettingsPausedNotice } from '../../components/budget/SettingsPausedNotice.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
+import { ScopeNote } from '../../components/settings/ScopeNote.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { budgetData } from '../../lib/budget/budgetData.ts';
-import { BUDGET_REFRESH_MS, NON_BREAKING_HYPHEN } from '../../lib/constants.ts';
+import {
+  BUDGET_REFRESH_MS,
+  CAPS_READ_ONLY,
+  CAPS_REASON_ID,
+  NON_BREAKING_HYPHEN,
+} from '../../lib/constants.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
@@ -33,10 +39,10 @@ export default async function BudgetPage({
   const now = new Date();
   const { project } = projectParamSchema.parse(await searchParams);
   const page = await pageProject('read', project);
-  if (page === null) return <NoWorkspace />;
+  if (page === null) return <NoWorkspace title="Budget" />;
   const { choice } = page;
   const { context } = page.scope;
-  const shell = await shellData(choice, now);
+  const shell = await shellData(page.scope, choice, now);
   const { current } = choice;
   const data =
     current === null ? null : await budgetData(context, current.id, now);
@@ -59,6 +65,7 @@ export default async function BudgetPage({
           (card) => card.provider === 'llm' || card.spentUsd > 0,
         );
   const empty = data === null ? true : !data.recorded;
+  const canEdit = roleAllows(context.role, 'manage-settings');
   return (
     <AppShell shell={shell} title="Budget">
       <AutoRefresh everyMs={BUDGET_REFRESH_MS} />
@@ -73,6 +80,9 @@ export default async function BudgetPage({
           }
         />
         {paused ? <SettingsPausedNotice draftId={draftId} /> : null}
+        {canEdit || data === null ? null : (
+          <ScopeNote id={CAPS_REASON_ID}>{CAPS_READ_ONLY}</ScopeNote>
+        )}
         {draftCards.map((card) => (
           <DraftSpend
             key={card.provider}
@@ -101,6 +111,7 @@ export default async function BudgetPage({
                   now={now}
                   resetsOn={nextMonthStart(now)}
                   warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
+                  canEdit={canEdit}
                 />
               ))}
             </div>

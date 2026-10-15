@@ -27,9 +27,9 @@ export default async function BriefsPage({
 }) {
   const { date, project } = briefParamsSchema.parse(await searchParams);
   const page = await pageProject('read', project);
-  if (page === null) return <NoWorkspace />;
+  if (page === null) return <NoWorkspace title="Briefs" />;
   const { choice } = page;
-  const shell = await shellData(choice, new Date());
+  const shell = await shellData(page.scope, choice, new Date());
   const config = serverConfig();
   const { current } = choice;
   const entries = current === null ? [] : await briefHistory(current.id);

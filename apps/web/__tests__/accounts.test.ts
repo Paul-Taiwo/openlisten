@@ -74,20 +74,8 @@ vi.mock('../lib/server/serverAccounts.ts', () => ({
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: () => db }));
-vi.mock('../lib/shell/shellData.ts', () => ({
-  shellData: (choice: {
-    all: { id: string; name: string }[];
-    current: { id: string; name: string } | null;
-  }) =>
-    Promise.resolve({
-      projects: choice.all,
-      project: choice.current,
-      packNames: [],
-      spentUsd: 0,
-      capUsd: 0,
-      sourceCount: 0,
-      suggestionCount: 0,
-    }),
+vi.mock('../lib/server/serverPacks.ts', () => ({
+  serverPacks: () => Promise.resolve([]),
 }));
 
 const config = loadConfig();
@@ -319,7 +307,10 @@ describe('database-backed web authentication', () => {
       throw new Error('Project missing');
     try {
       jar.set(PROJECT_COOKIE, foreign.id);
-      const data = await accountPageData(ownerId, new Date());
+      const data = await accountPageData(
+        { userId: ownerId, operator: true },
+        new Date(),
+      );
       expect(data.email).toBe('owner@example.test');
       expect(data.shell.projects.map((project) => project.id)).toEqual([
         ownProject.id,
@@ -330,7 +321,8 @@ describe('database-backed web authentication', () => {
         .set({ status: 'suspended' })
         .where(eq(schema.workspaces.id, ownProject.workspaceId));
       expect(
-        (await accountPageData(ownerId, new Date())).shell.projects,
+        (await accountPageData({ userId: ownerId, operator: true }, new Date()))
+          .shell.projects,
       ).toEqual([]);
     } finally {
       await db

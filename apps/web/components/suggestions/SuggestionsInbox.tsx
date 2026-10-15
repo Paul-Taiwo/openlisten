@@ -1,18 +1,25 @@
 import Link from 'next/link';
 
+import {
+  SUGGESTIONS_READ_ONLY,
+  SUGGESTIONS_REASON_ID,
+} from '../../lib/constants.ts';
 import { formatUsd } from '../../lib/format/formatUsd.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { SuggestionsData } from '../../lib/types.ts';
 import { EmptyState } from '../EmptyState.tsx';
+import { ScopeNote } from '../settings/ScopeNote.tsx';
 import { Button } from '../ui/button.tsx';
 import { SuggestionItem } from './SuggestionItem.tsx';
 
 export function SuggestionsInbox({
   projectId,
+  canDecide,
   data,
 }: {
   projectId: string;
+  canDecide: boolean;
   data: SuggestionsData;
 }) {
   if (data.cards.length === 0)
@@ -35,6 +42,11 @@ export function SuggestionsInbox({
     );
   return (
     <>
+      {canDecide ? null : (
+        <ScopeNote id={SUGGESTIONS_REASON_ID}>
+          {SUGGESTIONS_READ_ONLY}
+        </ScopeNote>
+      )}
       <div className="mb-[21px] flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
         <p>
           {plural(data.cards.length, 'suggestion', 'suggestions')} to review
@@ -54,6 +66,7 @@ export function SuggestionsInbox({
           <SuggestionItem
             key={card.id}
             projectId={projectId}
+            canDecide={canDecide}
             card={card}
             xPolling={data.xPolling}
             worstCaseUsd={data.previewWorstCaseUsd}

@@ -1,3 +1,4 @@
+import { roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -8,7 +9,7 @@ import { feedMentions } from '../lib/feed/feedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { labelOptions } from '../lib/feed/labelOptions.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
-import { SETUP_PATH } from '../lib/constants.ts';
+import { NO_PROJECT_MEMBER, SETUP_PATH } from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
 import { shellData } from '../lib/shell/shellData.ts';
 
@@ -28,9 +29,9 @@ export default async function MentionsPage({
     'read',
     projectParamSchema.parse(query).project,
   );
-  if (page === null) return <NoWorkspace />;
+  if (page === null) return <NoWorkspace title="Mentions" />;
   const { choice } = page;
-  const shell = await shellData(choice, now);
+  const shell = await shellData(page.scope, choice, now);
   const { current } = choice;
   if (current === null) {
     return (
@@ -39,13 +40,19 @@ export default async function MentionsPage({
           <h1 className="mb-2 text-base font-medium text-ink">
             No project yet
           </h1>
-          <p>Set up a project to start listening.</p>
-          <Link
-            href={SETUP_PATH}
-            className="mt-2 inline-flex h-7 items-center font-medium text-brand"
-          >
-            Start setup
-          </Link>
+          {roleAllows(page.scope.context.role, 'manage-project') ? (
+            <>
+              <p>Set up a project to start listening.</p>
+              <Link
+                href={SETUP_PATH}
+                className="mt-2 inline-flex h-7 items-center font-medium text-brand"
+              >
+                Start setup
+              </Link>
+            </>
+          ) : (
+            <p>{NO_PROJECT_MEMBER}</p>
+          )}
         </div>
       </AppShell>
     );

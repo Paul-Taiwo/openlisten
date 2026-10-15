@@ -29,5 +29,10 @@ export async function pageScope(
     new Date(),
   );
   if (context === null) notFound();
-  return { context, workspace: choice.workspace };
+  return {
+    context,
+    workspace: choice.workspace,
+    workspaces: choice.workspaces,
+    actor: { userId: actor.userId, operator: actor.operator },
+  };
 }

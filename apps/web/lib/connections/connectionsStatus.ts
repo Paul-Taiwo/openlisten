@@ -1,11 +1,11 @@
 import type { SettingsHealth, WorkspaceState } from '@openlisten/core';
 
-import type { ConnectionsData } from '../types.ts';
+import type { ConnectionsStatus } from '../types.ts';
 
 export function connectionsStatus(
   state: WorkspaceState,
   health: SettingsHealth['status'],
-): ConnectionsData['status'] {
+): ConnectionsStatus {
   switch (state) {
     case 'ready':
       return health === 'damaged' ? 'unreadable' : health;

@@ -4,10 +4,12 @@ export function SettingsSaveRow({
   pending,
   message,
   failed,
+  keys = false,
 }: {
   pending: boolean;
   message: string | null;
   failed: boolean;
+  keys?: boolean;
 }) {
   return (
     <div className="mt-[25px] flex items-center justify-between gap-4">
@@ -17,7 +19,7 @@ export function SettingsSaveRow({
           failed ? 'text-xs text-danger' : 'text-xs text-muted-foreground'
         }
       >
-        {message ?? 'Keys are encrypted in your instance.'}
+        {message ?? (keys ? 'Keys are encrypted in your instance.' : null)}
       </span>
       <Button
         type="submit"

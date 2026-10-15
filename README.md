@@ -70,6 +70,8 @@ again; restrict exposure at the trusted proxy while investigating.
 
 ## Use it from Claude or Codex (MCP)
 
+These instructions are for the instance operator. They describe the current interface, which reads the whole database (stdio) or uses one instance-wide bearer token (HTTP). It is not workspace-scoped yet. Workspace-scoped MCP tokens replace it before more than one workspace is enabled.
+
 Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project you can leave it out. It reads the same `.env` as the rest of Openlisten.
 
 **Local agents (stdio).** The server runs as a child process of the client:

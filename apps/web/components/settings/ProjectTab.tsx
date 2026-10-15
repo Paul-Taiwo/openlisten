@@ -178,7 +178,7 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
           }
         >
           {outcome === null
-            ? 'Keys are encrypted in your instance.'
+            ? null
             : outcome === 'ok'
               ? 'Saved.'
               : PROJECT_SAVE_PROBLEMS[outcome]}

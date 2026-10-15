@@ -36,7 +36,7 @@ export const UI_ICON_NAMES = [
   'pencil-simple',
   'plus',
   'question',
-  'sign-out',
+  'shield-check',
   'sun',
   'tray',
   'warning',
@@ -206,6 +206,10 @@ export const QUIET_DAY_NAMES = {
   send: 'short note on quiet days',
   skip: 'no brief on quiet days',
 } as const;
+export const QUIET_DAY_FACTS = {
+  send: 'Send a short note',
+  skip: 'Send nothing',
+} as const;
 export const EMPTY_PRODUCT = {
   name: '',
   website: '',
@@ -214,22 +218,62 @@ export const EMPTY_PRODUCT = {
 };
 export const CHECKBOX_CLASS =
   'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
-export const SETTINGS_TAB_IDS = [
+export const PROJECT_SETTINGS_SECTIONS = [
   'project',
   'sources',
-  'ai',
   'routes',
   'brief',
-  'security',
 ] as const;
-export const SETTINGS_TAB_NAMES = {
+export const WORKSPACE_SETTINGS_SECTIONS = [
+  'connections',
+  'ai',
+  'email',
+] as const;
+export const SETTINGS_SECTION_IDS = [
+  ...PROJECT_SETTINGS_SECTIONS,
+  ...WORKSPACE_SETTINGS_SECTIONS,
+] as const;
+export const SETTINGS_SECTION_NAMES = {
   project: 'Project',
   sources: 'Sources',
-  ai: 'AI',
   routes: 'Routes',
   brief: 'Brief',
-  security: 'Security',
+  connections: 'Connections',
+  ai: 'AI',
+  email: 'Email',
 } as const;
+export const READ_ONLY_SETTINGS =
+  'Ask a workspace admin to change these settings.';
+export const NO_PROJECT_MEMBER = 'Ask a workspace admin to set one up.';
+export const KEYED_SOURCES = ['github', 'bluesky', 'reddit'] as const;
+export const FREE_SOURCES = ['hn', 'lobsters'] as const;
+export const MEMBER_NOTICES = {
+  unreadable: {
+    title: 'Saved keys can’t be read',
+    body: 'Polling, classification and alerts are paused. Only a workspace admin can reset them.',
+  },
+  locked: {
+    title: 'Saved keys are locked',
+    body: 'Polling, classification and alerts are paused. Only a workspace admin can fix this.',
+  },
+  'env-invalid': {
+    title: 'Some settings aren’t valid',
+    body: 'Polling, classification and alerts are paused. Only a workspace admin can fix this.',
+  },
+  'routes-unreadable': {
+    title: 'A saved route can’t be read',
+    body: 'Polling, classification and alerts are paused. Only a workspace admin can remove it.',
+  },
+  suspended: {
+    title: 'This workspace is suspended',
+    body: 'Polling, classification and alerts are stopped. Ask whoever runs this Openlisten instance to resume it.',
+  },
+} as const;
+export const CAPS_REASON_ID = 'caps-reason';
+export const CAPS_READ_ONLY = 'Only workspace admins can change caps.';
+export const SUGGESTIONS_REASON_ID = 'suggestions-reason';
+export const SUGGESTIONS_READ_ONLY =
+  'Only workspace admins can add or dismiss suggestions.';
 export const QUERY_CHECK_DEBOUNCE_MS = 400;
 export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
   `Region pack ${code} is unavailable. Listening continues without its local context.`;
@@ -435,51 +479,6 @@ export const VENDOR_WEBHOOKS = {
     path: '/api/webhooks/',
   },
 } as const;
-export const MCP_DOCS_URL =
-  'https://github.com/Paul-Taiwo/openlisten#use-it-from-claude-or-codex-mcp';
-export const MCP_SETUP = [
-  {
-    heading: 'Local agents (stdio)',
-    body: 'The server runs as a child process of the client.',
-    commands: [
-      {
-        label: 'Run the server',
-        command: 'pnpm --silent --dir /path/to/openlisten mcp:stdio',
-      },
-      {
-        label: 'Codex',
-        command:
-          'codex mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio',
-      },
-      {
-        label: 'Claude Code',
-        command:
-          'claude mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio',
-      },
-    ],
-  },
-  {
-    heading: 'Over HTTP',
-    body: 'Set MCP_BEARER_TOKEN (at least 32 characters, for example openssl rand -hex 32) and run pnpm mcp:http. It listens on http://127.0.0.1:3333/mcp and rejects any request without that token. The token is separate from your password.',
-    commands: [
-      {
-        label: 'Token',
-        command:
-          'export OPENLISTEN_MCP_TOKEN=...   # the same value as MCP_BEARER_TOKEN',
-      },
-      {
-        label: 'Codex',
-        command:
-          'codex mcp add openlisten --url http://127.0.0.1:3333/mcp --bearer-token-env-var OPENLISTEN_MCP_TOKEN',
-      },
-      {
-        label: 'Claude Code',
-        command:
-          'claude mcp add --transport http openlisten http://127.0.0.1:3333/mcp --header "Authorization: Bearer $OPENLISTEN_MCP_TOKEN"',
-      },
-    ],
-  },
-] as const;
 export const EVIDENCE_EXCERPT_CHARS = 200;
 export const HASHTAG_PREFIX = '#';
 export const SUGGESTION_KIND_NAMES = {
@@ -526,6 +525,14 @@ export const ROUTES_NOTICES: Record<
 };
 
 export const ACCOUNT_PATH = '/account';
+export const ROLE_NAMES = {
+  owner: 'Owner',
+  admin: 'Admin',
+  member: 'Member',
+} as const;
+export const NO_WORKSPACE_ROLE = 'No workspace';
+export const SWITCH_FAILED = 'Couldn’t switch workspace. Try again.';
+export const PROJECT_SWITCH_FAILED = 'Couldn’t switch project. Try again.';
 export const ACCOUNT_INITIAL_STATE = { error: null, completed: false };
 export const PROJECT_SETTINGS_CAPABILITIES: Capability[] = [
   'manage-project',

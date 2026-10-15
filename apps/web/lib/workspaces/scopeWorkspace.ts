@@ -39,12 +39,12 @@ export async function scopeWorkspace(
     const owner = all.find((workspace) => workspace.id === wanted);
     return owner === undefined
       ? { status: 'forbidden' }
-      : { status: 'ok', workspace: owner };
+      : { status: 'ok', workspace: owner, workspaces: all };
   }
   const wanted = (await cookies()).get(WORKSPACE_COOKIE)?.value;
   const [first] = all;
   const chosen = all.find((workspace) => workspace.id === wanted) ?? first;
   return chosen === undefined
     ? { status: 'none' }
-    : { status: 'ok', workspace: chosen };
+    : { status: 'ok', workspace: chosen, workspaces: all };
 }

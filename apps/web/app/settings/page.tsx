@@ -1,24 +1,38 @@
+import { roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { notFound } from 'next/navigation';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
-import { PageHeading } from '../../components/PageHeading.tsx';
 import { AiTab } from '../../components/settings/AiTab.tsx';
+import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
+import { ConnectionsTab } from '../../components/settings/ConnectionsTab.tsx';
+import { EmailTab } from '../../components/settings/EmailTab.tsx';
+import { ProjectFacts } from '../../components/settings/ProjectFacts.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
 import { RoutesTab } from '../../components/settings/RoutesTab.tsx';
-import { SecurityTab } from '../../components/settings/SecurityTab.tsx';
-import { SettingsTabs } from '../../components/settings/SettingsTabs.tsx';
+import { ScopeNote } from '../../components/settings/ScopeNote.tsx';
+import { SettingsNav } from '../../components/settings/SettingsNav.tsx';
+import { SourcesFacts } from '../../components/settings/SourcesFacts.tsx';
 import { SourcesTab } from '../../components/settings/SourcesTab.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { liveSourcesData } from '../../lib/connections/liveSourcesData.ts';
-import { SETUP_PATH } from '../../lib/constants.ts';
+import { memberSourcesData } from '../../lib/connections/memberSourcesData.ts';
+import {
+  NO_PROJECT_MEMBER,
+  PROJECT_SETTINGS_SECTIONS,
+  READ_ONLY_SETTINGS,
+  SETTINGS_SECTION_NAMES,
+  SETUP_PATH,
+} from '../../lib/constants.ts';
 import { routesData } from '../../lib/routes/routesData.ts';
-import { briefTabData } from '../../lib/settings/briefTabData.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
+import { briefTabData } from '../../lib/settings/briefTabData.ts';
+import { memberBrief } from '../../lib/settings/memberBrief.ts';
 import { settingsPage } from '../../lib/settings/settingsPage.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -28,73 +42,136 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { tab, project: requested } = settingsParamsSchema.parse(
+  const { section, project: requested } = settingsParamsSchema.parse(
     await searchParams,
   );
-  const settings = await settingsPage('read', requested);
-  if (settings === null) return <NoWorkspace />;
+  if (section === null) notFound();
+  const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
+  const settings = await settingsPage(
+    inProject ? 'read' : 'manage-settings',
+    requested,
+  );
+  if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
+  const { workspace } = shell.identity;
+  if (workspace === null) notFound();
+  const can = {
+    project: roleAllows(context.role, 'manage-project'),
+    routes: roleAllows(context.role, 'manage-routes'),
+    settings: roleAllows(context.role, 'manage-settings'),
+  };
+  const editable =
+    section === 'routes' ? can.routes : inProject ? can.project : true;
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
-        <PageHeading
-          title="Settings"
-          description="Your product, connections and delivery preferences."
-          aside={
-            project === null ? null : (
-              <span className="tag">{project.product.name}</span>
-            )
-          }
-        />
         {project === null ? (
           <EmptyState
             title="No project yet"
-            body="Set up a project to start listening."
+            body={
+              can.project
+                ? 'Set up a project to start listening.'
+                : NO_PROJECT_MEMBER
+            }
             action={
-              <Button asChild className="h-8 max-sm:h-11">
-                <Link href={SETUP_PATH}>Start setup</Link>
-              </Button>
+              can.project ? (
+                <Button asChild className="h-8 max-sm:h-11">
+                  <Link href={SETUP_PATH}>Start setup</Link>
+                </Button>
+              ) : undefined
             }
           />
         ) : (
-          <>
-            <SettingsTabs projectId={project.id} tab={tab} />
-            {tab === 'project' ? (
-              <ProjectTab key={project.id} project={project} />
-            ) : null}
-            {tab === 'sources' ? (
-              <SourcesTab
-                key={project.id}
-                projectId={project.id}
-                data={await liveSourcesData(context, project)}
-              />
-            ) : null}
-            {tab === 'routes' ? (
-              <RoutesTab
-                projectId={project.id}
-                data={await routesData(context, {
-                  id: project.id,
-                  packs: project.packs.map((pack) => pack.id),
-                })}
-              />
-            ) : null}
-            {tab === 'brief' ? (
-              <BriefTab
-                key={project.id}
-                projectId={project.id}
-                projectName={project.product.name}
-                data={await briefTabData(context, project.id)}
-              />
-            ) : null}
-            {tab === 'security' ? <SecurityTab /> : null}
-            {tab === 'ai' ? (
-              <AiTab
-                key={project.id}
-                projectId={project.id}
-                data={await connectionsData(context, project.id)}
-              />
-            ) : null}
-          </>
+          <div className="grid gap-[18px] wide:grid-cols-[220px_minmax(0,1fr)] wide:gap-10">
+            <SettingsNav
+              projectId={project.id}
+              projectName={project.product.name}
+              workspaceName={workspace.name}
+              workspaceSections={can.settings}
+              current={section}
+            />
+            <div className="max-w-[760px] min-w-0">
+              <div className="mb-[22px]">
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {inProject
+                    ? `This project · ${project.product.name}`
+                    : `Workspace · ${workspace.name}`}
+                </p>
+                <h1 className="mt-1 text-2xl font-semibold">
+                  {SETTINGS_SECTION_NAMES[section]}
+                </h1>
+              </div>
+              {editable ? null : <ScopeNote>{READ_ONLY_SETTINGS}</ScopeNote>}
+              {section === 'project' ? (
+                editable ? (
+                  <ProjectTab key={project.id} project={project} />
+                ) : (
+                  <ProjectFacts project={project} />
+                )
+              ) : null}
+              {section === 'sources' ? (
+                editable ? (
+                  <SourcesTab
+                    key={project.id}
+                    projectId={project.id}
+                    manageKeys={can.settings}
+                    data={await liveSourcesData(context, project)}
+                  />
+                ) : (
+                  <SourcesFacts
+                    data={await memberSourcesData(context, project)}
+                  />
+                )
+              ) : null}
+              {section === 'routes' ? (
+                <RoutesTab
+                  projectId={project.id}
+                  editable={editable}
+                  data={await routesData(context, {
+                    id: project.id,
+                    packs: project.packs.map((pack) => pack.id),
+                  })}
+                />
+              ) : null}
+              {section === 'brief' ? (
+                editable ? (
+                  <BriefTab
+                    key={project.id}
+                    projectId={project.id}
+                    projectName={project.product.name}
+                    emailLink={can.settings}
+                    data={await briefTabData(context, project.id)}
+                  />
+                ) : (
+                  <BriefFacts data={await memberBrief(context, project.id)} />
+                )
+              ) : null}
+              {section === 'connections' ? (
+                <ConnectionsTab
+                  key={project.id}
+                  projectId={project.id}
+                  workspaceName={workspace.name}
+                  data={await connectionsData(context, project.id)}
+                />
+              ) : null}
+              {section === 'ai' ? (
+                <AiTab
+                  key={project.id}
+                  projectId={project.id}
+                  workspaceName={workspace.name}
+                  data={await connectionsData(context, project.id)}
+                />
+              ) : null}
+              {section === 'email' ? (
+                <EmailTab
+                  key={project.id}
+                  projectId={project.id}
+                  workspaceName={workspace.name}
+                  data={await connectionsData(context, project.id)}
+                />
+              ) : null}
+            </div>
+          </div>
         )}
       </div>
     </AppShell>

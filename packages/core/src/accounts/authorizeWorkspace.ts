@@ -1,4 +1,5 @@
 import { CAPABILITY_SCOPES } from '../constants.ts';
+import { roleAllows } from './roleAllows.ts';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 
 import {
@@ -69,12 +70,5 @@ export async function authorizeWorkspace(
     if (scope === undefined || !token.scopes.includes(scope)) return null;
   }
   const { role } = membership;
-  if (role === 'member' && capability !== 'read' && capability !== 'triage')
-    return null;
-  if (
-    role !== 'owner' &&
-    (capability === 'manage-members' || capability === 'manage-ownership')
-  )
-    return null;
-  return { principal, workspaceId, role };
+  return roleAllows(role, capability) ? { principal, workspaceId, role } : null;
 }

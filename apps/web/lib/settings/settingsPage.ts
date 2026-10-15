@@ -16,7 +16,7 @@ export async function settingsPage(
   if (page === null) return null;
   const { choice } = page;
   const { context } = page.scope;
-  const shell = await shellData(choice, new Date());
+  const shell = await shellData(page.scope, choice, new Date());
   if (choice.current === null) return { shell, project: null, context };
   const project = await settingsProject(choice.current.id);
   if (project === null) notFound();

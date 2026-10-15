@@ -1,5 +1,6 @@
 export { createAccounts } from './accounts/createAccounts.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
+export { roleAllows } from './accounts/roleAllows.ts';
 export { createPasswordHasher } from './accounts/createPasswordHasher.ts';
 export { tenancyEnabled } from './accounts/tenancyEnabled.ts';
 export { createDb } from './db/createDb.ts';

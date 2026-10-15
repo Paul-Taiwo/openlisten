@@ -21,17 +21,27 @@ export async function AppShell({
   children: ReactNode;
 }) {
   const theme = await currentTheme();
+  const { workspace } = shell.identity;
+  const scope = [
+    ...(workspace === null ? [] : [workspace.name]),
+    ...(shell.project === null ? [] : [shell.project.name]),
+  ];
   return (
     <div className="flex min-h-dvh">
       <Sidebar shell={shell} />
       <div className="flex min-w-0 grow flex-col pb-(--mobile-nav-height) sm:pb-0">
         <header className="sticky top-0 z-30 flex h-(--header-height) shrink-0 items-center justify-between gap-3 border-b bg-paper px-4 sm:px-6">
           <span className="hidden text-xs text-muted-foreground wide:inline">
-            {shell.project === null ? null : `${shell.project.name} / `}
+            {scope.map((name) => `${name} / `).join('')}
             <b>{title}</b>
           </span>
-          <Link href={HOME_PATH} className="wide:hidden">
+          <Link href={HOME_PATH} className="grid leading-tight wide:hidden">
             <Wordmark className="font-bold" />
+            {scope.length === 0 ? null : (
+              <span className="truncate text-xs text-muted-foreground">
+                {scope.join(' · ')}
+              </span>
+            )}
           </Link>
           <div className="flex items-center gap-3">
             {shell.sourceCount === 0 ? null : (
@@ -42,7 +52,7 @@ export async function AppShell({
             )}
             <MobileMenu
               theme={theme}
-              suggestionCount={shell.suggestionCount}
+              shell={shell}
               trigger={
                 <Button
                   variant="ghost"
@@ -57,7 +67,9 @@ export async function AppShell({
         </header>
         <main className="flex min-h-0 grow flex-col">{children}</main>
       </div>
-      <BottomTabs theme={theme} suggestionCount={shell.suggestionCount} />
+      {shell.identity.workspace === null ? null : (
+        <BottomTabs theme={theme} shell={shell} />
+      )}
     </div>
   );
 }

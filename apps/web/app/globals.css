@@ -123,6 +123,38 @@
     @apply inline-flex rounded-sm bg-fill px-2 py-1 text-xs leading-[1.4] font-medium;
   }
 
+  .setting-row {
+    @apply flex items-center justify-between gap-4 border-b py-4;
+  }
+
+  .setting-detail {
+    @apply mt-[5px] text-xs text-muted-foreground;
+  }
+
+  .menu-highlight {
+    @apply data-highlighted:bg-nav-current data-highlighted:ring-[3px] data-highlighted:ring-ring/50 dark:data-highlighted:bg-line;
+  }
+
+  .account-menu-item {
+    @apply flex w-full cursor-default items-center rounded-sm px-3 py-2 text-xs outline-none select-none data-highlighted:bg-nav-current data-highlighted:ring-[3px] data-highlighted:ring-ring/50 dark:data-highlighted:bg-line;
+  }
+
+  .drawer-row {
+    @apply flex h-9 w-full items-center rounded-md px-3 py-2 text-nav-muted hover:bg-hover;
+  }
+
+  .drawer-row-current {
+    @apply font-semibold text-ink;
+  }
+
+  .drawer-label {
+    @apply mt-3.5 px-3 pb-1 text-xs font-semibold text-muted-foreground;
+  }
+
+  .scope-note {
+    @apply mb-[22px] flex items-center gap-2.5 rounded-lg bg-fill px-3.5 py-3 text-ink;
+  }
+
   .intent-chip {
     background: var(--chip-bg);
     color: var(--chip-ink);

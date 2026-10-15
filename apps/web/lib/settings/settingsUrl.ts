@@ -10,6 +10,6 @@ export function settingsUrl(
   if (routeId !== undefined) params.set('route', routeId);
   if (page === 'keywords' || page === 'region' || page === 'route')
     return `${SETTINGS_PATH}/${page}?${params.toString()}`;
-  if (page !== 'project') params.set('tab', page);
+  if (page !== 'project') params.set('section', page);
   return `${SETTINGS_PATH}?${params.toString()}`;
 }

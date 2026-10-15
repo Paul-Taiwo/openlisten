@@ -36,7 +36,7 @@ export default async function SetupPage({
 }) {
   const { step, project, from } = setupParamsSchema.parse(await searchParams);
   const scope = await pageScope('manage-project', project ?? null);
-  if (scope === null) return <NoWorkspace />;
+  if (scope === null) return <NoWorkspace title="Setup" />;
   const { context } = scope;
   if (project === undefined) {
     const draftId = await firstDraftId(serverDb(), context.workspaceId);

@@ -1,5 +1,6 @@
+import { roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { RouteSettings } from '../../../components/settings/RouteSettings.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
@@ -7,6 +8,7 @@ import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { routesData } from '../../../lib/routes/routesData.ts';
 import { routeParamsSchema } from '../../../lib/schemas.ts';
 import { settingsPage } from '../../../lib/settings/settingsPage.ts';
+import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
 
 export const metadata: Metadata = { title: 'Route' };
 
@@ -17,10 +19,12 @@ export default async function RouteSettingsPage({
 }) {
   const params = routeParamsSchema.safeParse(await searchParams);
   if (!params.success) notFound();
-  const settings = await settingsPage('manage-routes', params.data.project);
-  if (settings === null) return <NoWorkspace />;
+  const settings = await settingsPage('read', params.data.project);
+  if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
   if (project === null) notFound();
+  if (!roleAllows(context.role, 'manage-routes'))
+    redirect(settingsUrl(project.id, 'routes'));
   const data = await routesData(context, {
     id: project.id,
     packs: project.packs.map((pack) => pack.id),

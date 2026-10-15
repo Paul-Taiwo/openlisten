@@ -1,0 +1,189 @@
+import type { Capability, WorkspaceRole } from '@openlisten/core';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import SettingsPage from '../app/settings/page.tsx';
+import { ownerContext } from './fakes/ownerContext.ts';
+
+const SENTINELS = [
+  'sentinel-smtp.invalid',
+  'sentinel-brief-to@invalid',
+  'http://sentinel-ollama.invalid:11434',
+];
+
+const {
+  mockAppShell,
+  mockSettingsPage,
+  mockConnectionsData,
+  mockProjectSources,
+  mockProjectBrief,
+} = vi.hoisted(() => ({
+  mockAppShell: vi.fn(({ children }: { children: unknown }) => children),
+  mockSettingsPage: vi.fn(),
+  mockConnectionsData: vi.fn(),
+  mockProjectSources: vi.fn(),
+  mockProjectBrief: vi.fn(),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('next/navigation', () => ({
+  notFound: () => {
+    throw new Error('not-found');
+  },
+  redirect: (path: string) => {
+    throw new Error(`redirect:${path}`);
+  },
+  useRouter: vi.fn(),
+  usePathname: vi.fn(),
+}));
+vi.mock('../components/shell/AppShell.tsx', () => ({
+  AppShell: mockAppShell,
+}));
+vi.mock('../lib/settings/settingsPage.ts', () => ({
+  settingsPage: mockSettingsPage,
+}));
+vi.mock('../lib/connections/connectionsData.ts', () => ({
+  connectionsData: mockConnectionsData,
+}));
+vi.mock('../lib/connections/projectSources.ts', () => ({
+  projectSources: mockProjectSources,
+}));
+vi.mock('../lib/connections/settingsStatus.ts', () => ({
+  settingsStatus: () => Promise.resolve('ok'),
+}));
+vi.mock('../lib/settings/projectBrief.ts', () => ({
+  projectBrief: mockProjectBrief,
+}));
+
+const schedule = { time: '08:00', timezone: 'UTC', quietDay: 'send' };
+
+function asRole(role: WorkspaceRole) {
+  mockSettingsPage.mockImplementation((capability: Capability) => {
+    if (role === 'member' && capability !== 'read')
+      throw new Error('not-found');
+    return Promise.resolve({
+      shell: {
+        identity: {
+          email: 'reader@example.test',
+          operator: false,
+          workspace: {
+            id: ownerContext.workspaceId,
+            name: 'Zuripay team',
+            role,
+          },
+          workspaces: [],
+        },
+        projects: [],
+        project: null,
+        packNames: [],
+        spentUsd: 0,
+        capUsd: 0,
+        sourceCount: 0,
+        suggestionCount: 0,
+      },
+      project: {
+        id: '00000000-0000-4000-8000-0000000000a1',
+        product: {
+          name: 'Zuripay',
+          website: 'https://zuripay.example',
+          description: 'Payments',
+          xHandle: '',
+        },
+        keywords: ['Zuripay'],
+        packs: [],
+        installedPacks: [],
+        xPolling: false,
+        previewWorstCaseUsd: 0,
+      },
+      context: { ...ownerContext, role },
+    });
+  });
+}
+
+async function render(section: string) {
+  const page = await SettingsPage({
+    searchParams: Promise.resolve({ section }),
+  });
+  return JSON.stringify(page);
+}
+
+beforeEach(() => {
+  mockConnectionsData.mockReset();
+  mockConnectionsData.mockResolvedValue({
+    projectId: '00000000-0000-4000-8000-0000000000a1',
+    status: 'ok',
+    routeRepairs: [],
+    problems: [],
+    revision: 1,
+    stored: ['SMTP_HOST', 'BRIEF_TO'],
+    fromEnv: [],
+    secrets: [],
+    values: {
+      SMTP_HOST: SENTINELS[0],
+      BRIEF_TO: SENTINELS[1],
+      OLLAMA_BASE_URL: SENTINELS[2],
+    },
+    sources: { hn: true, lobsters: true, rss: [] },
+  });
+  mockProjectSources.mockResolvedValue({
+    projectName: 'Zuripay',
+    listen: {
+      x: false,
+      reddit: false,
+      github: false,
+      bluesky: false,
+      hn: true,
+      lobsters: false,
+    },
+    ready: {
+      x: false,
+      reddit: false,
+      github: false,
+      bluesky: false,
+      hn: true,
+      lobsters: true,
+    },
+    rss: [],
+    xPollIntervalMinutes: 30,
+  });
+  mockProjectBrief.mockResolvedValue({
+    useDefault: true,
+    schedule,
+    defaults: schedule,
+    zones: ['UTC'],
+  });
+});
+
+describe('settings data a member receives', () => {
+  it.each(['sources', 'brief'])(
+    'sends no workspace settings to a member on %s',
+    async (section) => {
+      asRole('member');
+      const payload = await render(section);
+      expect(mockConnectionsData).not.toHaveBeenCalled();
+      for (const sentinel of SENTINELS) expect(payload).not.toContain(sentinel);
+    },
+  );
+
+  it.each(['sources', 'brief'])(
+    'gives an admin the settings form data on %s',
+    async (section) => {
+      asRole('admin');
+      const payload = await render(section);
+      expect(mockConnectionsData).toHaveBeenCalled();
+      expect(payload).toContain(SENTINELS[0]);
+    },
+  );
+
+  it.each(['connections', 'ai', 'email'])(
+    'refuses a member’s direct link to %s before loading any settings',
+    async (section) => {
+      asRole('member');
+      await expect(render(section)).rejects.toThrow('not-found');
+      expect(mockSettingsPage).toHaveBeenCalledWith(
+        'manage-settings',
+        undefined,
+      );
+      expect(mockConnectionsData).not.toHaveBeenCalled();
+    },
+  );
+});

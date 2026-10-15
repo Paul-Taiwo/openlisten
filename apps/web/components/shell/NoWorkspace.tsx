@@ -1,20 +1,35 @@
 import Link from 'next/link';
 
+import { requireActor } from '../../lib/auth/requireActor.ts';
 import { ACCOUNT_PATH } from '../../lib/constants.ts';
-import { Wordmark } from '../Wordmark.tsx';
+import { shellData } from '../../lib/shell/shellData.ts';
+import { EmptyState } from '../EmptyState.tsx';
+import { AppShell } from './AppShell.tsx';
 
-export function NoWorkspace() {
+export async function NoWorkspace({ title }: { title: string }) {
+  const actor = await requireActor();
+  const shell = await shellData(
+    {
+      actor: { userId: actor.userId, operator: actor.operator },
+      workspace: null,
+      workspaces: [],
+    },
+    null,
+    new Date(),
+  );
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 px-6">
-      <Wordmark className="font-bold" />
-      <h1 className="mt-6 text-xl font-semibold">You’re not in a workspace</h1>
-      <p className="text-muted-foreground">
-        Your account has no workspace yet. Ask whoever runs this Openlisten
-        instance to add you.
-      </p>
-      <Link href={ACCOUNT_PATH} className="font-semibold text-brand">
-        Open your account
-      </Link>
-    </main>
+    <AppShell shell={shell} title={title}>
+      <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
+        <EmptyState
+          title="You’re not in a workspace"
+          body="Your account has no workspace yet. Ask whoever runs this Openlisten instance to add you."
+          action={
+            <Link href={ACCOUNT_PATH} className="font-semibold text-brand">
+              Open your account
+            </Link>
+          }
+        />
+      </div>
+    </AppShell>
   );
 }

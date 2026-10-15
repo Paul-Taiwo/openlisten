@@ -1,70 +1,78 @@
 'use client';
 
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import {
   CHECKBOX_CLASS,
+  FREE_SOURCES,
+  KEYED_SOURCES,
   SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
-  SOURCE_CREDENTIAL_KEYS,
+  SOURCE_NAMES,
   X_POLL_INTERVAL_OPTIONS,
 } from '../../lib/constants.ts';
+import { keyStatus } from '../../lib/settings/keyStatus.ts';
 import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
+import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
+import { sourceState } from '../../lib/settings/sourceState.ts';
 import type {
   ListenSourceType,
   LiveSourcesData,
   SettingsTabOutcome,
 } from '../../lib/types.ts';
-import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';
-import { ConnectionTest } from '../setup/ConnectionTest.tsx';
-import { ConnectionText } from '../setup/ConnectionText.tsx';
-import { CredentialCard } from '../setup/CredentialCard.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
-import { useConnectionsForm } from '../setup/useConnectionsForm.ts';
 import { Button } from '../ui/button.tsx';
 import { Label } from '../ui/label.tsx';
-import { ListenTick } from './ListenTick.tsx';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
+import { SourceRow } from './SourceRow.tsx';
 
 function SourcesForm({
   projectId,
+  manageKeys,
   data,
   saved,
   onSaved,
 }: {
   projectId: string;
+  manageKeys: boolean;
   data: LiveSourcesData;
   saved: boolean;
   onSaved: (saved: boolean) => void;
 }) {
   const router = useRouter();
-  const form = useConnectionsForm(data.connections);
   const [listen, setListen] = useState(data.listen);
   const [feeds, setFeeds] = useState(data.rss);
   const [newFeed, setNewFeed] = useState('');
+  const [password, setPassword] = useState('');
   const [xInterval, setXInterval] = useState(data.xPollIntervalMinutes);
   const [xConsent, setXConsent] = useState(false);
   const [outcome, setOutcome] = useState<SettingsTabOutcome | null>(null);
   const [pending, startTransition] = useTransition();
   const name = data.projectName;
-  const blocked = (type: keyof typeof SOURCE_CREDENTIAL_KEYS) =>
-    !data.ready[type] && !form.configured(...SOURCE_CREDENTIAL_KEYS[type]);
-  const tick = (type: ListenSourceType) => (
-    <ListenTick
-      label={`Listen on ${name}`}
-      checked={listen[type]}
-      blocked={type !== 'hn' && type !== 'lobsters' && blocked(type)}
-      onChange={(checked) => {
-        setListen((current) => ({ ...current, [type]: checked }));
-      }}
-    />
-  );
-  const clearingX = form.cleared.includes('X_BEARER_TOKEN');
   const addingFeed =
     newFeed.trim() !== '' &&
     !data.rss.some((feed) => feed.url === newFeed.trim());
+  const toggle = (type: ListenSourceType) => (
+    <label className="flex items-center gap-2 max-sm:min-h-11">
+      <input
+        type="checkbox"
+        checked={listen[type]}
+        disabled={!data.ready[type] && !listen[type]}
+        aria-label={`Listen to ${SOURCE_NAMES[type]} on ${name}`}
+        onChange={(event) => {
+          setListen((current) => ({
+            ...current,
+            [type]: event.target.checked,
+          }));
+        }}
+        className={CHECKBOX_CLASS}
+      />
+      On
+    </label>
+  );
   return (
     <form
       className="max-w-[760px]"
@@ -73,26 +81,20 @@ function SourcesForm({
         if (pending) return;
         onSaved(false);
         startTransition(async () => {
-          const submitted = {
-            listen,
-            rss: [
-              ...feeds,
-              ...(newFeed.trim() === '' ||
-              feeds.some((feed) => feed.url === newFeed.trim())
-                ? []
-                : [{ url: newFeed.trim(), on: true }]),
-            ],
-            xPollIntervalMinutes: xInterval,
-            xConsent,
-          };
           const result = await saveSettingsTabAction(projectId, {
             revision: data.connections.revision,
-            ...(form.changing ? form.change : { set: {}, clear: [] }),
-            password:
-              (form.changing || addingFeed) && form.password !== ''
-                ? form.password
-                : null,
-            sources: submitted,
+            set: {},
+            clear: [],
+            password: addingFeed && password !== '' ? password : null,
+            sources: {
+              listen,
+              rss: [
+                ...feeds,
+                ...(addingFeed ? [{ url: newFeed.trim(), on: true }] : []),
+              ],
+              xPollIntervalMinutes: xInterval,
+              xConsent,
+            },
           }).catch(() => 'failed' as const);
           setOutcome(result);
           if (result !== 'ok') return;
@@ -103,218 +105,136 @@ function SourcesForm({
     >
       <ConnectionsNotices data={data.connections} />
       <p className="settings-lead">
-        Keys apply to every project. Each Listen tick applies to {name} only.
-        Turning a source back on continues from where it stopped. Earlier posts
-        aren’t fetched.
+        Choose what {name} listens to. Turning a source back on continues from
+        where it stopped. Earlier posts aren’t fetched.
       </p>
-      <div className="grid gap-4">
-        <CredentialCard
-          source="x"
-          title="X"
-          detail="Uses your own official API key. Subject to the project cap."
-          configured={form.configured('X_BEARER_TOKEN')}
-        >
-          <ConnectionSecret
-            form={form}
-            name="X_BEARER_TOKEN"
-            label="Bearer token"
-          />
-          {clearingX ? (
-            <p role="status" className="text-xs text-(--warning)">
-              {data.connections.fromEnv.includes('X_BEARER_TOKEN')
-                ? 'Use .env token; X will need to be enabled again on each project.'
-                : 'Removing the saved X token turns X off on every project.'}
-            </p>
-          ) : null}
-          {tick('x')}
-          {listen.x ? (
-            <div className="grid content-start gap-[7px] sm:max-w-sm">
-              <Label
-                htmlFor="x-interval"
-                className="leading-normal font-medium"
-              >
-                X poll interval
-              </Label>
-              <select
-                id="x-interval"
-                value={xInterval}
-                onChange={(event) => {
-                  setXInterval(Number(event.target.value));
-                }}
-                className={SELECT_CLASS}
-              >
-                {X_POLL_INTERVAL_OPTIONS.some(
-                  (option) => option.minutes === data.xPollIntervalMinutes,
-                ) ? null : (
-                  <option value={data.xPollIntervalMinutes}>
-                    {`Every ${String(data.xPollIntervalMinutes)} minutes`}
-                  </option>
-                )}
-                {X_POLL_INTERVAL_OPTIONS.map((option) => (
-                  <option key={option.minutes} value={option.minutes}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          ) : null}
-          {listen.x && !data.listen.x ? (
-            <label className="flex items-center gap-2">
-              <input
-                type="checkbox"
-                checked={xConsent}
-                onChange={(event) => {
-                  setXConsent(event.target.checked);
-                }}
-                className={CHECKBOX_CLASS}
-              />
-              Allow paid X polling for {name}, within its cap
-            </label>
-          ) : null}
-        </CredentialCard>
-        <CredentialCard
-          source="reddit"
-          title="Reddit"
-          detail="Optional. Your own approved app credentials."
-          configured={form.configured(...SOURCE_CREDENTIAL_KEYS.reddit)}
-          test={<ConnectionTest form={form} kind="reddit" />}
-        >
-          <ConnectionText
-            form={form}
-            name="REDDIT_CLIENT_ID"
-            label="Client id"
-          />
-          <ConnectionSecret
-            form={form}
-            name="REDDIT_CLIENT_SECRET"
-            label="Client secret"
-          />
-          <ConnectionText
-            form={form}
-            name="REDDIT_USERNAME"
-            label="Username"
-            help="The account that owns the app."
-          />
-          <ConnectionSecret
-            form={form}
-            name="REDDIT_PASSWORD"
-            label="Password"
-          />
-          <ConnectionText
-            form={form}
-            name="REDDIT_USER_AGENT"
-            label="User agent"
-          />
-          {tick('reddit')}
-        </CredentialCard>
-        <CredentialCard
-          source="github"
-          title="GitHub"
-          detail="Token for public issues and discussions."
-          configured={form.configured('GITHUB_TOKEN')}
-          test={<ConnectionTest form={form} kind="github" />}
-        >
-          <ConnectionSecret
-            form={form}
-            name="GITHUB_TOKEN"
-            label="GitHub token"
-          />
-          {tick('github')}
-        </CredentialCard>
-        <CredentialCard
-          source="bluesky"
-          title="Bluesky"
-          detail="Your handle and app password."
-          configured={form.configured(...SOURCE_CREDENTIAL_KEYS.bluesky)}
-          test={<ConnectionTest form={form} kind="bluesky" />}
-        >
-          <ConnectionText form={form} name="BLUESKY_HANDLE" label="Handle" />
-          <ConnectionSecret
-            form={form}
-            name="BLUESKY_APP_PASSWORD"
-            label="App password"
-          />
-          {tick('bluesky')}
-        </CredentialCard>
-        <CredentialCard
-          title="Feeds"
-          detail="Hacker News, Lobsters and RSS do not need a key."
-        >
-          <div className="grid gap-[5px]">
-            <label className="flex items-center gap-2 max-sm:min-h-11">
-              <input
-                type="checkbox"
-                checked={listen.hn}
-                onChange={(event) => {
-                  setListen((current) => ({
-                    ...current,
-                    hn: event.target.checked,
-                  }));
-                }}
-                className={CHECKBOX_CLASS}
-              />
-              Hacker News
-            </label>
-            <label className="flex items-center gap-2 max-sm:min-h-11">
-              <input
-                type="checkbox"
-                checked={listen.lobsters}
-                onChange={(event) => {
-                  setListen((current) => ({
-                    ...current,
-                    lobsters: event.target.checked,
-                  }));
-                }}
-                className={CHECKBOX_CLASS}
-              />
-              Lobsters
-            </label>
-            {feeds.map((feed) => (
-              <label
-                key={feed.url}
-                className="flex items-center gap-2 break-all max-sm:min-h-11"
-              >
-                <input
-                  type="checkbox"
-                  checked={feed.on}
-                  onChange={(event) => {
-                    setFeeds((current) =>
-                      current.map((item) =>
-                        item.url === feed.url
-                          ? { ...item, on: event.target.checked }
-                          : item,
-                      ),
-                    );
-                  }}
-                  className={CHECKBOX_CLASS}
-                />
-                {feed.url}
-              </label>
-            ))}
+      {manageKeys ? (
+        <p className="mb-2 text-xs text-muted-foreground">
+          Keys are saved for the whole workspace.{' '}
+          <Link
+            href={settingsUrl(projectId, 'connections')}
+            className="font-medium text-brand"
+          >
+            Manage keys in Connections
+          </Link>
+        </p>
+      ) : null}
+      <SourceRow
+        type="x"
+        detail="Paid. Each request is checked against this project’s cap."
+        status={keyStatus('x', data.ready.x)}
+        ready={data.ready.x}
+        control={toggle('x')}
+      >
+        {listen.x ? (
+          <div className="grid content-start gap-[7px] sm:max-w-sm">
+            <Label htmlFor="x-interval" className="leading-normal font-medium">
+              X poll interval
+            </Label>
+            <select
+              id="x-interval"
+              value={xInterval}
+              onChange={(event) => {
+                setXInterval(Number(event.target.value));
+              }}
+              className={SELECT_CLASS}
+            >
+              {X_POLL_INTERVAL_OPTIONS.some(
+                (option) => option.minutes === data.xPollIntervalMinutes,
+              ) ? null : (
+                <option value={data.xPollIntervalMinutes}>
+                  {`Every ${String(data.xPollIntervalMinutes)} minutes`}
+                </option>
+              )}
+              {X_POLL_INTERVAL_OPTIONS.map((option) => (
+                <option key={option.minutes} value={option.minutes}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
           </div>
-          <SetupField
-            id="settings-rss"
-            label="RSS feed URL"
-            type="url"
-            placeholder="https://"
-            value={newFeed}
-            onChange={(event) => {
-              setNewFeed(event.target.value);
-            }}
-          />
-        </CredentialCard>
-      </div>
-      {form.changing || addingFeed ? (
+        ) : null}
+        {listen.x && !data.listen.x ? (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={xConsent}
+              onChange={(event) => {
+                setXConsent(event.target.checked);
+              }}
+              className={CHECKBOX_CLASS}
+            />
+            Allow paid X polling for {name}, within its cap
+          </label>
+        ) : null}
+      </SourceRow>
+      {[...KEYED_SOURCES, ...FREE_SOURCES].map((type) => (
+        <SourceRow
+          key={type}
+          type={type}
+          detail={
+            data.ready[type] || data.listen[type]
+              ? sourceState(data.listen[type])
+              : 'Save a key in Connections first.'
+          }
+          status={keyStatus(type, data.ready[type])}
+          ready={data.ready[type]}
+          control={toggle(type)}
+        />
+      ))}
+      <SourceRow
+        type="rss"
+        detail="Feeds this project reads."
+        status={keyStatus('rss', true)}
+        ready
+      >
+        <div className="grid gap-[5px]">
+          {feeds.map((feed) => (
+            <label
+              key={feed.url}
+              className="flex items-center gap-2 break-all max-sm:min-h-11"
+            >
+              <input
+                type="checkbox"
+                checked={feed.on}
+                onChange={(event) => {
+                  setFeeds((current) =>
+                    current.map((item) =>
+                      item.url === feed.url
+                        ? { ...item, on: event.target.checked }
+                        : item,
+                    ),
+                  );
+                }}
+                className={CHECKBOX_CLASS}
+              />
+              {feed.url}
+            </label>
+          ))}
+        </div>
+        <SetupField
+          id="settings-rss"
+          label="Add a feed address"
+          type="url"
+          placeholder="https://"
+          help="A new address needs your password."
+          value={newFeed}
+          onChange={(event) => {
+            setNewFeed(event.target.value);
+          }}
+        />
+      </SourceRow>
+      {addingFeed ? (
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
             label="Your password"
-            help="Needed to save key changes and to add a new feed address."
+            help="Needed to add a new feed address."
             type="password"
             autoComplete="current-password"
-            value={form.password}
+            value={password}
             onChange={(event) => {
-              form.setPassword(event.target.value);
+              setPassword(event.target.value);
             }}
           />
         </div>
@@ -348,9 +268,11 @@ function SourcesForm({
 
 export function SourcesTab({
   projectId,
+  manageKeys,
   data,
 }: {
   projectId: string;
+  manageKeys: boolean;
   data: LiveSourcesData;
 }) {
   const [saved, setSaved] = useState(false);
@@ -365,6 +287,7 @@ export function SourcesTab({
         data.xPollIntervalMinutes,
       ])}
       projectId={projectId}
+      manageKeys={manageKeys}
       data={data}
       saved={saved}
       onSaved={(done) => {

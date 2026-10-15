@@ -19,6 +19,7 @@ import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 import type {
   BRAND_ICON_NAMES,
   LISTEN_SOURCE_TYPES,
+  SETTINGS_SECTION_IDS,
   SOURCE_TYPES,
   UI_ICON_NAMES,
 } from './constants.ts';
@@ -36,7 +37,6 @@ import type {
   projectChangeSchema,
   briefChoiceSchema,
   liveSourcesSchema,
-  settingsParamsSchema,
   settingsTabFormSchema,
   setupParamsSchema,
   themeSchema,
@@ -57,6 +57,7 @@ export interface ShellProject {
 }
 
 export interface ShellData {
+  identity: ShellIdentity;
   projects: ShellProject[];
   project: ShellProject | null;
   packNames: string[];
@@ -202,8 +203,8 @@ export interface SettingsProject {
   previewWorstCaseUsd: number;
 }
 
-export type SettingsTab = z.infer<typeof settingsParamsSchema>['tab'];
-export type SettingsPageId = SettingsTab | 'keywords' | 'region' | 'route';
+export type SettingsSection = (typeof SETTINGS_SECTION_IDS)[number];
+export type SettingsPageId = SettingsSection | 'keywords' | 'region' | 'route';
 
 export interface SettingsPage {
   shell: ShellData;
@@ -283,9 +284,27 @@ export interface MemberWorkspace {
 }
 
 export type WorkspaceChoice =
-  | { status: 'ok'; workspace: MemberWorkspace }
+  | { status: 'ok'; workspace: MemberWorkspace; workspaces: MemberWorkspace[] }
   | { status: 'none' }
   | { status: 'forbidden' };
+
+export interface ShellActor {
+  userId: string;
+  operator: boolean;
+}
+
+export interface ShellScope {
+  actor: ShellActor;
+  workspace: MemberWorkspace | null;
+  workspaces: MemberWorkspace[];
+}
+
+export interface ShellIdentity {
+  email: string;
+  operator: boolean;
+  workspace: MemberWorkspace | null;
+  workspaces: MemberWorkspace[];
+}
 
 export type ScopeTarget = { projectId: string } | { workspaceId: string };
 
@@ -301,6 +320,8 @@ export interface PageProject {
 export interface PageScope {
   context: WorkspaceContext;
   workspace: MemberWorkspace;
+  workspaces: MemberWorkspace[];
+  actor: ShellActor;
 }
 
 export interface SettingsScope {
@@ -309,16 +330,18 @@ export interface SettingsScope {
   state: WorkspaceState;
 }
 
+export type ConnectionsStatus =
+  | 'ok'
+  | 'unreadable'
+  | 'no-key'
+  | 'locked'
+  | 'env-invalid'
+  | 'routes-unreadable'
+  | 'suspended';
+
 export interface ConnectionsData {
   projectId: string;
-  status:
-    | 'ok'
-    | 'unreadable'
-    | 'no-key'
-    | 'locked'
-    | 'env-invalid'
-    | 'routes-unreadable'
-    | 'suspended';
+  status: ConnectionsStatus;
   routeRepairs: RouteRepair[];
   problems: string[];
   revision: number;
@@ -385,21 +408,36 @@ export type EvidenceOutcome =
 export type SuggestionOutcome =
   'ok' | 'resolved' | 'x-query' | 'full' | 'invalid' | 'failed';
 
-export interface BriefTabData {
-  connections: ConnectionsData;
+export interface ProjectBrief {
   useDefault: boolean;
   schedule: BriefSchedule;
   defaults: BriefSchedule;
   zones: string[];
 }
 
-export interface LiveSourcesData {
-  projectName: string;
+export interface BriefTabData extends ProjectBrief {
   connections: ConnectionsData;
+}
+
+export interface MemberBrief {
+  useDefault: boolean;
+  schedule: BriefSchedule;
+}
+
+export interface ProjectSources {
+  projectName: string;
   listen: Record<ListenSourceType, boolean>;
   ready: Record<ListenSourceType, boolean>;
   rss: { url: string; on: boolean }[];
   xPollIntervalMinutes: number;
+}
+
+export interface LiveSourcesData extends ProjectSources {
+  connections: ConnectionsData;
+}
+
+export interface MemberSourcesData extends ProjectSources {
+  status: ConnectionsStatus;
 }
 
 export type SaveConnectionsOutcome =

@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { SETTINGS_TAB_PROBLEMS } from '../../lib/constants.ts';
+import { keysSavable } from '../../lib/connections/keysSavable.ts';
 import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
 import type { ConnectionsData, SettingsTabOutcome } from '../../lib/types.ts';
 import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
@@ -18,11 +19,13 @@ import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 
 function AiForm({
   projectId,
+  workspaceName,
   data,
   saved,
   onSaved,
 }: {
   projectId: string;
+  workspaceName: string;
   data: ConnectionsData;
   saved: boolean;
   onSaved: (saved: boolean) => void;
@@ -54,12 +57,14 @@ function AiForm({
         });
       }}
     >
-      <ConnectionsNotices data={data} />
+      <ConnectionsNotices data={data} sourcesBelow={false} />
+      <p className="mb-[22px] text-muted-foreground">
+        Applies to every project in {workspaceName}.
+      </p>
       <section className="pb-6">
         <h2 className="settings-heading">AI provider</h2>
         <p className="settings-lead">
-          Choose your own provider. Local Ollama has no API charge. Applies to
-          every project.
+          Choose your own provider. Local Ollama has no API charge.
         </p>
         <div className="grid gap-[18px]">
           <LlmFields form={form} columns="wide:grid-cols-2 wide:gap-x-6" />
@@ -106,26 +111,31 @@ function AiForm({
           Reload
         </Button>
       ) : null}
-      <SettingsSaveRow
-        pending={pending}
-        message={
-          outcome !== null && outcome !== 'ok'
-            ? SETTINGS_TAB_PROBLEMS[outcome]
-            : saved
-              ? 'Saved.'
-              : null
-        }
-        failed={outcome !== null && outcome !== 'ok'}
-      />
+      {keysSavable(data.status) ? (
+        <SettingsSaveRow
+          keys
+          pending={pending}
+          message={
+            outcome !== null && outcome !== 'ok'
+              ? SETTINGS_TAB_PROBLEMS[outcome]
+              : saved
+                ? 'Saved.'
+                : null
+          }
+          failed={outcome !== null && outcome !== 'ok'}
+        />
+      ) : null}
     </form>
   );
 }
 
 export function AiTab({
   projectId,
+  workspaceName,
   data,
 }: {
   projectId: string;
+  workspaceName: string;
   data: ConnectionsData;
 }) {
   const [saved, setSaved] = useState(false);
@@ -134,6 +144,7 @@ export function AiTab({
     <AiForm
       key={JSON.stringify([saves, data.revision])}
       projectId={projectId}
+      workspaceName={workspaceName}
       data={data}
       saved={saved}
       onSaved={(done) => {

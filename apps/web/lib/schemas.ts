@@ -27,7 +27,7 @@ import {
   PRODUCT_DESCRIPTION_MAX_LENGTH,
   PRODUCT_NAME_MAX_LENGTH,
   LISTEN_SOURCE_TYPES,
-  SETTINGS_TAB_IDS,
+  SETTINGS_SECTION_IDS,
   SETUP_STEP_IDS,
   FEED_SORTS,
   FEED_STATUSES,
@@ -60,7 +60,11 @@ export const routeParamsSchema = projectParamSchema.extend({
 });
 
 export const settingsParamsSchema = projectParamSchema.extend({
-  tab: z.enum(SETTINGS_TAB_IDS).catch('project'),
+  section: z
+    .enum(SETTINGS_SECTION_IDS)
+    .nullable()
+    .default('project')
+    .catch(null),
 });
 
 export const feedParamsSchema = z.object({
