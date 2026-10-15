@@ -77,7 +77,71 @@ Status: `[ ]` todo, `[x]` done.
 
 **Prompt:** Build the Next.js UI: first-run setup wizard (product name and website, then LLM-suggested keywords grouped as brand, handles, misspellings, founders marked "please confirm", competitors, complaint phrases, negative keywords, with checkboxes; region pack picker; keys; LLM choice; test connection buttons; live X cost preview). Weekly suggested keywords inbox (accept or dismiss with estimated extra cost; dismissed never return). Mentions feed with filters by label, source, relevance and handled toggle, plus label correction. Brief history. Budget page with live X cost meter per query and monthly projection. Single admin password via env. Settings page (port of the approved settings.html): edit product, keywords, region, keys, routes and brief schedule after setup.
 **Acceptance:** wizard completes against mocked APIs; budget page matches getSpend; label corrections are stored.
-**Note:** suggestion cards say "Extra X cost not estimated" instead of an estimated extra cost, and offer the consented whole-query X preview (see DECISIONS.md, 15 Oct 2026). Binding route configs to their purpose and id is in the backlog below.
+**Note:** suggestion cards say "Extra X cost not estimated" instead of an estimated extra cost, and offer the consented whole-query X preview (see DECISIONS.md, 15 Oct 2026). Binding route configs to their purpose, workspace and id moved into M1.
+
+## Milestone 3: Multi-tenant (before T12)
+
+Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent before commit.
+
+### [ ] M1. Tenancy schema and upgrade
+
+**Owner:** Claude; Codex reviews.
+**Prompt:** Add workspaces, users, memberships, sessions, invitations, MCP tokens, account tokens (bootstrap and reset), security events, workspace and instance settings, and `projects.workspace_id`, following docs/TENANCY.md. Generated expansion migration, the one permitted custom data-only backfill (default workspace, project attachment, settings ciphertext copy with provenance), then the generated contract migration. Re-bind the settings ciphertext to its workspace in TypeScript before serving. Bind routes to purpose, workspace and id. One draft per workspace. Upgrade gate for consumers.
+**Acceptance:** the M1 done criteria in docs/TENANCY.md.
+
+### [ ] M2. Accounts and sessions
+
+**Owner:** Codex; Claude reviews.
+**Prompt:** Operator bootstrap token, login, logout, logout everywhere, database sessions, password change and reset, step-up with the acting user's password, membership authorization primitives and the role policy table. Retire `SESSION_SECRET`, the Redis session version and `ADMIN_PASSWORD` login (legacy one-time claim only).
+**Acceptance:** the M2 done criteria in docs/TENANCY.md.
+
+### [ ] M3. Workspace scoping
+
+**Owner:** Claude; Codex reviews.
+**Prompt:** Resolve the actor and workspace on the server for every page, action, route handler and export. Workspace and project switchers. Read-only and forbidden states from the role matrix. Workspace-safe Redis keys, crypto contexts and outboxes.
+**Acceptance:** the M3 done criteria in docs/TENANCY.md.
+
+### [ ] M4. Members and invitations
+
+**Owner:** Codex; Claude reviews.
+**Prompt:** Invite, accept, remove, leave, change role and transfer ownership, with last-owner safeguards and system SMTP or copy-link delivery.
+**Acceptance:** the M4 done criteria in docs/TENANCY.md.
+
+### [ ] M5a. Settings out of .env
+
+**Owner:** Claude; Codex reviews.
+**Prompt:** Operator and workspace settings pages, typed effective config with operator maxima, the one-time env import, and `.env.example` cut to infrastructure, per the manifest in docs/TENANCY.md.
+**Acceptance:** the M5a done criteria in docs/TENANCY.md.
+
+### [ ] M5b. Outbound network policy
+
+**Owner:** Claude; Codex reviews.
+**Prompt:** One shared outbound boundary for every request, SMTP and SDK transport: public destinations only for tenants, DNS-rebinding-safe, bounded redirects, operator-approved narrow exceptions.
+**Acceptance:** the M5b done criteria in docs/TENANCY.md.
+
+### [ ] M6. Per-workspace worker
+
+**Owner:** Claude; Codex reviews.
+**Prompt:** Runtime per workspace, job ids resolved to their workspace at run time, fair scheduling, config refresh and workspace suspension.
+**Acceptance:** the M6 done criteria in docs/TENANCY.md.
+
+### [ ] M7. Workspace MCP tokens
+
+**Owner:** Codex; Claude reviews.
+**Prompt:** Scoped, digest-stored workspace tokens for HTTP and stdio MCP, limited by the creator's current role, with HTTP sessions bound to their token. Remove the global token and whole-database stdio mode.
+**Acceptance:** the M7 done criteria in docs/TENANCY.md.
+
+### [ ] M8. Isolation suite
+
+**Owner:** Codex; Claude reviews.
+**Prompt:** Independent adversarial suite across web, MCP, queues, crypto, Redis and upgrades, covering the minimum isolation list in docs/TENANCY.md.
+**Acceptance:** the M8 done criteria in docs/TENANCY.md.
+
+### [ ] M9. Cutover
+
+**Owner:** named per change (both coordinate); the other agent reviews each change.
+**Prompt:** Remove every old auth, env and global path; prove an offline upgrade of a populated copy; finish docs; open the create-workspace gate.
+**Acceptance:** the M9 done criteria in docs/TENANCY.md.
 
 ### [ ] T12. Docker and docs
 
@@ -91,7 +155,7 @@ Status: `[ ]` todo, `[x]` done.
 
 ## After v1 (backlog)
 
-Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. Bind route output configs to their purpose and route id (AAD, generating the id before insert), as settings already are. Teams and multi-user. Publish MCP server as its own npm package.
+Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
 
 ## Dogfooding and launch (from day 8)
 

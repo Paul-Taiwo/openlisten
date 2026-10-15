@@ -77,7 +77,7 @@ Tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled`, `create_lin
 
 ### F10. Web UI
 
-Setup wizard, mentions feed with filters (label, source, relevance, handled), brief history, budget page, suggestion inbox. Single admin password. Demo mode with seeded fake data.
+Setup wizard, mentions feed with filters (label, source, relevance, handled), brief history, budget page, suggestion inbox. Workspaces with invited members and owner, admin and member roles (see docs/TENANCY.md). Demo mode with seeded fake data.
 
 ## Success metrics (first 3 months)
 
@@ -88,4 +88,4 @@ Setup wizard, mentions feed with filters (label, source, relevance, handled), br
 
 ## Out of scope for v1
 
-LinkedIn, YouTube, multi-tenant/teams, hosted version, billing, reply drafting, analytics charts, unofficial scrapers.
+LinkedIn, YouTube, public SaaS sign-up, billing, reply drafting, analytics charts, unofficial scrapers.

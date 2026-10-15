@@ -18,11 +18,11 @@ Full detail: docs/PRD.md (what), docs/ARCHITECTURE.md (how), docs/SOURCES.md (da
 - LLM providers: OpenAI, Anthropic, Ollama (OpenAI-compatible base URL).
 - Outputs: Slack, Discord, signed webhook, Linear, SMTP email brief.
 - Daily brief. MCP server (stdio and streamable HTTP).
-- Postgres (only supported DB) plus Redis (BullMQ queues, caching, counters). One `docker compose up`. Single admin password.
+- Postgres (only supported DB) plus Redis (BullMQ queues, caching, counters). One `docker compose up`. Multi-tenant: workspaces with invited members and roles; `.env` holds infrastructure only (plan in docs/TENANCY.md).
 
 ## Non-goals for v1
 
-LinkedIn (no API, scraping banned), YouTube, multi-tenant or teams, a hosted version, billing, reply drafting, analytics charts, unofficial X scrapers of any kind.
+LinkedIn (no API, scraping banned), YouTube, public SaaS sign-up, billing, reply drafting, analytics charts, unofficial X scrapers of any kind.
 
 ## Stack
 
