@@ -42,6 +42,7 @@ export async function AppShell({
             )}
             <MobileMenu
               theme={theme}
+              suggestionCount={shell.suggestionCount}
               trigger={
                 <Button
                   variant="ghost"
@@ -56,7 +57,7 @@ export async function AppShell({
         </header>
         <main className="flex min-h-0 grow flex-col">{children}</main>
       </div>
-      <BottomTabs theme={theme} />
+      <BottomTabs theme={theme} suggestionCount={shell.suggestionCount} />
     </div>
   );
 }

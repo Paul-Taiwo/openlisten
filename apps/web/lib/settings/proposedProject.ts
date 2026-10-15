@@ -15,5 +15,11 @@ export function proposedProject(
       return { ...project, ...keywordColumns(uniqueChoices(change.choices)) };
     case 'region':
       return { ...project, packs: change.packs };
+    case 'term':
+      return project.keywords.some(
+        (keyword) => keyword.toLowerCase() === change.term.toLowerCase(),
+      )
+        ? project
+        : { ...project, keywords: [...project.keywords, change.term] };
   }
 }

@@ -60,6 +60,8 @@ export async function saveProjectAction(
         ))
           ? 'ok'
           : 'invalid';
+      case 'term':
+        return 'invalid';
     }
   });
 }

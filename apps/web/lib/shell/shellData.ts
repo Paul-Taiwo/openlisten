@@ -8,7 +8,7 @@ import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { ProjectChoice, ShellData } from '../types.ts';
 
-const { sources } = schema;
+const { keywordSuggestions, sources } = schema;
 
 export async function shellData(
   choice: ProjectChoice,
@@ -26,15 +26,25 @@ export async function shellData(
       spentUsd: 0,
       capUsd,
       sourceCount: 0,
+      suggestionCount: 0,
     };
   }
-  const [spend, [listening], packs] = await Promise.all([
+  const [spend, [listening], packs, [pending]] = await Promise.all([
     getSpend(db, current.id, 'x', now, capUsd),
     db
       .select({ total: count() })
       .from(sources)
       .where(and(eq(sources.projectId, current.id), eq(sources.enabled, true))),
     serverPacks(),
+    db
+      .select({ total: count() })
+      .from(keywordSuggestions)
+      .where(
+        and(
+          eq(keywordSuggestions.projectId, current.id),
+          eq(keywordSuggestions.status, 'pending'),
+        ),
+      ),
   ]);
   return {
     projects: list,
@@ -45,5 +55,6 @@ export async function shellData(
     spentUsd: spend.spentUsd,
     capUsd: spend.capUsd,
     sourceCount: listening === undefined ? 0 : listening.total,
+    suggestionCount: pending === undefined ? 0 : pending.total,
   };
 }

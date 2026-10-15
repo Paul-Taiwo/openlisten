@@ -1,0 +1,78 @@
+'use server';
+
+import { projectPacks, schema } from '@openlisten/core';
+import { keywordTermSchema } from '@openlisten/llm';
+import { and, eq } from 'drizzle-orm';
+
+import { requireSession } from '../auth/requireSession.ts';
+import {
+  ACCEPTABLE_SUGGESTION_GROUPS,
+  KEYWORD_CHOICES_MAX,
+} from '../constants.ts';
+import { lockProject } from '../projects/lockProject.ts';
+import { projectIdSchema, suggestionIdSchema } from '../schemas.ts';
+import { runtimeConfig } from '../server/runtimeConfig.ts';
+import { serverDb } from '../server/serverDb.ts';
+import { serverPacks } from '../server/serverPacks.ts';
+import { activeTerms } from '../settings/activeTerms.ts';
+import { proposedProject } from '../settings/proposedProject.ts';
+import { xPolling } from '../settings/xPolling.ts';
+import { usableTerm } from '../setup/usableTerm.ts';
+import { xQuery } from '../setup/xQuery.ts';
+import type { SuggestionOutcome } from '../types.ts';
+
+const { keywordSuggestions, projects } = schema;
+
+export async function acceptSuggestionAction(
+  projectId: string,
+  suggestionId: string,
+): Promise<SuggestionOutcome> {
+  await requireSession();
+  const project = projectIdSchema.safeParse(projectId);
+  const suggestion = suggestionIdSchema.safeParse(suggestionId);
+  if (!project.success || !suggestion.success) return 'invalid';
+  const installed = await serverPacks();
+  const effective = await runtimeConfig();
+  return serverDb().transaction(async (tx) => {
+    const locked = await lockProject(tx, project.data, false);
+    if (locked === null) return 'invalid';
+    const [row] = await tx
+      .select()
+      .from(keywordSuggestions)
+      .where(
+        and(
+          eq(keywordSuggestions.id, suggestion.data),
+          eq(keywordSuggestions.projectId, project.data),
+        ),
+      )
+      .for('update');
+    if (row === undefined) return 'invalid';
+    if (row.status !== 'pending') return 'resolved';
+    const term = keywordTermSchema.safeParse(row.term);
+    if (
+      !term.success ||
+      !ACCEPTABLE_SUGGESTION_GROUPS.includes(row.group) ||
+      !usableTerm(term.data, row.group)
+    )
+      return 'invalid';
+    const proposed = proposedProject(locked, { kind: 'term', term: term.data });
+    if (activeTerms(proposed).size > KEYWORD_CHOICES_MAX) return 'full';
+    if (await xPolling(tx, project.data)) {
+      if (effective.status === 'unreadable') return 'failed';
+      if (
+        xQuery(effective.config, proposed, projectPacks(installed, proposed))
+          .status === 'invalid'
+      )
+        return 'x-query';
+    }
+    await tx
+      .update(projects)
+      .set({ keywords: proposed.keywords })
+      .where(eq(projects.id, project.data));
+    await tx
+      .update(keywordSuggestions)
+      .set({ status: 'accepted' })
+      .where(eq(keywordSuggestions.id, row.id));
+    return 'ok';
+  });
+}

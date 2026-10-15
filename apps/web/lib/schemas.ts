@@ -164,7 +164,10 @@ export const projectChangeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('product'), product: productFormSchema }),
   z.object({ kind: z.literal('keywords'), choices: keywordChoicesSchema }),
   z.object({ kind: z.literal('region'), packs: packChoiceSchema }),
+  z.object({ kind: z.literal('term'), term: keywordTermSchema }),
 ]);
+
+export const suggestionIdSchema = z.uuid();
 
 export const setupParamsSchema = z.object({
   step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),

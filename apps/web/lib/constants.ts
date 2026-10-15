@@ -66,10 +66,12 @@ export const BRAND_ICON_NAMES = [
 export const PROJECT_COOKIE = 'openlisten_project';
 export const PROJECT_TTL_SECONDS = 365 * SECONDS_PER_DAY;
 export const SETTINGS_PATH = '/settings';
+export const SUGGESTIONS_PATH = '/suggestions';
 export const NAV_ITEMS = [
   { href: HOME_PATH, label: 'Mentions', icon: 'list', tab: true },
   { href: '/briefs', label: 'Briefs', icon: 'file-text', tab: true },
   { href: '/budget', label: 'Budget', icon: 'gauge', tab: true },
+  { href: SUGGESTIONS_PATH, label: 'Suggestions', icon: 'tray', tab: true },
   { href: SETTINGS_PATH, label: 'Settings', icon: 'gear-six', tab: false },
 ] as const;
 export const FEED_STATUSES = ['open', 'all', 'handled'] as const;
@@ -485,3 +487,26 @@ export const MCP_SETUP = [
     ],
   },
 ] as const;
+export const EVIDENCE_EXCERPT_CHARS = 200;
+export const HASHTAG_PREFIX = '#';
+export const SUGGESTION_KIND_NAMES = {
+  brand: 'Nickname',
+  handle: 'Handle',
+  misspelling: 'Misspelling',
+  founder: 'Founder',
+  competitor: 'Competitor',
+  complaint_phrase: 'Complaint phrase',
+  negative: 'Negative keyword',
+} as const satisfies Record<KeywordGroup, string>;
+export const SUGGESTION_PROBLEMS = {
+  resolved: 'This suggestion was already handled. The list has been refreshed.',
+  'x-query': `Not added. ${X_QUERY_REJECTED}`,
+  full: `Not added. The keyword list already has ${String(KEYWORD_CHOICES_MAX)} terms.`,
+  invalid: 'Not added. This suggestion is no longer available.',
+  failed: 'Not saved. Try again.',
+} as const;
+export const ACCEPTABLE_SUGGESTION_GROUPS: readonly KeywordGroup[] = [
+  'brand',
+  'misspelling',
+  'handle',
+];

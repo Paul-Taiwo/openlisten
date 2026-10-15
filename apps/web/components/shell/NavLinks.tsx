@@ -4,7 +4,7 @@ import { cn } from 'cn';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 
-import { HOME_PATH, NAV_ITEMS } from '../../lib/constants.ts';
+import { HOME_PATH, NAV_ITEMS, SUGGESTIONS_PATH } from '../../lib/constants.ts';
 import { Icon } from '../Icon.tsx';
 
 const variants = {
@@ -33,9 +33,11 @@ const variants = {
 
 export function NavLinks({
   variant,
+  suggestionCount,
   onNavigate,
 }: {
   variant: keyof typeof variants;
+  suggestionCount: number;
   onNavigate?: () => void;
 }) {
   const pathname = usePathname();
@@ -56,6 +58,13 @@ export function NavLinks({
           >
             {style.icon ? <Icon name={item.icon} /> : null}
             {item.label}
+            {item.href === SUGGESTIONS_PATH &&
+            !style.tabsOnly &&
+            suggestionCount > 0 ? (
+              <span className="ml-auto text-xs text-nav-muted">
+                {suggestionCount}
+              </span>
+            ) : null}
           </Link>
         );
       })}

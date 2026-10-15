@@ -24,9 +24,11 @@ const ROW =
 
 export function MobileMenu({
   theme,
+  suggestionCount,
   trigger,
 }: {
   theme: Theme;
+  suggestionCount: number;
   trigger: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -60,6 +62,7 @@ export function MobileMenu({
           <nav aria-label="Main" className="grid gap-[5px]">
             <NavLinks
               variant="drawer"
+              suggestionCount={suggestionCount}
               onNavigate={() => {
                 setOpen(false);
               }}

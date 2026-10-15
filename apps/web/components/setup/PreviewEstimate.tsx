@@ -7,7 +7,7 @@ export function PreviewEstimate({ preview }: { preview: PreviewEstimateView }) {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg font-semibold">
           Estimated {formatCents(preview.estimatedMonthlyCostUsd)} / month
-          {preview.lowerBound ? ' or more' : ''}
+          {preview.lowerBound ? ' or more' : ''} for the whole query
         </h2>
         <span className="rounded-sm bg-paper px-2 py-1 text-xs font-medium text-brand">
           {preview.estimatedMonthlyCostUsd <= preview.capUsd

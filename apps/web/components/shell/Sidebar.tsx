@@ -25,7 +25,7 @@ export function Sidebar({ shell }: { shell: ShellData }) {
         />
       )}
       <nav aria-label="Main">
-        <NavLinks variant="rail" />
+        <NavLinks variant="rail" suggestionCount={shell.suggestionCount} />
       </nav>
       <div className="mt-auto grid gap-3 px-2">
         <div className="border-b pb-6">

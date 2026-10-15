@@ -61,6 +61,7 @@ export interface ShellData {
   spentUsd: number;
   capUsd: number;
   sourceCount: number;
+  suggestionCount: number;
 }
 
 export type FeedParams = z.infer<typeof feedParamsSchema>;
@@ -303,6 +304,37 @@ export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
 export type LiveSourcesOutcome = 'ok' | 'credentials' | 'x-consent' | 'x-query';
 export type SettingsTabOutcome =
   SaveConnectionsOutcome | Exclude<LiveSourcesOutcome, 'ok'>;
+
+export interface SuggestionCard {
+  id: string;
+  term: string;
+  group: KeywordGroup;
+  suggestedAt: string | null;
+  evidenceCount: number;
+  sources: string[];
+}
+
+export interface SuggestionsData {
+  cards: SuggestionCard[];
+  xSpend: { projectedUsd: number; capUsd: number } | null;
+  xPolling: boolean;
+  previewWorstCaseUsd: number;
+}
+
+export interface EvidenceMention {
+  id: string;
+  author: string | null;
+  sourceType: string;
+  createdAt: string;
+  excerpt: string;
+  href: string;
+}
+
+export type EvidenceOutcome =
+  { status: 'ok'; mentions: EvidenceMention[] } | { status: 'missing' };
+
+export type SuggestionOutcome =
+  'ok' | 'resolved' | 'x-query' | 'full' | 'invalid' | 'failed';
 
 export interface BriefTabData {
   connections: ConnectionsData;
