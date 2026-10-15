@@ -80,6 +80,7 @@ export async function discoverSuggestions(
         outputTokens: config.LLM_MAX_OUTPUT_TOKENS,
       });
     const reservation = await createBudgetGuard({
+      logger: deps.logger,
       db,
       redis: deps.redis,
       projectId,

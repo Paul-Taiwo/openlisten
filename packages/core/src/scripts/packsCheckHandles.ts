@@ -37,6 +37,7 @@ async function main(): Promise<void> {
     const redis = createRedis(config.REDIS_URL);
     try {
       const budget = createBudgetGuard({
+        logger: createLogger({ name: 'packs:check-handles' }),
         db,
         redis,
         projectId,

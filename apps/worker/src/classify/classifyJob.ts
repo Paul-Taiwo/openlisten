@@ -58,6 +58,7 @@ export async function classifyJob(
       budget: createBudgetGuard({
         db,
         redis: deps.redis,
+        logger: deps.logger,
         projectId: project.id,
         provider: 'llm',
         capUsd: config.LLM_MONTHLY_BUDGET_USD,

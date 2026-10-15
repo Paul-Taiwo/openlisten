@@ -26,14 +26,20 @@ const microsDown = (usd: number) => {
 const usdText = (micros: number) => (micros / MICROS_PER_USD).toFixed(6);
 
 export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
-  const { db, redis, projectId, provider, capUsd, warningPercent } = options;
+  const { db, redis, projectId, provider, capUsd, warningPercent, logger } =
+    options;
   const { now } = options;
 
-  const status = (spentUsd: number, cap: number): BudgetStatus => ({
+  const status = (
+    spentUsd: number,
+    cap: number,
+    overrunUsd: number,
+  ): BudgetStatus => ({
     capUsd: cap,
     spentUsd,
     warning: spentUsd * 100 >= cap * warningPercent,
     exhausted: spentUsd >= cap,
+    overrunUsd,
   });
 
   return {
@@ -76,9 +82,6 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
       return {
         async settle(actualUsd, queryKey) {
           const actualMicros = microsUp(actualUsd);
-          if (actualMicros > worstMicros) {
-            throw new RangeError('Settled amount exceeds the reservation');
-          }
           close();
           const actual = usdText(actualMicros);
           const [row] = await db
@@ -97,9 +100,21 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
             .returning({ spentUsd: budgets.spentUsd });
           if (!row) throw new Error('Budget row disappeared during a request');
           await redis.incrby(key, actualMicros - worstMicros);
+          const overrunMicros = Math.max(0, actualMicros - worstMicros);
+          if (overrunMicros > 0)
+            logger.warn(
+              {
+                projectId,
+                provider,
+                reservedUsd: worstMicros / MICROS_PER_USD,
+                actualUsd: actualMicros / MICROS_PER_USD,
+              },
+              'A paid request cost more than its reservation; the full cost was recorded',
+            );
           return status(
             row.spentUsd,
             await projectCap(db, projectId, provider, capUsd),
+            overrunMicros / MICROS_PER_USD,
           );
         },
         async release() {

@@ -6,6 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { BudgetExceededError } from '../src/budget/budgetExceededError.ts';
 import { budgetMonth } from '../src/budget/budgetMonth.ts';
 import { createBudgetGuard } from '../src/budget/createBudgetGuard.ts';
+import { createLogger } from '../src/logger/createLogger.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { createDb } from '../src/db/createDb.ts';
@@ -44,6 +45,8 @@ async function guardFor(capUsd: number, clock: () => Date = () => now) {
     `budget:${projectId}:x:${budgetMonth(now)}`,
     `budget:${projectId}:x:2026-11`,
   );
+  const warnings: Record<string, unknown>[] = [];
+  const logger = createLogger({ name: 'test', level: 'silent' });
   const guard = createBudgetGuard({
     db,
     redis,
@@ -52,8 +55,13 @@ async function guardFor(capUsd: number, clock: () => Date = () => now) {
     capUsd,
     warningPercent: 80,
     now: clock,
+    logger: Object.assign(logger, {
+      warn: (fields: Record<string, unknown>) => {
+        warnings.push(fields);
+      },
+    }),
   });
-  return { projectId, guard };
+  return { projectId, guard, warnings };
 }
 
 describe('project caps', () => {
@@ -92,6 +100,7 @@ describe('project caps', () => {
     const { projectId, guard } = await guardFor(1);
     await (await guard.reserve(0.1)).release();
     const lowered = createBudgetGuard({
+      logger: createLogger({ name: 'test', level: 'silent' }),
       db,
       redis,
       projectId,
@@ -263,17 +272,39 @@ describe('budget guard precision and lifecycle', () => {
     await expect(guard.reserve(0.005 * 3)).resolves.toBeDefined();
   });
 
-  it('refuses to settle more than was reserved and keeps the hold', async () => {
-    const { projectId, guard } = await guardFor(1);
-    const reservation = await guard.reserve(0.5);
-    await expect(reservation.settle(0.6, 'q')).rejects.toBeInstanceOf(
-      RangeError,
+  it('records the full cost when a request costs more than was reserved', async () => {
+    const { projectId, guard, warnings } = await guardFor(1);
+    const status = await (await guard.reserve(0.5)).settle(0.6, 'q');
+    expect(status).toMatchObject({ spentUsd: 0.6, overrunUsd: 0.1 });
+    expect(await getSpend(db, projectId, 'x', now, 1)).toMatchObject({
+      spentUsd: 0.6,
+      perQuery: { q: 0.6 },
+    });
+    expect(await redis.get(`budget:${projectId}:x:${budgetMonth(now)}`)).toBe(
+      '600000',
     );
-    await expect(guard.reserve(0.6)).rejects.toBeInstanceOf(
+    expect(warnings).toEqual([
+      expect.objectContaining({
+        projectId,
+        provider: 'x',
+        reservedUsd: 0.5,
+        actualUsd: 0.6,
+      }),
+    ]);
+    await expect(guard.reserve(0.5)).rejects.toBeInstanceOf(
       BudgetExceededError,
     );
-    expect((await getSpend(db, projectId, 'x', now, 1)).spentUsd).toBe(0);
-    await reservation.settle(0.5, 'q');
+    await expect(guard.reserve(0.4)).resolves.toBeDefined();
+  });
+
+  it('records an overrun that crosses the cap and refuses later requests', async () => {
+    const { projectId, guard } = await guardFor(1);
+    const status = await (await guard.reserve(0.9)).settle(1.2, 'q');
+    expect(status).toMatchObject({ spentUsd: 1.2, exhausted: true });
+    expect((await getSpend(db, projectId, 'x', now, 1)).spentUsd).toBe(1.2);
+    await expect(guard.reserve(0.000001)).rejects.toBeInstanceOf(
+      BudgetExceededError,
+    );
   });
 
   it('validates a reservation before writing the budget row', async () => {

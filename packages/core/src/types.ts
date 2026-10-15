@@ -1,5 +1,5 @@
 import type { Redis } from 'ioredis';
-import type { DestinationStream } from 'pino';
+import type { DestinationStream, Logger } from 'pino';
 import type { z } from 'zod';
 
 import type {
@@ -60,6 +60,7 @@ export interface BudgetStatus {
   spentUsd: number;
   warning: boolean;
   exhausted: boolean;
+  overrunUsd: number;
 }
 
 export interface BudgetReservation {
@@ -87,6 +88,7 @@ export interface BudgetGuardOptions {
   capUsd: number;
   warningPercent: number;
   now: () => Date;
+  logger: Logger;
 }
 
 export interface LoggerOptions {

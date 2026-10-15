@@ -320,3 +320,9 @@
 - **Source evidence opens a dialog** listing the stored mentions (author, source, date, excerpt), with links to their feed detail. Missing evidence says so honestly.
 - **Two commits.** 5a: the schema, discovery and the job. 5b: the inbox page, nav count, accept, dismiss and evidence. Dates show as "Suggested <date>" from stored metadata.
 - **Accepting a suggestion (Codex's calls in the 5b review).** Only nickname, hashtag, misspelling and handle suggestions can be accepted; older founder and negative rows can only be dismissed. Handle-shaped terms must pass the shared handle rule. The list limit counts keywords, negatives and founder handles together, with the same case-insensitive identities as the Settings editor. An already-active term is marked accepted without taking another slot. Evidence is shown for live projects only. The X preview label says it estimates the whole query.
+- **T11 closeout (Codex's call): the four carried gaps are fixed before T11 is marked done.** Each gets its own reviewed commit.
+  - Spend overrun: a settled cost above the reservation is recorded in full instead of throwing.
+  - Budget page: it honours `?project=`.
+  - Ready step: it shows the last explicitly requested preview, with an honest "not previewed" or stale state, and never makes a paid call.
+  - Settings blob: the ciphertext is bound to its purpose and row (AAD), after a reviewed envelope and upgrade plan.
+  - Redis recovery: verified by a maintenance-only script that rebuilds counters and schedulers without starting any job consumers.

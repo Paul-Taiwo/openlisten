@@ -40,6 +40,7 @@ export async function draftBrief(
       outputTokens: config.LLM_MAX_OUTPUT_TOKENS,
     });
   const budget = createBudgetGuard({
+    logger: logger,
     db: deps.db,
     redis: deps.redis,
     projectId: project.id,

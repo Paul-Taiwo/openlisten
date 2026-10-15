@@ -86,6 +86,7 @@ export async function previewXAction(
         negativeKeywords: project.negativeKeywords,
         packs: projectPacks(await serverPacks(), project),
         budget: createBudgetGuard({
+          logger: serverLogger(),
           db: serverDb(),
           redis: serverRedis(),
           projectId: project.id,

@@ -57,6 +57,7 @@ export async function generateSuggestionsAction(
       outputTokens: config.LLM_MAX_OUTPUT_TOKENS,
     });
   const budget = createBudgetGuard({
+    logger: serverLogger(),
     db: serverDb(),
     redis: serverRedis(),
     projectId: draft.id,
