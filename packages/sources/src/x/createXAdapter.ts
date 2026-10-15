@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   BudgetExceededError,
   X_RECENT_SEARCH_MINUTES,
@@ -8,11 +8,12 @@ import {
 import { z } from 'zod';
 
 import { buildXQuery } from './buildXQuery.ts';
+import { cachedPreview } from './cachedPreview.ts';
+import { xPreviewKey } from './xPreviewKey.ts';
 import {
   xConfigSchema,
   xGapSchema,
   xIdSchema,
-  xPreviewSchema,
   xResponseSchema,
 } from '../schemas.ts';
 import type {
@@ -230,14 +231,12 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       if (!options.cache) throw new Error('X preview requires a Redis cache');
       const { cache } = options;
       const params = parameters(input, input.config.previewMaxResults);
-      const key = `preview:${createHash('sha256')
-        .update(JSON.stringify([input.config, params.get('query')]))
-        .digest('hex')}`;
+      const key = xPreviewKey(input);
       const existing = previews.get(key);
       if (existing) return existing;
       const pending = (async () => {
-        const cached = await cache.get(key);
-        if (cached) return xPreviewSchema.parse(JSON.parse(cached));
+        const cached = cachedPreview(await cache.get(key));
+        if (cached) return cached;
         const lockKey = `${key}:lock`;
         const owner = randomUUID();
         const acquired = await cache.set(
@@ -255,8 +254,8 @@ export function createXAdapter(options: XOptions): SourceAdapter<
             'X preview already running; retry after it completes',
           );
         try {
-          const rechecked = await cache.get(key);
-          if (rechecked) return xPreviewSchema.parse(JSON.parse(rechecked));
+          const rechecked = cachedPreview(await cache.get(key));
+          if (rechecked) return rechecked;
           const date = now();
           const end = new Date(date.getTime() - 10000);
           const sampleMs = Math.min(
@@ -283,6 +282,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
             estimatedMonthlyCostUsd:
               (page.costUsd * monthMinutes * 60000) / sampleMs,
             lowerBound: Boolean(page.data.meta.next_token),
+            sampledAt: date.toISOString(),
           };
           await cache.set(
             key,

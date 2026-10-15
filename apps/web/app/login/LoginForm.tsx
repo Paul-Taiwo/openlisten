@@ -52,7 +52,7 @@ export function LoginForm() {
           </Button>
         </div>
         {state.error === null ? (
-          <p id="password-help" className="mt-1 text-xs text-muted-foreground">
+          <p id="password-help" className="field-help">
             You stay signed in on this browser for {String(SESSION_TTL_DAYS)}{' '}
             days.
           </p>

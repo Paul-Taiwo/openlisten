@@ -124,7 +124,8 @@ export const FEED_STATUS_NAMES = {
 } as const;
 export const MOBILE_QUERY = '(max-width: 639px)';
 export const UNCLASSIFIED_GROUP = 'unclassified';
-export const MS_PER_MINUTE = SECONDS_PER_MINUTE * 1000;
+export const MS_PER_SECOND = 1000;
+export const MS_PER_MINUTE = SECONDS_PER_MINUTE * MS_PER_SECOND;
 export const MINUTES_PER_HOUR = 60;
 export const HOURS_PER_DAY = 24;
 export const PERCENT_FULL = 100;
@@ -380,6 +381,7 @@ export const COST_PROBLEMS = {
 } as const;
 export const DRAFT_SPEND_NAMES = { x: 'X spend', llm: 'AI spend' } as const;
 export const PREVIEWS_KEY = 'web:x-previews';
+export const PREVIEW_MEMORY_KEY = 'web:x-preview-last';
 export const PREVIEWS_MAX = 5;
 export const PREVIEWS_WINDOW_SECONDS = 3600;
 export const SELECT_CLASS =

@@ -1,8 +1,10 @@
 import {
   BudgetExceededError,
+  SECONDS_PER_HOUR,
   createDb,
   createRedis,
   loadBootstrapConfig,
+  loadPacks,
   runMigrations,
   schema,
 } from '@openlisten/core';
@@ -10,6 +12,7 @@ import { createTestDatabase } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -18,9 +21,14 @@ import {
   vi,
 } from 'vitest';
 
-import { PREVIEWS_KEY, PREVIEWS_MAX } from '../lib/constants.ts';
+import {
+  PREVIEW_MEMORY_KEY,
+  PREVIEWS_KEY,
+  PREVIEWS_MAX,
+} from '../lib/constants.ts';
 import { capValue } from '../lib/cost/capValue.ts';
 import { previewXAction } from '../lib/cost/previewXAction.ts';
+import { readyPreview } from '../lib/cost/readyPreview.ts';
 import { saveCostAction } from '../lib/cost/saveCostAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
@@ -53,7 +61,7 @@ vi.mock('../lib/server/serverRedis.ts', () => ({
   serverRedis: mockServerRedis,
 }));
 vi.mock('../lib/server/serverPacks.ts', () => ({
-  serverPacks: () => Promise.resolve([]),
+  serverPacks: () => loadPacks(['ng']),
 }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
   serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
@@ -69,7 +77,11 @@ const PREVIEW = {
   sampleCostUsd: 0.02,
   estimatedMonthlyCostUsd: 6.8,
   lowerBound: false,
+  sampledAt: new Date().toISOString(),
 };
+const MEMORY_SECONDS = 24 * SECONDS_PER_HOUR;
+
+const memoryKey = () => `${PREVIEW_MEMORY_KEY}:${draftId}`;
 
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -136,6 +148,12 @@ beforeEach(async () => {
     pollIntervalMinutes: 30,
   });
   await redis.del(`${PREVIEWS_KEY}:${draftId}`);
+});
+
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+  await redis.del(memoryKey(), `${PREVIEWS_KEY}:${draftId}`);
 });
 
 afterAll(async () => {
@@ -303,5 +321,176 @@ describe('startListeningAction', () => {
   it('starts X when the consent is given', async () => {
     expect(await startListeningAction(draftId, true)).toBe('ok');
     expect((await xSource())?.enabled).toBe(true);
+  });
+});
+
+describe('the preview Ready remembers', () => {
+  const later = (seconds: number) =>
+    new Date(Date.parse(PREVIEW.sampledAt) + seconds * 1000);
+
+  it('shows the last explicit preview of the saved draft without running one', async () => {
+    mockPreview.mockResolvedValue(PREVIEW);
+    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
+    await previewXAction(draftId, true, null);
+    mockPreview.mockClear();
+    await redis.del(`${PREVIEWS_KEY}:${draftId}`);
+    expect(await readyPreview(draftId, later(60))).toEqual({
+      status: 'fresh',
+      sampledAt: PREVIEW.sampledAt,
+      estimatedMonthlyCostUsd: 6.8,
+      lowerBound: false,
+    });
+    expect(mockPreview).not.toHaveBeenCalled();
+    expect(await redis.get(`${PREVIEWS_KEY}:${draftId}`)).toBeNull();
+    const ttl = await redis.ttl(memoryKey());
+    expect(ttl).toBeGreaterThan(MEMORY_SECONDS - 60);
+    expect(ttl).toBeLessThanOrEqual(MEMORY_SECONDS);
+  });
+
+  it('reports an old sample as expired, keeping no amount, by its sample time', async () => {
+    mockPreview.mockResolvedValue(PREVIEW);
+    await previewXAction(draftId, true, null);
+    expect(await readyPreview(draftId, later(901))).toEqual({
+      status: 'expired',
+      sampledAt: PREVIEW.sampledAt,
+    });
+  });
+
+  it('keeps a cached sample’s age and skips one older than the memory window', async () => {
+    const old = new Date(Date.now() - (MEMORY_SECONDS + 60) * 1000);
+    mockPreview.mockResolvedValue({ ...PREVIEW, sampledAt: old.toISOString() });
+    expect((await previewXAction(draftId, true, null)).status).toBe('ok');
+    expect(await redis.get(memoryKey())).toBeNull();
+  });
+
+  it.each([
+    [
+      'keywords',
+      async () => {
+        await db
+          .update(projects)
+          .set({ keywords: ['Zuripay', 'ZuriPee'] })
+          .where(eq(projects.id, draftId));
+      },
+    ],
+    [
+      'negative keywords',
+      async () => {
+        await db
+          .update(projects)
+          .set({ negativeKeywords: ['jobs'] })
+          .where(eq(projects.id, draftId));
+      },
+    ],
+    [
+      'the poll interval',
+      async () => {
+        await db
+          .update(sources)
+          .set({ pollIntervalMinutes: 60 })
+          .where(eq(sources.projectId, draftId));
+      },
+    ],
+    [
+      'the X token',
+      () => {
+        vi.stubEnv('X_BEARER_TOKEN', 'other-token');
+        return Promise.resolve();
+      },
+    ],
+    [
+      'the region packs',
+      async () => {
+        await db
+          .update(projects)
+          .set({ packs: ['ng'] })
+          .where(eq(projects.id, draftId));
+      },
+    ],
+    [
+      'the X price',
+      () => {
+        vi.stubEnv('X_PRICE_PER_POST_READ', '0.01');
+        return Promise.resolve();
+      },
+    ],
+  ])(
+    'says the preview is out of date after a change to %s',
+    async (label, change) => {
+      vi.stubEnv('X_QUERY_LANGUAGES', 'en');
+      mockPreview.mockResolvedValue(PREVIEW);
+      await previewXAction(draftId, true, null);
+      await change();
+      expect(await readyPreview(draftId, later(60)), label).toEqual({
+        status: 'changed',
+        sampledAt: PREVIEW.sampledAt,
+      });
+    },
+  );
+
+  it('ignores a cap change, which does not change the sample', async () => {
+    mockPreview.mockResolvedValue(PREVIEW);
+    await previewXAction(draftId, true, null);
+    await db
+      .update(projects)
+      .set({ xCapUsd: 3 })
+      .where(eq(projects.id, draftId));
+    expect((await readyPreview(draftId, later(60))).status).toBe('fresh');
+  });
+
+  it('samples with the saved interval, not the env default', async () => {
+    vi.stubEnv('X_POLL_INTERVAL_MINUTES', '60');
+    mockPreview.mockResolvedValue(PREVIEW);
+    await previewXAction(draftId, true, null);
+    expect(mockPreview.mock.lastCall?.[0]).toMatchObject({
+      config: { pollIntervalMinutes: 30 },
+    });
+    expect((await readyPreview(draftId, later(60))).status).toBe('fresh');
+  });
+
+  it('remembers nothing from a failed, unsaved or live preview', async () => {
+    mockPreview.mockRejectedValue(new Error('X failed'));
+    await previewXAction(draftId, true, null);
+    expect(await redis.get(memoryKey())).toBeNull();
+    mockPreview.mockResolvedValue(PREVIEW);
+    await previewXAction(draftId, true, {
+      kind: 'keywords',
+      choices: [
+        { term: 'ZuriPee', group: 'brand', position: null, kept: true },
+      ],
+    });
+    expect(await redis.get(memoryKey())).toBeNull();
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, draftId));
+    await previewXAction(draftId, true, null);
+    expect(await redis.get(memoryKey())).toBeNull();
+  });
+
+  it('still returns a paid preview when remembering it fails', async () => {
+    mockPreview.mockResolvedValue(PREVIEW);
+    vi.spyOn(redis, 'set').mockRejectedValueOnce(new Error('redis down'));
+    expect((await previewXAction(draftId, true, null)).status).toBe('ok');
+    expect(mockPreview).toHaveBeenCalledTimes(1);
+    expect(await redis.get(memoryKey())).toBeNull();
+  });
+
+  it('shows no preview when the record cannot be read, without running one', async () => {
+    mockPreview.mockResolvedValue(PREVIEW);
+    await previewXAction(draftId, true, null);
+    mockPreview.mockClear();
+    await redis.del(`${PREVIEWS_KEY}:${draftId}`);
+    vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('redis down'));
+    expect(await readyPreview(draftId, later(60))).toEqual({ status: 'none' });
+    expect(mockPreview).not.toHaveBeenCalled();
+    expect(await redis.get(`${PREVIEWS_KEY}:${draftId}`)).toBeNull();
+  });
+
+  it('treats a malformed record as no preview', async () => {
+    await redis.set(memoryKey(), '{"fingerprint":1}', 'EX', 60);
+    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
+    await redis.set(memoryKey(), 'not json', 'EX', 60);
+    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
   });
 });

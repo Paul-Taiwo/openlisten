@@ -30,6 +30,7 @@ import {
   SETTINGS_KEYS,
   X_MAX_PAGE_SIZE,
   X_MIN_PAGE_SIZE,
+  X_PREVIEW_MEMORY_MAX_HOURS,
   X_RECENT_SEARCH_MINUTES,
 } from './constants.ts';
 import { timeZones } from './dates/timeZones.ts';
@@ -172,6 +173,12 @@ export const configSchema = z.object({
     .max(X_RECENT_SEARCH_MINUTES)
     .default(60),
   X_PREVIEW_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(900),
+  X_PREVIEW_MEMORY_HOURS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(X_PREVIEW_MEMORY_MAX_HOURS)
+    .default(24),
   X_QUERY_LANGUAGES: commaList(z.string().regex(/^[a-z]{2,3}$/)),
   LLM_PROVIDER: z.enum(LLM_PROVIDERS).default('ollama'),
   LLM_MODEL: optionalSourceCredential,

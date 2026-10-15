@@ -21,7 +21,7 @@ export function SetupField({
         {...input}
       />
       {help === undefined ? null : (
-        <p id={`${id}-help`} className="mt-1 text-xs text-muted-foreground">
+        <p id={`${id}-help`} className="field-help">
           {help}
         </p>
       )}

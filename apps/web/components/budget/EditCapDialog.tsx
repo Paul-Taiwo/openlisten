@@ -132,10 +132,7 @@ export function EditCapDialog({
                 }}
                 className="h-[37.5px] bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
               />
-              <p
-                id={`${fieldId}-help`}
-                className="mt-1 text-xs text-muted-foreground"
-              >
+              <p id={`${fieldId}-help`} className="field-help">
                 USD. Now {formatCents(capUsd)},{' '}
                 {custom ? 'custom' : 'the .env default'}. Lowering below
                 recorded spend pauses paid requests immediately.

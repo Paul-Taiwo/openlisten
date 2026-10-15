@@ -9,6 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { buildXQuery } from '../src/x/buildXQuery.ts';
 import { createXAdapter } from '../src/x/createXAdapter.ts';
+import { xPreviewKey } from '../src/x/xPreviewKey.ts';
 import { xConfigSchema } from '../src/schemas.ts';
 import type { XPreviewCache } from '../src/types.ts';
 import { xConfigFromEnv } from '../src/x/xConfigFromEnv.ts';
@@ -304,6 +305,34 @@ describe('X adapter', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(reserve).toHaveBeenCalledWith(0.05);
     expect(set.mock.calls.at(-1)?.slice(2, 4)).toEqual(['EX', 900]);
+  });
+  it('keeps the original sample time on a cache hit and treats an old cached value as a miss', async () => {
+    const { input, fetch } = setup();
+    const { cache } = memoryCache();
+    await cache.set(
+      xPreviewKey(input),
+      JSON.stringify({
+        sampledPosts: 1,
+        sampleCostUsd: 0,
+        estimatedMonthlyCostUsd: 0,
+        lowerBound: false,
+      }),
+      'EX',
+      900,
+    );
+    const first = await createXAdapter({
+      fetch,
+      cache,
+      now: () => new Date('2026-10-13T12:00:00Z'),
+    }).preview(input);
+    expect(first.sampledAt).toBe('2026-10-13T12:00:00.000Z');
+    const later = await createXAdapter({
+      fetch,
+      cache,
+      now: () => new Date('2026-10-13T12:10:00Z'),
+    }).preview(input);
+    expect(later.sampledAt).toBe('2026-10-13T12:00:00.000Z');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('isolates cached previews by project and marks truncated samples as lower bounds', async () => {
     const { input, fetch } = setup();

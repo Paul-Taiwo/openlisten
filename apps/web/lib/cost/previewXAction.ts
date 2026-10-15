@@ -4,11 +4,10 @@ import {
   BudgetExceededError,
   createBudgetGuard,
   projectCap,
-  projectPacks,
   schema,
 } from '@openlisten/core';
-import { createXAdapter, xConfigFromEnv } from '@openlisten/sources';
-import { and, eq } from 'drizzle-orm';
+import { createXAdapter, type XCostPreview } from '@openlisten/sources';
+import { eq } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
 import { envCap } from '../budget/envCap.ts';
@@ -30,8 +29,10 @@ import { serverPacks } from '../server/serverPacks.ts';
 import { serverRedis } from '../server/serverRedis.ts';
 import { proposedProject } from '../settings/proposedProject.ts';
 import type { PreviewOutcome, ProjectChange } from '../types.ts';
+import { rememberPreview } from './rememberPreview.ts';
+import { xPreviewInput } from './xPreviewInput.ts';
 
-const { projects, sources } = schema;
+const { projects } = schema;
 
 export async function previewXAction(
   projectId: string,
@@ -58,16 +59,13 @@ export async function previewXAction(
   const project =
     proposal.data === null ? saved : proposedProject(saved, proposal.data);
   if (project.keywords.length === 0) return { status: 'invalid' };
-  const [xSource] = await serverDb()
-    .select({ id: sources.id })
-    .from(sources)
-    .where(and(eq(sources.projectId, project.id), eq(sources.type, 'x')));
-  if (xSource === undefined) return { status: 'no-x' };
-  const xConfig = xConfigFromEnv(config, {
-    projectId: project.id,
-    ownHandle: project.xHandle ?? undefined,
-  });
-  if (xConfig === null) return { status: 'no-x' };
+  const input = await xPreviewInput(
+    serverDb(),
+    config,
+    await serverPacks(),
+    project,
+  );
+  if (input === null) return { status: 'no-x' };
   if (
     !(await reserveRateLimit(
       `${PREVIEWS_KEY}:${project.id}`,
@@ -77,38 +75,23 @@ export async function previewXAction(
   )
     return { status: 'busy' };
   const now = () => new Date();
+  let preview: XCostPreview;
+  let capUsd: number;
   try {
-    const preview = await createXAdapter({ cache: serverRedis(), now }).preview(
-      {
-        config: xConfig,
-        cursor: null,
-        keywords: project.keywords,
-        negativeKeywords: project.negativeKeywords,
-        packs: projectPacks(await serverPacks(), project),
-        budget: createBudgetGuard({
-          logger: serverLogger(),
-          db: serverDb(),
-          redis: serverRedis(),
-          projectId: project.id,
-          provider: 'x',
-          capUsd: envCap('x', config),
-          warningPercent: config.BUDGET_WARNING_PERCENT,
-          now,
-        }),
-      },
-    );
-    return {
-      status: 'ok',
-      estimatedMonthlyCostUsd: preview.estimatedMonthlyCostUsd,
-      sampledPosts: preview.sampledPosts,
-      lowerBound: preview.lowerBound,
-      capUsd: await projectCap(
-        serverDb(),
-        project.id,
-        'x',
-        envCap('x', config),
-      ),
-    };
+    preview = await createXAdapter({ cache: serverRedis(), now }).preview({
+      ...input,
+      budget: createBudgetGuard({
+        logger: serverLogger(),
+        db: serverDb(),
+        redis: serverRedis(),
+        projectId: project.id,
+        provider: 'x',
+        capUsd: envCap('x', config),
+        warningPercent: config.BUDGET_WARNING_PERCENT,
+        now,
+      }),
+    });
+    capUsd = await projectCap(serverDb(), project.id, 'x', envCap('x', config));
   } catch (error) {
     serverLogger().warn(
       { err: error, projectId: project.id },
@@ -118,4 +101,20 @@ export async function previewXAction(
       status: error instanceof BudgetExceededError ? 'budget' : 'failed',
     };
   }
+  if (proposal.data === null && saved.draft)
+    await rememberPreview(project.id, input, preview, config, now()).catch(
+      (error: unknown) => {
+        serverLogger().warn(
+          { err: error, projectId: project.id },
+          'X cost preview was not remembered for the Ready step',
+        );
+      },
+    );
+  return {
+    status: 'ok',
+    estimatedMonthlyCostUsd: preview.estimatedMonthlyCostUsd,
+    sampledPosts: preview.sampledPosts,
+    lowerBound: preview.lowerBound,
+    capUsd,
+  };
 }

@@ -57,7 +57,7 @@ runs one small paid sample, reserves its cost, and caches the estimate with
 query and settings. Redis NX locks prevent concurrent duplicate paid samples;
 another process with the same preview in progress receives a retryable error.
 Estimates scale the sample's post cost to the current UTC calendar month's
-minutes. A sample with another page is explicitly a lower bound. This is an
+minutes. A sample with another page is explicitly a lower bound. Each estimate includes `sampledAt`, the time its sample ran; a cache hit returns the original time, and a cached value without it is treated as a miss. `xPreviewKey(input)` is the shared cache key and fingerprint rule. This is an
 estimate of matching post volume, not a promise of future X billing or unique
 reads. Samples stay within the seven-day recent-search window.
 

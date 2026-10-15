@@ -13,6 +13,7 @@ import { SetupFrame } from '../../components/setup/SetupFrame.tsx';
 import { requireSession } from '../../lib/auth/requireSession.ts';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { costData } from '../../lib/cost/costData.ts';
+import { readyPreview } from '../../lib/cost/readyPreview.ts';
 import { routesData } from '../../lib/routes/routesData.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
 import { setupParamsSchema } from '../../lib/schemas.ts';
@@ -50,6 +51,7 @@ export default async function SetupPage({
     step === 'connections' ? await connectionsData(draft.id) : null;
   const config = serverConfig();
   const readyRoutes = step === 'ready' ? await routesData(draft) : null;
+  const readyCost = step === 'ready' ? await costData(draft.id) : null;
   return (
     <SetupFrame step={step} draftId={draft.id}>
       {step === 'product' ? <ProductStep draft={draft} /> : null}
@@ -87,13 +89,16 @@ export default async function SetupPage({
       {step === 'routes' ? (
         <RoutesStep draftId={draft.id} data={await routesData(draft)} />
       ) : null}
-      {readyRoutes === null ? null : (
+      {readyRoutes === null || readyCost === null ? null : (
         <ReadyStep
           draft={draft}
           packNames={packs
             .filter((pack) => draft.packs.includes(pack.id))
             .map((pack) => pack.name)}
-          cost={await costData(draft.id)}
+          cost={readyCost}
+          preview={
+            readyCost.xReady ? await readyPreview(draft.id, new Date()) : null
+          }
           routes={readyRoutes.routes}
           routeLabels={readyRoutes.labels}
           briefSchedule={`${config.BRIEF_TIME} · ${config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[config.BRIEF_QUIET_DAY]}`}

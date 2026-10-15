@@ -77,6 +77,9 @@
 }
 
 @layer components {
+  .field-help {
+    @apply mt-1 text-xs text-muted-foreground;
+  }
   .settings-section {
     @apply border-t py-6;
   }

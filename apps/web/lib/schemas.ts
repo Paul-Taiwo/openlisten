@@ -225,6 +225,13 @@ export const costFormSchema = z.object({
 
 export const previewConsentSchema = z.literal(true);
 
+export const previewMemorySchema = z.object({
+  fingerprint: z.string(),
+  sampledAt: z.iso.datetime(),
+  estimatedMonthlyCostUsd: z.number().nonnegative(),
+  lowerBound: z.boolean(),
+});
+
 export const xStartConsentSchema = z.boolean();
 
 export const routeInputSchema = z.object({

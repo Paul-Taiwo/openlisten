@@ -307,6 +307,7 @@ export const xPreviewSchema = z.object({
   sampleCostUsd: z.number().nonnegative(),
   estimatedMonthlyCostUsd: z.number().nonnegative(),
   lowerBound: z.boolean(),
+  sampledAt: z.iso.datetime(),
 });
 export const xGapSchema = z.object({
   sinceId: xIdSchema.nullable(),

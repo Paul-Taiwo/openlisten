@@ -7,12 +7,14 @@ import { useState, useTransition } from 'react';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { plural } from '../../lib/format/plural.ts';
+import { previewNote } from '../../lib/cost/previewNote.ts';
 import { xDetail } from '../../lib/cost/xDetail.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { startListeningAction } from '../../lib/setup/startListeningAction.ts';
 import type {
   CostData,
   LabelOption,
+  ReadyPreview,
   SavedRoute,
   SetupDraft,
   StartOutcome,
@@ -32,6 +34,7 @@ export function ReadyStep({
   packNames,
   briefSchedule,
   cost,
+  preview,
   routes,
   routeLabels,
 }: {
@@ -39,6 +42,7 @@ export function ReadyStep({
   packNames: string[];
   briefSchedule: string;
   cost: CostData;
+  preview: ReadyPreview | null;
   routes: SavedRoute[];
   routeLabels: LabelOption[];
 }) {
@@ -52,6 +56,7 @@ export function ReadyStep({
     {
       title: draft.name,
       detail: `${plural(draft.keywords.length, 'keyword', 'keywords')} selected`,
+      note: null,
       step: 'product' as const,
     },
     {
@@ -63,11 +68,13 @@ export function ReadyStep({
         packNames.length === 0
           ? 'Global labels only'
           : 'Local labels and language context enabled',
+      note: null,
       step: 'region' as const,
     },
     {
       title: `X cap: ${formatCents(cost.xCapUsd)} · LLM budget: ${formatCents(cost.llmBudgetUsd)}`,
       detail: xDetail(cost),
+      note: preview === null ? null : previewNote(preview),
       step: 'cost' as const,
     },
     ...(routes.length === 0
@@ -75,11 +82,13 @@ export function ReadyStep({
           {
             title: 'No routes',
             detail: 'Mentions stay in the feed',
+            note: null,
             step: 'routes' as const,
           },
         ]
       : routes.map((route) => ({
           ...routeSummary(route, routeLabels),
+          note: null,
           step: 'routes' as const,
         }))),
   ];
@@ -117,7 +126,10 @@ export function ReadyStep({
           >
             <div>
               <b className="font-semibold">{row.title}</b>
-              <p className="mt-1 text-xs text-muted-foreground">{row.detail}</p>
+              <p className="field-help">{row.detail}</p>
+              {row.note === null ? null : (
+                <p className="field-help">{row.note}</p>
+              )}
             </div>
             <Link
               href={setupUrl(draft.id, row.step)}
@@ -129,7 +141,7 @@ export function ReadyStep({
         ))}
         <div className="border-b py-4">
           <b className="font-semibold">Daily brief</b>
-          <p className="mt-1 text-xs text-muted-foreground">{briefSchedule}</p>
+          <p className="field-help">{briefSchedule}</p>
         </div>
         {cost.xReady ? (
           <label className="mt-5 flex min-h-9 items-center gap-2">

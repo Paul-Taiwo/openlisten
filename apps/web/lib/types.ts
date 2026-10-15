@@ -28,6 +28,7 @@ import type {
   routesSaveSchema,
   feedParamsSchema,
   keywordChoicesSchema,
+  previewMemorySchema,
   productFormSchema,
   projectChangeSchema,
   sessionPayloadSchema,
@@ -402,6 +403,18 @@ export interface PreviewEstimateView {
   lowerBound: boolean;
   capUsd: number;
 }
+
+export type PreviewMemory = z.infer<typeof previewMemorySchema>;
+
+export type ReadyPreview =
+  | { status: 'none' }
+  | { status: 'changed' | 'expired'; sampledAt: string }
+  | {
+      status: 'fresh';
+      sampledAt: string;
+      estimatedMonthlyCostUsd: number;
+      lowerBound: boolean;
+    };
 
 export type PreviewOutcome =
   | PreviewEstimateView
