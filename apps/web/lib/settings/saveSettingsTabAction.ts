@@ -7,8 +7,9 @@ import {
   writeSettings,
 } from '@openlisten/core';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { passwordGate } from '../auth/passwordGate.ts';
 import { requireSession } from '../auth/requireSession.ts';
+import { addsFeeds } from '../connections/addsFeeds.ts';
 import { syncLiveSources } from '../connections/syncLiveSources.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { projectIdSchema, settingsTabFormSchema } from '../schemas.ts';
@@ -31,10 +32,12 @@ export async function saveSettingsTabAction(
   if (!parsed.success || !id.success) return 'invalid';
   const { set, clear, revision, sources: choices, password } = parsed.data;
   const packs = await serverPacks();
+  const confirm = passwordGate(password);
+  const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
   const health = await classifySettings(serverDb(), process.env);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
   if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
-    const refused: { outcome: LiveSourcesOutcome | 'failed' } = {
+    const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
       outcome: 'ok',
     };
     const outcome = await writeSettings(
@@ -43,8 +46,7 @@ export async function saveSettingsTabAction(
       { set, clear, revision },
       new Date(),
       {
-        authorize: async () =>
-          password !== null && confirmAdminPassword(password),
+        authorize: confirm,
         apply: async (tx, config) => {
           const project = await lockProject(tx, id.data, false);
           if (project === null) {
@@ -52,6 +54,10 @@ export async function saveSettingsTabAction(
             return false;
           }
           if (choices === null) return true;
+          if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm())) {
+            refused.outcome = 'password';
+            return false;
+          }
           refused.outcome = await syncLiveSources(
             tx,
             project,
@@ -78,6 +84,8 @@ export async function saveSettingsTabAction(
         : null;
     const project = await lockProject(tx, id.data, false);
     if (project === null) return 'failed';
+    if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm()))
+      return 'password';
     return syncLiveSources(
       tx,
       project,

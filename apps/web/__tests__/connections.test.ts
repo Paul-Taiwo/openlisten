@@ -247,10 +247,12 @@ describe('connectionsData status', () => {
   });
 
   it('reads back a saved RSS feed', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(true);
     expect(
       await saveConnectionsAction(
         draftId,
         form({
+          password: 'right',
           sources: {
             hn: true,
             lobsters: false,
@@ -261,6 +263,37 @@ describe('connectionsData status', () => {
     ).toBe('ok');
     expect((await connectionsData(draftId)).sources.rss).toEqual([
       'https://zuripay.example/feed.xml',
+    ]);
+  });
+
+  it('needs the admin password to add a new feed address, and writes nothing without it', async () => {
+    const feed = {
+      hn: true,
+      lobsters: false,
+      rss: ['http://10.0.0.5/internal.xml'],
+    };
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ password: 'wrong', sources: feed }),
+      ),
+    ).toBe('password');
+    expect(await sourceTypes(draftId)).toEqual([]);
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ password: 'right', sources: feed }),
+      ),
+    ).toBe('ok');
+    mockConfirmAdminPassword.mockClear();
+    expect(await saveConnectionsAction(draftId, form({ sources: feed }))).toBe(
+      'ok',
+    );
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    expect((await connectionsData(draftId)).sources.rss).toEqual([
+      'http://10.0.0.5/internal.xml',
     ]);
   });
 

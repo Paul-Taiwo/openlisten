@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { schema, type Config } from '@openlisten/core';
+import { rssSourceConfigSchema } from '@openlisten/sources';
 import { and, eq, notInArray } from 'drizzle-orm';
 
 import { CREDENTIAL_SOURCE_TYPES } from '../constants.ts';
@@ -33,7 +34,9 @@ export async function syncDraftSources(
     ...chosen.rss.map((url) => ({ type: 'rss', config: { url } })),
   ].filter((source) => source !== null);
   const keyOf = (source: { type: string; config: Record<string, unknown> }) =>
-    `${source.type}:${JSON.stringify(source.config)}`;
+    source.type === 'rss'
+      ? `rss:${rssSourceConfigSchema.parse(source.config).url}`
+      : source.type;
   const wantedKeys = new Set(wanted.map(keyOf));
   const kept = existing.filter((source) => wantedKeys.has(keyOf(source)));
   await tx.delete(sources).where(

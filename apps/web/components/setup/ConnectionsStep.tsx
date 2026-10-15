@@ -52,6 +52,8 @@ export function ConnectionsStep({
   const [pending, startTransition] = useTransition();
   const { changing, locked, password } = form;
   const provider = form.values.LLM_PROVIDER;
+  const newFeed =
+    sources.rss.trim() !== '' && !data.sources.rss.includes(sources.rss.trim());
   return (
     <form
       id={SETUP_FORM_ID}
@@ -62,7 +64,8 @@ export function ConnectionsStep({
           const outcome = await saveConnectionsAction(draftId, {
             revision: data.revision,
             ...(changing ? form.change : { set: {}, clear: [] }),
-            password: changing && password !== '' ? password : null,
+            password:
+              (changing || newFeed) && password !== '' ? password : null,
             sources: {
               hn: sources.hn,
               lobsters: sources.lobsters,
@@ -225,12 +228,12 @@ export function ConnectionsStep({
             </div>
           </section>
         </div>
-        {changing || (!locked && provider === 'ollama') ? (
+        {changing || newFeed || (!locked && provider === 'ollama') ? (
           <div className="mt-5 grid gap-1 sm:max-w-sm">
             <SetupField
               id="connections-password"
               label="Admin password"
-              help="Needed to save key and provider changes, and to test a self-hosted Ollama address."
+              help="Needed to save key and provider changes, to add a new feed address, and to test a self-hosted Ollama address."
               type="password"
               autoComplete="current-password"
               value={password}

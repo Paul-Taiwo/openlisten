@@ -188,6 +188,7 @@ describe('saveSettingsTabAction sources', () => {
             { url: FEED_C, on: true },
           ],
         }),
+        password: 'right',
       }),
     ).toBe('ok');
     const feeds = (await rows()).map((row) => [row.config.url, row.enabled]);
@@ -255,6 +256,77 @@ describe('saveSettingsTabAction sources', () => {
     ).toBe('password');
     expect(await rows()).toEqual([]);
     expect(await revision()).toBe(0);
+  });
+});
+
+describe('new feed addresses', () => {
+  const addC = choices({
+    listen: { ...choices().listen, hn: true },
+    rss: [{ url: FEED_C, on: true }],
+  });
+
+  it('need the admin password, and nothing is written without it', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await save({ sources: addC, password: 'wrong' })).toBe('password');
+    expect(await save({ sources: addC })).toBe('password');
+    expect(await rows()).toEqual([]);
+    expect(await revision()).toBe(0);
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await save({ sources: addC, password: 'right' })).toBe('ok');
+    expect((await rows()).map((row) => row.type)).toEqual(['hn', 'rss']);
+  });
+
+  it('are not needed to turn a saved feed off and on', async () => {
+    const [feed] = await db
+      .insert(sources)
+      .values({
+        projectId,
+        type: 'rss',
+        config: { url: FEED_A },
+        cursor: 'c1',
+        pollIntervalMinutes: 30,
+      })
+      .returning();
+    for (const on of [false, true])
+      expect(
+        await save({ sources: choices({ rss: [{ url: FEED_A, on }] }) }),
+      ).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    expect(await rows()).toEqual([
+      expect.objectContaining({ id: feed?.id, cursor: 'c1', enabled: true }),
+    ]);
+  });
+
+  it('are new for this project even when another project has the URL', async () => {
+    const otherId = await newProject(false);
+    await db.insert(sources).values({
+      projectId: otherId,
+      type: 'rss',
+      config: { url: FEED_A },
+      pollIntervalMinutes: 30,
+    });
+    expect(
+      await save({ sources: choices({ rss: [{ url: FEED_A, on: true }] }) }),
+    ).toBe('password');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('share one password check with key changes in the same save', async () => {
+    expect(
+      await save({
+        set: { GITHUB_TOKEN: 'gh-token' },
+        password: 'right',
+        sources: addC,
+      }),
+    ).toBe('ok');
+    expect(mockConfirmAdminPassword).toHaveBeenCalledTimes(1);
+  });
+
+  it('need the password when there is no encryption key', async () => {
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect(await save({ sources: addC })).toBe('password');
+    expect(await rows()).toEqual([]);
+    expect(await save({ sources: addC, password: 'right' })).toBe('ok');
   });
 });
 

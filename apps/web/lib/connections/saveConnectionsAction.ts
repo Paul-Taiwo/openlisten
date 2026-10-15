@@ -3,16 +3,18 @@
 import {
   classifySettings,
   effectiveConfig,
+  lockSettings,
   writeSettings,
 } from '@openlisten/core';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { passwordGate } from '../auth/passwordGate.ts';
 import { requireSession } from '../auth/requireSession.ts';
+import { lockProject } from '../projects/lockProject.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import { lockProject } from '../projects/lockProject.ts';
 import type { ConnectionsForm, SaveConnectionsOutcome } from '../types.ts';
+import { addsFeeds } from './addsFeeds.ts';
 import { syncDraftSources } from './syncDraftSources.ts';
 
 export async function saveConnectionsAction(
@@ -24,31 +26,44 @@ export async function saveConnectionsAction(
   const id = projectIdSchema.safeParse(projectId);
   if (!parsed.success || !id.success) return 'invalid';
   const { set, clear, revision, sources, password } = parsed.data;
+  const confirm = passwordGate(password);
   const health = await classifySettings(serverDb(), process.env);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
-  if (health.status === 'ok' || (health.status === 'env-invalid' && changing))
-    return writeSettings(
+  if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
+    const refused = { password: false };
+    const outcome = await writeSettings(
       serverDb(),
       process.env,
       { set, clear, revision },
       new Date(),
       {
-        authorize: async () =>
-          password !== null && confirmAdminPassword(password),
+        authorize: confirm,
         apply: async (tx, config) => {
           if ((await lockProject(tx, id.data, true)) === null) return false;
+          if (
+            (await addsFeeds(tx, id.data, sources.rss)) &&
+            !(await confirm())
+          ) {
+            refused.password = true;
+            return false;
+          }
           await syncDraftSources(tx, id.data, config, config, sources);
           return true;
         },
       },
     );
+    return refused.password ? 'password' : outcome;
+  }
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
-  const credentials =
-    health.status === 'no-key'
-      ? (await effectiveConfig(serverDb(), process.env)).config
-      : null;
-  const saved = await serverDb().transaction(async (tx) => {
-    if ((await lockProject(tx, id.data, true)) === null) return false;
+  return serverDb().transaction(async (tx) => {
+    await lockSettings(tx);
+    const credentials =
+      health.status === 'no-key'
+        ? (await effectiveConfig(tx, process.env)).config
+        : null;
+    if ((await lockProject(tx, id.data, true)) === null) return 'failed';
+    if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm()))
+      return 'password';
     await syncDraftSources(
       tx,
       id.data,
@@ -56,7 +71,6 @@ export async function saveConnectionsAction(
       credentials ?? serverConfig(),
       sources,
     );
-    return true;
+    return 'ok';
   });
-  return saved ? 'ok' : 'failed';
 }

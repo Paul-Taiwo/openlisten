@@ -282,7 +282,7 @@ export const CONNECTION_PROBLEMS = {
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them, then make your changes again.',
   invalid: 'Not saved. One of the values isn’t valid.',
-  password: `Not saved. Enter the admin password to save key and provider changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  password: `Not saved. Enter the admin password to save key, provider or new feed address changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   unreadable: 'Not saved. Clear the saved keys first.',
   failed: 'Not saved. Try again.',

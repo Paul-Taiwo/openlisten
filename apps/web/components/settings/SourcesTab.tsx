@@ -62,6 +62,9 @@ function SourcesForm({
     />
   );
   const clearingX = form.cleared.includes('X_BEARER_TOKEN');
+  const addingFeed =
+    newFeed.trim() !== '' &&
+    !data.rss.some((feed) => feed.url === newFeed.trim());
   return (
     <form
       className="max-w-[760px]"
@@ -86,7 +89,9 @@ function SourcesForm({
             revision: data.connections.revision,
             ...(form.changing ? form.change : { set: {}, clear: [] }),
             password:
-              form.changing && form.password !== '' ? form.password : null,
+              (form.changing || addingFeed) && form.password !== ''
+                ? form.password
+                : null,
             sources: submitted,
           }).catch(() => 'failed' as const);
           setOutcome(result);
@@ -299,12 +304,12 @@ function SourcesForm({
           />
         </CredentialCard>
       </div>
-      {form.changing ? (
+      {form.changing || addingFeed ? (
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
             label="Admin password"
-            help="Needed to save key changes."
+            help="Needed to save key changes and to add a new feed address."
             type="password"
             autoComplete="current-password"
             value={form.password}
