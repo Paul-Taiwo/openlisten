@@ -22,6 +22,7 @@ export {
   lobstersConfigSchema,
   redditConfigSchema,
   rssConfigSchema,
+  rssSourceConfigSchema,
   xConfigSchema,
 } from './schemas.ts';
 export { createHackerNewsAdapter } from './hn/createHackerNewsAdapter.ts';

@@ -13,6 +13,7 @@ import type { Brief, OutputConfig } from '@openlisten/outputs';
 
 import type {
   BRAND_ICON_NAMES,
+  LISTEN_SOURCE_TYPES,
   SOURCE_TYPES,
   UI_ICON_NAMES,
 } from './constants.ts';
@@ -28,6 +29,9 @@ import type {
   productFormSchema,
   projectChangeSchema,
   sessionPayloadSchema,
+  liveSourcesSchema,
+  settingsParamsSchema,
+  settingsTabFormSchema,
   setupParamsSchema,
   themeSchema,
 } from './schemas.ts';
@@ -194,7 +198,8 @@ export interface SettingsProject {
   previewWorstCaseUsd: number;
 }
 
-export type SettingsPageId = 'project' | 'keywords' | 'region';
+export type SettingsTab = z.infer<typeof settingsParamsSchema>['tab'];
+export type SettingsPageId = SettingsTab | 'keywords' | 'region';
 
 export interface SettingsPage {
   shell: ShellData;
@@ -270,6 +275,38 @@ export interface ConnectionsData {
   secrets: ConnectionKey[];
   values: Partial<Record<ConnectionKey, string>>;
   sources: { hn: boolean; lobsters: boolean; rss: string[] };
+}
+
+export interface ConnectionsFormState {
+  data: ConnectionsData;
+  values: Partial<Record<ConnectionKey, string>>;
+  cleared: ConnectionKey[];
+  password: string;
+  checks: Partial<Record<ConnectionCheckKind, CheckOutcome | 'pending'>>;
+  locked: boolean;
+  change: Pick<ConnectionsForm, 'set' | 'clear'>;
+  changing: boolean;
+  setValue: (name: ConnectionKey, value: string) => void;
+  setCleared: (name: ConnectionKey, clear: boolean) => void;
+  setPassword: (password: string) => void;
+  configured: (...keys: ConnectionKey[]) => boolean;
+  runCheck: (kind: ConnectionCheckKind) => void;
+}
+
+export type ListenSourceType = (typeof LISTEN_SOURCE_TYPES)[number];
+export type LiveSources = z.infer<typeof liveSourcesSchema>;
+export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
+export type LiveSourcesOutcome = 'ok' | 'credentials' | 'x-consent' | 'x-query';
+export type SettingsTabOutcome =
+  SaveConnectionsOutcome | Exclude<LiveSourcesOutcome, 'ok'>;
+
+export interface LiveSourcesData {
+  projectName: string;
+  connections: ConnectionsData;
+  listen: Record<ListenSourceType, boolean>;
+  ready: Record<ListenSourceType, boolean>;
+  rss: { url: string; on: boolean }[];
+  xPollIntervalMinutes: number;
 }
 
 export type SaveConnectionsOutcome =

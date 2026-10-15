@@ -1,0 +1,315 @@
+import { randomBytes } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
+
+import {
+  createDb,
+  loadBootstrapConfig,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
+import { asc, eq } from 'drizzle-orm';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+
+import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
+import { startListeningAction } from '../lib/setup/startListeningAction.ts';
+import type { LiveSources, SettingsTabForm } from '../lib/types.ts';
+
+const { mockConfirmAdminPassword, mockServerDb } = vi.hoisted(() => ({
+  mockConfirmAdminPassword: vi.fn<(password: string) => Promise<boolean>>(),
+  mockServerDb: vi.fn(),
+}));
+
+vi.mock('server-only', () => ({}));
+vi.mock('../lib/auth/requireSession.ts', () => ({
+  requireSession: () => Promise.resolve(),
+}));
+vi.mock('../lib/auth/confirmAdminPassword.ts', () => ({
+  confirmAdminPassword: mockConfirmAdminPassword,
+}));
+vi.mock('../lib/projects/selectProject.ts', () => ({
+  selectProject: () => Promise.resolve(),
+}));
+vi.mock('../lib/server/serverConfig.ts', () => ({
+  serverConfig: () => loadBootstrapConfig(process.env),
+}));
+vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
+vi.mock('../lib/server/serverPacks.ts', () => ({
+  serverPacks: () => Promise.resolve([]),
+}));
+
+const { projects, settings, sources } = schema;
+const KEY = randomBytes(32).toString('base64');
+const FEED_A = 'https://a.example/feed.xml';
+const FEED_B = 'https://b.example/feed.xml';
+const FEED_C = 'https://c.example/feed.xml';
+const BLOCKED_MS = 200;
+
+let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
+let db: ReturnType<typeof createDb>;
+let projectId: string;
+
+function choices(overrides: Partial<LiveSources> = {}): LiveSources {
+  return {
+    listen: {
+      x: false,
+      reddit: false,
+      github: false,
+      bluesky: false,
+      hn: false,
+      lobsters: false,
+    },
+    rss: [],
+    xPollIntervalMinutes: 30,
+    xConsent: false,
+    ...overrides,
+  };
+}
+
+async function revision() {
+  const [row] = await db.select().from(settings);
+  return row?.revision ?? 0;
+}
+
+async function save(
+  overrides: Partial<SettingsTabForm> = {},
+  id = projectId,
+): Promise<string> {
+  return saveSettingsTabAction(id, {
+    revision: await revision(),
+    password: null,
+    set: {},
+    clear: [],
+    sources: choices(),
+    ...overrides,
+  });
+}
+
+async function rows(id = projectId) {
+  return db
+    .select()
+    .from(sources)
+    .where(eq(sources.projectId, id))
+    .orderBy(asc(sources.type));
+}
+
+async function newProject(draft: boolean) {
+  const [project] = await db
+    .insert(projects)
+    .values({
+      name: 'Zuripay',
+      description: 'Payments',
+      keywords: ['Zuripay'],
+      draft,
+    })
+    .returning({ id: projects.id });
+  if (project === undefined) throw new Error('project was not created');
+  return project.id;
+}
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+  mockServerDb.mockReturnValue(db);
+});
+
+beforeEach(async () => {
+  vi.stubEnv('ENCRYPTION_KEY', KEY);
+  vi.stubEnv('X_BEARER_TOKEN', '');
+  vi.stubEnv('GITHUB_TOKEN', '');
+  await db.delete(settings);
+  await db.delete(projects);
+  mockConfirmAdminPassword.mockReset();
+  mockConfirmAdminPassword.mockResolvedValue(true);
+  projectId = await newProject(false);
+});
+
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await db.$client.end();
+  await testDb.drop();
+});
+
+describe('saveSettingsTabAction sources', () => {
+  it('turns a source off and back on, keeping its row and cursor', async () => {
+    const [hn] = await db
+      .insert(sources)
+      .values({ projectId, type: 'hn', cursor: 'c1', pollIntervalMinutes: 15 })
+      .returning();
+    expect(await save()).toBe('ok');
+    expect(await rows()).toEqual([
+      expect.objectContaining({ id: hn?.id, enabled: false, cursor: 'c1' }),
+    ]);
+    expect(
+      await save({
+        sources: choices({ listen: { ...choices().listen, hn: true } }),
+      }),
+    ).toBe('ok');
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        id: hn?.id,
+        enabled: true,
+        cursor: 'c1',
+        pollIntervalMinutes: 15,
+      }),
+    ]);
+  });
+
+  it('matches RSS rows by URL and leaves feeds the form did not send', async () => {
+    await db.insert(sources).values([
+      {
+        projectId,
+        type: 'rss',
+        config: { url: FEED_A },
+        pollIntervalMinutes: 30,
+      },
+      {
+        projectId,
+        type: 'rss',
+        config: { url: FEED_B },
+        pollIntervalMinutes: 30,
+      },
+    ]);
+    expect(
+      await save({
+        sources: choices({
+          rss: [
+            { url: FEED_A, on: false },
+            { url: FEED_C, on: true },
+            { url: FEED_C, on: true },
+          ],
+        }),
+      }),
+    ).toBe('ok');
+    const feeds = (await rows()).map((row) => [row.config.url, row.enabled]);
+    expect(feeds).toHaveLength(3);
+    expect(feeds).toEqual(
+      expect.arrayContaining([
+        [FEED_A, false],
+        [FEED_B, true],
+        [FEED_C, true],
+      ]),
+    );
+  });
+
+  it('refuses to turn on a source without credentials, writing nothing', async () => {
+    expect(
+      await save({
+        sources: choices({
+          listen: { ...choices().listen, github: true, hn: true },
+        }),
+      }),
+    ).toBe('credentials');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('never turns a source on just because its key was added', async () => {
+    expect(
+      await save({ set: { GITHUB_TOKEN: 'gh-token' }, password: 'right' }),
+    ).toBe('ok');
+    expect(await rows()).toEqual([]);
+  });
+
+  it('needs paid-start consent before X starts polling', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const xOn = { ...choices().listen, x: true };
+    expect(await save({ sources: choices({ listen: xOn }) })).toBe('x-consent');
+    expect(await rows()).toEqual([]);
+    expect(
+      await save({
+        sources: choices({
+          listen: xOn,
+          xConsent: true,
+          xPollIntervalMinutes: 60,
+        }),
+      }),
+    ).toBe('ok');
+    expect(await rows()).toEqual([
+      expect.objectContaining({
+        type: 'x',
+        enabled: true,
+        pollIntervalMinutes: 60,
+      }),
+    ]);
+  });
+
+  it('writes neither keys nor sources when the password is wrong', async () => {
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await save({
+        set: { GITHUB_TOKEN: 'gh-token' },
+        password: 'wrong',
+        sources: choices({ listen: { ...choices().listen, hn: true } }),
+      }),
+    ).toBe('password');
+    expect(await rows()).toEqual([]);
+    expect(await revision()).toBe(0);
+  });
+});
+
+describe('clearing the saved X token', () => {
+  it('turns X off on every project and keeps the cursors', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const otherId = await newProject(false);
+    await db.insert(sources).values([
+      { projectId, type: 'x', cursor: '100', pollIntervalMinutes: 30 },
+      { projectId: otherId, type: 'x', cursor: '200', pollIntervalMinutes: 30 },
+    ]);
+    expect(await save({ clear: ['X_BEARER_TOKEN'], password: 'right' })).toBe(
+      'ok',
+    );
+    const xRows = await db.select().from(sources).where(eq(sources.type, 'x'));
+    expect(xRows.map((row) => [row.cursor, row.enabled]).sort()).toEqual([
+      ['100', false],
+      ['200', false],
+    ]);
+  });
+
+  it('makes a Start listening that arrives during the clear wait, then refuse X', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const draftId = await newProject(true);
+    await db.insert(sources).values({
+      projectId: draftId,
+      type: 'x',
+      enabled: false,
+      pollIntervalMinutes: 30,
+    });
+    const release: ((confirmed: boolean) => void)[] = [];
+    const entered = new Promise<void>((signal) => {
+      mockConfirmAdminPassword.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            release.push(resolve);
+            signal();
+          }),
+      );
+    });
+    const clearing = save({ clear: ['X_BEARER_TOKEN'], password: 'right' });
+    await entered;
+    const starting = startListeningAction(draftId, true);
+    await delay(BLOCKED_MS);
+    release.forEach((open) => {
+      open(true);
+    });
+    expect(await clearing).toBe('ok');
+    expect(await starting).toBe('x-unavailable');
+    expect(await rows(draftId)).toEqual([
+      expect.objectContaining({ type: 'x', enabled: false }),
+    ]);
+  });
+});

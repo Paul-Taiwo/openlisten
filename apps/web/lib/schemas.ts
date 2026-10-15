@@ -24,6 +24,8 @@ import {
   KEYWORD_POSITION_MAX,
   PRODUCT_DESCRIPTION_MAX_LENGTH,
   PRODUCT_NAME_MAX_LENGTH,
+  LISTEN_SOURCE_TYPES,
+  SETTINGS_TAB_IDS,
   SETUP_STEP_IDS,
   FEED_SORTS,
   FEED_STATUSES,
@@ -70,6 +72,10 @@ export const projectIdSchema = z.uuid();
 
 export const projectParamSchema = z.object({
   project: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+export const settingsParamsSchema = projectParamSchema.extend({
+  tab: z.enum(SETTINGS_TAB_IDS).catch('project'),
 });
 
 export const feedParamsSchema = z.object({
@@ -168,6 +174,22 @@ export const connectionsFormSchema = z.object({
     rss: z.array(z.url({ protocol: /^https?$/ })).max(RSS_URLS_MAX),
   }),
 });
+
+export const liveSourcesSchema = z.object({
+  listen: z.record(z.enum(LISTEN_SOURCE_TYPES), z.boolean()),
+  rss: z
+    .array(z.object({ url: z.url({ protocol: /^https?$/ }), on: z.boolean() }))
+    .max(RSS_URLS_MAX),
+  xPollIntervalMinutes: z
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES),
+  xConsent: z.boolean(),
+});
+
+export const settingsTabFormSchema = connectionsFormSchema
+  .omit({ sources: true })
+  .extend({ sources: liveSourcesSchema.nullable() });
 
 export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
 

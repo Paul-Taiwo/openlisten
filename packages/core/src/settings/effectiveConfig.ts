@@ -1,11 +1,11 @@
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { UNREADABLE_SETTINGS } from '../constants.ts';
 import { configSchema } from '../schemas.ts';
-import type { Db, EffectiveConfig } from '../types.ts';
+import type { Db, DbTransaction, EffectiveConfig } from '../types.ts';
 import { readSettings } from './readSettings.ts';
 
 export async function effectiveConfig(
-  db: Db,
+  db: Db | DbTransaction,
   env: NodeJS.ProcessEnv,
 ): Promise<EffectiveConfig> {
   const base = loadBootstrapConfig(env);

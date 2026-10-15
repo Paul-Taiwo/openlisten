@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   createDb,
   createRedis,
@@ -133,6 +135,8 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  vi.unstubAllEnvs();
+  await db.delete(schema.settings);
   await db.delete(projects).where(eq(projects.draft, true));
   mockServerConfig.mockReturnValue({
     ...config,
@@ -145,6 +149,7 @@ beforeEach(async () => {
 });
 
 afterAll(async () => {
+  vi.unstubAllEnvs();
   await redis.quit();
   await db.$client.end();
   await testDb.drop();
@@ -454,6 +459,13 @@ describe('unreadable stored settings', () => {
     const calls: LlmRequest<unknown>[] = [];
     mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
     mockSettingsStatus.mockReturnValue('unreadable');
+    vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+    await db.insert(schema.settings).values({
+      id: 'instance',
+      value: 'sealed with another key',
+      revision: 1,
+      updatedAt: new Date(),
+    });
     expect(await generateSuggestionsAction(id)).toEqual({ status: 'failed' });
     expect(calls).toHaveLength(0);
     expect(await startListeningAction(id, false)).toBe('failed');
@@ -513,10 +525,10 @@ describe('startListeningAction', () => {
         kept: true,
       })),
     );
-    mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: 'token' });
+    vi.stubEnv('X_BEARER_TOKEN', 'token');
     expect(await startListeningAction(id, true)).toBe('x-query');
     expect((await project(id))?.draft).toBe(true);
-    mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: undefined });
+    vi.stubEnv('X_BEARER_TOKEN', '');
     expect(await startListeningAction(id, true)).toBe('x-unavailable');
     expect((await project(id))?.draft).toBe(true);
     expect(await startListeningAction(id, false)).toBe('ok');

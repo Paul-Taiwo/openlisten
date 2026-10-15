@@ -45,6 +45,8 @@ export const rssConfigSchema = z.object({
   timeoutMs: z.number().int().min(1).max(MAX_TIMER_MS),
 });
 
+export const rssSourceConfigSchema = rssConfigSchema.pick({ url: true });
+
 export const rssCursorSchema = z.iso.datetime();
 
 export const lobstersConfigSchema = z.object({

@@ -2,11 +2,11 @@ import { eq } from 'drizzle-orm';
 
 import { SETTINGS_ROW_ID } from '../constants.ts';
 import { settings } from '../db/schema.ts';
-import type { Db, StoredSettings } from '../types.ts';
+import type { Db, DbTransaction, StoredSettings } from '../types.ts';
 import { decodeSettings } from './decodeSettings.ts';
 
 export async function readSettings(
-  db: Db,
+  db: Db | DbTransaction,
   key: string | undefined,
 ): Promise<StoredSettings> {
   const [row] = await db

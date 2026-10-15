@@ -3,12 +3,17 @@ import Link from 'next/link';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
+import { AiTab } from '../../components/settings/AiTab.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
+import { SettingsTabs } from '../../components/settings/SettingsTabs.tsx';
+import { SourcesTab } from '../../components/settings/SourcesTab.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { requireSession } from '../../lib/auth/requireSession.ts';
+import { connectionsData } from '../../lib/connections/connectionsData.ts';
+import { liveSourcesData } from '../../lib/connections/liveSourcesData.ts';
 import { SETUP_PATH } from '../../lib/constants.ts';
-import { projectParamSchema } from '../../lib/schemas.ts';
+import { settingsParamsSchema } from '../../lib/schemas.ts';
 import { settingsPage } from '../../lib/settings/settingsPage.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
@@ -19,7 +24,9 @@ export default async function SettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireSession();
-  const { project: requested } = projectParamSchema.parse(await searchParams);
+  const { tab, project: requested } = settingsParamsSchema.parse(
+    await searchParams,
+  );
   const { shell, project } = await settingsPage(requested);
   return (
     <AppShell shell={shell} title="Settings">
@@ -44,7 +51,26 @@ export default async function SettingsPage({
             }
           />
         ) : (
-          <ProjectTab key={project.id} project={project} />
+          <>
+            <SettingsTabs projectId={project.id} tab={tab} />
+            {tab === 'project' ? (
+              <ProjectTab key={project.id} project={project} />
+            ) : null}
+            {tab === 'sources' ? (
+              <SourcesTab
+                key={project.id}
+                projectId={project.id}
+                data={await liveSourcesData(project)}
+              />
+            ) : null}
+            {tab === 'ai' ? (
+              <AiTab
+                key={project.id}
+                projectId={project.id}
+                data={await connectionsData(project.id)}
+              />
+            ) : null}
+          </>
         )}
       </div>
     </AppShell>

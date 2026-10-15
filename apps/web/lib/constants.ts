@@ -221,6 +221,12 @@ export const EMPTY_PRODUCT = {
 };
 export const CHECKBOX_CLASS =
   'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
+export const SETTINGS_TAB_IDS = ['project', 'sources', 'ai'] as const;
+export const SETTINGS_TAB_NAMES = {
+  project: 'Project',
+  sources: 'Sources',
+  ai: 'AI',
+} as const;
 export const QUERY_CHECK_DEBOUNCE_MS = 400;
 export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
   `Region pack ${code} is unavailable. Listening continues without its local context.`;
@@ -295,6 +301,34 @@ export const LLM_PROVIDER_OPTIONS = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'ollama', label: 'Ollama' },
 ] as const;
+export const LISTEN_SOURCE_TYPES = [
+  'x',
+  'reddit',
+  'github',
+  'bluesky',
+  'hn',
+  'lobsters',
+] as const;
+export const SOURCE_CREDENTIAL_KEYS = {
+  x: ['X_BEARER_TOKEN'],
+  reddit: [
+    'REDDIT_CLIENT_ID',
+    'REDDIT_CLIENT_SECRET',
+    'REDDIT_USERNAME',
+    'REDDIT_PASSWORD',
+    'REDDIT_USER_AGENT',
+  ],
+  github: ['GITHUB_TOKEN'],
+  bluesky: ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD'],
+} as const satisfies Record<string, readonly SettingsKey[]>;
+export const SETTINGS_TAB_PROBLEMS = {
+  ...CONNECTION_PROBLEMS,
+  credentials:
+    'Not saved. Add the source’s credentials before turning it on for this project.',
+  'x-consent':
+    'Not saved. Tick the paid X polling box to turn X on for this project.',
+  'x-query': `Not saved. ${X_QUERY_REJECTED}`,
+} as const;
 export const NO_KEY_SOURCES = [
   { key: 'hn', label: 'Hacker News' },
   { key: 'lobsters', label: 'Lobsters' },

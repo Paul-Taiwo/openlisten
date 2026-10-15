@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { classifySettings, readSettings, schema } from '@openlisten/core';
-import { rssConfigSchema } from '@openlisten/sources';
+import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
 import { CONNECTION_KEYS } from '../constants.ts';
@@ -50,7 +50,7 @@ export async function connectionsData(
         rows.length === 0 || rows.some((row) => row.type === 'lobsters'),
       rss: rows
         .filter((row) => row.type === 'rss')
-        .map((row) => rssConfigSchema.parse(row.config).url),
+        .map((row) => rssSourceConfigSchema.parse(row.config).url),
     },
   };
 }

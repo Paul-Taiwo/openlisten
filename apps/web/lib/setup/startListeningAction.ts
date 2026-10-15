@@ -1,12 +1,16 @@
 'use server';
 
-import { projectPacks, schema } from '@openlisten/core';
+import {
+  effectiveConfig,
+  lockSettings,
+  projectPacks,
+  schema,
+} from '@openlisten/core';
 import { and, eq, ne } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
 import { selectProject } from '../projects/selectProject.ts';
 import { xStartConsentSchema, projectIdSchema } from '../schemas.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
@@ -24,9 +28,10 @@ export async function startListeningAction(
   const consent = xStartConsentSchema.safeParse(xConsent);
   if (!id.success || !consent.success) return 'failed';
   const packs = await serverPacks();
-  const effective = await runtimeConfig();
-  if (effective.status === 'unreadable') return 'failed';
   const outcome = await serverDb().transaction(async (tx) => {
+    await lockSettings(tx);
+    const effective = await effectiveConfig(tx, process.env);
+    if (effective.status === 'unreadable') return 'failed';
     const project = await lockProject(tx, id.data, true);
     if (project === null) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';

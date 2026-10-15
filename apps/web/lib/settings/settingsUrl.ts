@@ -3,6 +3,8 @@ import type { SettingsPageId } from '../types.ts';
 
 export function settingsUrl(projectId: string, page: SettingsPageId): string {
   const params = new URLSearchParams({ project: projectId });
-  const path = page === 'project' ? SETTINGS_PATH : `${SETTINGS_PATH}/${page}`;
-  return `${path}?${params.toString()}`;
+  if (page === 'keywords' || page === 'region')
+    return `${SETTINGS_PATH}/${page}?${params.toString()}`;
+  if (page !== 'project') params.set('tab', page);
+  return `${SETTINGS_PATH}?${params.toString()}`;
 }

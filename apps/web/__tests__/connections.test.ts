@@ -246,6 +246,24 @@ describe('connectionsData status', () => {
     expect(data.sources).toEqual({ hn: true, lobsters: true, rss: [] });
   });
 
+  it('reads back a saved RSS feed', async () => {
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({
+          sources: {
+            hn: true,
+            lobsters: false,
+            rss: ['https://zuripay.example/feed.xml'],
+          },
+        }),
+      ),
+    ).toBe('ok');
+    expect((await connectionsData(draftId)).sources.rss).toEqual([
+      'https://zuripay.example/feed.xml',
+    ]);
+  });
+
   it('adds sources for keys set in .env when there is no encryption key', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
     vi.stubEnv('GITHUB_TOKEN', 'env-token');

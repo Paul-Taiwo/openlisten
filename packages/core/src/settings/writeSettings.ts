@@ -1,11 +1,7 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import {
-  SETTINGS_KEYS,
-  SETTINGS_LOCK_KEY,
-  SETTINGS_ROW_ID,
-} from '../constants.ts';
+import { SETTINGS_KEYS, SETTINGS_ROW_ID } from '../constants.ts';
 import { encryptSecret } from '../crypto/encryptSecret.ts';
 import { settings } from '../db/schema.ts';
 import { configSchema } from '../schemas.ts';
@@ -18,6 +14,8 @@ import type {
 } from '../types.ts';
 import { decodeSettings } from './decodeSettings.ts';
 import { invalidSettings } from './invalidSettings.ts';
+import { lockSettings } from './lockSettings.ts';
+import { stopXSources } from './stopXSources.ts';
 
 export async function writeSettings(
   db: Db,
@@ -29,9 +27,7 @@ export async function writeSettings(
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   if (key === undefined) return 'no-key';
   return db.transaction(async (tx) => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${SETTINGS_LOCK_KEY}, 0))`,
-    );
+    await lockSettings(tx);
     const [row] = await tx
       .select()
       .from(settings)
@@ -55,6 +51,11 @@ export async function writeSettings(
     if (!config.success) return 'invalid';
     if (steps.apply !== undefined && !(await steps.apply(tx, config.data)))
       return 'failed';
+    if (
+      change.clear.includes('X_BEARER_TOKEN') ||
+      config.data.X_BEARER_TOKEN === undefined
+    )
+      await stopXSources(tx);
     if (!changed) return 'ok';
     const value = encryptSecret(JSON.stringify(merged), key);
     await tx
