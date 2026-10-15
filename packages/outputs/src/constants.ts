@@ -73,3 +73,6 @@ export const SMTP_ERROR_CODES = new Set([
 
 export const BRIEF_PROJECT_DISPLAY_LIMIT = 120;
 export const AI_SUMMARY_LABEL = 'AI summary:';
+export const LINEAR_TEAM_QUERY =
+  'query Team($id: String!) { team(id: $id) { id } }';
+export const ROUTE_NAME_MAX_LENGTH = 80;

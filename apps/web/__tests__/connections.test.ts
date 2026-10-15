@@ -35,11 +35,13 @@ import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import type { ConnectionsForm } from '../lib/types.ts';
 
 const {
+  mockCheckLlm,
   mockCheckGitHub,
   mockConfirmAdminPassword,
   mockServerDb,
   mockServerRedis,
 } = vi.hoisted(() => ({
+  mockCheckLlm: vi.fn(),
   mockCheckGitHub: vi.fn(),
   mockConfirmAdminPassword: vi.fn(),
   mockServerDb: vi.fn(),
@@ -65,6 +67,10 @@ vi.mock('../lib/server/serverRedis.ts', () => ({
 }));
 vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
+}));
+vi.mock('@openlisten/llm', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@openlisten/llm')>()),
+  checkLlm: mockCheckLlm,
 }));
 vi.mock('@openlisten/sources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/sources')>()),
@@ -355,22 +361,47 @@ describe('testConnectionAction', () => {
   it('tests the unsaved values and stops after the per-minute limit', async () => {
     mockCheckGitHub.mockResolvedValue('ok');
     expect(
-      await testConnectionAction('github', {
-        set: { GITHUB_TOKEN: 'unsaved' },
-        clear: [],
-      }),
+      await testConnectionAction(
+        'github',
+        {
+          set: { GITHUB_TOKEN: 'unsaved' },
+          clear: [],
+        },
+        null,
+      ),
     ).toBe('ok');
     expect(mockCheckGitHub.mock.calls[0]?.[0]).toMatchObject({
       GITHUB_TOKEN: 'unsaved',
     });
     for (let index = 1; index < CONNECTION_TESTS_MAX; index += 1)
-      await testConnectionAction('github', { set: {}, clear: [] });
-    expect(await testConnectionAction('github', { set: {}, clear: [] })).toBe(
-      'busy',
-    );
-    expect(await testConnectionAction('x', { set: {}, clear: [] })).toBe(
+      await testConnectionAction('github', { set: {}, clear: [] }, null);
+    expect(
+      await testConnectionAction('github', { set: {}, clear: [] }, null),
+    ).toBe('busy');
+    expect(await testConnectionAction('x', { set: {}, clear: [] }, null)).toBe(
       'invalid',
     );
+  });
+});
+
+describe('testConnectionAction for Ollama', () => {
+  it('contacts a self-hosted Ollama address only after the password', async () => {
+    mockCheckLlm.mockResolvedValue({ status: 'ok' });
+    const form = {
+      set: {
+        LLM_PROVIDER: 'ollama',
+        OLLAMA_BASE_URL: 'http://10.0.0.5:11434/v1',
+      },
+      clear: [],
+    };
+    expect(await testConnectionAction('ai', form, 42)).toBe('invalid');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await testConnectionAction('ai', form, null)).toBe('password');
+    expect(await testConnectionAction('ai', form, 'wrong')).toBe('password');
+    expect(mockCheckLlm).not.toHaveBeenCalled();
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await testConnectionAction('ai', form, 'right')).toBe('ok');
   });
 });
 

@@ -8,11 +8,13 @@ import { CostStep } from '../../components/setup/CostStep.tsx';
 import { KeywordsStep } from '../../components/setup/KeywordsStep.tsx';
 import { ProductStep } from '../../components/setup/ProductStep.tsx';
 import { ReadyStep } from '../../components/setup/ReadyStep.tsx';
+import { RoutesStep } from '../../components/setup/RoutesStep.tsx';
 import { RegionStep } from '../../components/setup/RegionStep.tsx';
 import { SetupFrame } from '../../components/setup/SetupFrame.tsx';
 import { requireSession } from '../../lib/auth/requireSession.ts';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { costData } from '../../lib/cost/costData.ts';
+import { routesData } from '../../lib/routes/routesData.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
 import { setupParamsSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
@@ -84,6 +86,9 @@ export default async function SetupPage({
       {step === 'cost' ? (
         <CostStep draftId={draft.id} data={await costData(draft.id)} />
       ) : null}
+      {step === 'routes' ? (
+        <RoutesStep draftId={draft.id} data={await routesData(draft)} />
+      ) : null}
       {step === 'ready' ? (
         <ReadyStep
           draft={draft}
@@ -91,6 +96,7 @@ export default async function SetupPage({
             .filter((pack) => draft.packs.includes(pack.id))
             .map((pack) => pack.name)}
           cost={await costData(draft.id)}
+          routes={(await routesData(draft)).routes}
           briefSchedule={`${config.BRIEF_TIME} · ${config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[config.BRIEF_QUIET_DAY]}`}
         />
       ) : null}

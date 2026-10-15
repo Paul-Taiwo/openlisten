@@ -31,6 +31,7 @@ export function WizardFooter({
           name="step"
           value={previous}
           formNoValidate
+          disabled={disabled}
           className="flex h-8 items-center gap-2 font-medium max-sm:h-11"
         >
           <Icon name="arrow-left" className="size-4" />

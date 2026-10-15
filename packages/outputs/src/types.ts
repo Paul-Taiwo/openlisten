@@ -45,6 +45,7 @@ export interface SlackBlock {
 
 export interface NewRoute {
   projectId: string;
+  name?: string | null;
   match: unknown;
   output: unknown;
   briefs?: boolean;

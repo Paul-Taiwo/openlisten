@@ -7,7 +7,7 @@ import type {
   Db,
   Sentiment,
 } from '@openlisten/core';
-import type { Brief } from '@openlisten/outputs';
+import type { Brief, OutputConfig } from '@openlisten/outputs';
 
 import type {
   BRAND_ICON_NAMES,
@@ -19,6 +19,8 @@ import type {
   connectionCheckSchema,
   connectionsFormSchema,
   costFormSchema,
+  routeInputSchema,
+  routesSaveSchema,
   feedParamsSchema,
   keywordChoicesSchema,
   productFormSchema,
@@ -230,7 +232,8 @@ export type SaveConnectionsOutcome =
   | 'unreadable'
   | 'failed';
 
-export type CheckOutcome = 'ok' | 'failed' | 'missing' | 'invalid' | 'busy';
+export type CheckOutcome =
+  'ok' | 'failed' | 'missing' | 'invalid' | 'busy' | 'password';
 
 export type ResetSettingsOutcome =
   'ok' | 'password' | 'no-key' | 'not-needed' | 'conflict';
@@ -268,3 +271,41 @@ export type PreviewOutcome =
   | { status: 'no-x' | 'budget' | 'busy' | 'failed' | 'invalid' };
 
 export type CapChanges = Partial<Record<BudgetProvider, number | null>>;
+
+export type RouteInput = z.input<typeof routeInputSchema>;
+export type RoutesSave = z.input<typeof routesSaveSchema>;
+
+export interface SavedRoute {
+  id: string;
+  name: string | null;
+  kind: string;
+  label: string | null;
+  minRelevance: number | null;
+  source: string | null;
+  briefs: boolean;
+}
+
+export interface RoutesData {
+  canSave: boolean;
+  routes: SavedRoute[];
+  labels: LabelOption[];
+}
+
+export type RoutesSaveOutcome =
+  'ok' | 'password' | 'invalid' | 'no-key' | 'failed' | 'finished';
+
+export type RouteTestOutcome =
+  'ok' | 'failed' | 'invalid' | 'busy' | 'password';
+
+export interface RouteDraft {
+  kind: OutputConfig['kind'];
+  name: string;
+  url: string;
+  secret: string;
+  apiKey: string;
+  teamId: string;
+  label: string;
+  minRelevance: string;
+  source: string;
+  briefs: boolean;
+}

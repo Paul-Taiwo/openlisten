@@ -117,6 +117,7 @@ export function ConnectionsStep({
           void testConnectionAction(
             kind,
             connectionsChange(data, values, cleared),
+            password === '' ? null : password,
           )
             .catch(() => 'failed' as const)
             .then((outcome) => {
@@ -346,12 +347,12 @@ export function ConnectionsStep({
             </div>
           </section>
         </div>
-        {changing ? (
+        {changing || (!locked && provider === 'ollama') ? (
           <div className="mt-5 grid gap-1 sm:max-w-sm">
             <SetupField
               id="connections-password"
               label="Admin password"
-              help="Needed to save key and provider changes."
+              help="Needed to save key and provider changes, and to test a self-hosted Ollama address."
               type="password"
               autoComplete="current-password"
               value={password}

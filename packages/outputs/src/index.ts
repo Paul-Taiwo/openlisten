@@ -1,5 +1,7 @@
 export { sendSpikeAlert } from './spike/sendSpikeAlert.ts';
 export { sendDigest } from './digest/sendDigest.ts';
+export { ROUTE_NAME_MAX_LENGTH } from './constants.ts';
+export { checkLinearTeam } from './linear/checkLinearTeam.ts';
 export { createLinearIssue } from './linear/createLinearIssue.ts';
 export { signWebhook } from './webhook/signWebhook.ts';
 export { verifyWebhook } from './webhook/verifyWebhook.ts';

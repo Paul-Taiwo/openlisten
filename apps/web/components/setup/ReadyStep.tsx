@@ -10,7 +10,13 @@ import { plural } from '../../lib/format/plural.ts';
 import { xDetail } from '../../lib/cost/xDetail.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { startListeningAction } from '../../lib/setup/startListeningAction.ts';
-import type { CostData, SetupDraft, StartOutcome } from '../../lib/types.ts';
+import type {
+  CostData,
+  SavedRoute,
+  SetupDraft,
+  StartOutcome,
+} from '../../lib/types.ts';
+import { routeSummary } from '../../lib/routes/routeSummary.ts';
 import {
   CHECKBOX_CLASS,
   SETUP_FORM_ID,
@@ -25,11 +31,13 @@ export function ReadyStep({
   packNames,
   briefSchedule,
   cost,
+  routes,
 }: {
   draft: SetupDraft;
   packNames: string[];
   briefSchedule: string;
   cost: CostData;
+  routes: SavedRoute[];
 }) {
   const router = useRouter();
   const [problem, setProblem] = useState<Exclude<StartOutcome, 'ok'> | null>(
@@ -59,6 +67,18 @@ export function ReadyStep({
       detail: xDetail(cost),
       step: 'cost' as const,
     },
+    ...(routes.length === 0
+      ? [
+          {
+            title: 'No routes',
+            detail: 'Mentions stay in the feed',
+            step: 'routes' as const,
+          },
+        ]
+      : routes.map((route) => ({
+          ...routeSummary(route),
+          step: 'routes' as const,
+        }))),
   ];
   return (
     <form
@@ -87,9 +107,9 @@ export function ReadyStep({
         title="Ready to start listening"
         lead="Review the choices that will take effect."
       >
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <div
-            key={row.step}
+            key={`${row.step}-${String(index)}`}
             className="flex items-center justify-between gap-6 border-b py-4"
           >
             <div>

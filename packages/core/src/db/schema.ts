@@ -123,6 +123,7 @@ export const routes = pgTable('routes', {
   projectId: uuid()
     .notNull()
     .references(() => projects.id, { onDelete: 'cascade' }),
+  name: text(),
   match: jsonb().$type<RouteMatch>().notNull(),
   outputType: text().notNull(),
   outputConfig: text().notNull(),

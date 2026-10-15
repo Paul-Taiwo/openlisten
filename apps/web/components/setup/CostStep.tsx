@@ -69,7 +69,7 @@ export function CostStep({
       id={SETUP_FORM_ID}
       onSubmit={(event) => {
         event.preventDefault();
-        const target = submitTarget(event, 'ready');
+        const target = submitTarget(event, 'routes');
         startTransition(async () => {
           const outcome = await save();
           if (outcome !== 'ok') {

@@ -1,7 +1,11 @@
 import { BRIEF_MAX_ACTIONS, CORE_LABELS, SENTIMENTS } from '@openlisten/core';
 import { z } from 'zod';
 
-import { SMTP_REPLY_MAX, SMTP_TRANSIENT_MIN } from './constants.ts';
+import {
+  ROUTE_NAME_MAX_LENGTH,
+  SMTP_REPLY_MAX,
+  SMTP_TRANSIENT_MIN,
+} from './constants.ts';
 
 export const httpUrlSchema = z.url({ protocol: /^https?$/ }).refine((value) => {
   const url = new URL(value);
@@ -151,3 +155,14 @@ export const smtpErrorSchema = z.object({
 export const smtpResultSchema = z.object({
   rejected: z.array(z.unknown()),
 });
+
+export const linearTeamSchema = z.object({
+  team: z.object({ id: z.string() }).nullable(),
+});
+
+export const routeNameSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(ROUTE_NAME_MAX_LENGTH)
+  .nullable();

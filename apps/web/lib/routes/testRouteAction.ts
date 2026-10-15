@@ -1,0 +1,78 @@
+'use server';
+
+import {
+  checkLinearTeam,
+  outputConfigSchema,
+  sendDigest,
+} from '@openlisten/outputs';
+
+import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { requireSession } from '../auth/requireSession.ts';
+import {
+  ROUTE_TESTS_KEY,
+  ROUTE_TESTS_MAX,
+  ROUTE_TESTS_WINDOW_SECONDS,
+  TEST_MESSAGE_TEXT,
+  TEST_MESSAGE_URL,
+  TEST_PROJECT_NAME,
+} from '../constants.ts';
+import { optionalPasswordSchema } from '../schemas.ts';
+import { serverConfig } from '../server/serverConfig.ts';
+import { reserveRateLimit } from '../server/reserveRateLimit.ts';
+import type { RouteTestOutcome } from '../types.ts';
+import { fixedVendorDestination } from './fixedVendorDestination.ts';
+
+export async function testRouteAction(
+  output: unknown,
+  password: unknown,
+): Promise<RouteTestOutcome> {
+  await requireSession();
+  const parsed = outputConfigSchema.safeParse(output);
+  const typed = optionalPasswordSchema.safeParse(password);
+  if (!parsed.success || !typed.success) return 'invalid';
+  if (
+    !fixedVendorDestination(parsed.data) &&
+    (typed.data === null || !(await confirmAdminPassword(typed.data)))
+  )
+    return 'password';
+  if (
+    !(await reserveRateLimit(
+      ROUTE_TESTS_KEY,
+      ROUTE_TESTS_MAX,
+      ROUTE_TESTS_WINDOW_SECONDS,
+    ))
+  )
+    return 'busy';
+  const now = () => new Date();
+  const options = { timeoutMs: serverConfig().OUTPUT_REQUEST_TIMEOUT_MS, now };
+  const config = parsed.data;
+  try {
+    if (config.kind === 'linear')
+      return (await checkLinearTeam(config, options)) ? 'ok' : 'failed';
+    await sendDigest(
+      config,
+      {
+        project: { id: TEST_PROJECT_NAME, name: TEST_PROJECT_NAME },
+        mentions: [
+          {
+            id: TEST_PROJECT_NAME,
+            url: TEST_MESSAGE_URL,
+            sourceType: 'rss',
+            author: null,
+            text: TEST_MESSAGE_TEXT,
+            label: 'other',
+            parentLabel: 'other',
+            sentiment: 'neutral',
+            relevance: 0,
+            summary: TEST_MESSAGE_TEXT,
+            createdAt: now(),
+          },
+        ],
+      },
+      options,
+    );
+    return 'ok';
+  } catch {
+    return 'failed';
+  }
+}

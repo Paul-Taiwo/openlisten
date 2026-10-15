@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
-import { createLinearIssue, OutputRejectedError } from '../src/index.ts';
+import {
+  checkLinearTeam,
+  createLinearIssue,
+  OutputRejectedError,
+} from '../src/index.ts';
 import { linearIssueId } from '../src/linear/linearIssueId.ts';
 import type { LinearIssueRequest } from '../src/types.ts';
 import { digest, jsonResponse, recordingFetch, clock } from './helpers.ts';
@@ -409,5 +413,32 @@ describe('Linear errors', () => {
         timeoutMs: 1000,
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('checkLinearTeam', () => {
+  it('only reads the team and reports whether it exists', async () => {
+    const found = recordingFetch(() =>
+      jsonResponse({ data: { team: { id: 'team-1' } } }),
+    );
+    expect(
+      await checkLinearTeam(output, {
+        fetch: found.fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
+    ).toBe(true);
+    expect(found.calls).toHaveLength(1);
+    expect(JSON.stringify(found.calls[0])).not.toContain('Create');
+    const missing = recordingFetch(() =>
+      jsonResponse({ data: { team: null } }),
+    );
+    expect(
+      await checkLinearTeam(output, {
+        fetch: missing.fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
+    ).toBe(false);
   });
 });

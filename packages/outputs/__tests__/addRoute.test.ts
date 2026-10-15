@@ -59,6 +59,27 @@ describe('addRoute', () => {
     );
   });
 
+  it('stores a trimmed name and rejects one that is too long', async () => {
+    const id = await addRoute(db, key, {
+      projectId,
+      name: '  Product inbox ',
+      match: {},
+      output: slack,
+    });
+    const route = (await db.select().from(schema.routes)).find(
+      (row) => row.id === id,
+    );
+    expect(route?.name).toBe('Product inbox');
+    await expect(
+      addRoute(db, key, {
+        projectId,
+        name: 'x'.repeat(81),
+        match: {},
+        output: slack,
+      }),
+    ).rejects.toThrow();
+  });
+
   it.each([
     { match: { label: 'Not A Label' }, output: slack },
     { match: { minRelevance: '101' }, output: slack },

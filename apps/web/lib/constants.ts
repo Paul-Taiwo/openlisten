@@ -1,5 +1,7 @@
 import type { KeywordGroup, SettingsKey } from '@openlisten/core';
 
+import type { RouteDraft } from './types.ts';
+
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
@@ -137,6 +139,7 @@ export const SETUP_STEP_IDS = [
   'region',
   'connections',
   'cost',
+  'routes',
   'ready',
 ] as const;
 export const SETUP_STEP_NAMES = {
@@ -145,6 +148,7 @@ export const SETUP_STEP_NAMES = {
   region: 'Region',
   connections: 'Connections',
   cost: 'Cost',
+  routes: 'Routes',
   ready: 'Ready',
 } as const;
 export const KEYWORD_GROUP_NAMES = {
@@ -251,6 +255,7 @@ export const CHECK_RESULTS = {
   missing: 'Fill in every field for this connection first.',
   invalid: 'One of the values isn’t valid.',
   busy: 'Too many tests. Wait a minute and try again.',
+  password: 'Enter the admin password to test a self-hosted address.',
 } as const;
 export const CONNECTION_PROBLEMS = {
   conflict:
@@ -312,3 +317,53 @@ export const PREVIEWS_MAX = 5;
 export const PREVIEWS_WINDOW_SECONDS = 3600;
 export const SELECT_CLASS =
   'h-[37.5px] rounded-sm border border-input bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]';
+export const ROUTE_KINDS = [
+  { value: 'slack', label: 'Slack' },
+  { value: 'discord', label: 'Discord' },
+  { value: 'webhook', label: 'Webhook' },
+  { value: 'linear', label: 'Linear' },
+] as const;
+export const ROUTES_PER_SAVE_MAX = 50;
+export const ROUTE_TESTS_KEY = 'web:route-tests';
+export const ROUTE_TESTS_MAX = 1;
+export const ROUTE_TESTS_WINDOW_SECONDS = 10;
+export const TEST_MESSAGE_TEXT =
+  'This is a test message from Openlisten setup. It is not a real mention.';
+export const TEST_MESSAGE_URL = 'https://openlisten.invalid/test';
+export const TEST_PROJECT_NAME = 'Openlisten test';
+export const ROUTE_PROBLEMS = {
+  password: `Not saved. Route changes need the admin password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  invalid: 'Not saved. Check the route details.',
+  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env and restart to save routes.',
+  failed: 'Not saved. Try again.',
+  finished: 'Not saved. This setup has already been finished.',
+  incomplete: 'This route isn’t finished. Fill in the rest or discard it.',
+} as const;
+export const ROUTE_TEST_RESULTS = {
+  pending: 'Sending…',
+  ok: 'Test sent.',
+  failed: 'Couldn’t send. Check the details and try again.',
+  invalid: 'Check the route details first.',
+  busy: 'Wait a few seconds between tests.',
+  password: 'Enter the admin password to test this address.',
+} as const;
+export const DEFAULT_MIN_RELEVANCE = 70;
+export const EMPTY_ROUTE: RouteDraft = {
+  kind: 'slack',
+  name: '',
+  url: '',
+  secret: '',
+  apiKey: '',
+  teamId: '',
+  label: '',
+  minRelevance: String(DEFAULT_MIN_RELEVANCE),
+  source: '',
+  briefs: true,
+};
+export const VENDOR_WEBHOOKS = {
+  slack: { hosts: ['hooks.slack.com'], path: '/services/' },
+  discord: {
+    hosts: ['discord.com', 'discordapp.com'],
+    path: '/api/webhooks/',
+  },
+} as const;

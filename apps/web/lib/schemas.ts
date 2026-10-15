@@ -1,10 +1,12 @@
 import {
   KEYWORD_GROUPS,
   MAX_POLL_INTERVAL_MINUTES,
+  routeMatchSchema,
   MIN_POLL_INTERVAL_MINUTES,
   xHandleSchema,
 } from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
+import { outputConfigSchema, ROUTE_NAME_MAX_LENGTH } from '@openlisten/outputs';
 import { z } from 'zod';
 
 import {
@@ -14,6 +16,7 @@ import {
   BUDGET_PROVIDERS,
   CONNECTION_CHECKS,
   CONNECTION_KEYS,
+  ROUTES_PER_SAVE_MAX,
   RSS_URLS_MAX,
   USD_COLUMN_MAX,
   HANDLE_PREFIX,
@@ -89,10 +92,13 @@ export const labelIdSchema = z.string().regex(/^[a-z_]+$/);
 
 export const sourceTypeSchema = z.enum(SOURCE_TYPES);
 
+export const passwordSchema = z.string().min(1);
+export const optionalPasswordSchema = passwordSchema.nullable();
+
 export const capEditSchema = z.object({
   provider: z.enum(BUDGET_PROVIDERS),
   capUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
-  password: z.string().min(1).nullable(),
+  password: optionalPasswordSchema,
 });
 
 export const briefParamsSchema = z.object({
@@ -147,7 +153,7 @@ export const setupParamsSchema = z.object({
 
 export const connectionsFormSchema = z.object({
   revision: z.int().nonnegative(),
-  password: z.string().min(1).nullable(),
+  password: optionalPasswordSchema,
   set: z.partialRecord(z.enum(CONNECTION_KEYS), z.string().trim().min(1)),
   clear: z.array(z.enum(CONNECTION_KEYS)),
   sources: z.object({
@@ -159,8 +165,6 @@ export const connectionsFormSchema = z.object({
 
 export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
 
-export const passwordSchema = z.string().min(1);
-
 export const costFormSchema = z.object({
   xCapUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
   llmBudgetUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
@@ -168,9 +172,26 @@ export const costFormSchema = z.object({
     .int()
     .min(MIN_POLL_INTERVAL_MINUTES)
     .max(MAX_POLL_INTERVAL_MINUTES),
-  password: z.string().min(1).nullable(),
+  password: optionalPasswordSchema,
 });
 
 export const previewConsentSchema = z.literal(true);
 
 export const xStartConsentSchema = z.boolean();
+
+export const routeInputSchema = z.object({
+  name: z
+    .string()
+    .trim()
+    .max(ROUTE_NAME_MAX_LENGTH)
+    .transform((value) => (value === '' ? null : value)),
+  output: outputConfigSchema,
+  match: routeMatchSchema,
+  briefs: z.boolean(),
+});
+
+export const routesSaveSchema = z.object({
+  add: routeInputSchema.nullable(),
+  remove: z.array(z.uuid()).max(ROUTES_PER_SAVE_MAX),
+  password: optionalPasswordSchema,
+});
