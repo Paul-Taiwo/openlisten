@@ -1,5 +1,6 @@
 import { classifySettings, nextMonthStart } from '@openlisten/core';
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 
 import { AutoRefresh } from '../../components/AutoRefresh.tsx';
 import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
@@ -15,7 +16,8 @@ import { BUDGET_REFRESH_MS, NON_BREAKING_HYPHEN } from '../../lib/constants.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
-import { projectChoice } from '../../lib/projects/projectChoice.ts';
+import { projectById } from '../../lib/projects/projectById.ts';
+import { projectParamSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
 import { serverDb } from '../../lib/server/serverDb.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
@@ -23,10 +25,16 @@ import { shellData } from '../../lib/shell/shellData.ts';
 
 export const metadata: Metadata = { title: 'Budget' };
 
-export default async function BudgetPage() {
+export default async function BudgetPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   await requireSession();
   const now = new Date();
-  const choice = await projectChoice();
+  const { project } = projectParamSchema.parse(await searchParams);
+  const choice = await projectById(project);
+  if (choice === null) notFound();
   const shell = await shellData(choice, now);
   const { current } = choice;
   const data = current === null ? null : await budgetData(current.id, now);
