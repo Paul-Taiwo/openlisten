@@ -136,6 +136,7 @@ export const SETUP_STEP_IDS = [
   'keywords',
   'region',
   'connections',
+  'cost',
   'ready',
 ] as const;
 export const SETUP_STEP_NAMES = {
@@ -143,6 +144,7 @@ export const SETUP_STEP_NAMES = {
   keywords: 'Keywords',
   region: 'Region',
   connections: 'Connections',
+  cost: 'Cost',
   ready: 'Ready',
 } as const;
 export const KEYWORD_GROUP_NAMES = {
@@ -217,6 +219,8 @@ export const START_PROBLEMS = {
     'Couldn’t start listening. Go back to Keywords and tick at least one keyword.',
   'x-query':
     'X would reject this search. Go back to Keywords and remove some terms.',
+  'x-unavailable':
+    'X can’t start because its token is missing now. Reload this page to start without X, or add the token in Connections.',
   failed: 'Couldn’t start listening. Try again.',
 } as const;
 export const CONNECTION_KEYS = [
@@ -281,3 +285,30 @@ export const RESET_PROBLEMS = {
   'not-needed': 'The saved keys can be read now. Nothing was cleared.',
   conflict: 'The saved keys changed while you were here. Nothing was cleared.',
 } as const;
+export const X_POLL_INTERVAL_OPTIONS = [
+  { minutes: 30, label: 'Every 30 minutes' },
+  { minutes: 60, label: 'Every 60 minutes' },
+  { minutes: 5, label: 'Every 5 minutes' },
+  { minutes: MINUTES_PER_HOUR * HOURS_PER_DAY, label: 'Daily' },
+] as const;
+export const PREVIEW_PROBLEMS = {
+  'no-x': 'X isn’t connected yet. Add an X bearer token in Connections first.',
+  budget:
+    'The sample doesn’t fit the remaining cap. It could cost more than this month’s remaining X budget, so no request was sent. Raise the cap or continue without a preview.',
+  failed:
+    'The preview didn’t run. Check the X token in Connections and try again.',
+  invalid: 'Choose at least one keyword before running a preview.',
+  busy: 'You’ve run the preview several times in the last hour. Try again later.',
+} as const;
+export const COST_PROBLEMS = {
+  finished: 'Not saved. This setup has already been finished.',
+  password: `Not saved. Raising a cap needs the admin password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  invalid: 'Not saved. Enter amounts of $0 or more.',
+  failed: 'Not saved. Try again.',
+} as const;
+export const DRAFT_SPEND_NAMES = { x: 'X spend', llm: 'AI spend' } as const;
+export const PREVIEWS_KEY = 'web:x-previews';
+export const PREVIEWS_MAX = 5;
+export const PREVIEWS_WINDOW_SECONDS = 3600;
+export const SELECT_CLASS =
+  'h-[37.5px] rounded-sm border border-input bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]';

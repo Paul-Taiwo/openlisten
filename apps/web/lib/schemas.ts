@@ -1,4 +1,9 @@
-import { KEYWORD_GROUPS, xHandleSchema } from '@openlisten/core';
+import {
+  KEYWORD_GROUPS,
+  MAX_POLL_INTERVAL_MINUTES,
+  MIN_POLL_INTERVAL_MINUTES,
+  xHandleSchema,
+} from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
 import { z } from 'zod';
 
@@ -155,3 +160,17 @@ export const connectionsFormSchema = z.object({
 export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
 
 export const passwordSchema = z.string().min(1);
+
+export const costFormSchema = z.object({
+  xCapUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
+  llmBudgetUsd: z.number().nonnegative().max(USD_COLUMN_MAX).nullable(),
+  pollIntervalMinutes: z
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES),
+  password: z.string().min(1).nullable(),
+});
+
+export const previewConsentSchema = z.literal(true);
+
+export const xStartConsentSchema = z.boolean();

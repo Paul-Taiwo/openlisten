@@ -1,7 +1,11 @@
 import { cn } from 'cn';
 import Link from 'next/link';
 
-import { PERCENT_FULL, SETUP_PATH } from '../../lib/constants.ts';
+import {
+  DRAFT_SPEND_NAMES,
+  PERCENT_FULL,
+  SETUP_PATH,
+} from '../../lib/constants.ts';
 import { budgetStatus } from '../../lib/budget/budgetStatus.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { spendPercent } from '../../lib/shell/spendPercent.ts';
@@ -23,7 +27,7 @@ export function DraftSpend({
     <section className="mb-8 rounded-lg bg-paper p-4 wide:p-6 dark:border">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg leading-[1.4] font-semibold">
-          Unfinished setup · AI spend
+          Unfinished setup · {DRAFT_SPEND_NAMES[card.provider]}
         </h2>
         <span
           className={cn(
@@ -42,7 +46,7 @@ export function DraftSpend({
       </p>
       <div
         role="meter"
-        aria-label="Unfinished setup AI spend"
+        aria-label={`Unfinished setup ${DRAFT_SPEND_NAMES[card.provider]}`}
         aria-valuemin={0}
         aria-valuemax={PERCENT_FULL}
         aria-valuenow={percent}

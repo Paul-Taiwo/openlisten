@@ -5,11 +5,17 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
+import { formatCents } from '../../lib/format/formatCents.ts';
 import { plural } from '../../lib/format/plural.ts';
+import { xDetail } from '../../lib/cost/xDetail.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { startListeningAction } from '../../lib/setup/startListeningAction.ts';
-import type { SetupDraft, StartOutcome } from '../../lib/types.ts';
-import { SETUP_FORM_ID, START_PROBLEMS } from '../../lib/constants.ts';
+import type { CostData, SetupDraft, StartOutcome } from '../../lib/types.ts';
+import {
+  CHECKBOX_CLASS,
+  SETUP_FORM_ID,
+  START_PROBLEMS,
+} from '../../lib/constants.ts';
 import { submitTarget } from '../../lib/setup/submitTarget.ts';
 import { SetupCard } from './SetupCard.tsx';
 import { WizardFooter } from './WizardFooter.tsx';
@@ -18,16 +24,19 @@ export function ReadyStep({
   draft,
   packNames,
   briefSchedule,
+  cost,
 }: {
   draft: SetupDraft;
   packNames: string[];
   briefSchedule: string;
+  cost: CostData;
 }) {
   const router = useRouter();
   const [problem, setProblem] = useState<Exclude<StartOutcome, 'ok'> | null>(
     null,
   );
   const [pending, startTransition] = useTransition();
+  const [consent, setConsent] = useState(false);
   const rows = [
     {
       title: draft.name,
@@ -45,6 +54,11 @@ export function ReadyStep({
           : 'Local labels and language context enabled',
       step: 'region' as const,
     },
+    {
+      title: `X cap: ${formatCents(cost.xCapUsd)} · LLM budget: ${formatCents(cost.llmBudgetUsd)}`,
+      detail: xDetail(cost),
+      step: 'cost' as const,
+    },
   ];
   return (
     <form
@@ -57,9 +71,10 @@ export function ReadyStep({
           return;
         }
         startTransition(async () => {
-          const outcome = await startListeningAction(draft.id).catch(
-            () => 'failed' as const,
-          );
+          const outcome = await startListeningAction(
+            draft.id,
+            cost.xReady && consent,
+          ).catch(() => 'failed' as const);
           if (outcome !== 'ok') {
             setProblem(outcome);
             return;
@@ -78,21 +93,34 @@ export function ReadyStep({
             className="flex items-center justify-between gap-6 border-b py-4"
           >
             <div>
-              <b className="font-medium">{row.title}</b>
+              <b className="font-semibold">{row.title}</b>
               <p className="mt-1 text-xs text-muted-foreground">{row.detail}</p>
             </div>
             <Link
               href={setupUrl(draft.id, row.step)}
-              className="flex h-8 items-center px-3 font-medium max-sm:h-11"
+              className="flex h-8 items-center px-3 font-semibold max-sm:h-11"
             >
               Edit
             </Link>
           </div>
         ))}
         <div className="border-b py-4">
-          <b className="font-medium">Daily brief</b>
+          <b className="font-semibold">Daily brief</b>
           <p className="mt-1 text-xs text-muted-foreground">{briefSchedule}</p>
         </div>
+        {cost.xReady ? (
+          <label className="mt-5 flex min-h-9 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={consent}
+              onChange={(event) => {
+                setConsent(event.target.checked);
+              }}
+              className={CHECKBOX_CLASS}
+            />
+            Start paid X polls within my {formatCents(cost.xCapUsd)} monthly cap
+          </label>
+        ) : null}
         {problem === null ? null : (
           <p role="alert" className="mt-4 text-xs text-danger">
             {START_PROBLEMS[problem]}
@@ -102,7 +130,7 @@ export function ReadyStep({
       <WizardFooter
         step="ready"
         submitLabel="Start listening"
-        disabled={pending}
+        disabled={pending || (cost.xReady && !consent)}
       />
     </form>
   );

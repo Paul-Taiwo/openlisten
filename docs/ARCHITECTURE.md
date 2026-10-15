@@ -30,7 +30,7 @@ Postgres is the only supported database and the source of truth. Redis holds que
 
 Scheduling: the worker keeps one BullMQ job scheduler per enabled source (`source:<id>`, every `poll_interval_minutes`, or `X_SURGE_POLL_INTERVAL_MINUTES` while `surge_until` is in the future) and re-syncs them every `SCHEDULE_SYNC_SECONDS`, so restarts never duplicate them. A Redis lock per source (`poll-lock:<id>`) stops polls of one source overlapping. Taking the lock bumps `sources.poll_generation`, and a save commits only while that generation is current and the lock is still held. Each poll validates adapter output with `rawMentionSchema`, applies the keyword prefilter, saves mentions, the cursor and its `runs` row in one transaction, then a dispatcher assigns durable batch IDs (`classify_batch_id`) and queues classify jobs of `CLASSIFY_BATCH_SIZE` under them. Retries use exponential backoff; an exhausted budget is not retried.
 
-Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgres labels -> `alerts` -> outputs. The web app enqueues jobs (for example "poll now" or a cost preview) but never runs them.
+Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgres labels -> `alerts` -> outputs. The web app enqueues background jobs (for example "poll now") but never runs them. Two short paid requests run in the web app itself, each with a budget reservation: setup keyword suggestions (LLM) and the consented X cost preview.
 
 Redis also holds:
 
@@ -186,7 +186,7 @@ One brief is stored per project and date in `briefs`: `body` holds the plain-tex
 - **Meter:** `getSpend(project)` returns spent, cap, per query breakdown and month-end projection.
 - **Caps:** each project has its own X cap and LLM budget (`projects.x_cap_usd`, `llm_budget_usd`); empty means the env default (`X_MONTHLY_CAP_USD`, `LLM_MONTHLY_BUDGET_USD`). A project cap can sit above or below the default. It lasts across months, and each reservation records it in that month's `budgets.cap_usd`. Lowering a cap in the web UI needs only a session. Raising one also asks for the admin password, checked against the login attempt limits, so a stolen session cookie alone cannot raise spending. X spend is keyed by the query text so the budget page can show it.
 - **Polling:** per query interval 5 minutes to daily, default 30. Surge mode polls every 5 minutes for `surge_hours`, still under the cap.
-- **Preview:** setup runs a small sample search and extrapolates a monthly estimate before saving.
+- **Preview:** the setup Cost step runs one small sample search, only after the admin ticks a consent box that names its worst-case cost (`X_PREVIEW_MAX_RESULTS` × `X_PRICE_PER_POST_READ`). The cost is reserved against the draft's X cap first. The estimate scales the sample's cost to a month; it does not depend on the poll interval, which only changes how often new posts are fetched. X sources start only when the admin ticks "Start paid X polls" on the Ready step; other sources start without it.
 - **Prices in config,** never code. Users are told to also set X's console spending limit.
 - **No unofficial scrapers,** ever.
 

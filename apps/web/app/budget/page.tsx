@@ -36,11 +36,11 @@ export default async function BudgetPage() {
     health.status === 'damaged' ||
     health.status === 'locked' ||
     health.status === 'env-invalid';
-  const draftCard =
+  const draftCards =
     draftId === null
-      ? undefined
-      : (await budgetData(draftId, now)).cards.find(
-          (card) => card.provider === 'llm',
+      ? []
+      : (await budgetData(draftId, now)).cards.filter(
+          (card) => card.provider === 'llm' || card.spentUsd > 0,
         );
   const empty = data === null ? true : !data.recorded;
   return (
@@ -57,12 +57,13 @@ export default async function BudgetPage() {
           }
         />
         {paused ? <SettingsPausedNotice draftId={draftId} /> : null}
-        {draftCard === undefined ? null : (
+        {draftCards.map((card) => (
           <DraftSpend
-            card={draftCard}
+            key={card.provider}
+            card={card}
             warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
           />
-        )}
+        ))}
         {current === null || data === null || empty ? (
           <EmptyState
             title="No paid requests recorded yet"

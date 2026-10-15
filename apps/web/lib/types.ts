@@ -18,6 +18,7 @@ import type {
   authSettingsSchema,
   connectionCheckSchema,
   connectionsFormSchema,
+  costFormSchema,
   feedParamsSchema,
   keywordChoicesSchema,
   productFormSchema,
@@ -162,7 +163,8 @@ export type ProductForm = z.input<typeof productFormSchema>;
 export type ProductFields = z.infer<typeof productFormSchema>;
 export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-export type StartOutcome = 'ok' | 'no-keywords' | 'x-query' | 'failed';
+export type StartOutcome =
+  'ok' | 'no-keywords' | 'x-query' | 'x-unavailable' | 'failed';
 export type KeywordChoice = z.infer<typeof keywordChoicesSchema>[number];
 
 export interface SetupDraft {
@@ -237,3 +239,32 @@ declare global {
   var openlistenClients:
     { db?: Db; redis?: ReturnType<typeof createRedis> } | undefined;
 }
+
+export type CostForm = z.input<typeof costFormSchema>;
+
+export interface CostData {
+  xReady: boolean;
+  xChosen: boolean;
+  xCapUsd: number;
+  llmBudgetUsd: number;
+  xCustom: boolean;
+  llmCustom: boolean;
+  llmLocal: boolean;
+  pollIntervalMinutes: number;
+  previewWorstCaseUsd: number;
+}
+
+export type CostSaveOutcome =
+  'ok' | 'invalid' | 'password' | 'finished' | 'failed';
+
+export type PreviewOutcome =
+  | {
+      status: 'ok';
+      estimatedMonthlyCostUsd: number;
+      sampledPosts: number;
+      lowerBound: boolean;
+      capUsd: number;
+    }
+  | { status: 'no-x' | 'budget' | 'busy' | 'failed' | 'invalid' };
+
+export type CapChanges = Partial<Record<BudgetProvider, number | null>>;

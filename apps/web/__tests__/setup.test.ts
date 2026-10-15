@@ -456,7 +456,7 @@ describe('unreadable stored settings', () => {
     mockSettingsStatus.mockReturnValue('unreadable');
     expect(await generateSuggestionsAction(id)).toEqual({ status: 'failed' });
     expect(calls).toHaveLength(0);
-    expect(await startListeningAction(id)).toBe('failed');
+    expect(await startListeningAction(id, false)).toBe('failed');
     expect((await project(id))?.draft).toBe(true);
   });
 });
@@ -474,7 +474,7 @@ describe('startListeningAction', () => {
   it('refuses a draft with no keywords', async () => {
     const id = await newDraft();
     await saveKeywordsAction(id, []);
-    expect(await startListeningAction(id)).toBe('no-keywords');
+    expect(await startListeningAction(id, false)).toBe('no-keywords');
     expect((await project(id))?.draft).toBe(true);
   });
 
@@ -486,7 +486,7 @@ describe('startListeningAction', () => {
     await db
       .insert(keywordSuggestions)
       .values({ projectId: id, term: 'Zuri pay', group: 'misspelling' });
-    expect(await startListeningAction(id)).toBe('ok');
+    expect(await startListeningAction(id, false)).toBe('ok');
     expect((await project(id))?.draft).toBe(false);
     expect(mockSelectProject).toHaveBeenCalledWith(id);
     const [left] = await db
@@ -496,8 +496,14 @@ describe('startListeningAction', () => {
     expect(left?.status).toBe('dismissed');
   });
 
-  it('refuses a query X would reject, only when X is set up', async () => {
+  it('checks the X query only when X is starting, and explains a missing token', async () => {
     const id = await newDraft();
+    await db.insert(schema.sources).values({
+      projectId: id,
+      type: 'x',
+      enabled: false,
+      pollIntervalMinutes: 30,
+    });
     await saveKeywordsAction(
       id,
       [...Array(10).keys()].map((index) => ({
@@ -508,10 +514,12 @@ describe('startListeningAction', () => {
       })),
     );
     mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: 'token' });
-    expect(await startListeningAction(id)).toBe('x-query');
+    expect(await startListeningAction(id, true)).toBe('x-query');
     expect((await project(id))?.draft).toBe(true);
     mockServerConfig.mockReturnValue({ ...config, X_BEARER_TOKEN: undefined });
-    expect(await startListeningAction(id)).toBe('ok');
+    expect(await startListeningAction(id, true)).toBe('x-unavailable');
+    expect((await project(id))?.draft).toBe(true);
+    expect(await startListeningAction(id, false)).toBe('ok');
   });
 });
 

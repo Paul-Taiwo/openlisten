@@ -5,7 +5,7 @@ import { and, eq, ne } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
 import { selectProject } from '../projects/selectProject.ts';
-import { projectIdSchema } from '../schemas.ts';
+import { xStartConsentSchema, projectIdSchema } from '../schemas.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
@@ -17,10 +17,12 @@ const { keywordSuggestions, projects, sources } = schema;
 
 export async function startListeningAction(
   projectId: string,
+  xConsent: boolean,
 ): Promise<StartOutcome> {
   await requireSession();
   const id = projectIdSchema.safeParse(projectId);
-  if (!id.success) return 'failed';
+  const consent = xStartConsentSchema.safeParse(xConsent);
+  if (!id.success || !consent.success) return 'failed';
   const packs = await serverPacks();
   const effective = await runtimeConfig();
   if (effective.status === 'unreadable') return 'failed';
@@ -32,7 +34,15 @@ export async function startListeningAction(
       .where(eq(projects.id, id.data));
     if (project === undefined) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';
+    const [xSource] = await tx
+      .select({ id: sources.id })
+      .from(sources)
+      .where(and(eq(sources.projectId, id.data), eq(sources.type, 'x')));
+    const xReady =
+      xSource !== undefined && effective.config.X_BEARER_TOKEN !== undefined;
+    if (consent.data && !xReady) return 'x-unavailable';
     if (
+      consent.data &&
       !xQueryAccepted(
         effective.config,
         project,
@@ -52,7 +62,11 @@ export async function startListeningAction(
     await tx
       .update(sources)
       .set({ enabled: true })
-      .where(and(eq(sources.projectId, id.data), ne(sources.type, 'x')));
+      .where(
+        consent.data
+          ? eq(sources.projectId, id.data)
+          : and(eq(sources.projectId, id.data), ne(sources.type, 'x')),
+      );
     await tx
       .update(projects)
       .set({ draft: false })

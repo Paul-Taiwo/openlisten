@@ -411,7 +411,7 @@ describe('startListeningAction', () => {
     await saveKeywordsAction(draftId, [
       { term: 'Zuripay', group: 'brand', position: 0, kept: true },
     ]);
-    expect(await startListeningAction(draftId)).toBe('ok');
+    expect(await startListeningAction(draftId, false)).toBe('ok');
     expect(await sourceTypes(draftId)).toEqual([
       { type: 'github', enabled: true },
       { type: 'hn', enabled: true },

@@ -10,6 +10,7 @@ import {
   CHECKBOX_CLASS,
   LLM_PROVIDER_OPTIONS,
   NO_KEY_SOURCES,
+  SELECT_CLASS,
   CHECK_RESULTS,
   CONNECTION_PROBLEMS,
   SETUP_FORM_ID,
@@ -269,7 +270,7 @@ export function ConnectionsStep({
                       LLM_PROVIDER: event.target.value,
                     }));
                   }}
-                  className="h-[37.5px] rounded-sm border border-input bg-(--field-surface) px-3 max-sm:h-11"
+                  className={SELECT_CLASS}
                 >
                   {LLM_PROVIDER_OPTIONS.map((option) => (
                     <option key={option.value} value={option.value}>

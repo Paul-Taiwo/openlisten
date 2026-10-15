@@ -265,3 +265,8 @@
   - The AI test uses a 5 s timeout and refuses redirects. Tests are limited to 10 a minute.
   - The Ollama URL can't carry a username or password.
   - The secret key list lives in core.
+- **Setup can finish without X (Codex's call).** If X was chosen but its token is missing, the other sources still start. Ready says X stays off and can be turned on later in Settings. Start listening rechecks on the server: consent without an X source or token starts nothing and explains why. The X query is only validated when X is starting. Restoring a token later never turns X on by itself; Settings will ask for the paid-start consent.
+- **Caps stay per project (Codex's call).** No instance-wide X ceiling. The cap help says each project has its own cap, so several projects can spend up to their combined caps.
+- **A cap you deliberately edit is saved, even at the default amount.** An untouched default keeps following `.env`. The Cost step tracks edits per field rather than comparing numbers, and shows the password field whenever the server asks for it.
+- **The X preview is limited to 5 runs per project per hour,** on top of the cap.
+- **Every route change needs the admin password (Codex's call, Paul deferred to Codex).** Adding, editing or removing a route, filters included, because filters decide which mentions leave the instance. One password per save; nothing is written without it. "Send a test message" stays session-only, limited to one per 10 s: it sends a clearly labelled synthetic message with no real mention, post text or project data, never saves the route, and returns status only. A Linear test only reads the chosen team. Routes get a nullable, length-bounded name; without one, the route shows its kind.
