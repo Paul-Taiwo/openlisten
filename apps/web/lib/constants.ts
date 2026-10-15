@@ -1,6 +1,6 @@
 import type { KeywordGroup, SettingsKey } from '@openlisten/core';
 
-import type { RouteDraft } from './types.ts';
+import type { RouteDraft, RoutesBlocked } from './types.ts';
 
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
@@ -423,6 +423,7 @@ export const ROUTE_TEST_RESULTS = {
   invalid: 'Check the route details first.',
   busy: 'Wait a few seconds between tests.',
   password: 'Enter the admin password to test this address.',
+  unavailable: 'Routes can’t be tested right now.',
 } as const;
 export const DEFAULT_MIN_RELEVANCE = 70;
 export const EMPTY_ROUTE: RouteDraft = {
@@ -512,3 +513,24 @@ export const ACCEPTABLE_SUGGESTION_GROUPS: readonly KeywordGroup[] = [
   'misspelling',
   'handle',
 ];
+export const ROUTES_NOTICES: Record<
+  RoutesBlocked,
+  { title: string; body: string }
+> = {
+  'no-key': {
+    title: 'Routes can’t be added or edited yet',
+    body: 'Set ENCRYPTION_KEY in .env and restart. You can still remove a saved route with the admin password.',
+  },
+  'settings-unreadable': {
+    title: 'Routes can’t be added or edited right now',
+    body: 'Saved keys can’t be read. Reset them where keys are saved, then come back.',
+  },
+  'routes-unreadable': {
+    title: 'A saved route can’t be read',
+    body: 'Remove it with the admin password, in the project it belongs to. Adding and editing routes is paused until then.',
+  },
+  suspended: {
+    title: 'This workspace is suspended',
+    body: 'Routes can’t be changed.',
+  },
+};

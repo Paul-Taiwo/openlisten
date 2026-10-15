@@ -46,6 +46,7 @@ export function RegionSettings({
       lead="The core works everywhere. Region packs add local language, complaint labels and verified watchlists."
       problem={problem === null ? null : PROJECT_SAVE_PROBLEMS[problem]}
       pending={pending}
+      saveDisabled={false}
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;

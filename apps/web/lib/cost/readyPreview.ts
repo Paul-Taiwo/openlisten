@@ -41,7 +41,7 @@ export async function readyPreview(
     });
   const memory = storedMemory(stored);
   if (memory === null) return { status: 'none' };
-  const { config } = await runtimeConfig();
+  const { config } = await runtimeConfig(projectId);
   const [project] = await serverDb()
     .select()
     .from(projects)

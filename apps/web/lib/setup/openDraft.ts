@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema } from '@openlisten/core';
+import { schema, soleWorkspace } from '@openlisten/core';
 
 import { serverDb } from '../server/serverDb.ts';
 import type { ProductFields } from '../types.ts';
@@ -13,7 +13,11 @@ export async function openDraft(product: ProductFields): Promise<string> {
   if (existing !== null) return existing;
   const [created] = await serverDb()
     .insert(projects)
-    .values({ ...product, draft: true })
+    .values({
+      ...product,
+      workspaceId: await soleWorkspace(serverDb()),
+      draft: true,
+    })
     .onConflictDoNothing()
     .returning({ id: projects.id });
   if (created !== undefined) return created.id;

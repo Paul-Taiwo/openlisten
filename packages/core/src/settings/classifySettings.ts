@@ -8,9 +8,10 @@ import { readSettings } from './readSettings.ts';
 export async function classifySettings(
   db: Db,
   env: NodeJS.ProcessEnv,
+  workspaceId: string,
 ): Promise<SettingsHealth> {
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
-  const stored = await readSettings(db, key);
+  const stored = await readSettings(db, key, workspaceId);
   const { revision } = stored;
   if (key === undefined && stored.status !== 'none')
     return { status: 'locked', revision, problems: [] };

@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   createRedis,
@@ -132,7 +133,11 @@ async function day() {
   await db.delete(schema.projects);
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Zuripay', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   const insert = async (
@@ -532,7 +537,11 @@ describe('per-project schedule', () => {
     await labelled('complaint', 90, 1);
     const [other] = await db
       .insert(schema.projects)
-      .values({ name: 'Ledgerly', description: 'books' })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'Ledgerly',
+        description: 'books',
+      })
       .returning();
     if (!other) throw new Error('no project');
     await setSchedule(project.id, '07:30', 'Africa/Lagos');

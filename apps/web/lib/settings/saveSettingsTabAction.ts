@@ -15,6 +15,7 @@ import { lockProject } from '../projects/lockProject.ts';
 import { applySchedule } from './applySchedule.ts';
 import { projectIdSchema, settingsTabFormSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
+import { currentState } from '../server/currentState.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type {
@@ -42,8 +43,14 @@ export async function saveSettingsTabAction(
   const packs = await serverPacks();
   const confirm = passwordGate(password);
   const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
-  const db = await settingsDb();
-  const health = await classifySettings(db, process.env);
+  const scope = await settingsDb(id.data);
+  if (scope === null) return 'failed';
+  const { db, workspaceId, state } = scope;
+  if (state !== 'ready' && state !== 'locked') return 'unreadable';
+  const health =
+    state === 'locked'
+      ? { status: 'locked' as const }
+      : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
   if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
     const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
@@ -52,11 +59,13 @@ export async function saveSettingsTabAction(
     const outcome = await writeSettings(
       db,
       process.env,
+      workspaceId,
       { set, clear, revision },
       new Date(),
       {
         authorize: confirm,
         apply: async (tx, config) => {
+          if ((await currentState(tx, workspaceId)) !== 'ready') return false;
           const project = await lockProject(tx, id.data, false);
           if (project === null) {
             refused.outcome = 'failed';
@@ -89,10 +98,11 @@ export async function saveSettingsTabAction(
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
   if (choices === null && brief === null) return 'ok';
   return db.transaction(async (tx) => {
-    await lockSettings(tx);
+    await lockSettings(tx, workspaceId);
+    if ((await currentState(tx, workspaceId)) !== state) return 'unreadable';
     const credentials =
       health.status === 'no-key'
-        ? (await effectiveConfig(tx, process.env)).config
+        ? (await effectiveConfig(tx, process.env, workspaceId)).config
         : null;
     const project = await lockProject(tx, id.data, false);
     if (project === null) return 'failed';

@@ -26,6 +26,7 @@ export function RouteFields({
   onChange,
   labels,
   disabled,
+  projectId,
   password,
   savedDestination,
 }: {
@@ -33,6 +34,7 @@ export function RouteFields({
   onChange: (patch: Partial<RouteDraft>) => void;
   labels: LabelOption[];
   disabled: boolean;
+  projectId: string;
   password: string;
   savedDestination: boolean;
 }) {
@@ -188,10 +190,14 @@ export function RouteFields({
         <Button
           type="button"
           variant="outline"
-          disabled={output === null || test === 'pending'}
+          disabled={disabled || output === null || test === 'pending'}
           onClick={() => {
             setTest('pending');
-            void testRouteAction(output, password === '' ? null : password)
+            void testRouteAction(
+              projectId,
+              output,
+              password === '' ? null : password,
+            )
               .catch(() => 'failed' as const)
               .then(setTest);
           }}

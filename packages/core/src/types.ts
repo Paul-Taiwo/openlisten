@@ -3,9 +3,13 @@ import type { DestinationStream, Logger } from 'pino';
 import type { z } from 'zod';
 
 import type {
+  ACCOUNT_TOKEN_PURPOSES,
   BRIEF_QUIET_DAY_MODES,
   CORE_LABELS,
   KEYWORD_GROUPS,
+  MCP_SCOPES,
+  WORKSPACE_ROLES,
+  WORKSPACE_STATUSES,
   DELIVERY_STATUSES,
   LLM_EFFORTS,
   LLM_PROVIDERS,
@@ -46,6 +50,10 @@ export type Db = ReturnType<typeof createDb>;
 export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
 export type BriefQuietDay = (typeof BRIEF_QUIET_DAY_MODES)[number];
+export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
+export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
+export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
+export type McpScope = (typeof MCP_SCOPES)[number];
 export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
 export type Source = typeof sources.$inferSelect;
@@ -121,8 +129,19 @@ export type SettingsValues = z.infer<typeof settingsValuesSchema>;
 export type StoredSettings =
   | { status: 'ok'; values: SettingsValues; revision: number }
   | { status: 'none' | 'unreadable'; revision: number };
-export type SettingsUpgrade =
-  'none' | 'current' | 'upgraded' | 'no-key' | 'unreadable';
+export type WorkspaceRebind = 'ok' | 'no-key' | 'unreadable';
+export type RouteValidator = (value: unknown) => boolean;
+export interface UnreadableRoute {
+  id: string;
+  projectId: string;
+}
+export type WorkspaceState =
+  | 'ready'
+  | 'locked'
+  | 'suspended'
+  | 'missing'
+  | 'settings-unreadable'
+  | 'routes-unreadable';
 export interface EffectiveConfig {
   status: 'ok' | 'unreadable';
   config: Config;

@@ -8,6 +8,7 @@ import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
 import { appended } from './appended.ts';
 import { briefRouteCondition } from './briefRouteCondition.ts';
 import { smtpConfig } from './smtpConfig.ts';
+import { projectWorkspace } from '../projects/projectWorkspace.ts';
 
 const { briefs, routes } = schema;
 
@@ -43,6 +44,7 @@ export async function deliverBrief(
             )
         ).map((route) => [route.id, route]),
   );
+  const workspaceId = await projectWorkspace(db, brief.project.id);
   const sends: BriefSend[] = destinations.map((destination) => {
     if (destination === EMAIL_DESTINATION) {
       return {
@@ -55,9 +57,9 @@ export async function deliverBrief(
     }
     const route = reachable.get(destination);
     const output =
-      route === undefined || key === undefined
+      route === undefined || key === undefined || workspaceId === null
         ? null
-        : readRouteOutput(route, key, logger);
+        : readRouteOutput(route, key, workspaceId, logger);
     return {
       destination,
       send:

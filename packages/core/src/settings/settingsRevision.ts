@@ -1,15 +1,15 @@
 import { eq } from 'drizzle-orm';
 
-import { SETTINGS_ROW_ID } from '../constants.ts';
-import { settings } from '../db/schema.ts';
+import { workspaceSettings } from '../db/schema.ts';
 import type { Db, DbTransaction } from '../types.ts';
 
 export async function settingsRevision(
   db: Db | DbTransaction,
+  workspaceId: string,
 ): Promise<number> {
   const [row] = await db
-    .select({ revision: settings.revision })
-    .from(settings)
-    .where(eq(settings.id, SETTINGS_ROW_ID));
+    .select({ revision: workspaceSettings.revision })
+    .from(workspaceSettings)
+    .where(eq(workspaceSettings.workspaceId, workspaceId));
   return row?.revision ?? 0;
 }

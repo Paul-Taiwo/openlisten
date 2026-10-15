@@ -36,7 +36,7 @@ export async function generateSuggestionsAction(
   await requireSession();
   const draft = await setupDraft(projectId);
   if (draft === null) return { status: 'failed' };
-  const effective = await runtimeConfig();
+  const effective = await runtimeConfig(projectId);
   if (effective.status === 'unreadable') return { status: 'failed' };
   const { config } = effective;
   const llm = resolveLlm(config);

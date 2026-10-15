@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createRedis,
   loadConfig,
@@ -136,7 +137,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.unstubAllEnvs();
-  await db.delete(schema.settings);
+  await db.delete(schema.workspaceSettings);
   await db.delete(projects).where(eq(projects.draft, true));
   mockServerConfig.mockReturnValue({
     ...config,
@@ -460,8 +461,8 @@ describe('unreadable stored settings', () => {
     mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
     mockSettingsStatus.mockReturnValue('unreadable');
     vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
-    await db.insert(schema.settings).values({
-      id: 'instance',
+    await db.insert(schema.workspaceSettings).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       value: 'sealed with another key',
       revision: 1,
       updatedAt: new Date(),

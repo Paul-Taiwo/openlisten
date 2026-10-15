@@ -9,7 +9,7 @@ import type { ResetSettingsOutcome } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { SetupField } from './SetupField.tsx';
 
-export function SettingsRecovery() {
+export function SettingsRecovery({ projectId }: { projectId: string }) {
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [failed, setFailed] = useState<Exclude<
@@ -44,9 +44,10 @@ export function SettingsRecovery() {
           disabled={pending || password === ''}
           onClick={() => {
             startTransition(async () => {
-              const outcome = await resetSettingsAction(password).catch(
-                () => 'password' as const,
-              );
+              const outcome = await resetSettingsAction(
+                projectId,
+                password,
+              ).catch(() => 'password' as const);
               if (outcome !== 'ok') {
                 setFailed(outcome);
                 if (outcome !== 'password') router.refresh();

@@ -50,6 +50,7 @@ export function KeywordsSettings({
       lead="Keep the terms that name your product clearly. Founder handles need your confirmation."
       problem={problem === null ? null : PROJECT_SAVE_PROBLEMS[problem]}
       pending={pending}
+      saveDisabled={false}
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;

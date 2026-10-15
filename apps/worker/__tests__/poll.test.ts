@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   BudgetExceededError,
   contentHash,
   createDb,
@@ -82,6 +83,7 @@ async function setup(poller: Poller) {
   const [project] = await db
     .insert(schema.projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'p',
       description: 'd',
       keywords: ['moniepoint'],

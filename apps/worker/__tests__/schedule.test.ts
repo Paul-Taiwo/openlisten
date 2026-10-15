@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   loadPacks,
@@ -58,7 +59,12 @@ describe('warnUnavailablePacks', () => {
   it('warns once per live project whose chosen pack is not installed', async () => {
     const [project] = await db
       .insert(schema.projects)
-      .values({ name: 'packs', description: 'd', packs: ['ng', 'ke'] })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'packs',
+        description: 'd',
+        packs: ['ng', 'ke'],
+      })
       .returning();
     if (!project) throw new Error('no project');
     const logger = createLogger({ name: 'test', level: 'silent' });
@@ -78,7 +84,12 @@ describe('syncSchedules', () => {
   it('schedules nothing for a project whose setup is a draft', async () => {
     const [draft] = await db
       .insert(schema.projects)
-      .values({ name: 'draft', description: 'd', draft: true })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'draft',
+        description: 'd',
+        draft: true,
+      })
       .returning();
     if (!draft) throw new Error('no project');
     const [source] = await db
@@ -95,7 +106,11 @@ describe('syncSchedules', () => {
   it('keeps one scheduler per enabled source across restarts', async () => {
     const [project] = await db
       .insert(schema.projects)
-      .values({ name: 'p', description: 'd' })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'p',
+        description: 'd',
+      })
       .returning();
     if (!project) throw new Error('no project');
     const [normal, surging, disabled] = await db

@@ -4,6 +4,7 @@ import type {
   CoreLabel,
   Db,
   DeliveryStatus,
+  EffectiveConfig,
   Logger,
   Project,
   RawMention,
@@ -312,4 +313,10 @@ export interface Runtime {
   jev: JevSetup | null;
   llmStatus: string;
   jevStatus: string;
+}
+
+export interface LoadedSettings {
+  workspaceId: string;
+  locked: boolean;
+  loaded: EffectiveConfig;
 }

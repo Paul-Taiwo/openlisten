@@ -1,7 +1,8 @@
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import {
   type AnyPgColumn,
   boolean,
+  check,
   date,
   doublePrecision,
   index,
@@ -9,6 +10,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -16,16 +18,34 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
+import {
+  ACCOUNT_TOKEN_PURPOSES,
+  CLAIM_TOKEN_PURPOSES,
+  MCP_SCOPES,
+  PASSWORD_RESET_PURPOSE,
+  WORKSPACE_ROLES,
+  WORKSPACE_STATUSES,
+} from '../constants.ts';
 import type {
+  AccountTokenPurpose,
   BriefQuietDay,
   CoreLabel,
   DeliveryStatus,
   KeywordGroup,
   RouteMatch,
+  McpScope,
   Sentiment,
+  WorkspaceRole,
+  WorkspaceStatus,
 } from '../types.ts';
 
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
+const createdAt = () =>
+  timestamp({ withTimezone: true }).notNull().defaultNow();
+const literals = (values: readonly string[]): SQL =>
+  sql.raw(values.map((value) => `'${value}'`).join(', '));
+const oneOf = (column: AnyPgColumn, values: readonly string[]): SQL =>
+  sql`${column} in (${literals(values)})`;
 
 export const settings = pgTable('settings', {
   id: text().primaryKey(),
@@ -34,10 +54,196 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });
 
+export const instanceState = pgTable('instance_state', {
+  id: text().primaryKey(),
+  bootstrapCompletedAt: timestamp({ withTimezone: true }),
+});
+
+export const instanceSettings = pgTable('instance_settings', {
+  id: text().primaryKey(),
+  value: text().notNull(),
+  revision: integer().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+  envImportedAt: timestamp({ withTimezone: true }),
+});
+
+export const workspaces = pgTable(
+  'workspaces',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    status: text().$type<WorkspaceStatus>().notNull().default('active'),
+    createdAt: createdAt(),
+  },
+  (t) => [check('workspaces_status', oneOf(t.status, WORKSPACE_STATUSES))],
+);
+
+export const workspaceSettings = pgTable('workspace_settings', {
+  workspaceId: uuid()
+    .primaryKey()
+    .references(() => workspaces.id, { onDelete: 'cascade' }),
+  value: text().notNull(),
+  revision: integer().notNull(),
+  updatedAt: timestamp({ withTimezone: true }).notNull(),
+  legacyContext: text(),
+});
+
+export const users = pgTable(
+  'users',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    email: text().notNull(),
+    passwordHash: text().notNull(),
+    operator: boolean().notNull().default(false),
+    disabledAt: timestamp({ withTimezone: true }),
+    passwordChangedAt: timestamp({ withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex('users_email_ci').on(sql`lower(${t.email})`)],
+);
+
+export const memberships = pgTable(
+  'memberships',
+  {
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    role: text().$type<WorkspaceRole>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.workspaceId] }),
+    index('memberships_workspace').on(t.workspaceId),
+    check('memberships_role', oneOf(t.role, WORKSPACE_ROLES)),
+  ],
+);
+
+export const sessions = pgTable(
+  'sessions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    tokenDigest: text().notNull().unique(),
+    userId: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index('sessions_user').on(t.userId)],
+);
+
+export const accountTokens = pgTable(
+  'account_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    purpose: text().$type<AccountTokenPurpose>().notNull(),
+    tokenDigest: text().notNull().unique(),
+    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    consumedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check('account_tokens_purpose', oneOf(t.purpose, ACCOUNT_TOKEN_PURPOSES)),
+    check(
+      'account_tokens_target',
+      sql`(${t.purpose} = ${literals([PASSWORD_RESET_PURPOSE])}) = (${t.userId} is not null)`,
+    ),
+    uniqueIndex('account_tokens_one_claim')
+      .on(sql`(true)`)
+      .where(
+        sql`${oneOf(t.purpose, CLAIM_TOKEN_PURPOSES)} and ${t.consumedAt} is null and ${t.revokedAt} is null`,
+      ),
+  ],
+);
+
+export const invitations = pgTable(
+  'invitations',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    email: text().notNull(),
+    role: text().$type<WorkspaceRole>().notNull(),
+    tokenDigest: text().notNull().unique(),
+    invitedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    acceptedAt: timestamp({ withTimezone: true }),
+    acceptedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check('invitations_role', oneOf(t.role, WORKSPACE_ROLES)),
+    uniqueIndex('invitations_one_open')
+      .on(t.workspaceId, sql`lower(${t.email})`)
+      .where(sql`${t.acceptedAt} is null and ${t.revokedAt} is null`),
+  ],
+);
+
+export const mcpTokens = pgTable(
+  'mcp_tokens',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
+    createdBy: uuid()
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    name: text().notNull(),
+    tokenDigest: text().notNull().unique(),
+    scopes: jsonb().$type<McpScope[]>().notNull(),
+    createdAt: createdAt(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    lastUsedAt: timestamp({ withTimezone: true }),
+    revokedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    index('mcp_tokens_workspace').on(t.workspaceId),
+    check(
+      'mcp_tokens_scopes',
+      sql`jsonb_typeof(${t.scopes}) = 'array' and ${t.scopes} <@ ${sql.raw(`'${JSON.stringify(MCP_SCOPES)}'`)}::jsonb`,
+    ),
+  ],
+);
+
+export const securityEvents = pgTable(
+  'security_events',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    at: timestamp({ withTimezone: true }).notNull(),
+    actorUserId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    workspaceId: uuid().references(() => workspaces.id, {
+      onDelete: 'set null',
+    }),
+    operation: text().notNull(),
+    result: text().notNull(),
+    targetType: text(),
+    targetId: uuid(),
+  },
+  (t) => [
+    index('security_events_workspace').on(t.workspaceId, t.at),
+    check(
+      'security_events_target',
+      sql`(${t.targetType} is null) = (${t.targetId} is null)`,
+    ),
+  ],
+);
+
 export const projects = pgTable(
   'projects',
   {
     id: uuid().primaryKey().defaultRandom(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'cascade' }),
     name: text().notNull(),
     website: text(),
     description: text().notNull(),
@@ -56,8 +262,9 @@ export const projects = pgTable(
   },
   (t) => [
     uniqueIndex('projects_one_draft')
-      .on(t.draft)
+      .on(t.workspaceId)
       .where(sql`${t.draft}`),
+    index('projects_workspace').on(t.workspaceId),
   ],
 );
 
@@ -269,4 +476,5 @@ export const labelCorrections = pgTable('label_corrections', {
   toLabel: text().notNull(),
   toParentLabel: text().$type<CoreLabel>().notNull(),
   correctedAt: timestamp({ withTimezone: true }).notNull(),
+  correctedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
 });

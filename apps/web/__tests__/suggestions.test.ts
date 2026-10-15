@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   type Config,
   createDb,
   loadConfig,
@@ -55,6 +56,7 @@ async function newProject(values: Partial<typeof projects.$inferInsert> = {}) {
   const [project] = await db
     .insert(projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Zuripay',
       description: 'Payments',
       keywords: ['Zuripay'],

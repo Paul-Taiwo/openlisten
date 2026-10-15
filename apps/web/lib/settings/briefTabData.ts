@@ -21,7 +21,7 @@ export async function briefTabData(projectId: string): Promise<BriefTabData> {
       .from(projects)
       .where(eq(projects.id, projectId)),
     connectionsData(projectId),
-    runtimeConfig(),
+    runtimeConfig(projectId),
   ]);
   if (row === undefined) throw new Error('Settings project is missing');
   const stored = row;

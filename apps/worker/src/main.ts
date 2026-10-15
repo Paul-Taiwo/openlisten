@@ -86,7 +86,14 @@ logger.info(
 );
 
 const pollQueue = queues['poll-source'];
-const loaded = await loadSettings(db, process.env, logger);
+const { workspaceId, locked, loaded } = await loadSettings(
+  db,
+  process.env,
+  logger,
+).catch((error: unknown) => {
+  logger.fatal({ err: error }, String(error));
+  process.exit(1);
+});
 let { revision } = loaded;
 let paused = true;
 let runtime = buildRuntime(loaded.config, logger, packs, now);
@@ -333,8 +340,10 @@ async function applyState(
 
 async function reloadRuntime(): Promise<void> {
   try {
-    if (!paused && (await settingsRevision(db)) === revision) return;
-    const next = await effectiveConfig(db, process.env);
+    if (locked) return;
+    if (!paused && (await settingsRevision(db, workspaceId)) === revision)
+      return;
+    const next = await effectiveConfig(db, process.env, workspaceId);
     const changed = next.revision !== revision || paused;
     ({ revision } = next);
     if (next.status === 'unreadable') {
@@ -360,7 +369,11 @@ async function refreshRuntime(): Promise<void> {
   return refreshing;
 }
 
-await applyState(runtime, loaded.status === 'unreadable', loaded.problems);
+await applyState(
+  runtime,
+  locked || loaded.status === 'unreadable',
+  locked ? ['ENCRYPTION_KEY is missing for saved secrets'] : loaded.problems,
+);
 await warnUnavailablePacks(db, packs, logger);
 const scheduled = await syncSchedules(db, pollQueue, runtime.config, now());
 await pollQueue.upsertJobScheduler(

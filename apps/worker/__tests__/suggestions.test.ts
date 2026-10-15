@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   createRedis,
@@ -124,6 +125,7 @@ beforeEach(async () => {
   const [project] = await db
     .insert(schema.projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Zuripay',
       description: 'A payments app',
       keywords: ['Zuripay'],
@@ -247,7 +249,11 @@ describe('discoverSuggestions', () => {
   it('only reads this project’s posts', async () => {
     const [other] = await db
       .insert(schema.projects)
-      .values({ name: 'Ledgerly', description: 'books' })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'Ledgerly',
+        description: 'books',
+      })
       .returning({ id: schema.projects.id });
     if (!other) throw new Error('no project');
     await post('Ledgerly secret post', other.id);
@@ -281,8 +287,14 @@ describe('dispatchSuggestions', () => {
     );
     try {
       await db.insert(schema.projects).values([
-        { name: 'Draft', description: 'd', draft: true },
         {
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          name: 'Draft',
+          description: 'd',
+          draft: true,
+        },
+        {
+          workspaceId: DEFAULT_WORKSPACE_ID,
           name: 'Recent',
           description: 'r',
           suggestedAt: new Date(now.getTime() - MS_PER_DAY),

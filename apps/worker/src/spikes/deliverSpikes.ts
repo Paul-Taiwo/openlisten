@@ -7,6 +7,7 @@ import { STORED_ALERT_INVALID } from '../constants.ts';
 import { lockRoute } from '../locks/lockRoute.ts';
 import type { RouteOutcome, SpikeDeps } from '../types.ts';
 import { recordSpikeDelivery } from './recordSpikeDelivery.ts';
+import { projectWorkspace } from '../projects/projectWorkspace.ts';
 
 const { routes, spikeDeliveries, spikes } = schema;
 
@@ -38,8 +39,10 @@ export async function deliverSpikes(
     return outcome;
   }
 
+  const workspaceId = await projectWorkspace(db, projectId);
+  if (workspaceId === null) return outcome;
   for (const { spike, route } of due) {
-    const output = readRouteOutput(route, key, logger);
+    const output = readRouteOutput(route, key, workspaceId, logger);
     if (output === null || output.kind === 'linear') continue;
     const alert = spikeAlertSchema.safeParse(spike.alert);
     await db.transaction(async (tx) => {

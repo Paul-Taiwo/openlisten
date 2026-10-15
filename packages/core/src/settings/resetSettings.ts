@@ -1,8 +1,7 @@
 import { sql } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { SETTINGS_ROW_ID } from '../constants.ts';
-import { settings } from '../db/schema.ts';
+import { workspaceSettings } from '../db/schema.ts';
 import type { Db } from '../types.ts';
 import { lockSettings } from './lockSettings.ts';
 import { sealSettings } from './sealSettings.ts';
@@ -12,23 +11,30 @@ import { stopXSources } from './stopXSources.ts';
 export async function resetSettings(
   db: Db,
   env: NodeJS.ProcessEnv,
+  workspaceId: string,
   now: Date,
   revision: number,
 ): Promise<'ok' | 'no-key' | 'conflict'> {
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   if (key === undefined) return 'no-key';
-  const value = sealSettings({}, key);
+  const value = sealSettings({}, key, workspaceId);
   return db.transaction(async (tx) => {
-    await lockSettings(tx);
-    if ((await settingsRevision(tx)) !== revision) return 'conflict';
+    await lockSettings(tx, workspaceId);
+    if ((await settingsRevision(tx, workspaceId)) !== revision)
+      return 'conflict';
     await tx
-      .insert(settings)
-      .values({ id: SETTINGS_ROW_ID, value, revision: 1, updatedAt: now })
+      .insert(workspaceSettings)
+      .values({ workspaceId, value, revision: 1, updatedAt: now })
       .onConflictDoUpdate({
-        target: settings.id,
-        set: { value, revision: sql`${settings.revision} + 1`, updatedAt: now },
+        target: workspaceSettings.workspaceId,
+        set: {
+          value,
+          revision: sql`${workspaceSettings.revision} + 1`,
+          updatedAt: now,
+          legacyContext: null,
+        },
       });
-    await stopXSources(tx);
+    await stopXSources(tx, workspaceId);
     return 'ok';
   });
 }

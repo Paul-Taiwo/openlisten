@@ -9,6 +9,7 @@ import type {
   KeywordGroup,
   schema,
   Sentiment,
+  WorkspaceState,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -271,8 +272,28 @@ export type ConnectionsForm = z.input<typeof connectionsFormSchema>;
 export type ConnectionCheckKind = z.infer<typeof connectionCheckSchema>;
 export type ConnectionKey = ConnectionsForm['clear'][number];
 
+export interface RouteRepair {
+  name: string;
+  url: string;
+}
+
+export interface SettingsScope {
+  db: Db;
+  workspaceId: string;
+  state: WorkspaceState;
+}
+
 export interface ConnectionsData {
-  status: 'ok' | 'unreadable' | 'no-key' | 'locked' | 'env-invalid';
+  projectId: string;
+  status:
+    | 'ok'
+    | 'unreadable'
+    | 'no-key'
+    | 'locked'
+    | 'env-invalid'
+    | 'routes-unreadable'
+    | 'suspended';
+  routeRepairs: RouteRepair[];
   problems: string[];
   revision: number;
   stored: ConnectionKey[];
@@ -374,7 +395,7 @@ declare global {
     | {
         db?: Db;
         redis?: ReturnType<typeof createRedis>;
-        settingsUpgrade?: Promise<void>;
+        rebinds?: Map<string, Promise<void>>;
       }
     | undefined;
 }
@@ -449,8 +470,14 @@ export interface SavedRoute {
   briefs: boolean;
 }
 
+export type RoutesBlocked =
+  'no-key' | 'settings-unreadable' | 'routes-unreadable' | 'suspended';
+
 export interface RoutesData {
   canSave: boolean;
+  canRemove: boolean;
+  blocked: RoutesBlocked | null;
+  routeRepairs: RouteRepair[];
   routes: SavedRoute[];
   labels: LabelOption[];
 }
@@ -459,7 +486,7 @@ export type RoutesSaveOutcome =
   'ok' | 'password' | 'invalid' | 'no-key' | 'failed' | 'finished';
 
 export type RouteTestOutcome =
-  'ok' | 'failed' | 'invalid' | 'busy' | 'password';
+  'ok' | 'failed' | 'invalid' | 'busy' | 'password' | 'unavailable';
 
 export interface RouteDraft {
   kind: OutputConfig['kind'];

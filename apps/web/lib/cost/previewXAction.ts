@@ -48,7 +48,7 @@ export async function previewXAction(
     !previewConsentSchema.safeParse(consent).success
   )
     return { status: 'invalid' };
-  const effective = await runtimeConfig();
+  const effective = await runtimeConfig(projectId);
   if (effective.status === 'unreadable') return { status: 'failed' };
   const { config } = effective;
   const [saved] = await serverDb()

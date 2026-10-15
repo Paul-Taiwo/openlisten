@@ -7,10 +7,16 @@ import { settingsDb } from '../server/settingsDb.ts';
 import type { ConnectionsForm } from '../types.ts';
 
 export async function formConfig(
+  projectId: string,
   form: Pick<ConnectionsForm, 'set' | 'clear'>,
 ): Promise<Config | null> {
-  const db = await settingsDb();
-  const stored = await readSettings(db, serverConfig().ENCRYPTION_KEY);
+  const scope = await settingsDb(projectId);
+  if (scope?.state !== 'ready') return null;
+  const stored = await readSettings(
+    scope.db,
+    serverConfig().ENCRYPTION_KEY,
+    scope.workspaceId,
+  );
   if (stored.status === 'unreadable') return null;
   const values: Record<string, string | undefined> = {
     ...(stored.status === 'ok' ? stored.values : {}),

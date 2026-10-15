@@ -105,6 +105,9 @@ export const ENCRYPTION_TAG_BYTES = 16;
 export const ENCRYPTED_SECRET_VERSION = 'v1';
 export const BOUND_SECRET_VERSION = 'v2';
 export const SETTINGS_SECRET_PURPOSE = 'openlisten:settings';
+export const WORKSPACE_SETTINGS_PURPOSE = 'openlisten:workspace-settings';
+export const ROUTE_SECRET_PURPOSE = 'openlisten:route';
+export const LEGACY_SETTINGS_PROVENANCE = 'instance-settings';
 export const DELIVERY_STATUSES = [
   'pending',
   'sent',
@@ -127,7 +130,17 @@ export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;
 export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
 export const SETTINGS_ROW_ID = 'instance';
-export const SETTINGS_SECRET_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
+export const DEFAULT_WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
+export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
+export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
+export const CLAIM_TOKEN_PURPOSES = ['bootstrap', 'legacy-claim'] as const;
+export const PASSWORD_RESET_PURPOSE = 'password-reset';
+export const ACCOUNT_TOKEN_PURPOSES = [
+  ...CLAIM_TOKEN_PURPOSES,
+  PASSWORD_RESET_PURPOSE,
+] as const;
+export const MCP_SCOPES = ['read', 'triage', 'linear-write'] as const;
+export const LEGACY_SETTINGS_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const SETTINGS_KEYS = [
   'X_BEARER_TOKEN',
   'REDDIT_CLIENT_ID',
@@ -154,7 +167,7 @@ export const SETTINGS_KEYS = [
   'BRIEF_TO',
 ] as const;
 export const UNREADABLE_SETTINGS = 'stored settings could not be decrypted';
-export const SETTINGS_LOCK_KEY = 'settings:instance';
+export const SETTINGS_LOCK_KEY = 'settings:workspace';
 export const SECRET_SETTINGS_KEYS = [
   'X_BEARER_TOKEN',
   'REDDIT_CLIENT_SECRET',

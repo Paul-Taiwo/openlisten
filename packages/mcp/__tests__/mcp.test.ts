@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   loadConfig,
@@ -102,7 +103,11 @@ async function call(name: string, args: Record<string, unknown>) {
 async function project(name = 'Zuripay') {
   const [row] = await db
     .insert(schema.projects)
-    .values({ name, description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name,
+      description: 'payments app',
+    })
     .returning();
   if (!row) throw new Error('no project');
   const mention = async (
@@ -181,9 +186,12 @@ describe('projects', () => {
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()),
     ).toHaveLength(1);
-    await db
-      .insert(schema.projects)
-      .values({ name: 'Unfinished', description: 'draft', draft: true });
+    await db.insert(schema.projects).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Unfinished',
+      description: 'draft',
+      draft: true,
+    });
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()),
     ).toHaveLength(1);
@@ -449,6 +457,32 @@ describe('create_linear_issue_from_mention', () => {
         })
       ).isError,
     ).toBe(true);
+    expect(mockCreateLinearIssue).not.toHaveBeenCalled();
+  });
+
+  it('refuses while any saved route in the workspace cannot be read', async () => {
+    const zuripay = await project();
+    const classified = await zuripay.mention({
+      label: 'bug',
+      parentLabel: 'bug',
+      sentiment: 'negative',
+      relevance: 80,
+    });
+    await addRoute(db, key, {
+      projectId: zuripay.id,
+      match: {},
+      output: linear('team-a'),
+    });
+    await db.insert(schema.routes).values({
+      projectId: zuripay.id,
+      match: {},
+      outputType: 'slack',
+      outputConfig: 'v2.garbage',
+    });
+    const result = await call('create_linear_issue_from_mention', {
+      mention_id: classified,
+    });
+    expect(result.isError).toBe(true);
     expect(mockCreateLinearIssue).not.toHaveBeenCalled();
   });
 });

@@ -7,6 +7,7 @@ import { z } from 'zod';
 
 import { BRIEF_SWITCH } from './constants.ts';
 import { findProjects } from './projects/findProjects.ts';
+import { projectWorkspace } from './projects/projectWorkspace.ts';
 
 const logger = createLogger({ name: 'routes:add' });
 const { values } = parseArgs({
@@ -49,6 +50,12 @@ if (project === undefined || matches.length > 1) {
     { project: values.project, found: matches.length },
     'Name exactly one existing project',
   );
+  await db.$client.end();
+  process.exit(1);
+}
+const workspaceId = await projectWorkspace(db, project.id);
+if (workspaceId === null) {
+  logger.fatal({ projectId: project.id }, 'Project has no workspace');
   await db.$client.end();
   process.exit(1);
 }

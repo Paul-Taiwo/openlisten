@@ -24,12 +24,12 @@ export default async function RouteSettingsPage({
     id: project.id,
     packs: project.packs.map((pack) => pack.id),
   });
-  if (!data.canSave) notFound();
   const saved =
     params.data.route === undefined
       ? null
       : data.routes.find((route) => route.id === params.data.route);
   if (saved === undefined) notFound();
+  if (saved === null ? !data.canSave : !data.canRemove) notFound();
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
@@ -38,6 +38,7 @@ export default async function RouteSettingsPage({
           projectId={project.id}
           saved={saved}
           labels={data.labels}
+          canSave={data.canSave}
         />
       </div>
     </AppShell>

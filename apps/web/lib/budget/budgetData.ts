@@ -20,7 +20,7 @@ export async function budgetData(
   now: Date,
 ): Promise<BudgetData> {
   const db = serverDb();
-  const { config } = await runtimeConfig();
+  const { config } = await runtimeConfig(projectId);
   const [spends, xSources, [caps]] = await Promise.all([
     Promise.all(
       BUDGET_PROVIDERS.map(async (provider) => ({

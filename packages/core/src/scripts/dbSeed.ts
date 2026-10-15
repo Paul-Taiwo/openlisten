@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { budgetMonth } from '../budget/budgetMonth.ts';
-import { MINUTES_PER_DAY } from '../constants.ts';
+import { DEFAULT_WORKSPACE_ID, MINUTES_PER_DAY } from '../constants.ts';
 import { localDate } from '../dates/localDate.ts';
 import { loadConfig } from '../config/loadConfig.ts';
 import { createDb } from '../db/createDb.ts';
@@ -250,6 +250,7 @@ try {
       const [zuripay] = await tx
         .insert(projects)
         .values({
+          workspaceId: DEFAULT_WORKSPACE_ID,
           name: SEED_PROJECT,
           website: 'https://zuripay.example',
           description: 'Payments and settlement APIs for Nigerian businesses.',
@@ -274,6 +275,7 @@ try {
       const [sandbox] = await tx
         .insert(projects)
         .values({
+          workspaceId: DEFAULT_WORKSPACE_ID,
           name: 'Zuripay sandbox',
           description: 'A second invented project for the project switcher.',
           keywords: ['Zuripay sandbox'],

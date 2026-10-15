@@ -18,7 +18,7 @@ export async function alertsJob(
   const { now } = deps;
   const outcome: AlertsOutcome = { sent: 0, failed: 0 };
   const [live] = await db
-    .select({ id: projects.id })
+    .select({ id: projects.id, workspaceId: projects.workspaceId })
     .from(projects)
     .where(and(eq(projects.id, job.projectId), eq(projects.draft, false)));
   if (live === undefined) return outcome;
@@ -71,7 +71,7 @@ export async function alertsJob(
       matchesRoute(route.match, mention),
     );
     if (matching.length === 0) continue;
-    const output = readRouteOutput(route, key, logger);
+    const output = readRouteOutput(route, key, live.workspaceId, logger);
     if (output === null) continue;
     const result = await db.transaction(async (tx) => {
       await lockRoute(tx, route.id);

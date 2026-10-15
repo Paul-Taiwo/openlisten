@@ -1,6 +1,6 @@
 'use server';
 
-import { schema } from '@openlisten/core';
+import { lockSettings, schema } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -8,9 +8,12 @@ import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
+import { currentState } from '../server/currentState.ts';
 import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../types.ts';
+import { recoverable } from './recoverable.ts';
 
 const { routes } = schema;
 
@@ -32,13 +35,21 @@ export async function saveRoutesAction(
           .where(
             and(eq(routes.projectId, id.data), inArray(routes.id, remove)),
           );
+  const scope = await settingsDb(id.data);
+  if (scope === null || !recoverable(scope.state)) return 'failed';
+  const { workspaceId } = scope;
   if (add === null && removable.length === 0) return 'ok';
   const key = serverConfig().ENCRYPTION_KEY;
-  if (key === undefined) return 'no-key';
+  if (add !== null && key === undefined) return 'no-key';
+  if (add !== null && scope.state !== 'ready') return 'failed';
   if (password === null || !(await confirmAdminPassword(password)))
     return 'password';
   return serverDb().transaction(async (tx) => {
-    if ((await lockProject(tx, id.data, true)) === null) return 'finished';
+    await lockSettings(tx, workspaceId);
+    const state = await currentState(tx, workspaceId);
+    if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
+    const project = await lockProject(tx, id.data, true);
+    if (project === null) return 'finished';
     if (removable.length > 0)
       await tx.delete(routes).where(
         and(
@@ -49,7 +60,7 @@ export async function saveRoutesAction(
           ),
         ),
       );
-    if (add !== null)
+    if (add !== null && key !== undefined)
       await addRoute(tx, key, {
         projectId: id.data,
         name: add.name,

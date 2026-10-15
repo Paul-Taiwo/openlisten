@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   encryptSecret,
@@ -101,7 +102,11 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
 async function setup() {
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Zuripay', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   const insert = async (
@@ -129,7 +134,11 @@ async function setup() {
     return row.id;
   };
   const addRoute = (match: RouteMatch, output: OutputConfig) =>
-    addStoredRoute(db, key, { projectId: project.id, match, output });
+    addStoredRoute(db, key, {
+      projectId: project.id,
+      match,
+      output,
+    });
   return { project, insert, addRoute };
 }
 

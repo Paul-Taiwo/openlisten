@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   loadPacks,
   contentHash,
   createDb,
@@ -103,7 +104,11 @@ const labelAll =
 async function setup(provider: LlmProvider, capUsd = '5') {
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Moniepoint', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Moniepoint',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   const insert = async (externalId: string, duplicateOf: string | null) => {

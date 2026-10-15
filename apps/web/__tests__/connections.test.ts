@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
+  LEGACY_SETTINGS_PROVENANCE,
   createDb,
   createRedis,
   encryptSecret,
@@ -31,6 +33,7 @@ import {
   CONNECTION_TESTS_KEY,
   CONNECTION_TESTS_MAX,
 } from '../lib/constants.ts';
+import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
@@ -79,7 +82,7 @@ vi.mock('@openlisten/sources', async (importOriginal) => ({
   checkGitHub: mockCheckGitHub,
 }));
 
-const { projects, settings, sources } = schema;
+const { projects, routes, sources, workspaceSettings, workspaces } = schema;
 const KEY = randomBytes(32).toString('base64');
 const PRODUCT = {
   name: 'Zuripay',
@@ -126,7 +129,7 @@ beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   vi.stubEnv('X_BEARER_TOKEN', '');
   vi.stubEnv('GITHUB_TOKEN', '');
-  await db.delete(settings);
+  await db.delete(workspaceSettings);
   await db.delete(projects);
   await redis.del(CONNECTION_TESTS_KEY);
   mockConfirmAdminPassword.mockReset();
@@ -153,13 +156,14 @@ describe('saveConnectionsAction', () => {
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
-  it('upgrades a legacy row before the first save merges into it', async () => {
+  it('re-binds a copied legacy row before the first save merges into it', async () => {
     globalThis.openlistenClients = undefined;
-    await db.insert(settings).values({
-      id: 'instance',
+    await db.insert(workspaceSettings).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       value: encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh-legacy' }), KEY),
       revision: 3,
       updatedAt: new Date(),
+      legacyContext: LEGACY_SETTINGS_PROVENANCE,
     });
     mockConfirmAdminPassword.mockResolvedValue(true);
     expect(
@@ -172,7 +176,7 @@ describe('saveConnectionsAction', () => {
         }),
       ),
     ).toBe('ok');
-    expect(await readSettings(db, KEY)).toEqual({
+    expect(await readSettings(db, KEY, DEFAULT_WORKSPACE_ID)).toEqual({
       status: 'ok',
       values: { GITHUB_TOKEN: 'gh-legacy', BLUESKY_HANDLE: 'me.bsky.social' },
       revision: 4,
@@ -194,7 +198,7 @@ describe('saveConnectionsAction', () => {
       ),
     ).toBe('password');
     expect(await sourceTypes(draftId)).toEqual([]);
-    expect(await db.select().from(settings)).toEqual([]);
+    expect(await db.select().from(workspaceSettings)).toEqual([]);
   });
 
   it('saves keys after the password and adds their sources, all off', async () => {
@@ -262,7 +266,7 @@ describe('saveConnectionsAction', () => {
         form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
       ),
     ).toBe('failed');
-    expect(await db.select().from(settings)).toEqual([]);
+    expect(await db.select().from(workspaceSettings)).toEqual([]);
   });
 });
 
@@ -334,7 +338,7 @@ describe('connectionsData status', () => {
       { type: 'github', enabled: false },
       { type: 'hn', enabled: false },
     ]);
-    expect(await db.select().from(settings)).toEqual([]);
+    expect(await db.select().from(workspaceSettings)).toEqual([]);
   });
 
   it('reports a bad .env value even without an encryption key', async () => {
@@ -367,7 +371,7 @@ describe('connectionsData status', () => {
       { type: 'github', enabled: false },
       { type: 'lobsters', enabled: false },
     ]);
-    await db.delete(settings);
+    await db.delete(workspaceSettings);
     vi.stubEnv('ENCRYPTION_KEY', '');
     expect(
       await saveConnectionsAction(
@@ -407,28 +411,32 @@ describe('resetSettingsAction', () => {
       draftId,
       form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
     );
-    expect(await resetSettingsAction('right')).toBe('not-needed');
+    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
     vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
     expect((await connectionsData(draftId)).status).toBe('unreadable');
     mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(await resetSettingsAction('wrong')).toBe('password');
+    expect(await resetSettingsAction(draftId, 'wrong')).toBe('password');
     mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await resetSettingsAction('right')).toBe('ok');
+    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
     expect((await connectionsData(draftId)).status).toBe('ok');
   });
 });
 
 describe('resetSettingsAction when saved values fail validation', () => {
   it('offers and performs the clear for a saved value that is no longer valid', async () => {
-    await db.insert(settings).values({
-      id: 'instance',
-      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY),
+    await db.insert(workspaceSettings).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      value: sealSettings(
+        { OLLAMA_BASE_URL: 'file:///etc/passwd' },
+        KEY,
+        DEFAULT_WORKSPACE_ID,
+      ),
       revision: 4,
       updatedAt: new Date(),
     });
     expect((await connectionsData(draftId)).status).toBe('unreadable');
     mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await resetSettingsAction('right')).toBe('ok');
+    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
     expect((await connectionsData(draftId)).status).toBe('ok');
   });
 });
@@ -438,6 +446,7 @@ describe('testConnectionAction', () => {
     mockCheckGitHub.mockResolvedValue('ok');
     expect(
       await testConnectionAction(
+        draftId,
         'github',
         {
           set: { GITHUB_TOKEN: 'unsaved' },
@@ -450,13 +459,23 @@ describe('testConnectionAction', () => {
       GITHUB_TOKEN: 'unsaved',
     });
     for (let index = 1; index < CONNECTION_TESTS_MAX; index += 1)
-      await testConnectionAction('github', { set: {}, clear: [] }, null);
+      await testConnectionAction(
+        draftId,
+        'github',
+        { set: {}, clear: [] },
+        null,
+      );
     expect(
-      await testConnectionAction('github', { set: {}, clear: [] }, null),
+      await testConnectionAction(
+        draftId,
+        'github',
+        { set: {}, clear: [] },
+        null,
+      ),
     ).toBe('busy');
-    expect(await testConnectionAction('x', { set: {}, clear: [] }, null)).toBe(
-      'invalid',
-    );
+    expect(
+      await testConnectionAction(draftId, 'x', { set: {}, clear: [] }, null),
+    ).toBe('invalid');
   });
 });
 
@@ -470,14 +489,18 @@ describe('testConnectionAction for Ollama', () => {
       },
       clear: [],
     };
-    expect(await testConnectionAction('ai', form, 42)).toBe('invalid');
+    expect(await testConnectionAction(draftId, 'ai', form, 42)).toBe('invalid');
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(await testConnectionAction('ai', form, null)).toBe('password');
-    expect(await testConnectionAction('ai', form, 'wrong')).toBe('password');
+    expect(await testConnectionAction(draftId, 'ai', form, null)).toBe(
+      'password',
+    );
+    expect(await testConnectionAction(draftId, 'ai', form, 'wrong')).toBe(
+      'password',
+    );
     expect(mockCheckLlm).not.toHaveBeenCalled();
     mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await testConnectionAction('ai', form, 'right')).toBe('ok');
+    expect(await testConnectionAction(draftId, 'ai', form, 'right')).toBe('ok');
   });
 });
 
@@ -524,5 +547,194 @@ describe('startListeningAction', () => {
       { type: 'hn', enabled: true },
       { type: 'x', enabled: false },
     ]);
+  });
+});
+
+describe('workspace state and recovery', () => {
+  const OTHER_KEY = randomBytes(32).toString('base64');
+  const slack = JSON.stringify({
+    kind: 'slack',
+    webhookUrl: 'https://hooks.slack.com/services/fake',
+  });
+
+  async function unreadableRoute() {
+    const [route] = await db
+      .insert(routes)
+      .values({
+        projectId: draftId,
+        match: {},
+        outputType: 'slack',
+        outputConfig: encryptSecret(slack, OTHER_KEY),
+      })
+      .returning({ id: routes.id });
+    if (route === undefined) throw new Error('no route');
+    globalThis.openlistenClients = undefined;
+    return route.id;
+  }
+
+  async function routeIds() {
+    const rows = await db
+      .select({ id: routes.id })
+      .from(routes)
+      .where(eq(routes.projectId, draftId));
+    return rows.map((row) => row.id);
+  }
+
+  async function storeSettings(value: string) {
+    await db.insert(workspaceSettings).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      value,
+      revision: 1,
+      updatedAt: new Date(),
+    });
+  }
+
+  it('holds healthy settings with an unreadable route: no network, no writes, then Remove recovers it', async () => {
+    vi.stubEnv('GITHUB_TOKEN', 'env-token');
+    await storeSettings(
+      sealSettings(
+        { BLUESKY_HANDLE: 'me.bsky.social' },
+        KEY,
+        DEFAULT_WORKSPACE_ID,
+      ),
+    );
+    const routeId = await unreadableRoute();
+    const data = await connectionsData(draftId);
+    expect(data).toMatchObject({ status: 'routes-unreadable', stored: [] });
+    expect(data.routeRepairs.map((repair) => repair.name)).toEqual([
+      PRODUCT.name,
+    ]);
+    expect(data.routeRepairs[0]?.url).toContain('step=routes');
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await testConnectionAction(
+        draftId,
+        'github',
+        { set: {}, clear: [] },
+        null,
+      ),
+    ).toBe('invalid');
+    expect(mockCheckGitHub).not.toHaveBeenCalled();
+    const before = await db.select().from(workspaceSettings);
+    expect(
+      await saveConnectionsAction(
+        draftId,
+        form({ revision: 1, set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
+      ),
+    ).toBe('unreadable');
+    expect(await saveConnectionsAction(draftId, form({ revision: 1 }))).toBe(
+      'unreadable',
+    );
+    expect(await db.select().from(workspaceSettings)).toEqual(before);
+    expect(await sourceTypes(draftId)).toEqual([]);
+    expect(await startListeningAction(draftId, false)).toBe('failed');
+    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
+    expect(await db.select().from(workspaceSettings)).toEqual(before);
+    expect(
+      await saveRoutesAction(draftId, {
+        add: null,
+        remove: [routeId],
+        password: 'right',
+      }),
+    ).toBe('ok');
+    expect(await routeIds()).toEqual([]);
+    expect((await connectionsData(draftId)).status).toBe('ok');
+  });
+
+  it('removes an unreadable route with the password and no encryption key', async () => {
+    const routeId = await unreadableRoute();
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect((await connectionsData(draftId)).status).toBe('locked');
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await saveRoutesAction(draftId, {
+        add: null,
+        remove: [routeId],
+        password: 'wrong',
+      }),
+    ).toBe('password');
+    expect(await routeIds()).toEqual([routeId]);
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(
+      await saveRoutesAction(draftId, {
+        add: null,
+        remove: [routeId],
+        password: 'right',
+      }),
+    ).toBe('ok');
+    expect(await routeIds()).toEqual([]);
+  });
+
+  it('never lends .env credentials to a keyless workspace that has saved routes', async () => {
+    await unreadableRoute();
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    vi.stubEnv('GITHUB_TOKEN', 'env-token');
+    expect((await connectionsData(draftId)).status).toBe('locked');
+    expect(await saveConnectionsAction(draftId, form())).toBe('ok');
+    expect(await sourceTypes(draftId)).toEqual([
+      { type: 'hn', enabled: false },
+    ]);
+    expect(
+      await testConnectionAction(
+        draftId,
+        'github',
+        { set: {}, clear: [] },
+        null,
+      ),
+    ).toBe('invalid');
+    expect(mockCheckGitHub).not.toHaveBeenCalled();
+    expect(await startListeningAction(draftId, false)).toBe('failed');
+  });
+
+  it('recovers damaged settings and a damaged route in two explicit steps', async () => {
+    await storeSettings(
+      sealSettings(
+        { BLUESKY_HANDLE: 'me.bsky.social' },
+        OTHER_KEY,
+        DEFAULT_WORKSPACE_ID,
+      ),
+    );
+    const routeId = await unreadableRoute();
+    expect((await connectionsData(draftId)).status).toBe('unreadable');
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
+    expect((await connectionsData(draftId)).status).toBe('routes-unreadable');
+    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
+    expect(
+      await saveRoutesAction(draftId, {
+        add: null,
+        remove: [routeId],
+        password: 'right',
+      }),
+    ).toBe('ok');
+    expect((await connectionsData(draftId)).status).toBe('ok');
+  });
+
+  it('refuses everything, recovery included, while the workspace is suspended', async () => {
+    const routeId = await unreadableRoute();
+    await db
+      .update(workspaces)
+      .set({ status: 'suspended' })
+      .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
+    try {
+      mockConfirmAdminPassword.mockResolvedValue(true);
+      expect((await connectionsData(draftId)).status).toBe('suspended');
+      expect(await saveConnectionsAction(draftId, form())).toBe('unreadable');
+      expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
+      expect(
+        await saveRoutesAction(draftId, {
+          add: null,
+          remove: [routeId],
+          password: 'right',
+        }),
+      ).toBe('failed');
+      expect(await routeIds()).toEqual([routeId]);
+      expect(await startListeningAction(draftId, false)).toBe('failed');
+    } finally {
+      await db
+        .update(workspaces)
+        .set({ status: 'active' })
+        .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
+    }
   });
 });

@@ -26,7 +26,7 @@ export async function saveProjectAction(
   const parsed = projectChangeSchema.safeParse(change);
   if (!id.success || !parsed.success) return 'invalid';
   const installed = await serverPacks();
-  const effective = await runtimeConfig();
+  const effective = await runtimeConfig(projectId);
   return serverDb().transaction(async (tx) => {
     const project = await lockProject(tx, id.data, false);
     if (project === null) return 'invalid';

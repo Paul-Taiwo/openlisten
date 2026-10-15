@@ -3,7 +3,13 @@ import { fileURLToPath } from 'node:url';
 
 import { randomBytes } from 'node:crypto';
 
-import { createDb, loadConfig, schema, writeSettings } from '@openlisten/core';
+import {
+  DEFAULT_WORKSPACE_ID,
+  createDb,
+  loadConfig,
+  schema,
+  writeSettings,
+} from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { describe, expect, it } from 'vitest';
 
@@ -85,6 +91,7 @@ describe('worker startup', () => {
         await writeSettings(
           db,
           { ...process.env, ...env },
+          DEFAULT_WORKSPACE_ID,
           { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
           new Date(),
           allow,
@@ -94,8 +101,8 @@ describe('worker startup', () => {
         .poll(output, { timeout: 15_000 })
         .toContain('Settings applied; classification on');
       await db
-        .update(schema.settings)
-        .set({ value: 'v1.broken.value.here', revision: 2 });
+        .update(schema.workspaceSettings)
+        .set({ value: 'v2.broken.value.here', revision: 2 });
       await expect
         .poll(output, { timeout: 15_000 })
         .toContain('Stored settings cannot be read');

@@ -1,8 +1,10 @@
 import type { ConnectionsData } from '../../lib/types.ts';
+import { RouteRepairLinks } from './RouteRepairLinks.tsx';
 import { SettingsRecovery } from './SettingsRecovery.tsx';
 
 export function ConnectionsNotices({ data }: { data: ConnectionsData }) {
-  if (data.status === 'unreadable') return <SettingsRecovery />;
+  if (data.status === 'unreadable')
+    return <SettingsRecovery projectId={data.projectId} />;
   if (data.status === 'locked')
     return (
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
@@ -23,6 +25,27 @@ export function ConnectionsNotices({ data }: { data: ConnectionsData }) {
           Check {data.problems.join(', ')} in .env and restart, or save a
           working value here. Polling, classification and alerts are paused
           until then.
+        </p>
+      </div>
+    );
+  if (data.status === 'routes-unreadable')
+    return (
+      <div role="status" className="mb-5 rounded-md bg-fill p-4">
+        <b className="font-medium">A saved route can’t be read</b>
+        <p className="mt-1 text-muted-foreground">
+          Remove it in the routes of the project it belongs to. Polling,
+          classification and alerts are paused until then.
+        </p>
+        <RouteRepairLinks repairs={data.routeRepairs} />
+      </div>
+    );
+  if (data.status === 'suspended')
+    return (
+      <div role="status" className="mb-5 rounded-md bg-fill p-4">
+        <b className="font-medium">This workspace is suspended</b>
+        <p className="mt-1 text-muted-foreground">
+          Polling, classification and alerts are stopped. Ask whoever runs this
+          Openlisten instance to resume it.
         </p>
       </div>
     );

@@ -26,6 +26,7 @@ import { RouteFields } from './RouteFields.tsx';
 import { SetupCard } from './SetupCard.tsx';
 import { SetupField } from './SetupField.tsx';
 import { WizardFooter } from './WizardFooter.tsx';
+import { RoutesNotice } from './RoutesNotice.tsx';
 
 export function RoutesStep({
   draftId,
@@ -93,15 +94,7 @@ export function RoutesStep({
         title="Send useful mentions where you work"
         lead="Add an output now or use the feed alone. Each route can receive the daily brief; Linear creates mention issues."
       >
-        {data.canSave ? null : (
-          <div role="status" className="mb-5 rounded-md bg-fill p-4">
-            <b className="font-medium">Routes can’t be saved here yet</b>
-            <p className="mt-1 text-muted-foreground">
-              Set ENCRYPTION_KEY in .env and restart. You can continue without a
-              route and use the feed alone.
-            </p>
-          </div>
-        )}
+        <RoutesNotice blocked={data.blocked} repairs={data.routeRepairs} />
         {data.routes.length === 0 ? null : (
           <ul className="mb-6 grid gap-2">
             {data.routes.map((saved) => {
@@ -122,7 +115,7 @@ export function RoutesStep({
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={!data.canSave}
+                    disabled={!data.canRemove}
                     onClick={() => {
                       setRemoved((current) =>
                         removing
@@ -145,6 +138,7 @@ export function RoutesStep({
           onChange={update}
           labels={data.labels}
           disabled={!data.canSave}
+          projectId={draftId}
           password={password}
           savedDestination={false}
         />

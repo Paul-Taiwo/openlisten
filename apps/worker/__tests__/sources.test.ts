@@ -28,6 +28,7 @@ const source: Source = {
 };
 const project: Project = {
   id: 'p',
+  workspaceId: 'w',
   name: 'p',
   website: null,
   description: 'd',

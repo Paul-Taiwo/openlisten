@@ -1,4 +1,10 @@
-import { createDb, loadPacks, runMigrations, schema } from '@openlisten/core';
+import {
+  DEFAULT_WORKSPACE_ID,
+  createDb,
+  loadPacks,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -46,7 +52,12 @@ let foreignId: string;
 async function insertProject(name: string): Promise<string> {
   const [row] = await db
     .insert(projects)
-    .values({ name, description: name, packs: ['ng'] })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name,
+      description: name,
+      packs: ['ng'],
+    })
     .returning({ id: projects.id });
   if (row === undefined) throw new Error('project insert returned no row');
   return row.id;

@@ -127,6 +127,27 @@
       "when": 1792062750024,
       "tag": "0017_wise_emma_frost",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1792072207014,
+      "tag": "0018_rare_golden_guardian",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792072312977,
+      "tag": "0019_tenancy_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792072321995,
+      "tag": "0020_confused_justice",
+      "breakpoints": true
     }
   ]
 }

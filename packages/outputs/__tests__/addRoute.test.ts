@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
-  decryptSecret,
+  createLogger,
+  decryptBound,
+  routeContext,
   runMigrations,
   schema,
   type Db,
@@ -12,8 +15,11 @@ import { createTestDatabase } from '@openlisten/core/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { addRoute } from '../src/routes/addRoute.ts';
+import { readRouteOutput } from '../src/routes/readRouteOutput.ts';
 
 const key = randomBytes(32).toString('base64');
+const OTHER_WORKSPACE = '00000000-0000-4000-8000-0000000000aa';
+const logger = createLogger({ name: 'test', level: 'silent' });
 const slack = {
   kind: 'slack',
   webhookUrl: 'https://hooks.slack.com/services/fake-route-secret',
@@ -28,7 +34,11 @@ beforeAll(async () => {
   db = createDb(testDb.url);
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Zuripay', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   projectId = project.id;
@@ -49,12 +59,23 @@ describe('addRoute', () => {
     const route = (await db.select().from(schema.routes)).find(
       (row) => row.id === id,
     );
+    if (route === undefined) throw new Error('no route');
     expect(route).toMatchObject({
       outputType: 'slack',
       match: { label: 'lead', minRelevance: 70 },
     });
-    expect(route?.outputConfig).not.toContain('fake-route-secret');
-    expect(JSON.parse(decryptSecret(route?.outputConfig ?? '', key))).toEqual(
+    expect(route.outputConfig).not.toContain('fake-route-secret');
+    expect(
+      JSON.parse(
+        decryptBound(
+          route.outputConfig,
+          key,
+          routeContext(DEFAULT_WORKSPACE_ID, id),
+        ),
+      ),
+    ).toEqual(slack);
+    expect(readRouteOutput(route, key, OTHER_WORKSPACE, logger)).toBeNull();
+    expect(readRouteOutput(route, key, DEFAULT_WORKSPACE_ID, logger)).toEqual(
       slack,
     );
   });

@@ -17,6 +17,7 @@ const { routes } = schema;
 export async function planRouteUpdate(
   db: Db | DbTransaction,
   key: string,
+  workspaceId: string,
   projectId: string,
   change: Extract<RouteChangeFields, { op: 'update' }>,
 ): Promise<RoutePlan> {
@@ -25,7 +26,7 @@ export async function planRouteUpdate(
     .from(routes)
     .where(and(eq(routes.id, change.id), eq(routes.projectId, projectId)));
   if (row === undefined) return { status: 'missing' };
-  const saved = readRouteOutput(row, key, serverLogger());
+  const saved = readRouteOutput(row, key, workspaceId, serverLogger());
   const replacement = outputConfigSchema.safeParse(change.output);
   const output =
     saved !== null

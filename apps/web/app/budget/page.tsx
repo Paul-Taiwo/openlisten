@@ -39,12 +39,16 @@ export default async function BudgetPage({
   const { current } = choice;
   const data = current === null ? null : await budgetData(current.id, now);
   const draftId = await firstDraftId();
-  const db = await settingsDb();
-  const health = await classifySettings(db, process.env);
+  const healthProject = current?.id ?? draftId;
+  const scope = healthProject === null ? null : await settingsDb(healthProject);
+  const health =
+    scope === null
+      ? null
+      : await classifySettings(scope.db, process.env, scope.workspaceId);
   const paused =
-    health.status === 'damaged' ||
-    health.status === 'locked' ||
-    health.status === 'env-invalid';
+    health?.status === 'damaged' ||
+    health?.status === 'locked' ||
+    health?.status === 'env-invalid';
   const draftCards =
     draftId === null
       ? []

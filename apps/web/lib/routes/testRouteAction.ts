@@ -16,20 +16,24 @@ import {
   TEST_MESSAGE_URL,
   TEST_PROJECT_NAME,
 } from '../constants.ts';
-import { optionalPasswordSchema } from '../schemas.ts';
+import { optionalPasswordSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { reserveRateLimit } from '../server/reserveRateLimit.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../types.ts';
 import { fixedVendorDestination } from './fixedVendorDestination.ts';
 
 export async function testRouteAction(
+  projectId: string,
   output: unknown,
   password: unknown,
 ): Promise<RouteTestOutcome> {
   await requireSession();
+  const id = projectIdSchema.safeParse(projectId);
   const parsed = outputConfigSchema.safeParse(output);
   const typed = optionalPasswordSchema.safeParse(password);
-  if (!parsed.success || !typed.success) return 'invalid';
+  if (!id.success || !parsed.success || !typed.success) return 'invalid';
+  if ((await settingsDb(id.data))?.state !== 'ready') return 'unavailable';
   if (
     !fixedVendorDestination(parsed.data) &&
     (typed.data === null || !(await confirmAdminPassword(typed.data)))

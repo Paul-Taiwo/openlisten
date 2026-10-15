@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDb } from '../src/db/createDb.ts';
@@ -24,7 +25,7 @@ afterAll(async () => {
 async function project(name: string): Promise<string> {
   const [row] = await db
     .insert(projects)
-    .values({ name, description: name })
+    .values({ workspaceId: DEFAULT_WORKSPACE_ID, name, description: name })
     .returning({ id: projects.id });
   if (row === undefined) throw new Error('project insert returned no row');
   return row.id;

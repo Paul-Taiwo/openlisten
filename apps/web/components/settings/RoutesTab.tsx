@@ -5,6 +5,7 @@ import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { RoutesData } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
+import { RoutesNotice } from '../setup/RoutesNotice.tsx';
 
 export function RoutesTab({
   projectId,
@@ -20,14 +21,7 @@ export function RoutesTab({
         Send mentions by label, relevance and source. Daily briefs are
         selectable per route.
       </p>
-      {data.canSave ? null : (
-        <div role="status" className="mb-5 rounded-md bg-fill p-4">
-          <b className="font-medium">Routes can’t be saved here yet</b>
-          <p className="mt-1 text-muted-foreground">
-            Set ENCRYPTION_KEY in .env and restart.
-          </p>
-        </div>
-      )}
+      <RoutesNotice blocked={data.blocked} repairs={data.routeRepairs} />
       {data.routes.length === 0 ? (
         <p className="text-muted-foreground">
           No routes yet. Mentions stay in the feed.
@@ -47,14 +41,14 @@ export function RoutesTab({
                     {summary.detail}
                   </p>
                 </div>
-                {data.canSave ? (
+                {data.canRemove ? (
                   <Button
                     asChild
                     variant="outline"
                     className="h-8 px-2.5 font-semibold max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
                   >
                     <Link href={settingsUrl(projectId, 'route', route.id)}>
-                      Edit
+                      {data.canSave ? 'Edit' : 'Remove'}
                     </Link>
                   </Button>
                 ) : null}

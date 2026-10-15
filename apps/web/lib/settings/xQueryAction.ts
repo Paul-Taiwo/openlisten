@@ -29,7 +29,7 @@ export async function xQueryAction(
     .where(and(eq(projects.id, id.data), eq(projects.draft, false)));
   if (project === undefined || !(await xPolling(serverDb(), project.id)))
     return { status: 'off' };
-  const effective = await runtimeConfig();
+  const effective = await runtimeConfig(projectId);
   if (effective.status === 'unreadable') return { status: 'off' };
   const proposed = proposedProject(project, parsed.data);
   return xQuery(

@@ -26,10 +26,12 @@ export function RouteSettings({
   projectId,
   saved,
   labels,
+  canSave,
 }: {
   projectId: string;
   saved: SavedRoute | null;
   labels: LabelOption[];
+  canSave: boolean;
 }) {
   const router = useRouter();
   const [route, setRoute] = useState(
@@ -62,6 +64,7 @@ export function RouteSettings({
       lead="Send useful mentions where you work. Each route can receive the daily brief; Linear creates mention issues."
       problem={problem === null ? null : ROUTE_EDIT_PROBLEMS[problem]}
       pending={pending}
+      saveDisabled={!canSave}
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
@@ -103,7 +106,8 @@ export function RouteSettings({
           setProblem(null);
         }}
         labels={labels}
-        disabled={false}
+        disabled={!canSave}
+        projectId={projectId}
         password={password}
         savedDestination={saved !== null && !kindChanged}
       />

@@ -22,7 +22,7 @@ export async function liveSourcesData(
   const [connections, rows, effective] = await Promise.all([
     connectionsData(project.id),
     serverDb().select().from(sources).where(eq(sources.projectId, project.id)),
-    runtimeConfig(),
+    runtimeConfig(project.id),
   ]);
   const credentialed = new Set(
     effective.status === 'unreadable'

@@ -1,8 +1,8 @@
 import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { SETTINGS_KEYS, SETTINGS_ROW_ID } from '../constants.ts';
-import { settings } from '../db/schema.ts';
+import { SETTINGS_KEYS } from '../constants.ts';
+import { workspaceSettings } from '../db/schema.ts';
 import { configSchema } from '../schemas.ts';
 import type {
   Db,
@@ -20,6 +20,7 @@ import { stopXSources } from './stopXSources.ts';
 export async function writeSettings(
   db: Db,
   env: NodeJS.ProcessEnv,
+  workspaceId: string,
   change: SettingsChange,
   now: Date,
   steps: SettingsWriteSteps,
@@ -27,15 +28,20 @@ export async function writeSettings(
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   if (key === undefined) return 'no-key';
   return db.transaction(async (tx) => {
-    await lockSettings(tx);
+    await lockSettings(tx, workspaceId);
     const [row] = await tx
       .select()
-      .from(settings)
-      .where(eq(settings.id, SETTINGS_ROW_ID))
+      .from(workspaceSettings)
+      .where(eq(workspaceSettings.workspaceId, workspaceId))
       .for('update');
     const revision = row?.revision ?? 0;
     if (revision !== change.revision) return 'conflict';
-    const current = row === undefined ? {} : openSettings(row.value, key);
+    const current =
+      row === undefined
+        ? {}
+        : row.legacyContext === null
+          ? openSettings(row.value, key, workspaceId)
+          : null;
     if (current === null) return 'unreadable';
     const requested =
       Object.keys(change.set).length > 0 || change.clear.length > 0;
@@ -57,19 +63,19 @@ export async function writeSettings(
       change.clear.includes('X_BEARER_TOKEN') ||
       config.data.X_BEARER_TOKEN === undefined
     )
-      await stopXSources(tx);
+      await stopXSources(tx, workspaceId);
     if (!changed) return 'ok';
-    const value = sealSettings(merged, key);
+    const value = sealSettings(merged, key, workspaceId);
     await tx
-      .insert(settings)
+      .insert(workspaceSettings)
       .values({
-        id: SETTINGS_ROW_ID,
+        workspaceId,
         value,
         revision: revision + 1,
         updatedAt: now,
       })
       .onConflictDoUpdate({
-        target: settings.id,
+        target: workspaceSettings.workspaceId,
         set: { value, revision: revision + 1, updatedAt: now },
       });
     return 'ok';

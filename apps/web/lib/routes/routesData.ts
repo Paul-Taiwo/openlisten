@@ -6,14 +6,18 @@ import { eq } from 'drizzle-orm';
 import { labelOptions } from '../feed/labelOptions.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
+import { settingsDb } from '../server/settingsDb.ts';
 import type { RoutesData, SetupDraft } from '../types.ts';
+import { routeRepairs } from './routeRepairs.ts';
+import { routesBlocked } from './routesBlocked.ts';
 
 const { routes } = schema;
 
 export async function routesData(
   draft: Pick<SetupDraft, 'id' | 'packs'>,
 ): Promise<RoutesData> {
-  const [rows, labels] = await Promise.all([
+  const [scope, rows, labels] = await Promise.all([
+    settingsDb(draft.id),
     serverDb()
       .select({
         id: routes.id,
@@ -26,8 +30,15 @@ export async function routesData(
       .where(eq(routes.projectId, draft.id)),
     labelOptions(draft.packs),
   ]);
+  const blocked = routesBlocked(
+    scope?.state ?? 'missing',
+    serverConfig().ENCRYPTION_KEY !== undefined,
+  );
   return {
-    canSave: serverConfig().ENCRYPTION_KEY !== undefined,
+    canSave: blocked === null,
+    canRemove: blocked !== 'suspended',
+    blocked,
+    routeRepairs: scope === null ? [] : await routeRepairs(scope),
     labels,
     routes: rows.map((row) => ({
       id: row.id,

@@ -1,5 +1,5 @@
-import { schema } from '@openlisten/core';
-import { readRouteOutput } from '@openlisten/outputs';
+import { schema, workspaceState } from '@openlisten/core';
+import { readRouteOutput, validRouteOutput } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
 import type {
@@ -44,6 +44,14 @@ export async function createLinearIssueFromMention(
       'Set ENCRYPTION_KEY so the Linear route can be read',
     );
   }
+  if (
+    (await workspaceState(db, key, project.workspaceId, validRouteOutput)) !==
+    'ready'
+  ) {
+    throw new McpToolError(
+      'This workspace’s saved routes can’t be used yet. Open Openlisten to check them.',
+    );
+  }
   const linearRoutes = await db
     .select()
     .from(routes)
@@ -51,7 +59,12 @@ export async function createLinearIssueFromMention(
       and(eq(routes.projectId, project.id), eq(routes.outputType, 'linear')),
     );
   const outputs = linearRoutes.flatMap((route) => {
-    const output = readRouteOutput(route, key, deps.logger);
+    const output = readRouteOutput(
+      route,
+      key,
+      project.workspaceId,
+      deps.logger,
+    );
     if (output === null) return [];
     return output.kind === 'linear' ? [output] : [];
   });

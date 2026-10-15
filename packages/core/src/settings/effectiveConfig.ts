@@ -7,9 +7,10 @@ import { readSettings } from './readSettings.ts';
 export async function effectiveConfig(
   db: Db | DbTransaction,
   env: NodeJS.ProcessEnv,
+  workspaceId: string,
 ): Promise<EffectiveConfig> {
   const base = loadBootstrapConfig(env);
-  const stored = await readSettings(db, base.ENCRYPTION_KEY);
+  const stored = await readSettings(db, base.ENCRYPTION_KEY, workspaceId);
   const { revision } = stored;
   if (stored.status === 'unreadable')
     return {

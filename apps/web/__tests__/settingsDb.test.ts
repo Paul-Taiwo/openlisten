@@ -1,6 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
+  LEGACY_SETTINGS_PROVENANCE,
   createDb,
   encryptSecret,
   loadBootstrapConfig,
@@ -8,6 +10,7 @@ import {
   schema,
 } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
+import { eq } from 'drizzle-orm';
 import {
   afterAll,
   beforeAll,
@@ -29,14 +32,26 @@ vi.mock('../lib/server/serverConfig.ts', () => ({
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 
 const KEY = randomBytes(32).toString('base64');
-const { settings } = schema;
+const { projects, routes, workspaceSettings } = schema;
 
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
+let projectId: string;
+let routeId: string;
 
 async function storedValue() {
-  const [row] = await db.select({ value: settings.value }).from(settings);
+  const [row] = await db
+    .select({ value: workspaceSettings.value })
+    .from(workspaceSettings);
   return row?.value;
+}
+
+async function routeConfig() {
+  const [row] = await db
+    .select({ outputConfig: routes.outputConfig })
+    .from(routes)
+    .where(eq(routes.id, routeId));
+  return row?.outputConfig;
 }
 
 beforeAll(async () => {
@@ -50,13 +65,42 @@ beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   vi.stubEnv('LOG_LEVEL', 'silent');
   globalThis.openlistenClients = undefined;
-  await db.delete(settings);
-  await db.insert(settings).values({
-    id: 'instance',
+  await db.delete(workspaceSettings);
+  await db.delete(projects);
+  await db.insert(workspaceSettings).values({
+    workspaceId: DEFAULT_WORKSPACE_ID,
     value: encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh-legacy' }), KEY),
     revision: 2,
     updatedAt: new Date('2026-09-01T08:00:00Z'),
+    legacyContext: LEGACY_SETTINGS_PROVENANCE,
   });
+  const [project] = await db
+    .insert(projects)
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'Payments',
+    })
+    .returning({ id: projects.id });
+  if (project === undefined) throw new Error('no project');
+  projectId = project.id;
+  const [route] = await db
+    .insert(routes)
+    .values({
+      projectId,
+      match: {},
+      outputType: 'slack',
+      outputConfig: encryptSecret(
+        JSON.stringify({
+          kind: 'slack',
+          webhookUrl: 'https://hooks.slack.com/services/fake',
+        }),
+        KEY,
+      ),
+    })
+    .returning({ id: routes.id });
+  if (route === undefined) throw new Error('no route');
+  routeId = route.id;
 });
 
 afterAll(async () => {
@@ -66,21 +110,29 @@ afterAll(async () => {
 });
 
 describe('settings access on a web-first start', () => {
-  it('upgrades a legacy row before the first read uses it', async () => {
+  it('re-binds the project’s workspace before the first read uses it', async () => {
     const [first, second] = await Promise.all([
-      runtimeConfig(),
-      runtimeConfig(),
+      runtimeConfig(projectId),
+      runtimeConfig(projectId),
     ]);
     expect(first.status).toBe('ok');
     expect(first.config.GITHUB_TOKEN).toBe('gh-legacy');
     expect(second.config.GITHUB_TOKEN).toBe('gh-legacy');
     expect((await storedValue())?.startsWith('v2.')).toBe(true);
+    expect((await routeConfig())?.startsWith('v2.')).toBe(true);
   });
 
-  it('leaves the row alone and unreadable without a key', async () => {
+  it('leaves the rows alone and unreadable without a key', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
     const before = await storedValue();
-    expect((await runtimeConfig()).status).toBe('unreadable');
+    const route = await routeConfig();
+    expect((await runtimeConfig(projectId)).status).toBe('unreadable');
     expect(await storedValue()).toBe(before);
+    expect(await routeConfig()).toBe(route);
+  });
+
+  it('reads nothing for an unknown project', async () => {
+    expect((await runtimeConfig(randomUUID())).status).toBe('unreadable');
+    expect((await runtimeConfig('not-an-id')).status).toBe('unreadable');
   });
 });

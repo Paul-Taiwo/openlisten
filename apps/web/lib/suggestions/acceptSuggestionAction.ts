@@ -32,7 +32,7 @@ export async function acceptSuggestionAction(
   const suggestion = suggestionIdSchema.safeParse(suggestionId);
   if (!project.success || !suggestion.success) return 'invalid';
   const installed = await serverPacks();
-  const effective = await runtimeConfig();
+  const effective = await runtimeConfig(projectId);
   return serverDb().transaction(async (tx) => {
     const locked = await lockProject(tx, project.data, false);
     if (locked === null) return 'invalid';

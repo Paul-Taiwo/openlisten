@@ -3,8 +3,21 @@ import { and, asc, eq, inArray } from 'drizzle-orm';
 import { projects, sources } from '../db/schema.ts';
 import type { DbTransaction } from '../types.ts';
 
-export async function stopXSources(tx: DbTransaction): Promise<void> {
-  const running = and(eq(sources.type, 'x'), eq(sources.enabled, true));
+export async function stopXSources(
+  tx: DbTransaction,
+  workspaceId: string,
+): Promise<void> {
+  const running = and(
+    eq(sources.type, 'x'),
+    eq(sources.enabled, true),
+    inArray(
+      sources.projectId,
+      tx
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.workspaceId, workspaceId)),
+    ),
+  );
   const owners = await tx
     .selectDistinct({ id: sources.projectId })
     .from(sources)

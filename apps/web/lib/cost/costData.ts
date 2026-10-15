@@ -12,7 +12,7 @@ import type { CostData } from '../types.ts';
 const { projects, sources } = schema;
 
 export async function costData(projectId: string): Promise<CostData> {
-  const { config } = await runtimeConfig();
+  const { config } = await runtimeConfig(projectId);
   const db = serverDb();
   const [xCapUsd, llmBudgetUsd, [xSource], [caps]] = await Promise.all([
     projectCap(db, projectId, 'x', envCap('x', config)),

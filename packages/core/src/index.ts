@@ -36,6 +36,9 @@ export {
   SUGGEST_INTERVAL_DAYS,
   REDDIT_MAX_PAGE_SIZE,
   RELEVANCE_MAX,
+  DEFAULT_WORKSPACE_ID,
+  UNREADABLE_SETTINGS,
+  LEGACY_SETTINGS_PROVENANCE,
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   SENTIMENTS,
@@ -64,7 +67,14 @@ export { readSettings } from './settings/readSettings.ts';
 export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
-export { upgradeSettings } from './settings/upgradeSettings.ts';
+export { rebindWorkspace } from './settings/rebindWorkspace.ts';
+export { unreadableRoutes } from './settings/unreadableRoutes.ts';
+export { workspaceState } from './settings/workspaceState.ts';
+export { soleWorkspace } from './workspaces/soleWorkspace.ts';
+export { workspaceSettingsContext } from './crypto/workspaceSettingsContext.ts';
+export { routeContext } from './crypto/routeContext.ts';
+export { encryptBound } from './crypto/encryptBound.ts';
+export { decryptBound } from './crypto/decryptBound.ts';
 export { writeSettings } from './settings/writeSettings.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
@@ -116,7 +126,10 @@ export type {
   SettingsWriteSteps,
   SettingsChange,
   SettingsKey,
-  SettingsUpgrade,
+  RouteValidator,
+  UnreadableRoute,
+  WorkspaceState,
+  WorkspaceRebind,
   SettingsValues,
   SettingsWriteOutcome,
   StoredSettings,

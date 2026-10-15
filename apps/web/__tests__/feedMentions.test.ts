@@ -1,4 +1,9 @@
-import { createDb, runMigrations, schema } from '@openlisten/core';
+import {
+  DEFAULT_WORKSPACE_ID,
+  createDb,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -57,7 +62,11 @@ beforeAll(async () => {
   mockServerDb.mockReturnValue(db);
   const [project] = await db
     .insert(projects)
-    .values({ name: 'Zuripay', description: 'payments' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments',
+    })
     .returning({ id: projects.id });
   if (project === undefined) throw new Error('project insert returned no row');
   projectId = project.id;

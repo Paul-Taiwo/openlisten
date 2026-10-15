@@ -12,6 +12,7 @@ export function SettingsEditor({
   lead,
   problem,
   pending,
+  saveDisabled,
   onSubmit,
   children,
 }: {
@@ -20,6 +21,7 @@ export function SettingsEditor({
   lead: string;
   problem: string | null;
   pending: boolean;
+  saveDisabled: boolean;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
   children: ReactNode;
 }) {
@@ -45,7 +47,11 @@ export function SettingsEditor({
         <Button asChild variant="ghost" className="h-8 max-sm:h-11">
           <Link href={back}>Cancel</Link>
         </Button>
-        <Button type="submit" disabled={pending} className="h-8 max-sm:h-11">
+        <Button
+          type="submit"
+          disabled={pending || saveDisabled}
+          className="h-8 max-sm:h-11"
+        >
           {pending ? 'Saving…' : 'Save changes'}
         </Button>
       </div>

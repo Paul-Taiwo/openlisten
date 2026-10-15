@@ -49,7 +49,12 @@ export function useConnectionsForm(
       ),
     runCheck: (kind) => {
       setChecks((current) => ({ ...current, [kind]: 'pending' }));
-      void testConnectionAction(kind, change, password === '' ? null : password)
+      void testConnectionAction(
+        data.projectId,
+        kind,
+        change,
+        password === '' ? null : password,
+      )
         .catch(() => 'failed' as const)
         .then((outcome) => {
           setChecks((current) => ({ ...current, [kind]: outcome }));

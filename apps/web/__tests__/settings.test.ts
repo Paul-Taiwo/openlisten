@@ -1,4 +1,5 @@
 import {
+  DEFAULT_WORKSPACE_ID,
   type Config,
   createDb,
   loadConfig,
@@ -102,6 +103,7 @@ beforeEach(async () => {
   const [project] = await db
     .insert(projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Zuripay',
       description: 'Payments for Nigerian businesses',
       keywords: ACTIVE,

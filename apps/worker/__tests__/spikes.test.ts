@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   budgetMonth,
   createDb,
   createLogger,
@@ -89,6 +90,7 @@ async function project(founderHandles: string[] = [], packs: string[] = []) {
   const [row] = await db
     .insert(schema.projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Zuripay',
       description: 'payments app',
       founderHandles,
@@ -284,6 +286,7 @@ describe('spike edges', () => {
       output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
     });
     await db.insert(schema.projects).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Broken',
       description: 'd',
       founderHandles: ['not a handle!'],

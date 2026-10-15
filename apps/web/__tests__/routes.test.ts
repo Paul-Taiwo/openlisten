@@ -1,9 +1,12 @@
 import { randomBytes } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createRedis,
-  decryptSecret,
+  decryptBound,
+  encryptSecret,
+  routeContext,
   loadBootstrapConfig,
   runMigrations,
   schema,
@@ -35,6 +38,7 @@ import { routeMatch } from '../lib/routes/routeMatch.ts';
 import { routeOutput } from '../lib/routes/routeOutput.ts';
 import { routeStarted } from '../lib/routes/routeStarted.ts';
 import { routeSummary } from '../lib/routes/routeSummary.ts';
+import { routesData } from '../lib/routes/routesData.ts';
 import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/testRouteAction.ts';
@@ -75,7 +79,7 @@ vi.mock('@openlisten/outputs', async (importOriginal) => ({
   sendDigest: mockSendDigest,
 }));
 
-const { projects, routes } = schema;
+const { projects, routes, workspaces } = schema;
 const SLACK = {
   kind: 'slack' as const,
   webhookUrl: 'https://hooks.slack.com/services/test',
@@ -185,7 +189,11 @@ describe('saveRoutesAction', () => {
     if (route === undefined) throw new Error('route missing');
     const [other] = await db
       .insert(projects)
-      .values({ name: 'Other', description: 'd' })
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'Other',
+        description: 'd',
+      })
       .returning();
     if (other === undefined) throw new Error('project missing');
     await db.insert(routes).values({
@@ -253,7 +261,13 @@ describe('saveRouteAction on a live project', () => {
     return {
       ...route,
       output: outputConfigSchema.parse(
-        JSON.parse(decryptSecret(route.outputConfig, key())),
+        JSON.parse(
+          decryptBound(
+            route.outputConfig,
+            key(),
+            routeContext(DEFAULT_WORKSPACE_ID, route.id),
+          ),
+        ),
       ),
     };
   }
@@ -453,18 +467,19 @@ describe('saveRouteAction on a live project', () => {
 describe('testRouteAction', () => {
   it('sends only the fixed test text, once per window', async () => {
     mockSendDigest.mockResolvedValue(undefined);
-    expect(await testRouteAction(SLACK, null)).toBe('ok');
+    expect(await testRouteAction(draftId, SLACK, null)).toBe('ok');
     const sent = JSON.stringify(mockSendDigest.mock.calls[0]);
     expect(sent).toContain(TEST_MESSAGE_TEXT);
     expect(sent).not.toContain('Zuripay');
     expect(sent).not.toContain('Payments for Nigerian businesses');
-    expect(await testRouteAction(SLACK, null)).toBe('busy');
+    expect(await testRouteAction(draftId, SLACK, null)).toBe('busy');
   });
 
   it('only reads the team for Linear and reports a failure as status', async () => {
     mockCheckLinearTeam.mockResolvedValue(false);
     expect(
       await testRouteAction(
+        draftId,
         { kind: 'linear', apiKey: 'lin_api_test', teamId: 'missing' },
         null,
       ),
@@ -475,6 +490,7 @@ describe('testRouteAction', () => {
   it('refuses a destination the save rules would refuse', async () => {
     expect(
       await testRouteAction(
+        draftId,
         { kind: 'slack', webhookUrl: 'http://insecure' },
         null,
       ),
@@ -491,21 +507,23 @@ describe('testRouteAction for addresses the admin typed', () => {
 
   it('makes no request to a webhook without the right password', async () => {
     mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(await testRouteAction(webhook, null)).toBe('password');
-    expect(await testRouteAction(webhook, 'wrong')).toBe('password');
+    expect(await testRouteAction(draftId, webhook, null)).toBe('password');
+    expect(await testRouteAction(draftId, webhook, 'wrong')).toBe('password');
     expect(mockSendDigest).not.toHaveBeenCalled();
   });
 
   it('refuses a malformed password before checking it or sending', async () => {
-    expect(await testRouteAction(webhook, 42)).toBe('invalid');
-    expect(await testRouteAction(webhook, { length: 1 })).toBe('invalid');
+    expect(await testRouteAction(draftId, webhook, 42)).toBe('invalid');
+    expect(await testRouteAction(draftId, webhook, { length: 1 })).toBe(
+      'invalid',
+    );
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     expect(mockSendDigest).not.toHaveBeenCalled();
   });
 
   it('allows an internal webhook with the password', async () => {
     mockSendDigest.mockResolvedValue(undefined);
-    expect(await testRouteAction(webhook, 'right')).toBe('ok');
+    expect(await testRouteAction(draftId, webhook, 'right')).toBe('ok');
     expect(mockSendDigest).toHaveBeenCalledOnce();
   });
 
@@ -526,11 +544,12 @@ describe('testRouteAction for addresses the admin typed', () => {
         webhookUrl: 'https://discord.com.evil.example/api/webhooks/1',
       },
     ])
-      expect(await testRouteAction(output, null)).toBe('password');
+      expect(await testRouteAction(draftId, output, null)).toBe('password');
     expect(mockSendDigest).not.toHaveBeenCalled();
     mockSendDigest.mockResolvedValue(undefined);
     expect(
       await testRouteAction(
+        draftId,
         {
           kind: 'discord',
           webhookUrl: 'https://discord.com/api/webhooks/1/abc',
@@ -613,5 +632,105 @@ describe('route helpers', () => {
         [],
       ).title,
     ).toBe('Linear');
+  });
+});
+
+describe('route actions while the workspace is not ready', () => {
+  async function unreadableRoute() {
+    const [route] = await db
+      .insert(routes)
+      .values({
+        projectId: draftId,
+        match: {},
+        outputType: 'slack',
+        outputConfig: encryptSecret(
+          JSON.stringify(SLACK),
+          randomBytes(32).toString('base64'),
+        ),
+      })
+      .returning({ id: routes.id });
+    if (route === undefined) throw new Error('no route');
+    globalThis.openlistenClients = undefined;
+    return route.id;
+  }
+
+  async function routeIds() {
+    const rows = await db
+      .select({ id: routes.id })
+      .from(routes)
+      .where(eq(routes.projectId, draftId));
+    return rows.map((row) => row.id);
+  }
+
+  async function goLive() {
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, draftId));
+  }
+
+  it('sends no test while a route cannot be read, keyless with saved routes, or suspended', async () => {
+    await unreadableRoute();
+    expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
+    expect(
+      await testRouteAction(
+        draftId,
+        { kind: 'linear', apiKey: 'lin_api_test', teamId: 'team' },
+        null,
+      ),
+    ).toBe('unavailable');
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
+    await db.delete(routes);
+    expect(await testRouteAction(draftId, SLACK, null)).toBe('ok');
+    await redis.del(ROUTE_TESTS_KEY);
+    await db
+      .update(workspaces)
+      .set({ status: 'suspended' })
+      .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
+    try {
+      expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
+    } finally {
+      await db
+        .update(workspaces)
+        .set({ status: 'active' })
+        .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
+    }
+    expect(mockSendDigest).toHaveBeenCalledTimes(1);
+    expect(mockCheckLinearTeam).not.toHaveBeenCalled();
+  });
+
+  it('lets a live project remove an unreadable route with the password, even without a key', async () => {
+    await goLive();
+    const id = await unreadableRoute();
+    expect(await routesData({ id: draftId, packs: [] })).toMatchObject({
+      canSave: false,
+      canRemove: true,
+      blocked: 'routes-unreadable',
+    });
+    expect(
+      await saveRouteAction(
+        draftId,
+        {
+          op: 'add',
+          route: { name: 'Inbox', match: {}, output: SLACK, briefs: true },
+        },
+        'right',
+      ),
+    ).toBe('failed');
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect((await routesData({ id: draftId, packs: [] })).blocked).toBe(
+      'no-key',
+    );
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await saveRouteAction(draftId, { op: 'remove', id }, 'wrong')).toBe(
+      'password',
+    );
+    expect(await routeIds()).toEqual([id]);
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await saveRouteAction(draftId, { op: 'remove', id }, 'right')).toBe(
+      'ok',
+    );
+    expect(await routeIds()).toEqual([]);
   });
 });

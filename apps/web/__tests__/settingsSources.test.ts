@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   loadBootstrapConfig,
   runMigrations,
@@ -46,7 +47,7 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
 }));
 
-const { projects, settings, sources } = schema;
+const { projects, sources, workspaceSettings } = schema;
 const KEY = randomBytes(32).toString('base64');
 const FEED_A = 'https://a.example/feed.xml';
 const FEED_B = 'https://b.example/feed.xml';
@@ -75,7 +76,7 @@ function choices(overrides: Partial<LiveSources> = {}): LiveSources {
 }
 
 async function revision() {
-  const [row] = await db.select().from(settings);
+  const [row] = await db.select().from(workspaceSettings);
   return row?.revision ?? 0;
 }
 
@@ -105,6 +106,7 @@ async function newProject(draft: boolean) {
   const [project] = await db
     .insert(projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Zuripay',
       description: 'Payments',
       keywords: ['Zuripay'],
@@ -126,7 +128,7 @@ beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   vi.stubEnv('X_BEARER_TOKEN', '');
   vi.stubEnv('GITHUB_TOKEN', '');
-  await db.delete(settings);
+  await db.delete(workspaceSettings);
   await db.delete(projects);
   mockConfirmAdminPassword.mockReset();
   mockConfirmAdminPassword.mockResolvedValue(true);

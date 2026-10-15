@@ -1,4 +1,9 @@
-import { createDb, runMigrations, schema } from '@openlisten/core';
+import {
+  DEFAULT_WORKSPACE_ID,
+  createDb,
+  runMigrations,
+  schema,
+} from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -41,7 +46,7 @@ function brief(projectId: string, date: string) {
 async function project(name: string): Promise<string> {
   const [row] = await db
     .insert(projects)
-    .values({ name, description: name })
+    .values({ workspaceId: DEFAULT_WORKSPACE_ID, name, description: name })
     .returning({ id: projects.id });
   if (row === undefined) throw new Error('project insert returned no row');
   return row.id;

@@ -21,6 +21,7 @@ import type { CheckOutcome, ConnectionsForm } from '../types.ts';
 import { formConfig } from './formConfig.ts';
 
 export async function testConnectionAction(
+  projectId: string,
   kind: string,
   form: Pick<ConnectionsForm, 'set' | 'clear'>,
   password: unknown,
@@ -40,7 +41,7 @@ export async function testConnectionAction(
     ))
   )
     return 'busy';
-  const config = await formConfig(values.data);
+  const config = await formConfig(projectId, values.data);
   if (config === null) return 'invalid';
   if (
     check.data === 'ai' &&

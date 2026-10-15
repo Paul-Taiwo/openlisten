@@ -1,3 +1,4 @@
+import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { randomUUID } from 'node:crypto';
 
 import { eq } from 'drizzle-orm';
@@ -38,9 +39,12 @@ afterAll(async () => {
 
 async function guardFor(capUsd: number, clock: () => Date = () => now) {
   const projectId = randomUUID();
-  await db
-    .insert(projects)
-    .values({ id: projectId, name: 'p', description: 'd' });
+  await db.insert(projects).values({
+    workspaceId: DEFAULT_WORKSPACE_ID,
+    id: projectId,
+    name: 'p',
+    description: 'd',
+  });
   usedKeys.push(
     `budget:${projectId}:x:${budgetMonth(now)}`,
     `budget:${projectId}:x:2026-11`,
