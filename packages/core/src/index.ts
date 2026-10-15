@@ -111,6 +111,7 @@ export type {
   SessionPrincipal,
   Principal,
   WorkspaceContext,
+  WorkspaceRole,
   Capability,
   BudgetGuard,
   BudgetProvider,

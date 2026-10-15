@@ -2,7 +2,7 @@
 
 import { projectPacks } from '@openlisten/core';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { projectChangeSchema, projectIdSchema } from '../schemas.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
@@ -21,14 +21,15 @@ export async function saveProjectAction(
   projectId: string,
   change: ProjectChange,
 ): Promise<ProjectSaveOutcome> {
-  await requireSession();
+  const context = await actionScope(['manage-project'], { projectId });
+  if (context === null) return 'invalid';
   const id = projectIdSchema.safeParse(projectId);
   const parsed = projectChangeSchema.safeParse(change);
   if (!id.success || !parsed.success) return 'invalid';
   const installed = await serverPacks();
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   return serverDb().transaction(async (tx) => {
-    const project = await lockProject(tx, id.data, false);
+    const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'invalid';
     const proposed = proposedProject(project, parsed.data);
     if (proposed.keywords.length === 0) return 'no-keywords';

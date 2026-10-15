@@ -3,7 +3,7 @@
 import { projectPacks, schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { projectChangeSchema, projectIdSchema } from '../schemas.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
@@ -19,17 +19,24 @@ export async function xQueryAction(
   projectId: string,
   change: ProjectChange,
 ): Promise<XQueryState> {
-  await requireSession();
+  const context = await actionScope(['manage-project'], { projectId });
+  if (context === null) return { status: 'invalid' };
   const id = projectIdSchema.safeParse(projectId);
   const parsed = projectChangeSchema.safeParse(change);
   if (!id.success || !parsed.success) return { status: 'invalid' };
   const [project] = await serverDb()
     .select()
     .from(projects)
-    .where(and(eq(projects.id, id.data), eq(projects.draft, false)));
+    .where(
+      and(
+        eq(projects.workspaceId, context.workspaceId),
+        eq(projects.id, id.data),
+        eq(projects.draft, false),
+      ),
+    );
   if (project === undefined || !(await xPolling(serverDb(), project.id)))
     return { status: 'off' };
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   if (effective.status === 'unreadable') return { status: 'off' };
   const proposed = proposedProject(project, parsed.data);
   return xQuery(

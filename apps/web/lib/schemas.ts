@@ -49,9 +49,10 @@ export const iconCollectionSchema = z.object({
 });
 
 export const projectIdSchema = z.uuid();
+export const workspaceIdSchema = z.uuid();
 
 export const projectParamSchema = z.object({
-  project: z.union([z.string(), z.array(z.string())]).optional(),
+  project: z.string().optional().catch(''),
 });
 
 export const routeParamsSchema = projectParamSchema.extend({
@@ -93,7 +94,7 @@ export const capEditSchema = z.object({
 
 export const briefParamsSchema = z.object({
   date: z.iso.date().nullable().catch(null),
-  project: z.union([z.string(), z.array(z.string())]).optional(),
+  project: z.string().optional().catch(''),
 });
 
 const optionalText = z
@@ -147,7 +148,7 @@ export const suggestionIdSchema = z.uuid();
 export const setupParamsSchema = z.object({
   step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),
   from: z.enum(SETUP_STEP_IDS).optional().catch(undefined),
-  project: z.union([z.string(), z.array(z.string())]).optional(),
+  project: z.string().optional().catch(''),
 });
 
 export const connectionsFormSchema = z.object({

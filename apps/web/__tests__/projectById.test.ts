@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { projectById } from '../lib/projects/projectById.ts';
+import { projectParamSchema } from '../lib/schemas.ts';
 
 const { mockProjectChoice } = vi.hoisted(() => ({
   mockProjectChoice: vi.fn(),
@@ -29,20 +30,29 @@ beforeEach(() => {
   });
 });
 
+const WORKSPACE = '00000000-0000-4000-8000-000000000001';
+
 describe('projectById', () => {
   it('uses the selected project when the URL names none', async () => {
-    expect(await projectById(undefined)).toMatchObject({ current: ZURIPAY });
+    expect(await projectById(WORKSPACE, undefined)).toMatchObject({
+      current: ZURIPAY,
+    });
   });
 
   it('uses the project the URL names', async () => {
-    expect(await projectById(SANDBOX.id)).toMatchObject({ current: SANDBOX });
+    expect(await projectById(WORKSPACE, SANDBOX.id)).toMatchObject({
+      current: SANDBOX,
+    });
   });
 
   it('refuses unknown, malformed and repeated project ids', async () => {
     expect(
-      await projectById('00000000-0000-4000-8000-000000000000'),
+      await projectById(WORKSPACE, '00000000-0000-4000-8000-000000000000'),
     ).toBeNull();
-    expect(await projectById('not-a-uuid')).toBeNull();
-    expect(await projectById([SANDBOX.id, ZURIPAY.id])).toBeNull();
+    expect(await projectById(WORKSPACE, 'not-a-uuid')).toBeNull();
+    const repeated = projectParamSchema.parse({
+      project: [SANDBOX.id, ZURIPAY.id],
+    });
+    expect(await projectById(WORKSPACE, repeated.project)).toBeNull();
   });
 });

@@ -1,17 +1,22 @@
 import 'server-only';
 
-import { configSchema, readSettings, type Config } from '@openlisten/core';
+import {
+  configSchema,
+  readSettings,
+  type Config,
+  type WorkspaceContext,
+} from '@openlisten/core';
 
 import { serverConfig } from '../server/serverConfig.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { ConnectionsForm } from '../types.ts';
 
 export async function formConfig(
-  projectId: string,
+  context: WorkspaceContext,
   form: Pick<ConnectionsForm, 'set' | 'clear'>,
 ): Promise<Config | null> {
-  const scope = await settingsDb(projectId);
-  if (scope?.state !== 'ready') return null;
+  const scope = await settingsDb(context);
+  if (scope.state !== 'ready') return null;
   const stored = await readSettings(
     scope.db,
     serverConfig().ENCRYPTION_KEY,

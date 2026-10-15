@@ -5,10 +5,13 @@ import {
   lockSettings,
   projectPacks,
   schema,
+  type Capability,
 } from '@openlisten/core';
 import { and, eq, ne } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionOrigin } from '../auth/actionOrigin.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import { PAID_PROJECT_CAPABILITIES } from '../constants.ts';
 import { selectProject } from '../projects/selectProject.ts';
 import { xStartConsentSchema, projectIdSchema } from '../schemas.ts';
 import { currentState } from '../server/currentState.ts';
@@ -24,20 +27,25 @@ export async function startListeningAction(
   projectId: string,
   xConsent: boolean,
 ): Promise<StartOutcome> {
-  await requireSession();
+  if (!(await actionOrigin())) return 'failed';
   const id = projectIdSchema.safeParse(projectId);
   const consent = xStartConsentSchema.safeParse(xConsent);
   if (!id.success || !consent.success) return 'failed';
+  const needed: Capability[] = consent.data
+    ? PAID_PROJECT_CAPABILITIES
+    : ['manage-project'];
+  const context = await actionScope(needed, { projectId: id.data });
+  if (context === null) return 'failed';
   const packs = await serverPacks();
-  const scope = await settingsDb(id.data);
-  if (scope?.state !== 'ready') return 'failed';
+  const scope = await settingsDb(context);
+  if (scope.state !== 'ready') return 'failed';
   const { db, workspaceId } = scope;
   const outcome = await db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== 'ready') return 'failed';
     const effective = await effectiveConfig(tx, process.env, workspaceId);
     if (effective.status === 'unreadable') return 'failed';
-    const project = await lockProject(tx, id.data, true);
+    const project = await lockProject(tx, context, id.data, true);
     if (project === null) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';
     const [xSource] = await tx

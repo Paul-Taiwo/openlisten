@@ -8,10 +8,16 @@ import {
   users,
   workspaces,
 } from '../db/schema.ts';
-import type { Capability, Db, Principal, WorkspaceContext } from '../types.ts';
+import type {
+  Capability,
+  Db,
+  DbTransaction,
+  Principal,
+  WorkspaceContext,
+} from '../types.ts';
 
 export async function authorizeWorkspace(
-  db: Db,
+  db: Db | DbTransaction,
   principal: Principal,
   workspaceId: string,
   capability: Capability,

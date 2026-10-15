@@ -7,7 +7,7 @@ import {
 } from '@openlisten/outputs';
 
 import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import {
   ROUTE_TESTS_KEY,
   ROUTE_TESTS_MAX,
@@ -18,7 +18,7 @@ import {
 } from '../constants.ts';
 import { optionalPasswordSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
-import { reserveRateLimit } from '../server/reserveRateLimit.ts';
+import { reserveScopedLimit } from '../server/reserveScopedLimit.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../types.ts';
 import { fixedVendorDestination } from './fixedVendorDestination.ts';
@@ -28,20 +28,22 @@ export async function testRouteAction(
   output: unknown,
   password: unknown,
 ): Promise<RouteTestOutcome> {
-  await requireSession();
+  const context = await actionScope(['manage-routes'], { projectId });
+  if (context === null) return 'unavailable';
   const id = projectIdSchema.safeParse(projectId);
   const parsed = outputConfigSchema.safeParse(output);
   const typed = optionalPasswordSchema.safeParse(password);
   if (!id.success || !parsed.success || !typed.success) return 'invalid';
-  if ((await settingsDb(id.data))?.state !== 'ready') return 'unavailable';
+  if ((await settingsDb(context)).state !== 'ready') return 'unavailable';
   if (
     !fixedVendorDestination(parsed.data) &&
     (typed.data === null || !(await confirmAccountPassword(typed.data)))
   )
     return 'password';
   if (
-    !(await reserveRateLimit(
+    !(await reserveScopedLimit(
       ROUTE_TESTS_KEY,
+      context.workspaceId,
       ROUTE_TESTS_MAX,
       ROUTE_TESTS_WINDOW_SECONDS,
     ))

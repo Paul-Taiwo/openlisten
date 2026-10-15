@@ -18,19 +18,19 @@ import {
 } from 'vitest';
 
 import { relabelAction } from '../lib/feed/relabelAction.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
-const { mockProjectChoice, mockRequireSession, mockServerDb, mockServerPacks } =
+const { mockActionScope, mockProjectChoice, mockServerDb, mockServerPacks } =
   vi.hoisted(() => ({
     mockProjectChoice: vi.fn(),
-    mockRequireSession: vi.fn(),
+    mockActionScope: vi.fn(),
     mockServerDb: vi.fn(),
     mockServerPacks: vi.fn(),
   }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: mockRequireSession,
-}));
+vi.mock('../lib/auth/actionScope.ts', () => ({ actionScope: mockActionScope }));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));
@@ -101,6 +101,13 @@ beforeAll(async () => {
   db = createDb(testDb.url);
   mockServerDb.mockReturnValue(db);
   mockServerPacks.mockResolvedValue(await loadPacks(['ng']));
+  await db.insert(schema.users).values({
+    id: ownerContext.principal.userId,
+    email: 'owner@example.test',
+    passwordHash: 'unused',
+    operator: true,
+    passwordChangedAt: new Date(),
+  });
   projectId = await insertProject('Zuripay');
   otherProjectId = await insertProject('Elsewhere');
   originalId = await insertMention(projectId, 'a', null);
@@ -109,7 +116,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockRequireSession.mockResolvedValue(undefined);
+  mockActionScope.mockResolvedValue(ownerContext);
   const zuripay = { id: projectId, name: 'Zuripay', packs: ['ng'] };
   mockProjectChoice.mockResolvedValue({
     all: [zuripay, { id: otherProjectId, name: 'Elsewhere', packs: ['ng'] }],
@@ -189,11 +196,11 @@ describe('relabelAction', () => {
     });
   });
 
-  it('writes nothing without a session', async () => {
-    mockRequireSession.mockRejectedValue(new Error('NEXT_REDIRECT'));
-    await expect(relabelAction(projectId, originalId, 'bug')).rejects.toThrow(
-      'NEXT_REDIRECT',
-    );
+  it('writes nothing when the request is not authorized', async () => {
+    mockActionScope.mockResolvedValue(null);
+    expect(await relabelAction(projectId, originalId, 'bug')).toEqual({
+      ok: false,
+    });
     expect(await labels()).toEqual([
       'complaint/complaint',
       'complaint/complaint',

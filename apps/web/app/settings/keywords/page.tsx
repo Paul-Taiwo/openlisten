@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 
 import { KeywordsSettings } from '../../../components/settings/KeywordsSettings.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
-import { requireSession } from '../../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { projectParamSchema } from '../../../lib/schemas.ts';
 import { liveKeywordChoices } from '../../../lib/settings/liveKeywordChoices.ts';
 import { settingsPage } from '../../../lib/settings/settingsPage.ts';
@@ -17,9 +17,10 @@ export default async function KeywordsSettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { project: requested } = projectParamSchema.parse(await searchParams);
-  const { shell, project } = await settingsPage(requested);
+  const settings = await settingsPage('manage-project', requested);
+  if (settings === null) return <NoWorkspace />;
+  const { shell, project } = settings;
   if (project === null) notFound();
   return (
     <AppShell shell={shell} title="Settings">

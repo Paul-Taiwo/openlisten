@@ -3,7 +3,7 @@
 import { schema } from '@openlisten/core';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { EVIDENCE_EXCERPT_CHARS } from '../constants.ts';
 import { feedUrl } from '../feed/feedUrl.ts';
 import { projectIdSchema, suggestionIdSchema } from '../schemas.ts';
@@ -16,14 +16,21 @@ export async function suggestionEvidenceAction(
   projectId: string,
   suggestionId: string,
 ): Promise<EvidenceOutcome> {
-  await requireSession();
+  const context = await actionScope(['read'], { projectId });
+  if (context === null) return { status: 'missing' };
   const project = projectIdSchema.safeParse(projectId);
   const suggestion = suggestionIdSchema.safeParse(suggestionId);
   if (!project.success || !suggestion.success) return { status: 'missing' };
   const [live] = await serverDb()
     .select({ id: projects.id })
     .from(projects)
-    .where(and(eq(projects.id, project.data), eq(projects.draft, false)));
+    .where(
+      and(
+        eq(projects.workspaceId, context.workspaceId),
+        eq(projects.id, project.data),
+        eq(projects.draft, false),
+      ),
+    );
   if (live === undefined) return { status: 'missing' };
   const [row] = await serverDb()
     .select({ evidence: keywordSuggestions.evidence })

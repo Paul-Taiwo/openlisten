@@ -8,7 +8,8 @@ import {
 } from '@openlisten/core';
 
 import { passwordGate } from '../auth/passwordGate.ts';
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
@@ -22,15 +23,16 @@ export async function saveConnectionsAction(
   projectId: string,
   form: ConnectionsForm,
 ): Promise<SaveConnectionsOutcome> {
-  await requireSession();
+  const context = await actionScope(PROJECT_SETTINGS_CAPABILITIES, {
+    projectId,
+  });
+  if (context === null) return 'failed';
   const parsed = connectionsFormSchema.safeParse(form);
   const id = projectIdSchema.safeParse(projectId);
   if (!parsed.success || !id.success) return 'invalid';
   const { set, clear, revision, sources, password } = parsed.data;
   const confirm = passwordGate(password);
-  const scope = await settingsDb(id.data);
-  if (scope === null) return 'failed';
-  const { db, workspaceId, state } = scope;
+  const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
   const health =
     state === 'locked'
@@ -48,8 +50,11 @@ export async function saveConnectionsAction(
       {
         authorize: confirm,
         apply: async (tx, config) => {
-          if ((await currentState(tx, workspaceId)) !== 'ready') return false;
-          if ((await lockProject(tx, id.data, true)) === null) return false;
+          if (
+            (await currentState(tx, workspaceId)) !== 'ready' ||
+            (await lockProject(tx, context, id.data, true)) === null
+          )
+            return false;
           if (
             (await addsFeeds(tx, id.data, sources.rss)) &&
             !(await confirm(tx))
@@ -72,7 +77,8 @@ export async function saveConnectionsAction(
       health.status === 'no-key'
         ? (await effectiveConfig(tx, process.env, workspaceId)).config
         : null;
-    if ((await lockProject(tx, id.data, true)) === null) return 'failed';
+    if ((await lockProject(tx, context, id.data, true)) === null)
+      return 'failed';
     if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm(tx)))
       return 'password';
     await syncDraftSources(

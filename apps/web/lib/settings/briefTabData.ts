@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { briefSchedule, schema, timeZones } from '@openlisten/core';
+import {
+  briefSchedule,
+  schema,
+  timeZones,
+  type WorkspaceContext,
+} from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
 import { connectionsData } from '../connections/connectionsData.ts';
@@ -10,7 +15,10 @@ import type { BriefTabData } from '../types.ts';
 
 const { projects } = schema;
 
-export async function briefTabData(projectId: string): Promise<BriefTabData> {
+export async function briefTabData(
+  context: WorkspaceContext,
+  projectId: string,
+): Promise<BriefTabData> {
   const [[row], connections, effective] = await Promise.all([
     serverDb()
       .select({
@@ -20,8 +28,8 @@ export async function briefTabData(projectId: string): Promise<BriefTabData> {
       })
       .from(projects)
       .where(eq(projects.id, projectId)),
-    connectionsData(projectId),
-    runtimeConfig(projectId),
+    connectionsData(context, projectId),
+    runtimeConfig(context),
   ]);
   if (row === undefined) throw new Error('Settings project is missing');
   const stored = row;

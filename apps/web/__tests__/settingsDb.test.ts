@@ -22,6 +22,7 @@ import {
 } from 'vitest';
 
 import { runtimeConfig } from '../lib/server/runtimeConfig.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockServerDb } = vi.hoisted(() => ({ mockServerDb: vi.fn() }));
 
@@ -109,11 +110,15 @@ afterAll(async () => {
   await testDb.drop();
 });
 
+function contextFor(workspaceId: string) {
+  return { ...ownerContext, workspaceId };
+}
+
 describe('settings access on a web-first start', () => {
   it('re-binds the project’s workspace before the first read uses it', async () => {
     const [first, second] = await Promise.all([
-      runtimeConfig(projectId),
-      runtimeConfig(projectId),
+      runtimeConfig(contextFor(DEFAULT_WORKSPACE_ID)),
+      runtimeConfig(contextFor(DEFAULT_WORKSPACE_ID)),
     ]);
     expect(first.status).toBe('ok');
     expect(first.config.GITHUB_TOKEN).toBe('gh-legacy');
@@ -126,13 +131,16 @@ describe('settings access on a web-first start', () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
     const before = await storedValue();
     const route = await routeConfig();
-    expect((await runtimeConfig(projectId)).status).toBe('unreadable');
+    expect((await runtimeConfig(contextFor(DEFAULT_WORKSPACE_ID))).status).toBe(
+      'unreadable',
+    );
     expect(await storedValue()).toBe(before);
     expect(await routeConfig()).toBe(route);
   });
 
-  it('reads nothing for an unknown project', async () => {
-    expect((await runtimeConfig(randomUUID())).status).toBe('unreadable');
-    expect((await runtimeConfig('not-an-id')).status).toBe('unreadable');
+  it('reads nothing for an unknown workspace', async () => {
+    expect((await runtimeConfig(contextFor(randomUUID()))).status).toBe(
+      'unreadable',
+    );
   });
 });

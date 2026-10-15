@@ -1,4 +1,4 @@
-import type { KeywordGroup, SettingsKey } from '@openlisten/core';
+import type { Capability, KeywordGroup, SettingsKey } from '@openlisten/core';
 
 import type { RouteDraft, RoutesBlocked } from './types.ts';
 
@@ -52,7 +52,9 @@ export const BRAND_ICON_NAMES = [
   'ycombinator',
 ] as const;
 export const PROJECT_COOKIE = 'openlisten_project';
+export const WORKSPACE_COOKIE = 'openlisten_workspace';
 export const PROJECT_TTL_SECONDS = 365 * SECONDS_PER_DAY;
+export const WORKSPACE_TTL_SECONDS = 365 * SECONDS_PER_DAY;
 export const SETTINGS_PATH = '/settings';
 export const SUGGESTIONS_PATH = '/suggestions';
 export const NAV_ITEMS = [
@@ -525,3 +527,11 @@ export const ROUTES_NOTICES: Record<
 
 export const ACCOUNT_PATH = '/account';
 export const ACCOUNT_INITIAL_STATE = { error: null, completed: false };
+export const PROJECT_SETTINGS_CAPABILITIES: Capability[] = [
+  'manage-project',
+  'manage-settings',
+];
+export const PAID_PROJECT_CAPABILITIES: Capability[] = [
+  'manage-project',
+  'spend',
+];

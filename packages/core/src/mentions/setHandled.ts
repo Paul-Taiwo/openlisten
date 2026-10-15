@@ -1,11 +1,11 @@
 import { and, eq } from 'drizzle-orm';
 
 import { mentions } from '../db/schema.ts';
-import type { Db } from '../types.ts';
+import type { Db, DbTransaction } from '../types.ts';
 import { copyGroup } from './copyGroup.ts';
 
 export async function setHandled(
-  db: Db,
+  db: Db | DbTransaction,
   projectId: string,
   mentionId: string,
   handled: boolean,

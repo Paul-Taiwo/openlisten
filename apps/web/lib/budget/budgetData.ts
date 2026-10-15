@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { getSpend, monthProjection, schema } from '@openlisten/core';
+import {
+  getSpend,
+  monthProjection,
+  schema,
+  type WorkspaceContext,
+} from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
 import {
@@ -16,11 +21,12 @@ import { envCap } from './envCap.ts';
 const { projects, sources } = schema;
 
 export async function budgetData(
+  context: WorkspaceContext,
   projectId: string,
   now: Date,
 ): Promise<BudgetData> {
   const db = serverDb();
-  const { config } = await runtimeConfig(projectId);
+  const { config } = await runtimeConfig(context);
   const [spends, xSources, [caps]] = await Promise.all([
     Promise.all(
       BUDGET_PROVIDERS.map(async (provider) => ({

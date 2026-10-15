@@ -28,7 +28,7 @@ import { logoutEverywhere } from '../app/account/logoutEverywhere.ts';
 import { login } from '../app/login/login.ts';
 import { logout } from '../app/login/logout.ts';
 import { confirmAccountPassword } from '../lib/auth/confirmAccountPassword.ts';
-import { requireSession } from '../lib/auth/requireSession.ts';
+import { requireActor } from '../lib/auth/requireActor.ts';
 import { PROJECT_COOKIE, SESSION_COOKIE } from '../lib/constants.ts';
 
 const {
@@ -152,15 +152,15 @@ describe('database-backed web authentication', () => {
   it('requires a current DB session and rejects old or forged cookies', async () => {
     for (const token of ['old.signed.cookie', 'x'.repeat(43)]) {
       jar.set(SESSION_COOKIE, token);
-      await expect(requireSession()).rejects.toThrow('redirect:/login');
+      await expect(requireActor()).rejects.toThrow('redirect:/login');
     }
     await signIn();
-    await expect(requireSession()).resolves.toBeUndefined();
+    await expect(requireActor()).resolves.toMatchObject({ userId: ownerId });
     await db
       .update(schema.users)
       .set({ disabledAt: new Date() })
       .where(eq(schema.users.id, ownerId));
-    await expect(requireSession()).rejects.toThrow('redirect:/login');
+    await expect(requireActor()).rejects.toThrow('redirect:/login');
   });
 
   it('replaces the old browser session on login and logout revokes only this browser', async () => {
@@ -352,7 +352,7 @@ describe('database-backed web authentication', () => {
       .update(schema.users)
       .set({ operator: false })
       .where(eq(schema.users.id, ownerId));
-    await expect(requireSession()).rejects.toThrow('redirect:/login');
+    await expect(requireActor()).rejects.toThrow('redirect:/login');
     const form = new FormData();
     form.set('email', 'owner@example.test');
     form.set('password', password);

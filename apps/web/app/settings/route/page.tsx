@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { RouteSettings } from '../../../components/settings/RouteSettings.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
-import { requireSession } from '../../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { routesData } from '../../../lib/routes/routesData.ts';
 import { routeParamsSchema } from '../../../lib/schemas.ts';
 import { settingsPage } from '../../../lib/settings/settingsPage.ts';
@@ -15,12 +15,13 @@ export default async function RouteSettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const params = routeParamsSchema.safeParse(await searchParams);
   if (!params.success) notFound();
-  const { shell, project } = await settingsPage(params.data.project);
+  const settings = await settingsPage('manage-routes', params.data.project);
+  if (settings === null) return <NoWorkspace />;
+  const { shell, project, context } = settings;
   if (project === null) notFound();
-  const data = await routesData({
+  const data = await routesData(context, {
     id: project.id,
     packs: project.packs.map((pack) => pack.id),
   });

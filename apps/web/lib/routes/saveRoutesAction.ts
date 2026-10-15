@@ -5,7 +5,7 @@ import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { currentState } from '../server/currentState.ts';
@@ -15,13 +15,14 @@ import { lockProject } from '../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../types.ts';
 import { recoverable } from './recoverable.ts';
 
-const { routes } = schema;
+const { projects, routes } = schema;
 
 export async function saveRoutesAction(
   projectId: string,
   save: RoutesSave,
 ): Promise<RoutesSaveOutcome> {
-  await requireSession();
+  const context = await actionScope(['manage-routes'], { projectId });
+  if (context === null) return 'failed';
   const id = projectIdSchema.safeParse(projectId);
   const parsed = routesSaveSchema.safeParse(save);
   if (!id.success || !parsed.success) return 'invalid';
@@ -32,11 +33,16 @@ export async function saveRoutesAction(
       : await serverDb()
           .select({ id: routes.id })
           .from(routes)
+          .innerJoin(projects, eq(projects.id, routes.projectId))
           .where(
-            and(eq(routes.projectId, id.data), inArray(routes.id, remove)),
+            and(
+              eq(projects.workspaceId, context.workspaceId),
+              eq(routes.projectId, id.data),
+              inArray(routes.id, remove),
+            ),
           );
-  const scope = await settingsDb(id.data);
-  if (scope === null || !recoverable(scope.state)) return 'failed';
+  const scope = await settingsDb(context);
+  if (!recoverable(scope.state)) return 'failed';
   const { workspaceId } = scope;
   if (add === null && removable.length === 0) return 'ok';
   const key = serverConfig().ENCRYPTION_KEY;
@@ -48,7 +54,7 @@ export async function saveRoutesAction(
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
-    const project = await lockProject(tx, id.data, true);
+    const project = await lockProject(tx, context, id.data, true);
     if (project === null) return 'finished';
     if (removable.length > 0)
       await tx.delete(routes).where(

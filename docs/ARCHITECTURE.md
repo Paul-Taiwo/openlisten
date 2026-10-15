@@ -59,8 +59,9 @@ and session. Login rotates this browser's token; logout revokes only that
 session. Logout everywhere, password change and password reset revoke all of
 that user's sessions. Old signed cookies, SESSION_SECRET and Redis session
 versions have no authority. The proxy uses cookie presence only for navigation;
-requireActor verifies it, and requireSession retains the operator-only rollout
-bridge until every application path is scoped in M3/M9.
+requireActor verifies it. Pages resolve the actor and workspace with pageScope
+and actions with actionScope, both of which keep the operator-only rollout gate
+until M9.
 
 Bootstrap and legacy claim use a locally issued, purpose-bound token. A global
 transaction lock and durable instance_state completion marker serialize first
@@ -84,10 +85,31 @@ reset links show the unavailable-link view, and infrastructure failures retain
 a retryable error. M2 recovery is operator-CLI-only; system-email requests arrive
 with M5a. Account shell projects are limited to current memberships in active
 workspaces, including when the project cookie names a different workspace.
-M2 account mutations and password step-up check the exact configured Origin; a
-missing Origin is refused. Existing non-account actions temporarily use Next
-Server Actions' built-in Origin/Host check. M3 adds the explicit helper with
-actor/workspace authorization and refusal tests before tenant activation.
+Every mutating server action checks the exact configured Origin first, before
+any no-op exit; a missing Origin is refused. actionScope then resolves the live
+actor, the workspace that owns the target project and the capabilities the
+operation needs (read, triage, manage-project, manage-routes, manage-settings,
+spend). Every action names its target explicitly (a project, or a workspace
+for a new draft) and never takes its workspace from the cookie. Writes
+authorize again inside their transaction after the last lock they wait on:
+lockProject rechecks the action's capabilities once it holds the project row,
+settings resets recheck under the settings lock, and paid suggestions recheck
+before storing or returning anything (their usage still settles). A refusal at
+that final check rolls back everything the transaction already did, including a
+draft it just inserted. The recheck reads membership and session rows without
+locking them: a revocation or demotion committed before the final check
+refuses the operation, while one committed after it does not cancel an
+operation already admitted. There is no promise of immediate cancellation or of
+a bounded window, because the admitted write can still wait on other row locks.
+Every new request authorizes again. Authorization never holds locks across
+provider or network calls. The selected workspace is a
+cookie that is only a preference for pages: a missing, stale or foreign one
+falls back to the first active membership by workspace name, then id. Switching
+workspace clears the project cookie. Child ids (mentions, routes, suggestions)
+are looked up together with their project and workspace. Connection and route
+tests reserve an instance-wide and a per-workspace rate-limit bucket in one
+atomic Redis step that checks both before counting either, so a refusal uses
+no quota and every counter has an expiry.
 
 Attempt ceilings can deny legitimate sign-in during a sustained attack. The local
 operator can run `pnpm accounts:unlock email [trusted-client-address]`; it clears
@@ -100,7 +122,7 @@ operator-issued first-owner capabilities under one durable guard.
 
 ## Settings saved in the web app
 
-Keys and provider choices entered in the web app are stored per workspace in `workspace_settings`, encrypted with `ENCRYPTION_KEY` as AES-256-GCM in a `v2.<iv>.<tag>.<data>` envelope whose authenticated data is `openlisten:workspace-settings:v2:<workspace id>`, so a row opens only as its own workspace's settings. Route output configs use the same envelope bound to `openlisten:route:v2:<workspace id>:<route id>`; a new route gets its id before it is encrypted. Readers accept only these bound envelopes. On upgrade, the old single `settings` row is copied (still sealed) into the default workspace with a `legacy_context` marker, and `rebindWorkspace` re-seals it and every old `v1` route under the workspace's settings lock, keeping values, revision and `updated_at`; the old `settings` row is kept. A legacy route is re-sealed only if its payload passes the output config schema. A row or route that cannot be decrypted or validated, or anything without a key, is left untouched. `workspaceState` is computed fresh on every use by authenticating the settings row and every route against their own workspace and id: `ready`, `locked` (no key while secrets exist), `settings-unreadable`, `routes-unreadable`, `suspended` or `missing`. Ordinary actions (settings reads and saves, connection tests, previews, suggestions, Start listening, route add and update) run only when `ready`, rechecked under the settings lock. `locked` keeps a maintenance mode: status, free-source choices that never use credentials (not even `.env` ones) and recovery. Recovery is explicit and password-confirmed: resetting settings is allowed only for damaged or unreadable settings, and removing a route works for unreadable routes, without a key, for drafts and live projects. A suspended or missing workspace refuses everything. Until per-workspace runtimes ship (M6) the worker requires exactly one workspace, re-binds it and refuses to start unless it is `ready` or `locked` (held paused); the web resolves the workspace from the project it is working on and re-binds it once per process before the first settings use. The MCP Linear tool refuses unless the workspace is `ready`. The binding does not stop a database writer from restoring an older ciphertext with its legacy marker. Only an allowlist of keys can be stored there (`SETTINGS_KEYS` in core): source credentials, the LLM provider, model, keys, Ollama URL and prices, the TypeSafe key, SMTP settings and the brief sender and recipients. Database and Redis URLs, `ENCRYPTION_KEY`, proxy settings and concurrency are read from env; the former admin password and session-signing secret have no runtime authority. A stored value wins over env; a key that isn't stored falls back to env. Saves merge into the workspace's stored values under its row lock and a revision number, so two forms cannot overwrite each other, and a stored value that its config rule rejects is never saved. Each stored key is checked with its own config rule, so the web and the worker always agree on what is valid.
+Keys and provider choices entered in the web app are stored per workspace in `workspace_settings`, encrypted with `ENCRYPTION_KEY` as AES-256-GCM in a `v2.<iv>.<tag>.<data>` envelope whose authenticated data is `openlisten:workspace-settings:v2:<workspace id>`, so a row opens only as its own workspace's settings. Route output configs use the same envelope bound to `openlisten:route:v2:<workspace id>:<route id>`; a new route gets its id before it is encrypted. Readers accept only these bound envelopes. On upgrade, the old single `settings` row is copied (still sealed) into the default workspace with a `legacy_context` marker, and `rebindWorkspace` re-seals it and every old `v1` route under the workspace's settings lock, keeping values, revision and `updated_at`; the old `settings` row is kept. A legacy route is re-sealed only if its payload passes the output config schema. A row or route that cannot be decrypted or validated, or anything without a key, is left untouched. `workspaceState` is computed fresh on every use by authenticating the settings row and every route against their own workspace and id: `ready`, `locked` (no key while secrets exist), `settings-unreadable`, `routes-unreadable`, `suspended` or `missing`. Ordinary actions (settings reads and saves, connection tests, previews, suggestions, Start listening, route add and update) run only when `ready`, rechecked under the settings lock. `locked` keeps a maintenance mode: status, free-source choices that never use credentials (not even `.env` ones) and recovery. Recovery is explicit and password-confirmed: resetting settings is allowed only for damaged or unreadable settings, and removing a route works for unreadable routes, without a key, for drafts and live projects. A suspended or missing workspace refuses everything. Until per-workspace runtimes ship (M6) the worker requires exactly one workspace, re-binds it and refuses to start unless it is `ready` or `locked` (held paused); the web resolves the workspace from the signed-in actor's authorized membership and re-binds it once per process before the first settings use. The MCP Linear tool refuses unless the workspace is `ready`. The binding does not stop a database writer from restoring an older ciphertext with its legacy marker. Only an allowlist of keys can be stored there (`SETTINGS_KEYS` in core): source credentials, the LLM provider, model, keys, Ollama URL and prices, the TypeSafe key, SMTP settings and the brief sender and recipients. Database and Redis URLs, `ENCRYPTION_KEY`, proxy settings and concurrency are read from env; the former admin password and session-signing secret have no runtime authority. A stored value wins over env; a key that isn't stored falls back to env. Saves merge into the workspace's stored values under its row lock and a revision number, so two forms cannot overwrite each other, and a stored value that its config rule rejects is never saved. Each stored key is checked with its own config rule, so the web and the worker always agree on what is valid.
 
 The worker reads the stored settings at startup and checks the revision on every sync tick (`SCHEDULE_SYNC_SECONDS`, 60 by default), so a saved change applies within a minute without a restart. Each job uses one snapshot of config, pollers, LLM and Jev for its whole run. Without a classifier the classify worker pauses, so queued mentions wait instead of being marked done. Classification, alerts and briefs only start once the worker has read the stored settings. If they can't be decrypted or validated, or a refresh fails, the worker fails closed: polling is skipped and classification, alerts and briefs pause until the settings are readable again. It never falls back to env credentials in that case. The web app reads the stored settings on every request that needs them. The brief schedule is per project: `projects.brief_time`, `brief_timezone` and `brief_quiet_day` override `BRIEF_TIME`, `BRIEF_TIMEZONE` and `BRIEF_QUIET_DAY` when set, and an empty column follows env. The worker reads them on every brief check, so a schedule edit needs no restart.
 

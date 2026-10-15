@@ -1,15 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
+import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { SuggestionsInbox } from '../../components/suggestions/SuggestionsInbox.tsx';
 import { Button } from '../../components/ui/button.tsx';
-import { requireSession } from '../../lib/auth/requireSession.ts';
 import { SETUP_PATH } from '../../lib/constants.ts';
-import { projectById } from '../../lib/projects/projectById.ts';
+import { pageProject } from '../../lib/projects/pageProject.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 import { suggestionsData } from '../../lib/suggestions/suggestionsData.ts';
@@ -21,11 +20,11 @@ export default async function SuggestionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const now = new Date();
   const { project } = projectParamSchema.parse(await searchParams);
-  const choice = await projectById(project);
-  if (choice === null) notFound();
+  const page = await pageProject('read', project);
+  if (page === null) return <NoWorkspace />;
+  const { choice } = page;
   const shell = await shellData(choice, now);
   const { current } = choice;
   return (
@@ -49,7 +48,7 @@ export default async function SuggestionsPage({
           <SuggestionsInbox
             key={current.id}
             projectId={current.id}
-            data={await suggestionsData(current.id, now)}
+            data={await suggestionsData(page.scope.context, current.id, now)}
           />
         )}
       </div>

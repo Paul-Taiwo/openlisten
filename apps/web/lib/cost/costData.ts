@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { projectCap, schema } from '@openlisten/core';
+import { projectCap, schema, type WorkspaceContext } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
 import { envCap } from '../budget/envCap.ts';
@@ -11,8 +11,11 @@ import type { CostData } from '../types.ts';
 
 const { projects, sources } = schema;
 
-export async function costData(projectId: string): Promise<CostData> {
-  const { config } = await runtimeConfig(projectId);
+export async function costData(
+  context: WorkspaceContext,
+  projectId: string,
+): Promise<CostData> {
+  const { config } = await runtimeConfig(context);
   const db = serverDb();
   const [xCapUsd, llmBudgetUsd, [xSource], [caps]] = await Promise.all([
     projectCap(db, projectId, 'x', envCap('x', config)),

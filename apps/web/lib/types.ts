@@ -3,12 +3,15 @@ import type { z } from 'zod';
 import type {
   BriefSchedule,
   BudgetProvider,
+  Capability,
   CoreLabel,
   createRedis,
   Db,
   KeywordGroup,
   schema,
   Sentiment,
+  WorkspaceContext,
+  WorkspaceRole,
   WorkspaceState,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
@@ -205,6 +208,7 @@ export type SettingsPageId = SettingsTab | 'keywords' | 'region' | 'route';
 export interface SettingsPage {
   shell: ShellData;
   project: SettingsProject | null;
+  context: WorkspaceContext;
 }
 
 export type XQueryState =
@@ -272,6 +276,33 @@ export interface RouteRepair {
   url: string;
 }
 
+export interface MemberWorkspace {
+  id: string;
+  name: string;
+  role: WorkspaceRole;
+}
+
+export type WorkspaceChoice =
+  | { status: 'ok'; workspace: MemberWorkspace }
+  | { status: 'none' }
+  | { status: 'forbidden' };
+
+export type ScopeTarget = { projectId: string } | { workspaceId: string };
+
+export interface ActionContext extends WorkspaceContext {
+  capabilities: Capability[];
+}
+
+export interface PageProject {
+  scope: PageScope;
+  choice: ProjectChoice;
+}
+
+export interface PageScope {
+  context: WorkspaceContext;
+  workspace: MemberWorkspace;
+}
+
 export interface SettingsScope {
   db: Db;
   workspaceId: string;
@@ -318,6 +349,7 @@ export type ListenSourceType = (typeof LISTEN_SOURCE_TYPES)[number];
 export type LiveSources = z.infer<typeof liveSourcesSchema>;
 export type BriefChoice = z.infer<typeof briefChoiceSchema>;
 export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
+export type SettingsTabFields = z.infer<typeof settingsTabFormSchema>;
 export type LiveSourcesOutcome = 'ok' | 'credentials' | 'x-consent' | 'x-query';
 export type SettingsTabOutcome =
   SaveConnectionsOutcome | Exclude<LiveSourcesOutcome, 'ok'>;

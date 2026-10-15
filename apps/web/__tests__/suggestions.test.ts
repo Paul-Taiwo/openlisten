@@ -25,6 +25,7 @@ import { acceptSuggestionAction } from '../lib/suggestions/acceptSuggestionActio
 import { dismissSuggestionAction } from '../lib/suggestions/dismissSuggestionAction.ts';
 import { suggestionEvidenceAction } from '../lib/suggestions/suggestionEvidenceAction.ts';
 import { suggestionsData } from '../lib/suggestions/suggestionsData.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockConfig, mockServerDb } = vi.hoisted(() => ({
   mockConfig: vi.fn<() => Config>(),
@@ -32,9 +33,9 @@ const { mockConfig, mockServerDb } = vi.hoisted(() => ({
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: () => Promise.resolve(),
-}));
+vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/server/runtimeConfig.ts', () => ({
   runtimeConfig: () =>
     Promise.resolve({ status: 'ok', config: mockConfig(), revision: 0 }),
@@ -263,7 +264,7 @@ describe('suggestionsData and the nav count', () => {
     await suggest('legacy');
     await suggest('gone', { status: 'dismissed' });
     await suggest('theirs', {}, otherId);
-    const data = await suggestionsData(projectId, NOW);
+    const data = await suggestionsData(ownerContext, projectId, NOW);
     expect(data.cards.map((card) => [card.term, card.evidenceCount])).toEqual([
       ['newer', 1],
       ['older', 0],

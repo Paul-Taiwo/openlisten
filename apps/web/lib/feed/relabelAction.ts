@@ -3,7 +3,8 @@
 import { copyGroup, schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import { recheckScope } from '../auth/recheckScope.ts';
 import { projectById } from '../projects/projectById.ts';
 import { labelIdSchema, mentionIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
@@ -17,10 +18,11 @@ export async function relabelAction(
   mentionId: string,
   labelId: string,
 ): Promise<ActionResult> {
-  await requireSession();
+  const context = await actionScope(['triage'], { projectId });
+  if (context === null) return { ok: false };
   const id = mentionIdSchema.safeParse(mentionId);
   const label = labelIdSchema.safeParse(labelId);
-  const choice = await projectById(projectId);
+  const choice = await projectById(context.workspaceId, projectId);
   if (!id.success || !label.success || choice === null) return { ok: false };
   const { current } = choice;
   if (current === null) return { ok: false };
@@ -29,6 +31,7 @@ export async function relabelAction(
   );
   if (option === undefined) return { ok: false };
   return serverDb().transaction(async (tx) => {
+    if (!(await recheckScope(tx, context))) return { ok: false };
     const [selected] = await tx
       .select({
         id: mentions.id,
@@ -53,6 +56,7 @@ export async function relabelAction(
       toLabel: option.id,
       toParentLabel: option.parent,
       correctedAt: new Date(),
+      correctedBy: context.principal.userId,
     });
     return { ok: true };
   });

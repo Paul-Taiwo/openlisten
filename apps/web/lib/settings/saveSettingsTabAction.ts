@@ -8,7 +8,9 @@ import {
 } from '@openlisten/core';
 
 import { passwordGate } from '../auth/passwordGate.ts';
-import { requireSession } from '../auth/requireSession.ts';
+import { actionOrigin } from '../auth/actionOrigin.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import { settingsTabCapabilities } from './settingsTabCapabilities.ts';
 import { addsFeeds } from '../connections/addsFeeds.ts';
 import { syncLiveSources } from '../connections/syncLiveSources.ts';
 import { lockProject } from '../projects/lockProject.ts';
@@ -28,7 +30,7 @@ export async function saveSettingsTabAction(
   projectId: string,
   form: SettingsTabForm,
 ): Promise<SettingsTabOutcome> {
-  await requireSession();
+  if (!(await actionOrigin())) return 'failed';
   const parsed = settingsTabFormSchema.safeParse(form);
   const id = projectIdSchema.safeParse(projectId);
   if (!parsed.success || !id.success) return 'invalid';
@@ -40,12 +42,13 @@ export async function saveSettingsTabAction(
     brief,
     password,
   } = parsed.data;
+  const needed = settingsTabCapabilities(parsed.data);
+  const context = await actionScope(needed, { projectId: id.data });
+  if (context === null) return 'failed';
   const packs = await serverPacks();
   const confirm = passwordGate(password);
   const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
-  const scope = await settingsDb(id.data);
-  if (scope === null) return 'failed';
-  const { db, workspaceId, state } = scope;
+  const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
   const health =
     state === 'locked'
@@ -66,7 +69,7 @@ export async function saveSettingsTabAction(
         authorize: confirm,
         apply: async (tx, config) => {
           if ((await currentState(tx, workspaceId)) !== 'ready') return false;
-          const project = await lockProject(tx, id.data, false);
+          const project = await lockProject(tx, context, id.data, false);
           if (project === null) {
             refused.outcome = 'failed';
             return false;
@@ -104,7 +107,7 @@ export async function saveSettingsTabAction(
       health.status === 'no-key'
         ? (await effectiveConfig(tx, process.env, workspaceId)).config
         : null;
-    const project = await lockProject(tx, id.data, false);
+    const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'failed';
     if (choices !== null) {
       if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm(tx)))

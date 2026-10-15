@@ -2,20 +2,26 @@
 
 import { cookies } from 'next/headers';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import {
   HOME_PATH,
   PROJECT_COOKIE,
   PROJECT_TTL_SECONDS,
+  WORKSPACE_COOKIE,
+  WORKSPACE_TTL_SECONDS,
 } from '../constants.ts';
-import { projectIdSchema } from '../schemas.ts';
 
 export async function selectProject(projectId: string): Promise<void> {
-  await requireSession();
-  (await cookies()).set(PROJECT_COOKIE, projectIdSchema.parse(projectId), {
-    httpOnly: true,
-    sameSite: 'lax',
-    path: HOME_PATH,
+  const context = await actionScope(['read'], { projectId });
+  if (context === null) return;
+  const jar = await cookies();
+  const options = { httpOnly: true, sameSite: 'lax' as const, path: HOME_PATH };
+  jar.set(WORKSPACE_COOKIE, context.workspaceId, {
+    ...options,
+    maxAge: WORKSPACE_TTL_SECONDS,
+  });
+  jar.set(PROJECT_COOKIE, projectId, {
+    ...options,
     maxAge: PROJECT_TTL_SECONDS,
   });
 }

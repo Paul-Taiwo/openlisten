@@ -20,25 +20,25 @@ import {
 
 import { budgetData } from '../lib/budget/budgetData.ts';
 import { editCapAction } from '../lib/budget/editCapAction.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
 const {
   mockConfirmAdminPassword,
   mockProjectChoice,
-  mockRequireSession,
+  mockActionScope,
   mockServerConfig,
   mockServerDb,
 } = vi.hoisted(() => ({
   mockConfirmAdminPassword: vi.fn(),
   mockProjectChoice: vi.fn(),
-  mockRequireSession: vi.fn(),
+  mockActionScope: vi.fn(),
   mockServerConfig: vi.fn<() => unknown>(),
   mockServerDb: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: mockRequireSession,
-}));
+vi.mock('../lib/auth/actionScope.ts', () => ({ actionScope: mockActionScope }));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
   confirmAccountPassword: mockConfirmAdminPassword,
 }));
@@ -104,7 +104,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
-  mockRequireSession.mockResolvedValue(undefined);
+  mockActionScope.mockResolvedValue(ownerContext);
   mockServerConfig.mockReturnValue(CONFIG);
   await db.delete(budgets);
   await db.update(sources).set({ surgeUntil: null });
@@ -123,7 +123,7 @@ afterAll(async () => {
 
 describe('budgetData', () => {
   it('shows nothing recorded before the first paid request', async () => {
-    const data = await budgetData(projectId, NOW);
+    const data = await budgetData(ownerContext, projectId, NOW);
     expect(data.recorded).toBe(false);
     expect(data.cards.map((card) => card.capUsd)).toEqual([10, 5]);
   });
@@ -137,7 +137,7 @@ describe('budgetData', () => {
       spentUsd: 8.5,
       perQuery: { 'small query': 1.5, 'big query': 7 },
     });
-    const data = await budgetData(projectId, NOW);
+    const data = await budgetData(ownerContext, projectId, NOW);
     expect(data.recorded).toBe(true);
     expect(data.cards[0]).toMatchObject({
       provider: 'x',
@@ -153,17 +153,21 @@ describe('budgetData', () => {
   });
 
   it('uses only enabled X sources for the poll interval, and surge when it is on', async () => {
-    expect((await budgetData(projectId, NOW)).pollIntervalMinutes).toBe(30);
+    expect(
+      (await budgetData(ownerContext, projectId, NOW)).pollIntervalMinutes,
+    ).toBe(30);
     await db
       .update(sources)
       .set({ surgeUntil: new Date(NOW.getTime() + 3_600_000) })
       .where(eq(sources.enabled, true));
-    expect((await budgetData(projectId, NOW)).pollIntervalMinutes).toBe(5);
+    expect(
+      (await budgetData(ownerContext, projectId, NOW)).pollIntervalMinutes,
+    ).toBe(5);
   });
 
   it('marks the LLM card as local when Ollama is the provider', async () => {
     mockServerConfig.mockReturnValue({ ...CONFIG, LLM_PROVIDER: 'ollama' });
-    const data = await budgetData(projectId, NOW);
+    const data = await budgetData(ownerContext, projectId, NOW);
     expect(data.cards.map((card) => card.local)).toEqual([false, true]);
   });
 });
@@ -188,7 +192,9 @@ describe('editCapAction', () => {
     expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 4, llm: null });
     expect(await xRow()).toMatchObject({ spentUsd: 3.25 });
-    expect((await budgetData(projectId, NOW)).cards[0]?.capUsd).toBe(4);
+    expect(
+      (await budgetData(ownerContext, projectId, NOW)).cards[0]?.capUsd,
+    ).toBe(4);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
@@ -225,7 +231,9 @@ describe('editCapAction', () => {
   it('pins a cap typed equal to the env default', async () => {
     expect(await editCapAction(projectId, 'x', 10, null)).toBe('ok');
     expect((await caps())?.x).toBe(10);
-    expect((await budgetData(projectId, NOW)).cards[0]?.custom).toBe(true);
+    expect(
+      (await budgetData(ownerContext, projectId, NOW)).cards[0]?.custom,
+    ).toBe(true);
   });
 
   it('refuses a negative or oversized amount', async () => {
@@ -234,11 +242,9 @@ describe('editCapAction', () => {
     expect((await caps())?.x).toBeNull();
   });
 
-  it('writes nothing without a session', async () => {
-    mockRequireSession.mockRejectedValue(new Error('NEXT_REDIRECT'));
-    await expect(editCapAction(projectId, 'x', 1, null)).rejects.toThrow(
-      'NEXT_REDIRECT',
-    );
+  it('writes nothing when the request is not authorized', async () => {
+    mockActionScope.mockResolvedValue(null);
+    expect(await editCapAction(projectId, 'x', 1, null)).toBe('invalid');
     expect((await caps())?.x).toBeNull();
   });
 

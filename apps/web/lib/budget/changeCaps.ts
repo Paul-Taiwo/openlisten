@@ -4,15 +4,22 @@ import { CAP_COLUMNS, schema } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
 import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
+import { recheckScope } from '../auth/recheckScope.ts';
 import { BUDGET_PROVIDERS } from '../constants.ts';
 import { serverConfig } from '../server/serverConfig.ts';
-import type { CapChanges, CapEditOutcome, DbTransaction } from '../types.ts';
+import type {
+  ActionContext,
+  CapChanges,
+  CapEditOutcome,
+  DbTransaction,
+} from '../types.ts';
 import { envCap } from './envCap.ts';
 
 const { projects } = schema;
 
 export async function changeCaps(
   tx: DbTransaction,
+  context: ActionContext,
   projectId: string,
   caps: CapChanges,
   password: string | null,
@@ -31,6 +38,14 @@ export async function changeCaps(
     const fallback = envCap(provider, serverConfig());
     return (caps[provider] ?? fallback) > (row[provider] ?? fallback);
   });
+  if (
+    !(await recheckScope(
+      tx,
+      context,
+      raising ? ['manage-settings', 'spend'] : ['manage-settings'],
+    ))
+  )
+    return 'invalid';
   if (
     raising &&
     (password === null || !(await confirmAccountPassword(password, tx)))

@@ -44,6 +44,7 @@ import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/testRouteAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import type { RoutesSave } from '../lib/types.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
 const {
   mockCheckLinearTeam,
@@ -60,9 +61,9 @@ const {
 }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: () => Promise.resolve(),
-}));
+vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
   confirmAccountPassword: mockConfirmAdminPassword,
 }));
@@ -120,12 +121,15 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
   await db.delete(projects);
-  await redis.del(ROUTE_TESTS_KEY);
+  await redis.del(
+    ROUTE_TESTS_KEY,
+    `${ROUTE_TESTS_KEY}:workspace:${ownerContext.workspaceId}`,
+  );
   mockConfirmAdminPassword.mockReset();
   mockConfirmAdminPassword.mockResolvedValue(true);
   mockSendDigest.mockReset();
   mockCheckLinearTeam.mockReset();
-  const draft = await saveProductAction(null, {
+  const draft = await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
     name: 'Zuripay',
     website: 'https://zuripay.example',
     description: 'Payments for Nigerian businesses',
@@ -137,7 +141,10 @@ beforeEach(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
-  await redis.del(ROUTE_TESTS_KEY);
+  await redis.del(
+    ROUTE_TESTS_KEY,
+    `${ROUTE_TESTS_KEY}:workspace:${ownerContext.workspaceId}`,
+  );
   await redis.quit();
   await db.$client.end();
   await testDb.drop();
@@ -429,7 +436,7 @@ describe('saveRouteAction on a live project', () => {
 
   it('removes only a route of this project', async () => {
     const id = await live();
-    const other = await saveProductAction(null, {
+    const other = await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
       name: 'Ledgerly',
       website: 'https://ledgerly.example',
       description: 'Bookkeeping',
@@ -683,7 +690,10 @@ describe('route actions while the workspace is not ready', () => {
     expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
     await db.delete(routes);
     expect(await testRouteAction(draftId, SLACK, null)).toBe('ok');
-    await redis.del(ROUTE_TESTS_KEY);
+    await redis.del(
+      ROUTE_TESTS_KEY,
+      `${ROUTE_TESTS_KEY}:workspace:${ownerContext.workspaceId}`,
+    );
     await db
       .update(workspaces)
       .set({ status: 'suspended' })
@@ -703,7 +713,9 @@ describe('route actions while the workspace is not ready', () => {
   it('lets a live project remove an unreadable route with the password, even without a key', async () => {
     await goLive();
     const id = await unreadableRoute();
-    expect(await routesData({ id: draftId, packs: [] })).toMatchObject({
+    expect(
+      await routesData(ownerContext, { id: draftId, packs: [] }),
+    ).toMatchObject({
       canSave: false,
       canRemove: true,
       blocked: 'routes-unreadable',
@@ -719,9 +731,9 @@ describe('route actions while the workspace is not ready', () => {
       ),
     ).toBe('failed');
     vi.stubEnv('ENCRYPTION_KEY', '');
-    expect((await routesData({ id: draftId, packs: [] })).blocked).toBe(
-      'no-key',
-    );
+    expect(
+      (await routesData(ownerContext, { id: draftId, packs: [] })).blocked,
+    ).toBe('no-key');
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(await saveRouteAction(draftId, { op: 'remove', id }, 'wrong')).toBe(
       'password',

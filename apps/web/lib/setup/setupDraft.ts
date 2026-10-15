@@ -10,6 +10,7 @@ import type { SetupDraft } from '../types.ts';
 const { projects } = schema;
 
 export async function setupDraft(
+  workspaceId: string,
   requested: string | string[] | undefined,
 ): Promise<SetupDraft | null> {
   const id = projectIdSchema.safeParse(requested);
@@ -25,6 +26,12 @@ export async function setupDraft(
       keywords: projects.keywords,
     })
     .from(projects)
-    .where(and(eq(projects.id, id.data), eq(projects.draft, true)));
+    .where(
+      and(
+        eq(projects.workspaceId, workspaceId),
+        eq(projects.id, id.data),
+        eq(projects.draft, true),
+      ),
+    );
   return draft ?? null;
 }

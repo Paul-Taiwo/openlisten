@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema } from '@openlisten/core';
+import { schema, type WorkspaceContext } from '@openlisten/core';
 import { xPreviewKey } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
@@ -27,6 +27,7 @@ function storedMemory(value: string | null) {
 }
 
 export async function readyPreview(
+  context: WorkspaceContext,
   projectId: string,
   now: Date,
 ): Promise<ReadyPreview> {
@@ -41,7 +42,7 @@ export async function readyPreview(
     });
   const memory = storedMemory(stored);
   if (memory === null) return { status: 'none' };
-  const { config } = await runtimeConfig(projectId);
+  const { config } = await runtimeConfig(context);
   const [project] = await serverDb()
     .select()
     .from(projects)

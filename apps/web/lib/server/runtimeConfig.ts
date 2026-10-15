@@ -5,15 +5,16 @@ import {
   loadBootstrapConfig,
   UNREADABLE_SETTINGS,
   type EffectiveConfig,
+  type WorkspaceContext,
 } from '@openlisten/core';
 
 import { settingsDb } from './settingsDb.ts';
 
 export async function runtimeConfig(
-  projectId: string,
+  context: WorkspaceContext,
 ): Promise<EffectiveConfig> {
-  const scope = await settingsDb(projectId);
-  if (scope?.state !== 'ready')
+  const scope = await settingsDb(context);
+  if (scope.state !== 'ready')
     return {
       status: 'unreadable',
       config: loadBootstrapConfig(process.env),

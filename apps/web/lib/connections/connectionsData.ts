@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { classifySettings, readSettings, schema } from '@openlisten/core';
+import {
+  classifySettings,
+  readSettings,
+  schema,
+  type WorkspaceContext,
+} from '@openlisten/core';
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
@@ -16,11 +21,11 @@ import type { ConnectionKey, ConnectionsData } from '../types.ts';
 const { sources } = schema;
 
 export async function connectionsData(
+  context: WorkspaceContext,
   projectId: string,
 ): Promise<ConnectionsData> {
   const key = serverConfig().ENCRYPTION_KEY;
-  const scope = await settingsDb(projectId);
-  if (scope === null) throw new Error(`Project ${projectId} was not found`);
+  const scope = await settingsDb(context);
   const { db, workspaceId, state } = scope;
   const [stored, rows] = await Promise.all([
     readSettings(db, key, workspaceId),
@@ -34,7 +39,7 @@ export async function connectionsData(
   const fromEnv = CONNECTION_KEYS.filter(
     (name) => (process.env[name] ?? '') !== '',
   );
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   const values: Partial<Record<ConnectionKey, string>> = {};
   for (const name of CONNECTION_KEYS) {
     if (isSecret(name)) continue;

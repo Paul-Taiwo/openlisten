@@ -7,14 +7,16 @@ import {
   schema,
 } from '@openlisten/core';
 import { createXAdapter, type XCostPreview } from '@openlisten/sources';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import { recheckScope } from '../auth/recheckScope.ts';
 import { envCap } from '../budget/envCap.ts';
 import {
   PREVIEWS_KEY,
   PREVIEWS_MAX,
   PREVIEWS_WINDOW_SECONDS,
+  PAID_PROJECT_CAPABILITIES,
 } from '../constants.ts';
 import {
   previewConsentSchema,
@@ -39,7 +41,8 @@ export async function previewXAction(
   consent: boolean,
   change: ProjectChange | null,
 ): Promise<PreviewOutcome> {
-  await requireSession();
+  const context = await actionScope(PAID_PROJECT_CAPABILITIES, { projectId });
+  if (context === null) return { status: 'invalid' };
   const id = projectIdSchema.safeParse(projectId);
   const proposal = projectChangeSchema.nullable().safeParse(change);
   if (
@@ -48,13 +51,18 @@ export async function previewXAction(
     !previewConsentSchema.safeParse(consent).success
   )
     return { status: 'invalid' };
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   if (effective.status === 'unreadable') return { status: 'failed' };
   const { config } = effective;
   const [saved] = await serverDb()
     .select()
     .from(projects)
-    .where(eq(projects.id, id.data));
+    .where(
+      and(
+        eq(projects.workspaceId, context.workspaceId),
+        eq(projects.id, id.data),
+      ),
+    );
   if (saved === undefined) return { status: 'invalid' };
   const project =
     proposal.data === null ? saved : proposedProject(saved, proposal.data);
@@ -101,6 +109,7 @@ export async function previewXAction(
       status: error instanceof BudgetExceededError ? 'budget' : 'failed',
     };
   }
+  if (!(await recheckScope(serverDb(), context))) return { status: 'invalid' };
   if (proposal.data === null && saved.draft)
     await rememberPreview(project.id, input, preview, config, now()).catch(
       (error: unknown) => {

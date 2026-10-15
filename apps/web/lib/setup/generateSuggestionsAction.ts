@@ -16,8 +16,12 @@ import {
   type SuggestResult,
 } from '@openlisten/llm';
 
-import { requireSession } from '../auth/requireSession.ts';
-import { KEYWORD_CHOICES_MAX, SUGGEST_QUERY_KEY } from '../constants.ts';
+import { actionScope } from '../auth/actionScope.ts';
+import {
+  KEYWORD_CHOICES_MAX,
+  SUGGEST_QUERY_KEY,
+  PAID_PROJECT_CAPABILITIES,
+} from '../constants.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverLogger } from '../server/serverLogger.ts';
@@ -33,10 +37,11 @@ const { keywordSuggestions } = schema;
 export async function generateSuggestionsAction(
   projectId: string,
 ): Promise<SuggestOutcome> {
-  await requireSession();
-  const draft = await setupDraft(projectId);
+  const context = await actionScope(PAID_PROJECT_CAPABILITIES, { projectId });
+  if (context === null) return { status: 'failed' };
+  const draft = await setupDraft(context.workspaceId, projectId);
   if (draft === null) return { status: 'failed' };
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   if (effective.status === 'unreadable') return { status: 'failed' };
   const { config } = effective;
   const llm = resolveLlm(config);
@@ -83,7 +88,8 @@ export async function generateSuggestionsAction(
     const { suggestions } = result;
     if (suggestions === null) return { status: 'failed' };
     const stored = await serverDb().transaction(async (tx) => {
-      if ((await lockProject(tx, draft.id, true)) === null) return false;
+      if ((await lockProject(tx, context, draft.id, true)) === null)
+        return false;
       const existing = await tx
         .select({
           term: keywordSuggestions.term,

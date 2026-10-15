@@ -1,6 +1,6 @@
 'use server';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { projectById } from '../projects/projectById.ts';
 import { capEditSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
@@ -13,13 +13,20 @@ export async function editCapAction(
   capUsd: number | null,
   password: string | null,
 ): Promise<CapEditOutcome> {
-  await requireSession();
+  const context = await actionScope(['manage-settings'], { projectId });
+  if (context === null) return 'invalid';
   const edit = capEditSchema.safeParse({ provider, capUsd, password });
-  const choice = await projectById(projectId);
+  const choice = await projectById(context.workspaceId, projectId);
   const current = choice?.current ?? null;
   if (!edit.success || current === null) return 'invalid';
   const { data } = edit;
   return serverDb().transaction(async (tx) =>
-    changeCaps(tx, current.id, { [data.provider]: data.capUsd }, data.password),
+    changeCaps(
+      tx,
+      context,
+      current.id,
+      { [data.provider]: data.capUsd },
+      data.password,
+    ),
   );
 }

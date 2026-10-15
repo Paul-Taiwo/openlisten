@@ -51,9 +51,10 @@ vi.mock('@openlisten/llm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/llm')>()),
   resolveLlm: mockResolveLlm,
 }));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: () => Promise.resolve(),
-}));
+vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
+vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/projects/selectProject.ts', () => ({
   selectProject: mockSelectProject,
 }));
@@ -117,7 +118,7 @@ function provider(answer: unknown, calls: LlmRequest<unknown>[]) {
 }
 
 async function newDraft(): Promise<string> {
-  const saved = await saveProductAction(null, PRODUCT);
+  const saved = await saveProductAction(null, DEFAULT_WORKSPACE_ID, PRODUCT);
   if (saved.status !== 'ok') throw new Error('draft was not created');
   return saved.projectId;
 }
@@ -168,16 +169,27 @@ describe('saveProductAction', () => {
 
   it('keeps one draft: starting setup again reuses it', async () => {
     const first = await newDraft();
-    const again = await saveProductAction(null, { ...PRODUCT, name: 'Again' });
+    const again = await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
+      ...PRODUCT,
+      name: 'Again',
+    });
     expect(again).toEqual({ status: 'ok', projectId: first });
     expect((await project(first))?.name).toBe('Again');
   });
 
   it('stores an empty handle as null and needs a website', async () => {
     const id = await newDraft();
-    await saveProductAction(id, { ...PRODUCT, xHandle: '' });
+    await saveProductAction(id, DEFAULT_WORKSPACE_ID, {
+      ...PRODUCT,
+      xHandle: '',
+    });
     expect((await project(id))?.xHandle).toBeNull();
-    expect(await saveProductAction(id, { ...PRODUCT, website: '' })).toEqual({
+    expect(
+      await saveProductAction(id, DEFAULT_WORKSPACE_ID, {
+        ...PRODUCT,
+        website: '',
+      }),
+    ).toEqual({
       status: 'invalid',
     });
   });
@@ -194,12 +206,18 @@ describe('saveProductAction', () => {
       })),
     ]);
     expect(
-      await saveProductAction(id, { ...PRODUCT, xHandle: '@zuripay_new' }),
+      await saveProductAction(id, DEFAULT_WORKSPACE_ID, {
+        ...PRODUCT,
+        xHandle: '@zuripay_new',
+      }),
     ).toEqual({ status: 'full' });
     expect((await project(id))?.xHandle).toBe('zuripay_demo');
     expect(await keywordChoices(id)).toHaveLength(KEYWORD_CHOICES_MAX);
     expect(
-      await saveProductAction(id, { ...PRODUCT, name: 'Renamed' }),
+      await saveProductAction(id, DEFAULT_WORKSPACE_ID, {
+        ...PRODUCT,
+        name: 'Renamed',
+      }),
     ).toEqual({ status: 'ok', projectId: id });
   });
 
@@ -212,10 +230,13 @@ describe('saveProductAction', () => {
 
   it('refuses a malformed handle or a non-web address', async () => {
     expect(
-      await saveProductAction(null, { ...PRODUCT, xHandle: '@not a handle' }),
+      await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
+        ...PRODUCT,
+        xHandle: '@not a handle',
+      }),
     ).toEqual({ status: 'invalid' });
     expect(
-      await saveProductAction(null, {
+      await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
         ...PRODUCT,
         website: 'javascript:alert(1)',
       }),
@@ -226,7 +247,10 @@ describe('saveProductAction', () => {
     const id = await newDraft();
     await db.update(projects).set({ draft: false }).where(eq(projects.id, id));
     expect(
-      await saveProductAction(id, { ...PRODUCT, name: 'Renamed' }),
+      await saveProductAction(id, DEFAULT_WORKSPACE_ID, {
+        ...PRODUCT,
+        name: 'Renamed',
+      }),
     ).toEqual({ status: 'invalid' });
     expect((await project(id))?.name).toBe('Zuripay');
   });
@@ -539,7 +563,7 @@ describe('startListeningAction', () => {
 describe('drafts outside setup', () => {
   it('are left out of the project list', async () => {
     const id = await newDraft();
-    const { all } = await projectChoice();
+    const { all } = await projectChoice(DEFAULT_WORKSPACE_ID);
     expect(all.map((item) => item.id)).not.toContain(id);
   });
 });

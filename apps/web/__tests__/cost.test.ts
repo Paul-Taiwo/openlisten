@@ -1,5 +1,6 @@
 import {
   BudgetExceededError,
+  DEFAULT_WORKSPACE_ID,
   SECONDS_PER_HOUR,
   createDb,
   createRedis,
@@ -34,6 +35,7 @@ import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import type { CostForm } from '../lib/types.ts';
+import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockConfirmAdminPassword, mockPreview, mockServerDb, mockServerRedis } =
   vi.hoisted(() => ({
@@ -44,9 +46,10 @@ const { mockConfirmAdminPassword, mockPreview, mockServerDb, mockServerRedis } =
   }));
 
 vi.mock('server-only', () => ({}));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: () => Promise.resolve(),
-}));
+vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
+vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
   confirmAccountPassword: mockConfirmAdminPassword,
 }));
@@ -130,7 +133,7 @@ beforeEach(async () => {
   await db.delete(projects);
   mockConfirmAdminPassword.mockReset();
   mockPreview.mockReset();
-  const saved = await saveProductAction(null, {
+  const saved = await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
     name: 'Zuripay',
     website: 'https://zuripay.example',
     description: 'Payments',
@@ -330,11 +333,13 @@ describe('the preview Ready remembers', () => {
 
   it('shows the last explicit preview of the saved draft without running one', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
-    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
+    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+      status: 'none',
+    });
     await previewXAction(draftId, true, null);
     mockPreview.mockClear();
     await redis.del(`${PREVIEWS_KEY}:${draftId}`);
-    expect(await readyPreview(draftId, later(60))).toEqual({
+    expect(await readyPreview(ownerContext, draftId, later(60))).toEqual({
       status: 'fresh',
       sampledAt: PREVIEW.sampledAt,
       estimatedMonthlyCostUsd: 6.8,
@@ -350,7 +355,7 @@ describe('the preview Ready remembers', () => {
   it('reports an old sample as expired, keeping no amount, by its sample time', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
     await previewXAction(draftId, true, null);
-    expect(await readyPreview(draftId, later(901))).toEqual({
+    expect(await readyPreview(ownerContext, draftId, later(901))).toEqual({
       status: 'expired',
       sampledAt: PREVIEW.sampledAt,
     });
@@ -421,7 +426,10 @@ describe('the preview Ready remembers', () => {
       mockPreview.mockResolvedValue(PREVIEW);
       await previewXAction(draftId, true, null);
       await change();
-      expect(await readyPreview(draftId, later(60)), label).toEqual({
+      expect(
+        await readyPreview(ownerContext, draftId, later(60)),
+        label,
+      ).toEqual({
         status: 'changed',
         sampledAt: PREVIEW.sampledAt,
       });
@@ -435,7 +443,9 @@ describe('the preview Ready remembers', () => {
       .update(projects)
       .set({ xCapUsd: 3 })
       .where(eq(projects.id, draftId));
-    expect((await readyPreview(draftId, later(60))).status).toBe('fresh');
+    expect((await readyPreview(ownerContext, draftId, later(60))).status).toBe(
+      'fresh',
+    );
   });
 
   it('samples with the saved interval, not the env default', async () => {
@@ -445,7 +455,9 @@ describe('the preview Ready remembers', () => {
     expect(mockPreview.mock.lastCall?.[0]).toMatchObject({
       config: { pollIntervalMinutes: 30 },
     });
-    expect((await readyPreview(draftId, later(60))).status).toBe('fresh');
+    expect((await readyPreview(ownerContext, draftId, later(60))).status).toBe(
+      'fresh',
+    );
   });
 
   it('remembers nothing from a failed, unsaved or live preview', async () => {
@@ -482,15 +494,21 @@ describe('the preview Ready remembers', () => {
     mockPreview.mockClear();
     await redis.del(`${PREVIEWS_KEY}:${draftId}`);
     vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('redis down'));
-    expect(await readyPreview(draftId, later(60))).toEqual({ status: 'none' });
+    expect(await readyPreview(ownerContext, draftId, later(60))).toEqual({
+      status: 'none',
+    });
     expect(mockPreview).not.toHaveBeenCalled();
     expect(await redis.get(`${PREVIEWS_KEY}:${draftId}`)).toBeNull();
   });
 
   it('treats a malformed record as no preview', async () => {
     await redis.set(memoryKey(), '{"fingerprint":1}', 'EX', 60);
-    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
+    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+      status: 'none',
+    });
     await redis.set(memoryKey(), 'not json', 'EX', 60);
-    expect(await readyPreview(draftId, later(1))).toEqual({ status: 'none' });
+    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+      status: 'none',
+    });
   });
 });

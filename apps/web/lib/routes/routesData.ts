@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema } from '@openlisten/core';
+import { schema, type WorkspaceContext } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
 import { labelOptions } from '../feed/labelOptions.ts';
@@ -14,10 +14,11 @@ import { routesBlocked } from './routesBlocked.ts';
 const { routes } = schema;
 
 export async function routesData(
+  context: WorkspaceContext,
   draft: Pick<SetupDraft, 'id' | 'packs'>,
 ): Promise<RoutesData> {
   const [scope, rows, labels] = await Promise.all([
-    settingsDb(draft.id),
+    settingsDb(context),
     serverDb()
       .select({
         id: routes.id,
@@ -31,14 +32,14 @@ export async function routesData(
     labelOptions(draft.packs),
   ]);
   const blocked = routesBlocked(
-    scope?.state ?? 'missing',
+    scope.state,
     serverConfig().ENCRYPTION_KEY !== undefined,
   );
   return {
     canSave: blocked === null,
     canRemove: blocked !== 'suspended',
     blocked,
-    routeRepairs: scope === null ? [] : await routeRepairs(scope),
+    routeRepairs: await routeRepairs(scope),
     labels,
     routes: rows.map((row) => ({
       id: row.id,

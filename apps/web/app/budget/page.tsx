@@ -1,6 +1,5 @@
 import { classifySettings, nextMonthStart } from '@openlisten/core';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
 
 import { AutoRefresh } from '../../components/AutoRefresh.tsx';
 import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
@@ -10,15 +9,16 @@ import { SettingsPausedNotice } from '../../components/budget/SettingsPausedNoti
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
-import { requireSession } from '../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { budgetData } from '../../lib/budget/budgetData.ts';
 import { BUDGET_REFRESH_MS, NON_BREAKING_HYPHEN } from '../../lib/constants.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
-import { projectById } from '../../lib/projects/projectById.ts';
+import { pageProject } from '../../lib/projects/pageProject.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { serverDb } from '../../lib/server/serverDb.ts';
 import { settingsDb } from '../../lib/server/settingsDb.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
@@ -30,29 +30,32 @@ export default async function BudgetPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const now = new Date();
   const { project } = projectParamSchema.parse(await searchParams);
-  const choice = await projectById(project);
-  if (choice === null) notFound();
+  const page = await pageProject('read', project);
+  if (page === null) return <NoWorkspace />;
+  const { choice } = page;
+  const { context } = page.scope;
   const shell = await shellData(choice, now);
   const { current } = choice;
-  const data = current === null ? null : await budgetData(current.id, now);
-  const draftId = await firstDraftId();
-  const healthProject = current?.id ?? draftId;
-  const scope = healthProject === null ? null : await settingsDb(healthProject);
-  const health =
-    scope === null
-      ? null
-      : await classifySettings(scope.db, process.env, scope.workspaceId);
+  const data =
+    current === null ? null : await budgetData(context, current.id, now);
+  const draftId = await firstDraftId(serverDb(), context.workspaceId);
+  const scope = await settingsDb(context);
+  const health = await classifySettings(
+    scope.db,
+    process.env,
+    scope.workspaceId,
+  );
   const paused =
-    health?.status === 'damaged' ||
-    health?.status === 'locked' ||
-    health?.status === 'env-invalid';
+    scope.state !== 'ready' ||
+    health.status === 'damaged' ||
+    health.status === 'locked' ||
+    health.status === 'env-invalid';
   const draftCards =
     draftId === null
       ? []
-      : (await budgetData(draftId, now)).cards.filter(
+      : (await budgetData(context, draftId, now)).cards.filter(
           (card) => card.provider === 'llm' || card.spentUsd > 0,
         );
   const empty = data === null ? true : !data.recorded;

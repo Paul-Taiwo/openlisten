@@ -5,9 +5,10 @@ import type { ProjectChoice } from '../types.ts';
 import { projectChoice } from './projectChoice.ts';
 
 export async function projectById(
-  requested: string | string[] | undefined,
+  workspaceId: string,
+  requested: string | undefined,
 ): Promise<ProjectChoice | null> {
-  const choice = await projectChoice();
+  const choice = await projectChoice(workspaceId);
   if (requested === undefined) return choice;
   const id = projectIdSchema.safeParse(requested);
   if (!id.success) return null;

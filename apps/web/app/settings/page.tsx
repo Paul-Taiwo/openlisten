@@ -11,8 +11,8 @@ import { SecurityTab } from '../../components/settings/SecurityTab.tsx';
 import { SettingsTabs } from '../../components/settings/SettingsTabs.tsx';
 import { SourcesTab } from '../../components/settings/SourcesTab.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
+import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { Button } from '../../components/ui/button.tsx';
-import { requireSession } from '../../lib/auth/requireSession.ts';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { liveSourcesData } from '../../lib/connections/liveSourcesData.ts';
 import { SETUP_PATH } from '../../lib/constants.ts';
@@ -28,11 +28,12 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { tab, project: requested } = settingsParamsSchema.parse(
     await searchParams,
   );
-  const { shell, project } = await settingsPage(requested);
+  const settings = await settingsPage('read', requested);
+  if (settings === null) return <NoWorkspace />;
+  const { shell, project, context } = settings;
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
@@ -65,13 +66,13 @@ export default async function SettingsPage({
               <SourcesTab
                 key={project.id}
                 projectId={project.id}
-                data={await liveSourcesData(project)}
+                data={await liveSourcesData(context, project)}
               />
             ) : null}
             {tab === 'routes' ? (
               <RoutesTab
                 projectId={project.id}
-                data={await routesData({
+                data={await routesData(context, {
                   id: project.id,
                   packs: project.packs.map((pack) => pack.id),
                 })}
@@ -82,7 +83,7 @@ export default async function SettingsPage({
                 key={project.id}
                 projectId={project.id}
                 projectName={project.product.name}
-                data={await briefTabData(project.id)}
+                data={await briefTabData(context, project.id)}
               />
             ) : null}
             {tab === 'security' ? <SecurityTab /> : null}
@@ -90,7 +91,7 @@ export default async function SettingsPage({
               <AiTab
                 key={project.id}
                 projectId={project.id}
-                data={await connectionsData(project.id)}
+                data={await connectionsData(context, project.id)}
               />
             ) : null}
           </>

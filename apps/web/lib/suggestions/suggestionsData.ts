@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema } from '@openlisten/core';
+import { schema, type WorkspaceContext } from '@openlisten/core';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { budgetData } from '../budget/budgetData.ts';
@@ -12,6 +12,7 @@ import type { SuggestionsData } from '../types.ts';
 const { keywordSuggestions, mentions } = schema;
 
 export async function suggestionsData(
+  context: WorkspaceContext,
   projectId: string,
   now: Date,
 ): Promise<SuggestionsData> {
@@ -39,7 +40,7 @@ export async function suggestionsData(
           .where(
             and(eq(mentions.projectId, projectId), inArray(mentions.id, ids)),
           );
-  const budget = await budgetData(projectId, now);
+  const budget = await budgetData(context, projectId, now);
   const x = budget.cards.find((card) => card.provider === 'x');
   const config = serverConfig();
   return {

@@ -4,10 +4,11 @@ import { projectPacks, schema } from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
 import { and, eq } from 'drizzle-orm';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import {
   ACCEPTABLE_SUGGESTION_GROUPS,
   KEYWORD_CHOICES_MAX,
+  PAID_PROJECT_CAPABILITIES,
 } from '../constants.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { projectIdSchema, suggestionIdSchema } from '../schemas.ts';
@@ -27,14 +28,15 @@ export async function acceptSuggestionAction(
   projectId: string,
   suggestionId: string,
 ): Promise<SuggestionOutcome> {
-  await requireSession();
+  const context = await actionScope(PAID_PROJECT_CAPABILITIES, { projectId });
+  if (context === null) return 'invalid';
   const project = projectIdSchema.safeParse(projectId);
   const suggestion = suggestionIdSchema.safeParse(suggestionId);
   if (!project.success || !suggestion.success) return 'invalid';
   const installed = await serverPacks();
-  const effective = await runtimeConfig(projectId);
+  const effective = await runtimeConfig(context);
   return serverDb().transaction(async (tx) => {
-    const locked = await lockProject(tx, project.data, false);
+    const locked = await lockProject(tx, context, project.data, false);
     if (locked === null) return 'invalid';
     const [row] = await tx
       .select()

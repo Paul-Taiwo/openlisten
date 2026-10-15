@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 
 import { RegionSettings } from '../../../components/settings/RegionSettings.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
-import { requireSession } from '../../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { UNAVAILABLE_PACK_NOTICE } from '../../../lib/constants.ts';
 import { projectParamSchema } from '../../../lib/schemas.ts';
 import { settingsPage } from '../../../lib/settings/settingsPage.ts';
@@ -15,9 +15,10 @@ export default async function RegionSettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { project: requested } = projectParamSchema.parse(await searchParams);
-  const { shell, project } = await settingsPage(requested);
+  const settings = await settingsPage('manage-project', requested);
+  if (settings === null) return <NoWorkspace />;
+  const { shell, project } = settings;
   if (project === null) notFound();
   return (
     <AppShell shell={shell} title="Settings">

@@ -327,8 +327,18 @@ describe('settings', () => {
       ENCRYPTION_KEY: randomBytes(32).toString('base64'),
     };
     expect((await effectiveConfig(db, rotated, WS)).status).toBe('unreadable');
-    expect(await resetSettings(db, rotated, WS, NOW, 0)).toBe('conflict');
-    expect(await resetSettings(db, rotated, WS, NOW, 1)).toBe('ok');
+    expect(
+      await resetSettings(db, rotated, WS, NOW, 1, () =>
+        Promise.resolve(false),
+      ),
+    ).toBe('forbidden');
+    expect((await effectiveConfig(db, rotated, WS)).status).toBe('unreadable');
+    expect(await resetSettings(db, rotated, WS, NOW, 0, allow.authorize)).toBe(
+      'conflict',
+    );
+    expect(await resetSettings(db, rotated, WS, NOW, 1, allow.authorize)).toBe(
+      'ok',
+    );
     expect(await effectiveConfig(db, rotated, WS)).toMatchObject({
       status: 'ok',
       revision: 2,
@@ -489,7 +499,9 @@ describe('workspace binding and the legacy re-bind', () => {
       updatedAt: NOW,
     });
     expect((await readSettings(db, KEY, OTHER)).status).toBe('unreadable');
-    expect(await resetSettings(db, env, WS, NOW, 1)).toBe('ok');
+    expect(await resetSettings(db, env, WS, NOW, 1, allow.authorize)).toBe(
+      'ok',
+    );
     expect(
       decryptBound(
         (await storedRow())?.value ?? '',

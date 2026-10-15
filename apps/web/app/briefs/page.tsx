@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 
 import { BriefList } from '../../components/briefs/BriefList.tsx';
 import { BriefView } from '../../components/briefs/BriefView.tsx';
@@ -8,12 +7,12 @@ import { EmptyState } from '../../components/EmptyState.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
-import { requireSession } from '../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { briefHistory } from '../../lib/briefs/briefHistory.ts';
 import { briefOn } from '../../lib/briefs/briefOn.ts';
 import { briefPermalink } from '../../lib/briefs/briefPermalink.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
-import { projectById } from '../../lib/projects/projectById.ts';
+import { pageProject } from '../../lib/projects/pageProject.ts';
 import { briefParamsSchema } from '../../lib/schemas.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
@@ -26,10 +25,10 @@ export default async function BriefsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { date, project } = briefParamsSchema.parse(await searchParams);
-  const choice = await projectById(project);
-  if (choice === null) notFound();
+  const page = await pageProject('read', project);
+  if (page === null) return <NoWorkspace />;
+  const { choice } = page;
   const shell = await shellData(choice, new Date());
   const config = serverConfig();
   const { current } = choice;

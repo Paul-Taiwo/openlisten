@@ -27,9 +27,9 @@ vi.mock('../components/budget/SettingsPausedNotice.tsx', () => ({
 vi.mock('../components/EmptyState.tsx', () => ({ EmptyState: nothing }));
 vi.mock('../components/PageHeading.tsx', () => ({ PageHeading: nothing }));
 vi.mock('../components/shell/AppShell.tsx', () => ({ AppShell: nothing }));
-vi.mock('../lib/auth/requireSession.ts', () => ({
-  requireSession: () => Promise.resolve(),
-}));
+vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
+vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));
@@ -71,10 +71,12 @@ describe('BudgetPage', () => {
   it('shows the project named in the address, not the switcher’s', async () => {
     await page({ project: otherProject.id });
     expect(mockBudgetData).toHaveBeenCalledWith(
+      expect.anything(),
       otherProject.id,
       expect.any(Date),
     );
     expect(mockBudgetData).not.toHaveBeenCalledWith(
+      expect.anything(),
       cookieProject.id,
       expect.any(Date),
     );
@@ -83,6 +85,7 @@ describe('BudgetPage', () => {
   it('follows the switcher when the address names no project', async () => {
     await page({});
     expect(mockBudgetData).toHaveBeenCalledWith(
+      expect.anything(),
       cookieProject.id,
       expect.any(Date),
     );

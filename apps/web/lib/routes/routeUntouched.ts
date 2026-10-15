@@ -6,10 +6,11 @@ import { and, eq } from 'drizzle-orm';
 
 import type { RouteChangeFields } from '../types.ts';
 
-const { routes } = schema;
+const { projects, routes } = schema;
 
 export async function routeUntouched(
   db: Db,
+  workspaceId: string,
   projectId: string,
   change: Extract<RouteChangeFields, { op: 'update' }>,
 ): Promise<'missing' | 'untouched' | 'requested'> {
@@ -21,7 +22,14 @@ export async function routeUntouched(
       briefs: routes.briefs,
     })
     .from(routes)
-    .where(and(eq(routes.id, change.id), eq(routes.projectId, projectId)));
+    .innerJoin(projects, eq(projects.id, routes.projectId))
+    .where(
+      and(
+        eq(projects.workspaceId, workspaceId),
+        eq(routes.id, change.id),
+        eq(routes.projectId, projectId),
+      ),
+    );
   if (row === undefined) return 'missing';
   const destination =
     change.output.kind !== row.kind ||

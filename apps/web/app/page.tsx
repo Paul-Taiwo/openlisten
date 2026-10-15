@@ -1,14 +1,13 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
 
 import { Feed } from '../components/feed/Feed.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
-import { requireSession } from '../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../components/shell/NoWorkspace.tsx';
 import { feedMentions } from '../lib/feed/feedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { labelOptions } from '../lib/feed/labelOptions.ts';
-import { projectById } from '../lib/projects/projectById.ts';
+import { pageProject } from '../lib/projects/pageProject.ts';
 import { SETUP_PATH } from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
 import { shellData } from '../lib/shell/shellData.ts';
@@ -22,12 +21,15 @@ export default async function MentionsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const now = new Date();
   const query = await searchParams;
   const params = feedParamsSchema.parse(query);
-  const choice = await projectById(projectParamSchema.parse(query).project);
-  if (choice === null) notFound();
+  const page = await pageProject(
+    'read',
+    projectParamSchema.parse(query).project,
+  );
+  if (page === null) return <NoWorkspace />;
+  const { choice } = page;
   const shell = await shellData(choice, now);
   const { current } = choice;
   if (current === null) {

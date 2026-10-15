@@ -1,6 +1,6 @@
 'use server';
 
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { packChoiceSchema, projectIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
@@ -12,13 +12,14 @@ export async function saveRegionAction(
   projectId: string,
   packs: string[],
 ): Promise<ActionResult> {
-  await requireSession();
+  const context = await actionScope(['manage-project'], { projectId });
+  if (context === null) return { ok: false };
   const id = projectIdSchema.safeParse(projectId);
   const chosen = packChoiceSchema.safeParse(packs);
   if (!id.success || !chosen.success) return { ok: false };
   const installed = (await serverPacks()).map((pack) => pack.id);
   const ok = await serverDb().transaction(async (tx) => {
-    const project = await lockProject(tx, id.data, true);
+    const project = await lockProject(tx, context, id.data, true);
     if (project === null) return false;
     return applyRegion(tx, project, chosen.data, installed);
   });

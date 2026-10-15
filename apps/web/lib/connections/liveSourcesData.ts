@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema } from '@openlisten/core';
+import { schema, type WorkspaceContext } from '@openlisten/core';
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
@@ -17,12 +17,13 @@ import { credentialedSources } from './credentialedSources.ts';
 const { sources } = schema;
 
 export async function liveSourcesData(
+  context: WorkspaceContext,
   project: SettingsProject,
 ): Promise<LiveSourcesData> {
   const [connections, rows, effective] = await Promise.all([
-    connectionsData(project.id),
+    connectionsData(context, project.id),
     serverDb().select().from(sources).where(eq(sources.projectId, project.id)),
-    runtimeConfig(project.id),
+    runtimeConfig(context),
   ]);
   const credentialed = new Set(
     effective.status === 'unreadable'

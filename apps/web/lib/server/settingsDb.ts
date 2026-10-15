@@ -1,27 +1,22 @@
 import 'server-only';
 
-import { rebindWorkspace, schema, workspaceState } from '@openlisten/core';
+import {
+  rebindWorkspace,
+  workspaceState,
+  type WorkspaceContext,
+} from '@openlisten/core';
 import { validRouteOutput } from '@openlisten/outputs';
-import { eq } from 'drizzle-orm';
 
-import { projectIdSchema } from '../schemas.ts';
 import type { SettingsScope } from '../types.ts';
 import { serverConfig } from './serverConfig.ts';
 import { serverDb } from './serverDb.ts';
 import { serverLogger } from './serverLogger.ts';
 
 export async function settingsDb(
-  projectId: string,
-): Promise<SettingsScope | null> {
-  const id = projectIdSchema.safeParse(projectId);
-  if (!id.success) return null;
+  context: WorkspaceContext,
+): Promise<SettingsScope> {
+  const { workspaceId } = context;
   const db = serverDb();
-  const [project] = await db
-    .select({ workspaceId: schema.projects.workspaceId })
-    .from(schema.projects)
-    .where(eq(schema.projects.id, id.data));
-  if (project === undefined) return null;
-  const { workspaceId } = project;
   globalThis.openlistenClients ??= {};
   const rebinds = (globalThis.openlistenClients.rebinds ??= new Map<
     string,

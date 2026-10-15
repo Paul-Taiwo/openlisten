@@ -10,7 +10,8 @@ import { ReadyStep } from '../../components/setup/ReadyStep.tsx';
 import { RoutesStep } from '../../components/setup/RoutesStep.tsx';
 import { RegionStep } from '../../components/setup/RegionStep.tsx';
 import { SetupFrame } from '../../components/setup/SetupFrame.tsx';
-import { requireSession } from '../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
+import { pageScope } from '../../lib/auth/pageScope.ts';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { costData } from '../../lib/cost/costData.ts';
 import { readyPreview } from '../../lib/cost/readyPreview.ts';
@@ -18,6 +19,7 @@ import { routesData } from '../../lib/routes/routesData.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
 import { setupParamsSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { serverDb } from '../../lib/server/serverDb.ts';
 import { serverPacks } from '../../lib/server/serverPacks.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { keywordChoices } from '../../lib/setup/keywordChoices.ts';
@@ -32,29 +34,34 @@ export default async function SetupPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { step, project, from } = setupParamsSchema.parse(await searchParams);
+  const scope = await pageScope('manage-project', project ?? null);
+  if (scope === null) return <NoWorkspace />;
+  const { context } = scope;
   if (project === undefined) {
-    const draftId = await firstDraftId();
+    const draftId = await firstDraftId(serverDb(), context.workspaceId);
     if (draftId !== null) redirect(setupUrl(draftId, step));
     if (step !== 'product') redirect(setupUrl(null, 'product'));
     return (
       <SetupFrame step="product" draftId={null}>
-        <ProductStep draft={null} />
+        <ProductStep draft={null} workspaceId={context.workspaceId} />
       </SetupFrame>
     );
   }
-  const draft = await setupDraft(project);
+  const draft = await setupDraft(context.workspaceId, project);
   if (draft === null) notFound();
   const packs = await serverPacks();
   const connections =
-    step === 'connections' ? await connectionsData(draft.id) : null;
+    step === 'connections' ? await connectionsData(context, draft.id) : null;
   const config = serverConfig();
-  const readyRoutes = step === 'ready' ? await routesData(draft) : null;
-  const readyCost = step === 'ready' ? await costData(draft.id) : null;
+  const readyRoutes =
+    step === 'ready' ? await routesData(context, draft) : null;
+  const readyCost = step === 'ready' ? await costData(context, draft.id) : null;
   return (
     <SetupFrame step={step} draftId={draft.id}>
-      {step === 'product' ? <ProductStep draft={draft} /> : null}
+      {step === 'product' ? (
+        <ProductStep draft={draft} workspaceId={context.workspaceId} />
+      ) : null}
       {step === 'keywords' ? (
         <KeywordsStep
           draftId={draft.id}
@@ -84,10 +91,13 @@ export default async function SetupPage({
         />
       )}
       {step === 'cost' ? (
-        <CostStep draftId={draft.id} data={await costData(draft.id)} />
+        <CostStep draftId={draft.id} data={await costData(context, draft.id)} />
       ) : null}
       {step === 'routes' ? (
-        <RoutesStep draftId={draft.id} data={await routesData(draft)} />
+        <RoutesStep
+          draftId={draft.id}
+          data={await routesData(context, draft)}
+        />
       ) : null}
       {readyRoutes === null || readyCost === null ? null : (
         <ReadyStep
@@ -97,7 +107,9 @@ export default async function SetupPage({
             .map((pack) => pack.name)}
           cost={readyCost}
           preview={
-            readyCost.xReady ? await readyPreview(draft.id, new Date()) : null
+            readyCost.xReady
+              ? await readyPreview(context, draft.id, new Date())
+              : null
           }
           routes={readyRoutes.routes}
           routeLabels={readyRoutes.labels}

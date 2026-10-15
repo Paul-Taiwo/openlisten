@@ -19,7 +19,13 @@ import { SetupCard } from './SetupCard.tsx';
 import { SetupField } from './SetupField.tsx';
 import { WizardFooter } from './WizardFooter.tsx';
 
-export function ProductStep({ draft }: { draft: SetupDraft | null }) {
+export function ProductStep({
+  draft,
+  workspaceId,
+}: {
+  draft: SetupDraft | null;
+  workspaceId: string;
+}) {
   const router = useRouter();
   const [form, setForm] = useState<ProductForm>(
     draft === null ? EMPTY_PRODUCT : productForm(draft),
@@ -42,7 +48,11 @@ export function ProductStep({ draft }: { draft: SetupDraft | null }) {
         event.preventDefault();
         const target = submitTarget(event, 'keywords');
         startTransition(async () => {
-          const result = await saveProductAction(draftId, form).catch(() => ({
+          const result = await saveProductAction(
+            draftId,
+            workspaceId,
+            form,
+          ).catch(() => ({
             status: 'invalid' as const,
           }));
           if (result.status !== 'ok') {

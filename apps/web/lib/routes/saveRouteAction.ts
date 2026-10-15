@@ -5,7 +5,7 @@ import { addRoute, updateRoute } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
 import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
-import { requireSession } from '../auth/requireSession.ts';
+import { actionScope } from '../auth/actionScope.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import {
   optionalPasswordSchema,
@@ -28,21 +28,27 @@ export async function saveRouteAction(
   change: RouteChange,
   password: unknown,
 ): Promise<RouteSaveOutcome> {
-  await requireSession();
+  const context = await actionScope(['manage-routes'], { projectId });
+  if (context === null) return 'failed';
   const id = projectIdSchema.safeParse(projectId);
   const parsed = routeChangeSchema.safeParse(change);
   const typed = optionalPasswordSchema.safeParse(password);
   if (!id.success || !parsed.success || !typed.success) return 'invalid';
   const request = parsed.data;
-  const scope = await settingsDb(id.data);
-  if (scope === null || !recoverable(scope.state)) return 'failed';
+  const scope = await settingsDb(context);
+  if (!recoverable(scope.state)) return 'failed';
   const { workspaceId } = scope;
   const key = serverConfig().ENCRYPTION_KEY;
   const writes = request.op !== 'remove';
   if (writes && key === undefined) return 'no-key';
   if (writes && scope.state !== 'ready') return 'failed';
   if (request.op === 'update') {
-    const touched = await routeUntouched(serverDb(), id.data, request);
+    const touched = await routeUntouched(
+      serverDb(),
+      context.workspaceId,
+      id.data,
+      request,
+    );
     if (touched === 'untouched') return 'ok';
     if (touched === 'missing') return 'missing';
   }
@@ -52,7 +58,7 @@ export async function saveRouteAction(
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
-    const project = await lockProject(tx, id.data, false);
+    const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'failed';
     if (request.op === 'remove') {
       const removed = await tx

@@ -6,10 +6,10 @@ import { BriefView } from '../../../components/briefs/BriefView.tsx';
 import { Icon } from '../../../components/Icon.tsx';
 import { PageHeading } from '../../../components/PageHeading.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
-import { requireSession } from '../../../lib/auth/requireSession.ts';
+import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { briefHistoryUrl } from '../../../lib/briefs/briefHistoryUrl.ts';
 import { briefOn } from '../../../lib/briefs/briefOn.ts';
-import { projectById } from '../../../lib/projects/projectById.ts';
+import { pageProject } from '../../../lib/projects/pageProject.ts';
 import { briefParamsSchema } from '../../../lib/schemas.ts';
 import { serverConfig } from '../../../lib/server/serverConfig.ts';
 import { shellData } from '../../../lib/shell/shellData.ts';
@@ -23,13 +23,14 @@ export default async function DailyBriefPage({
   params: Promise<{ date: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requireSession();
   const { date, project } = briefParamsSchema.parse({
     ...(await searchParams),
     date: (await params).date,
   });
-  const choice = await projectById(project);
-  if (choice === null || date === null) notFound();
+  const page = await pageProject('read', project);
+  if (page === null) return <NoWorkspace />;
+  const { choice } = page;
+  if (date === null) notFound();
   const { current } = choice;
   if (current === null) notFound();
   const entry = await briefOn(current.id, date);
