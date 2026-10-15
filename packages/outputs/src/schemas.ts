@@ -8,12 +8,12 @@ import {
 } from './constants.ts';
 
 export const httpUrlSchema = z.url({ protocol: /^https?$/ }).refine((value) => {
-  const url = new URL(value);
-  return url.username === '' && url.password === '';
+  const url = URL.parse(value);
+  return url === null || (url.username === '' && url.password === '');
 }, 'must not contain URL credentials');
 export const httpsUrlSchema = z.url({ protocol: /^https$/ }).refine((value) => {
-  const url = new URL(value);
-  return url.username === '' && url.password === '';
+  const url = URL.parse(value);
+  return url === null || (url.username === '' && url.password === '');
 }, 'must not contain URL credentials');
 export const outputConfigSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('slack'), webhookUrl: httpsUrlSchema }),
@@ -31,6 +31,20 @@ export const outputConfigSchema = z.discriminatedUnion('kind', [
       .min(1)
       .regex(/^[\x21-\x7e]+$/),
     teamId: z.string().trim().min(1),
+  }),
+]);
+export const outputPatchSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('slack'), webhookUrl: z.string().optional() }),
+  z.object({ kind: z.literal('discord'), webhookUrl: z.string().optional() }),
+  z.object({
+    kind: z.literal('webhook'),
+    url: z.string().optional(),
+    secret: z.string().optional(),
+  }),
+  z.object({
+    kind: z.literal('linear'),
+    apiKey: z.string().optional(),
+    teamId: z.string().optional(),
   }),
 ]);
 export const slackResponseSchema = z.literal('ok');

@@ -3,6 +3,7 @@ import type { z } from 'zod';
 import type {
   alertMentionSchema,
   outputConfigSchema,
+  outputPatchSchema,
   linearIssueSchema,
   spikeAlertSchema,
   spikePostSchema,
@@ -41,6 +42,15 @@ export interface OutputOptions {
 export interface SlackBlock {
   type: 'section';
   text: { type: 'mrkdwn'; text: string; verbatim: true };
+}
+
+export type OutputPatch = z.infer<typeof outputPatchSchema>;
+
+export interface RouteUpdate {
+  name: string | null;
+  match: unknown;
+  output: OutputConfig;
+  briefs: boolean;
 }
 
 export interface NewRoute {

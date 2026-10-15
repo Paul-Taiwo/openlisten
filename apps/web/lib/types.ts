@@ -9,7 +9,7 @@ import type {
   schema,
   Sentiment,
 } from '@openlisten/core';
-import type { Brief, OutputConfig } from '@openlisten/outputs';
+import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
 import type {
   BRAND_ICON_NAMES,
@@ -22,6 +22,7 @@ import type {
   connectionCheckSchema,
   connectionsFormSchema,
   costFormSchema,
+  routeChangeSchema,
   routeInputSchema,
   routesSaveSchema,
   feedParamsSchema,
@@ -199,7 +200,7 @@ export interface SettingsProject {
 }
 
 export type SettingsTab = z.infer<typeof settingsParamsSchema>['tab'];
-export type SettingsPageId = SettingsTab | 'keywords' | 'region';
+export type SettingsPageId = SettingsTab | 'keywords' | 'region' | 'route';
 
 export interface SettingsPage {
   shell: ShellData;
@@ -362,6 +363,20 @@ export type CapChanges = Partial<Record<BudgetProvider, number | null>>;
 
 export type RouteInput = z.input<typeof routeInputSchema>;
 export type RoutesSave = z.input<typeof routesSaveSchema>;
+
+export type RouteChange = z.input<typeof routeChangeSchema>;
+export type RouteChangeFields = z.infer<typeof routeChangeSchema>;
+export type RouteSaveOutcome =
+  'ok' | 'invalid' | 'password' | 'no-key' | 'missing' | 'failed';
+export type RoutePlan =
+  | { status: 'unchanged' | 'missing' | 'invalid' }
+  | { status: 'changed'; update: RouteUpdate };
+
+export interface RouteMatchDraft {
+  label?: string;
+  source?: string;
+  minRelevance?: number;
+}
 
 export interface SavedRoute {
   id: string;

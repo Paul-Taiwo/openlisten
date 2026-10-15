@@ -6,7 +6,11 @@ import {
   xHandleSchema,
 } from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
-import { outputConfigSchema, ROUTE_NAME_MAX_LENGTH } from '@openlisten/outputs';
+import {
+  outputConfigSchema,
+  outputPatchSchema,
+  ROUTE_NAME_MAX_LENGTH,
+} from '@openlisten/outputs';
 import { z } from 'zod';
 
 import {
@@ -72,6 +76,10 @@ export const projectIdSchema = z.uuid();
 
 export const projectParamSchema = z.object({
   project: z.union([z.string(), z.array(z.string())]).optional(),
+});
+
+export const routeParamsSchema = projectParamSchema.extend({
+  route: z.uuid().optional(),
 });
 
 export const settingsParamsSchema = projectParamSchema.extend({
@@ -217,6 +225,19 @@ export const routeInputSchema = z.object({
   match: routeMatchSchema,
   briefs: z.boolean(),
 });
+
+export const routeChangeSchema = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('add'), route: routeInputSchema }),
+  z.object({
+    op: z.literal('update'),
+    id: z.uuid(),
+    name: routeInputSchema.shape.name,
+    match: routeMatchSchema,
+    briefs: z.boolean(),
+    output: outputPatchSchema,
+  }),
+  z.object({ op: z.literal('remove'), id: z.uuid() }),
+]);
 
 export const routesSaveSchema = z.object({
   add: routeInputSchema.nullable(),

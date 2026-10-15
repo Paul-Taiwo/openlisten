@@ -49,6 +49,7 @@ export default async function SetupPage({
   const connections =
     step === 'connections' ? await connectionsData(draft.id) : null;
   const config = serverConfig();
+  const readyRoutes = step === 'ready' ? await routesData(draft) : null;
   return (
     <SetupFrame step={step} draftId={draft.id}>
       {step === 'product' ? <ProductStep draft={draft} /> : null}
@@ -86,17 +87,18 @@ export default async function SetupPage({
       {step === 'routes' ? (
         <RoutesStep draftId={draft.id} data={await routesData(draft)} />
       ) : null}
-      {step === 'ready' ? (
+      {readyRoutes === null ? null : (
         <ReadyStep
           draft={draft}
           packNames={packs
             .filter((pack) => draft.packs.includes(pack.id))
             .map((pack) => pack.name)}
           cost={await costData(draft.id)}
-          routes={(await routesData(draft)).routes}
+          routes={readyRoutes.routes}
+          routeLabels={readyRoutes.labels}
           briefSchedule={`${config.BRIEF_TIME} · ${config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[config.BRIEF_QUIET_DAY]}`}
         />
-      ) : null}
+      )}
     </SetupFrame>
   );
 }

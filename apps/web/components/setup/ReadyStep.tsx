@@ -12,6 +12,7 @@ import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { startListeningAction } from '../../lib/setup/startListeningAction.ts';
 import type {
   CostData,
+  LabelOption,
   SavedRoute,
   SetupDraft,
   StartOutcome,
@@ -32,12 +33,14 @@ export function ReadyStep({
   briefSchedule,
   cost,
   routes,
+  routeLabels,
 }: {
   draft: SetupDraft;
   packNames: string[];
   briefSchedule: string;
   cost: CostData;
   routes: SavedRoute[];
+  routeLabels: LabelOption[];
 }) {
   const router = useRouter();
   const [problem, setProblem] = useState<Exclude<StartOutcome, 'ok'> | null>(
@@ -76,7 +79,7 @@ export function ReadyStep({
           },
         ]
       : routes.map((route) => ({
-          ...routeSummary(route),
+          ...routeSummary(route, routeLabels),
           step: 'routes' as const,
         }))),
   ];

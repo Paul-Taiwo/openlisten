@@ -10,7 +10,9 @@ import type { RoutesData, SetupDraft } from '../types.ts';
 
 const { routes } = schema;
 
-export async function routesData(draft: SetupDraft): Promise<RoutesData> {
+export async function routesData(
+  draft: Pick<SetupDraft, 'id' | 'packs'>,
+): Promise<RoutesData> {
   const [rows, labels] = await Promise.all([
     serverDb()
       .select({

@@ -3,10 +3,12 @@ import { randomBytes } from 'node:crypto';
 import {
   createDb,
   createRedis,
+  decryptSecret,
   loadBootstrapConfig,
   runMigrations,
   schema,
 } from '@openlisten/core';
+import { addRoute, outputConfigSchema } from '@openlisten/outputs';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -24,9 +26,12 @@ import {
   ROUTE_TESTS_KEY,
   TEST_MESSAGE_TEXT,
 } from '../lib/constants.ts';
+import { routeDraft } from '../lib/routes/routeDraft.ts';
+import { routeMatch } from '../lib/routes/routeMatch.ts';
 import { routeOutput } from '../lib/routes/routeOutput.ts';
 import { routeStarted } from '../lib/routes/routeStarted.ts';
 import { routeSummary } from '../lib/routes/routeSummary.ts';
+import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/testRouteAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
@@ -217,6 +222,158 @@ describe('saveRoutesAction', () => {
   });
 });
 
+describe('saveRouteAction on a live project', () => {
+  async function live(match: unknown = {}) {
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, draftId));
+    return addRoute(db, key(), {
+      projectId: draftId,
+      name: null,
+      match,
+      output: SLACK,
+      briefs: true,
+    });
+  }
+
+  function key() {
+    const value = process.env.ENCRYPTION_KEY;
+    if (value === undefined) throw new Error('ENCRYPTION_KEY is not stubbed');
+    return value;
+  }
+
+  async function row() {
+    const [route] = await saved();
+    if (route === undefined) throw new Error('route is missing');
+    return {
+      ...route,
+      output: outputConfigSchema.parse(
+        JSON.parse(decryptSecret(route.outputConfig, key())),
+      ),
+    };
+  }
+
+  function update(id: string, overrides: object = {}) {
+    return {
+      op: 'update' as const,
+      id,
+      name: '',
+      match: {},
+      briefs: true,
+      output: { kind: 'slack' as const, webhookUrl: '' },
+      ...overrides,
+    };
+  }
+
+  it('saves an unchanged route with no relevance floor without a password', async () => {
+    const id = await live();
+    expect(await saveRouteAction(draftId, update(id), null)).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
+
+  it('keeps an absent relevance floor through a name-only edit', async () => {
+    const id = await live();
+    expect(
+      await saveRouteAction(draftId, update(id, { name: 'Inbox' }), 'right'),
+    ).toBe('ok');
+    expect(await row()).toMatchObject({ name: 'Inbox', match: {} });
+  });
+
+  it('treats an explicit 0 floor as a change from no floor', async () => {
+    const id = await live();
+    expect(
+      await saveRouteAction(
+        draftId,
+        update(id, { match: { minRelevance: 0 } }),
+        null,
+      ),
+    ).toBe('password');
+    expect((await row()).match).toEqual({});
+  });
+
+  it('keeps the saved destination when its fields are left blank', async () => {
+    const id = await live({ minRelevance: 70 });
+    expect(
+      await saveRouteAction(
+        draftId,
+        update(id, { name: 'Inbox', match: { minRelevance: 80 } }),
+        'right',
+      ),
+    ).toBe('ok');
+    expect(await row()).toMatchObject({
+      output: SLACK,
+      match: { minRelevance: 80 },
+    });
+  });
+
+  it('needs a complete destination when the kind changes', async () => {
+    const id = await live();
+    const webhook = { kind: 'webhook' as const, url: 'https://hook.example/x' };
+    expect(
+      await saveRouteAction(draftId, update(id, { output: webhook }), 'right'),
+    ).toBe('invalid');
+    expect((await row()).output).toEqual(SLACK);
+    expect(
+      await saveRouteAction(
+        draftId,
+        update(id, { output: { ...webhook, secret: 's'.repeat(32) } }),
+        'right',
+      ),
+    ).toBe('ok');
+    expect((await row()).output.kind).toBe('webhook');
+  });
+
+  it('needs the password for every real change, and writes nothing without it', async () => {
+    const id = await live();
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(
+      await saveRouteAction(draftId, update(id, { name: 'Inbox' }), 'wrong'),
+    ).toBe('password');
+    expect(await saveRouteAction(draftId, { op: 'remove', id }, 'wrong')).toBe(
+      'password',
+    );
+    expect(await saved()).toHaveLength(1);
+    expect((await row()).name).toBeNull();
+  });
+
+  it('removes only a route of this project', async () => {
+    const id = await live();
+    const other = await saveProductAction(null, {
+      name: 'Ledgerly',
+      website: 'https://ledgerly.example',
+      description: 'Bookkeeping',
+      xHandle: '',
+    });
+    if (other.status !== 'ok') throw new Error('project was not created');
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, other.projectId));
+    expect(
+      await saveRouteAction(other.projectId, { op: 'remove', id }, 'right'),
+    ).toBe('missing');
+    expect(await saveRouteAction(draftId, { op: 'remove', id }, 'right')).toBe(
+      'ok',
+    );
+    expect(await saved()).toEqual([]);
+  });
+
+  it('refuses a draft project', async () => {
+    expect(
+      await saveRouteAction(
+        draftId,
+        {
+          op: 'add',
+          route: { name: '', output: SLACK, match: {}, briefs: true },
+        },
+        'right',
+      ),
+    ).toBe('failed');
+    expect(await saved()).toEqual([]);
+  });
+});
+
 describe('testRouteAction', () => {
   it('sends only the fixed test text, once per window', async () => {
     mockSendDigest.mockResolvedValue(undefined);
@@ -309,6 +466,23 @@ describe('testRouteAction for addresses the admin typed', () => {
 });
 
 describe('route helpers', () => {
+  it('sends no relevance floor for a saved route that has none', () => {
+    const saved = {
+      id: 'r',
+      name: null,
+      kind: 'slack',
+      label: null,
+      minRelevance: null,
+      source: null,
+      briefs: true,
+    };
+    expect(routeMatch(routeDraft(saved))).toEqual({});
+    expect(routeMatch(routeDraft({ ...saved, minRelevance: 0 }))).toEqual({
+      minRelevance: 0,
+    });
+    expect(routeMatch(EMPTY_ROUTE)).toEqual({ minRelevance: 70 });
+  });
+
   it('tells an untouched form from a half-filled one', () => {
     expect(routeStarted(EMPTY_ROUTE)).toBe(false);
     expect(routeStarted({ ...EMPTY_ROUTE, kind: 'webhook' })).toBe(false);
@@ -350,15 +524,18 @@ describe('route helpers', () => {
 
   it('falls back to the destination kind when a route has no name', () => {
     expect(
-      routeSummary({
-        id: 'r',
-        name: null,
-        kind: 'linear',
-        label: null,
-        minRelevance: 50,
-        source: null,
-        briefs: false,
-      }),
-    ).toEqual({ title: 'Linear', detail: 'Relevance ≥ 50' });
+      routeSummary(
+        {
+          id: 'r',
+          name: null,
+          kind: 'linear',
+          label: null,
+          minRelevance: 50,
+          source: null,
+          briefs: false,
+        },
+        [],
+      ).title,
+    ).toBe('Linear');
   });
 });

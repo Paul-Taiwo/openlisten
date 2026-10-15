@@ -8,14 +8,19 @@ export { verifyWebhook } from './webhook/verifyWebhook.ts';
 export { OutputRejectedError } from './http/outputRejectedError.ts';
 export {
   outputConfigSchema,
+  outputPatchSchema,
   spikeAlertSchema,
   briefSchema,
 } from './schemas.ts';
 export { addRoute } from './routes/addRoute.ts';
+export { mergeRouteOutput } from './routes/mergeRouteOutput.ts';
+export { updateRoute } from './routes/updateRoute.ts';
 export { readRouteOutput } from './routes/readRouteOutput.ts';
 export { clipText } from './text/clipText.ts';
 export type {
   OutputConfig,
+  OutputPatch,
+  RouteUpdate,
   DigestOutputConfig,
   LinearOutputConfig,
   AlertProject,

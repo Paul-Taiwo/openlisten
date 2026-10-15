@@ -221,6 +221,9 @@ importers:
       '@openlisten/core':
         specifier: workspace:*
         version: link:../core
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(postgres@3.4.9)
       nodemailer:
         specifier: ^10.1.0
         version: 10.1.0

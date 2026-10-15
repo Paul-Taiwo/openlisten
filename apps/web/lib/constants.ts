@@ -221,11 +221,12 @@ export const EMPTY_PRODUCT = {
 };
 export const CHECKBOX_CLASS =
   'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
-export const SETTINGS_TAB_IDS = ['project', 'sources', 'ai'] as const;
+export const SETTINGS_TAB_IDS = ['project', 'sources', 'ai', 'routes'] as const;
 export const SETTINGS_TAB_NAMES = {
   project: 'Project',
   sources: 'Sources',
   ai: 'AI',
+  routes: 'Routes',
 } as const;
 export const QUERY_CHECK_DEBOUNCE_MS = 400;
 export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
@@ -387,6 +388,14 @@ export const ROUTE_PROBLEMS = {
   failed: 'Not saved. Try again.',
   finished: 'Not saved. This setup has already been finished.',
   incomplete: 'This route isn’t finished. Fill in the rest or discard it.',
+} as const;
+export const ROUTE_EDIT_PROBLEMS = {
+  password: ROUTE_PROBLEMS.password,
+  invalid: 'Not saved. Check the route details.',
+  'no-key': ROUTE_PROBLEMS['no-key'],
+  missing: 'Not saved. This route no longer exists. Go back to Routes.',
+  failed: ROUTE_PROBLEMS.failed,
+  incomplete: 'Fill in the destination before saving.',
 } as const;
 export const ROUTE_TEST_RESULTS = {
   pending: 'Sending…',
