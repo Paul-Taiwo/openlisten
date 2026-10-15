@@ -1,26 +1,18 @@
 'use server';
 
+import { ACCOUNT_SESSION_MS, MS_PER_SECOND } from '@openlisten/core';
+import { logAccountFailure } from '../../lib/accounts/logAccountFailure.ts';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 
-import { authSettings } from '../../lib/auth/authSettings.ts';
+import { actionOrigin } from '../../lib/auth/actionOrigin.ts';
 import { clientAddress } from '../../lib/auth/clientAddress.ts';
-import { passwordMatches } from '../../lib/auth/passwordMatches.ts';
-import { releaseLoginAttempt } from '../../lib/auth/releaseLoginAttempt.ts';
-import { reserveLoginAttempt } from '../../lib/auth/reserveLoginAttempt.ts';
-import { sessionVersion } from '../../lib/auth/sessionVersion.ts';
-import { signSession } from '../../lib/auth/signSession.ts';
+import { serverAccounts } from '../../lib/server/serverAccounts.ts';
 import {
-  ADMIN_PASSWORD_MIN_LENGTH,
   HOME_PATH,
   HTTPS_PROTOCOL,
-  LOGIN_WINDOW_MINUTES,
-  PLACEHOLDER_PASSWORD,
   SESSION_COOKIE,
-  SESSION_SECRET_MIN_LENGTH,
-  SESSION_TTL_SECONDS,
 } from '../../lib/constants.ts';
-import { loginFormSchema } from '../../lib/schemas.ts';
 import { serverConfig } from '../../lib/server/serverConfig.ts';
 import type { LoginState } from '../../lib/types.ts';
 
@@ -28,36 +20,37 @@ export async function login(
   previous: LoginState,
   form: FormData,
 ): Promise<LoginState> {
-  const settings = authSettings();
-  if (!settings.success) {
+  if (!(await actionOrigin()))
     return {
-      error: `Set ADMIN_PASSWORD (at least ${String(ADMIN_PASSWORD_MIN_LENGTH)} characters, not ${PLACEHOLDER_PASSWORD}) and SESSION_SECRET (at least ${String(SESSION_SECRET_MIN_LENGTH)}) in .env, then restart.`,
+      error: 'Sign-in failed. Check your email and password, then try again.',
     };
-  }
-  const address = await clientAddress();
-  if (!(await reserveLoginAttempt(address))) {
+  const account = serverAccounts();
+  const result = await account
+    .login({
+      email: form.get('email'),
+      password: form.get('password'),
+      address: await clientAddress(),
+    })
+    .catch((err: unknown) => {
+      logAccountFailure(err, 'login');
+      return undefined;
+    });
+  if (result === undefined)
+    return { error: 'Sign-in is unavailable. Try again.' };
+  if (result === null)
     return {
-      error: `Too many attempts. Wait ${String(LOGIN_WINDOW_MINUTES)} minutes and try again.`,
+      error: 'Sign-in failed. Check your email and password, then try again.',
     };
-  }
-  const parsed = loginFormSchema.safeParse({ password: form.get('password') });
-  if (
-    !parsed.success ||
-    !passwordMatches(parsed.data.password, settings.data.ADMIN_PASSWORD)
-  ) {
-    return { error: 'That password is wrong.' };
-  }
-  await releaseLoginAttempt(address);
-  (await cookies()).set(
-    SESSION_COOKIE,
-    await signSession(settings.data.SESSION_SECRET, await sessionVersion()),
-    {
-      httpOnly: true,
-      secure: new URL(serverConfig().APP_URL).protocol === HTTPS_PROTOCOL,
-      sameSite: 'lax',
-      path: HOME_PATH,
-      maxAge: SESSION_TTL_SECONDS,
-    },
-  );
+  const jar = await cookies();
+  const old = jar.get(SESSION_COOKIE)?.value;
+  if (old !== undefined) await account.logout(old);
+  jar.set(SESSION_COOKIE, result.token, {
+    httpOnly: true,
+    secure: new URL(serverConfig().APP_URL).protocol === HTTPS_PROTOCOL,
+    sameSite: 'lax',
+    path: HOME_PATH,
+    maxAge: ACCOUNT_SESSION_MS / MS_PER_SECOND,
+    expires: result.expiresAt,
+  });
   redirect(HOME_PATH);
 }

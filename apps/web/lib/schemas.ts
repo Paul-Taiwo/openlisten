@@ -15,9 +15,6 @@ import {
 import { z } from 'zod';
 
 import {
-  ADMIN_PASSWORD_MIN_LENGTH,
-  PLACEHOLDER_PASSWORD,
-  SESSION_SECRET_MIN_LENGTH,
   BUDGET_PROVIDERS,
   CONNECTION_CHECKS,
   CONNECTION_KEYS,
@@ -36,34 +33,12 @@ import {
   FEED_STATUSES,
   RELEVANCE_MAX,
   SEARCH_MAX_LENGTH,
-  SESSION_SUBJECT,
   SOURCE_TYPES,
   THEMES,
 } from './constants.ts';
 import { usableTerm } from './setup/usableTerm.ts';
 
-export const authSettingsSchema = z.object({
-  ADMIN_PASSWORD: z
-    .string()
-    .min(ADMIN_PASSWORD_MIN_LENGTH)
-    .refine((password) => password !== PLACEHOLDER_PASSWORD),
-  SESSION_SECRET: z.string().min(SESSION_SECRET_MIN_LENGTH),
-});
-
-export const sessionPayloadSchema = z.object({
-  sub: z.literal(SESSION_SUBJECT),
-  ver: z.int().nonnegative(),
-});
-
-export const sessionVersionSchema = z.coerce.number().int().nonnegative();
-
 export const clientAddressSchema = z.union([z.ipv4(), z.ipv6()]);
-
-export const loginFormSchema = z.object({
-  password: z.string().min(1),
-});
-
-export const sessionCookieSchema = z.object({ value: z.string().min(1) });
 
 export const themeSchema = z.enum(THEMES);
 

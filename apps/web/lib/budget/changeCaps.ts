@@ -3,7 +3,7 @@ import 'server-only';
 import { CAP_COLUMNS, schema } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { BUDGET_PROVIDERS } from '../constants.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import type { CapChanges, CapEditOutcome, DbTransaction } from '../types.ts';
@@ -31,7 +31,10 @@ export async function changeCaps(
     const fallback = envCap(provider, serverConfig());
     return (caps[provider] ?? fallback) > (row[provider] ?? fallback);
   });
-  if (raising && (password === null || !(await confirmAdminPassword(password))))
+  if (
+    raising &&
+    (password === null || !(await confirmAccountPassword(password, tx)))
+  )
     return 'password';
   await tx
     .update(projects)

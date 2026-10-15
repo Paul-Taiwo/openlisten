@@ -20,7 +20,6 @@ import type {
   UI_ICON_NAMES,
 } from './constants.ts';
 import type {
-  authSettingsSchema,
   connectionCheckSchema,
   connectionsFormSchema,
   costFormSchema,
@@ -32,7 +31,6 @@ import type {
   previewMemorySchema,
   productFormSchema,
   projectChangeSchema,
-  sessionPayloadSchema,
   briefChoiceSchema,
   liveSourcesSchema,
   settingsParamsSchema,
@@ -41,7 +39,6 @@ import type {
   themeSchema,
 } from './schemas.ts';
 
-export type AuthSettings = z.infer<typeof authSettingsSchema>;
 export type Theme = z.infer<typeof themeSchema>;
 
 export interface LoginState {
@@ -134,8 +131,6 @@ export interface FilterOptions {
   source: FilterOption[];
   relevance: FilterOption[];
 }
-
-export type SessionPayload = z.infer<typeof sessionPayloadSchema>;
 
 export interface BudgetCard {
   provider: BudgetProvider;
@@ -499,4 +494,18 @@ export interface RouteDraft {
   minRelevance: string;
   source: string;
   briefs: boolean;
+}
+
+export interface AccountActionState {
+  error: string | null;
+  completed: boolean;
+  unavailable?: boolean;
+}
+
+export interface AccountFormRules {
+  passwordMin: number;
+  passwordMax: number;
+  emailMax: number;
+  tokenLength: number;
+  sessionDays: number;
 }

@@ -52,7 +52,7 @@ export async function saveConnectionsAction(
           if ((await lockProject(tx, id.data, true)) === null) return false;
           if (
             (await addsFeeds(tx, id.data, sources.rss)) &&
-            !(await confirm())
+            !(await confirm(tx))
           ) {
             refused.password = true;
             return false;
@@ -73,7 +73,7 @@ export async function saveConnectionsAction(
         ? (await effectiveConfig(tx, process.env, workspaceId)).config
         : null;
     if ((await lockProject(tx, id.data, true)) === null) return 'failed';
-    if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm()))
+    if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm(tx)))
       return 'password';
     await syncDraftSources(
       tx,

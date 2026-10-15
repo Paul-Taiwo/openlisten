@@ -31,6 +31,43 @@ docker compose up      # starts app, worker, postgres and redis
 # open http://localhost:3000 and follow the setup wizard
 ```
 
+## First account and account recovery
+
+After applying the database migrations, run from the repository root:
+
+```bash
+pnpm accounts:issue bootstrap
+```
+
+The command loads `.env` when present and prints a one-time setup link. Open it
+to create the first owner/operator account, then sign in with your email and
+password. For an upgraded install, use `pnpm accounts:issue legacy-claim`.
+There is no `ADMIN_PASSWORD` login. Old signed cookies are invalidated.
+
+Account offers password change and sign-out from every browser. If you cannot
+sign in, the local operator can issue a one-hour recovery link:
+
+```bash
+pnpm accounts:issue password-reset you@example.com
+```
+
+Treat the printed link as a secret. It is single-use, and a successful password
+reset signs that account out everywhere. These commands do not migrate or start
+the worker. Additional workspace activation remains gated until the tenancy
+isolation and outbound-network checks are complete.
+
+If failed attempts exhaust sign-in limits, a local operator can clear the current
+account's attempt counters without changing its password or creating a session:
+
+```bash
+pnpm accounts:unlock you@example.com
+# Behind a trusted proxy, optionally include the affected client address:
+pnpm accounts:unlock you@example.com 203.0.113.10
+```
+
+This is not a remote unlock endpoint. A sustained attack may exhaust the limits
+again; restrict exposure at the trusted proxy while investigating.
+
 ## Use it from Claude or Codex (MCP)
 
 Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project you can leave it out. It reads the same `.env` as the rest of Openlisten.

@@ -3,7 +3,7 @@
 import { checkLlm } from '@openlisten/llm';
 import { checkBluesky, checkGitHub, checkReddit } from '@openlisten/sources';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import {
   CONNECTION_TESTS_KEY,
@@ -46,7 +46,7 @@ export async function testConnectionAction(
   if (
     check.data === 'ai' &&
     config.LLM_PROVIDER === LOCAL_LLM_PROVIDER &&
-    (typed.data === null || !(await confirmAdminPassword(typed.data)))
+    (typed.data === null || !(await confirmAccountPassword(typed.data)))
   )
     return 'password';
   if (check.data === 'ai') return (await checkLlm(config)).status;

@@ -114,7 +114,7 @@ export function RouteSettings({
       <div className="mt-5 sm:max-w-sm">
         <SetupField
           id="route-password"
-          label="Admin password"
+          label="Your password"
           help="Needed to add, change or remove a route, and to test an address other than Slack, Discord or Linear."
           type="password"
           autoComplete="current-password"

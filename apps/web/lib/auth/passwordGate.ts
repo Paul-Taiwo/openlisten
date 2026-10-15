@@ -1,14 +1,18 @@
 import 'server-only';
 
-import { confirmAdminPassword } from './confirmAdminPassword.ts';
+import type { DbTransaction } from '@openlisten/core';
 
-export function passwordGate(password: string | null): () => Promise<boolean> {
+import { confirmAccountPassword } from './confirmAccountPassword.ts';
+
+export function passwordGate(
+  password: string | null,
+): (tx?: DbTransaction) => Promise<boolean> {
   const approval = { checked: false, granted: false };
-  return async () => {
+  return async (tx) => {
     if (!approval.checked) {
       approval.checked = true;
       approval.granted =
-        password !== null && (await confirmAdminPassword(password));
+        password !== null && (await confirmAccountPassword(password, tx));
     }
     return approval.granted;
   };

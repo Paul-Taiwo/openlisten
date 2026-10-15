@@ -232,7 +232,7 @@ export function ConnectionsStep({
           <div className="mt-5 grid gap-1 sm:max-w-sm">
             <SetupField
               id="connections-password"
-              label="Admin password"
+              label="Your password"
               help="Needed to save key and provider changes, to add a new feed address, and to test a self-hosted Ollama address."
               type="password"
               autoComplete="current-password"

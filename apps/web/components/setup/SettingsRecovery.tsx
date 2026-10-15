@@ -28,7 +28,7 @@ export function SettingsRecovery({ projectId }: { projectId: string }) {
       <div className="mt-3 grid gap-2 sm:max-w-sm">
         <SetupField
           id="recovery-password"
-          label="Admin password"
+          label="Your password"
           type="password"
           autoComplete="current-password"
           value={password}

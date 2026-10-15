@@ -6,7 +6,7 @@ import {
   sendDigest,
 } from '@openlisten/outputs';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import {
   ROUTE_TESTS_KEY,
@@ -36,7 +36,7 @@ export async function testRouteAction(
   if ((await settingsDb(id.data))?.state !== 'ready') return 'unavailable';
   if (
     !fixedVendorDestination(parsed.data) &&
-    (typed.data === null || !(await confirmAdminPassword(typed.data)))
+    (typed.data === null || !(await confirmAccountPassword(typed.data)))
   )
     return 'password';
   if (

@@ -130,7 +130,7 @@ export function EditCapDialog({
                 onChange={(event) => {
                   setValue(event.target.value);
                 }}
-                className="h-[37.5px] bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
+                className="account-input"
               />
               <p id={`${fieldId}-help`} className="field-help">
                 USD. Now {formatCents(capUsd)},{' '}
@@ -161,7 +161,7 @@ export function EditCapDialog({
                     htmlFor={`${fieldId}-password`}
                     className="leading-normal font-medium"
                   >
-                    Admin password
+                    Your password
                   </Label>
                   <Input
                     id={`${fieldId}-password`}
@@ -173,10 +173,10 @@ export function EditCapDialog({
                     onChange={(event) => {
                       setPassword(event.target.value);
                     }}
-                    className="h-[37.5px] bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
+                    className="account-input"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Raising a cap needs the admin password.
+                    Raising a cap needs your password.
                   </p>
                 </div>
               ) : null}

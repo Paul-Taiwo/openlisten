@@ -77,6 +77,33 @@
 }
 
 @layer components {
+  .account-title {
+    @apply mb-2.5 text-xl font-semibold;
+  }
+  .account-reset-help {
+    @apply mt-5 text-xs text-muted-foreground;
+  }
+  .account-sample-chip {
+    @apply rounded-sm bg-paper px-2 py-1 text-xs leading-[1.4] font-medium text-intent-complaint;
+  }
+
+  .account-field {
+    @apply grid gap-[7px];
+  }
+  .account-fields {
+    @apply mt-6 mb-4 grid gap-4;
+  }
+
+  .account-lead {
+    @apply leading-[1.6] text-muted-foreground;
+  }
+  .account-error {
+    @apply my-4 text-sm text-danger;
+  }
+  .account-return {
+    @apply mt-5 inline-block text-brand hover:underline;
+  }
+
   .field-help {
     @apply mt-1 text-xs text-muted-foreground;
   }
@@ -161,4 +188,16 @@
     padding-inline: 2px;
     box-decoration-break: clone;
   }
+}
+
+.account-input[data-slot='input'] {
+  @apply h-[37.5px] bg-(--field-surface) px-3 py-2 text-sm max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface);
+}
+
+.account-submit[type='submit'] {
+  @apply h-8 w-full border border-transparent max-sm:h-11;
+}
+
+.account-action[data-slot='button'] {
+  @apply h-8 max-sm:h-11;
 }

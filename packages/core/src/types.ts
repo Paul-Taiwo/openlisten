@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import type {
   ACCOUNT_TOKEN_PURPOSES,
   BRIEF_QUIET_DAY_MODES,
+  CAPABILITIES,
   CORE_LABELS,
   KEYWORD_GROUPS,
   MCP_SCOPES,
@@ -164,11 +165,49 @@ export type SettingsWriteOutcome =
 
 export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 export interface SettingsWriteSteps {
-  authorize: () => Promise<boolean>;
+  authorize: (tx: DbTransaction) => Promise<boolean>;
   apply?: (tx: DbTransaction, config: Config) => Promise<boolean>;
 }
 export interface SettingsHealth {
   status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'env-invalid';
   revision: number;
   problems: string[];
+}
+
+export interface SessionPrincipal {
+  kind: 'session';
+  userId: string;
+  sessionId: string;
+  operator: boolean;
+}
+export interface McpPrincipal {
+  kind: 'mcp';
+  userId: string;
+  tokenId: string;
+  workspaceId: string;
+  scopes: McpScope[];
+}
+export type Principal = SessionPrincipal | McpPrincipal;
+export interface WorkspaceContext {
+  principal: Principal;
+  workspaceId: string;
+  role: WorkspaceRole;
+}
+export interface AccountsOptions {
+  db: Db;
+  redis: Redis;
+  now: () => Date;
+  namespace: string;
+}
+export interface AccountSession {
+  token: string;
+  expiresAt: Date;
+}
+
+export type Capability = (typeof CAPABILITIES)[number];
+
+export interface PasswordParameters {
+  N: number;
+  r: number;
+  p: number;
 }

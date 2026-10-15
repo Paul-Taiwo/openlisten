@@ -308,7 +308,7 @@ function SourcesForm({
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
-            label="Admin password"
+            label="Your password"
             help="Needed to save key changes and to add a new feed address."
             type="password"
             autoComplete="current-password"

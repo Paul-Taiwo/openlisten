@@ -1,10 +1,12 @@
 'use client';
 
 import { cn } from 'cn';
+import Link from 'next/link';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, type ReactNode } from 'react';
 
 import { logout } from '../../app/login/logout.ts';
+import { ACCOUNT_PATH } from '../../lib/constants.ts';
 import { toggleTheme } from '../../lib/theme/toggleTheme.ts';
 import type { Theme } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -67,6 +69,15 @@ export function MobileMenu({
                 setOpen(false);
               }}
             />
+            <Link
+              href={ACCOUNT_PATH}
+              className={ROW}
+              onClick={() => {
+                setOpen(false);
+              }}
+            >
+              Account
+            </Link>
             <form
               action={toggleTheme}
               onSubmit={() => {

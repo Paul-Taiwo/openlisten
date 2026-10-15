@@ -5,21 +5,9 @@ import type { RouteDraft, RoutesBlocked } from './types.ts';
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
-export const SESSION_TTL_DAYS = 7;
-export const SESSION_TTL_SECONDS = SESSION_TTL_DAYS * SECONDS_PER_DAY;
-export const SESSION_SUBJECT = 'admin';
-export const SESSION_VERSION_KEY = 'web:session-version';
-export const SESSION_ALGORITHM = 'HS256';
-export const ADMIN_PASSWORD_MIN_LENGTH = 12;
-export const SESSION_SECRET_MIN_LENGTH = 32;
-export const PLACEHOLDER_PASSWORD = 'change-me';
 export const LOGIN_WINDOW_MINUTES = 15;
-export const LOGIN_WINDOW_SECONDS = LOGIN_WINDOW_MINUTES * SECONDS_PER_MINUTE;
-export const LOGIN_MAX_ATTEMPTS = 10;
 export const LOGIN_PATH = '/login';
 export const HOME_PATH = '/';
-export const LOGIN_ATTEMPTS_KEY = 'web:login-attempts';
-export const LOGIN_GLOBAL_MAX_ATTEMPTS = 100;
 export const FORWARDED_FOR_HEADER = 'x-forwarded-for';
 export const HTTPS_PROTOCOL = 'https:';
 export const THEME_COOKIE = 'openlisten_theme';
@@ -295,13 +283,13 @@ export const CHECK_RESULTS = {
   missing: 'Fill in every field for this connection first.',
   invalid: 'One of the values isn’t valid.',
   busy: 'Too many tests. Wait a minute and try again.',
-  password: 'Enter the admin password to test a self-hosted address.',
+  password: 'Enter your password to test a self-hosted address.',
 } as const;
 export const CONNECTION_PROBLEMS = {
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them, then make your changes again.',
   invalid: 'Not saved. One of the values isn’t valid.',
-  password: `Not saved. Enter the admin password to save key, provider or new feed address changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  password: `Not saved. Enter your password to save key, provider or new feed address changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   unreadable: 'Not saved. Clear the saved keys first.',
   failed: 'Not saved. Try again.',
@@ -375,7 +363,7 @@ export const PREVIEW_PROBLEMS = {
 } as const;
 export const COST_PROBLEMS = {
   finished: 'Not saved. This setup has already been finished.',
-  password: `Not saved. Raising a cap needs the admin password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  password: `Not saved. Raising a cap needs your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   invalid: 'Not saved. Enter amounts of $0 or more.',
   failed: 'Not saved. Try again.',
 } as const;
@@ -401,7 +389,7 @@ export const TEST_MESSAGE_TEXT =
 export const TEST_MESSAGE_URL = 'https://openlisten.invalid/test';
 export const TEST_PROJECT_NAME = 'Openlisten test';
 export const ROUTE_PROBLEMS = {
-  password: `Not saved. Route changes need the admin password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  password: `Not saved. Route changes need your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   invalid: 'Not saved. Check the route details.',
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env and restart to save routes.',
   failed: 'Not saved. Try again.',
@@ -422,7 +410,7 @@ export const ROUTE_TEST_RESULTS = {
   failed: 'Couldn’t send. Check the details and try again.',
   invalid: 'Check the route details first.',
   busy: 'Wait a few seconds between tests.',
-  password: 'Enter the admin password to test this address.',
+  password: 'Enter your password to test this address.',
   unavailable: 'Routes can’t be tested right now.',
 } as const;
 export const DEFAULT_MIN_RELEVANCE = 70;
@@ -470,7 +458,7 @@ export const MCP_SETUP = [
   },
   {
     heading: 'Over HTTP',
-    body: 'Set MCP_BEARER_TOKEN (at least 32 characters, for example openssl rand -hex 32) and run pnpm mcp:http. It listens on http://127.0.0.1:3333/mcp and rejects any request without that token. The token is separate from the admin password.',
+    body: 'Set MCP_BEARER_TOKEN (at least 32 characters, for example openssl rand -hex 32) and run pnpm mcp:http. It listens on http://127.0.0.1:3333/mcp and rejects any request without that token. The token is separate from your password.',
     commands: [
       {
         label: 'Token',
@@ -519,7 +507,7 @@ export const ROUTES_NOTICES: Record<
 > = {
   'no-key': {
     title: 'Routes can’t be added or edited yet',
-    body: 'Set ENCRYPTION_KEY in .env and restart. You can still remove a saved route with the admin password.',
+    body: 'Set ENCRYPTION_KEY in .env and restart. You can still remove a saved route with your password.',
   },
   'settings-unreadable': {
     title: 'Routes can’t be added or edited right now',
@@ -527,10 +515,13 @@ export const ROUTES_NOTICES: Record<
   },
   'routes-unreadable': {
     title: 'A saved route can’t be read',
-    body: 'Remove it with the admin password, in the project it belongs to. Adding and editing routes is paused until then.',
+    body: 'Remove it with your password, in the project it belongs to. Adding and editing routes is paused until then.',
   },
   suspended: {
     title: 'This workspace is suspended',
     body: 'Routes can’t be changed.',
   },
 };
+
+export const ACCOUNT_PATH = '/account';
+export const ACCOUNT_INITIAL_STATE = { error: null, completed: false };

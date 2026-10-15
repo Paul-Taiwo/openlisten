@@ -153,7 +153,7 @@ function BriefForm({
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
-            label="Admin password"
+            label="Your password"
             help="Needed to save email settings."
             type="password"
             autoComplete="current-password"

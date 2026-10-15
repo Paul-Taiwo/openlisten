@@ -72,7 +72,7 @@ export async function saveSettingsTabAction(
             return false;
           }
           if (choices !== null) {
-            if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm())) {
+            if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm(tx))) {
               refused.outcome = 'password';
               return false;
             }
@@ -107,7 +107,7 @@ export async function saveSettingsTabAction(
     const project = await lockProject(tx, id.data, false);
     if (project === null) return 'failed';
     if (choices !== null) {
-      if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm()))
+      if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm(tx)))
         return 'password';
       const synced = await syncLiveSources(
         tx,

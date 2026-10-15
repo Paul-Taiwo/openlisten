@@ -1,6 +1,6 @@
 import Link from 'next/link';
 
-import { HOME_PATH } from '../../lib/constants.ts';
+import { ACCOUNT_PATH, HOME_PATH } from '../../lib/constants.ts';
 import { formatUsd } from '../../lib/format/formatUsd.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { packLine } from '../../lib/shell/packLine.ts';
@@ -55,7 +55,12 @@ export function Sidebar({ shell }: { shell: ShellData }) {
           )}
         </span>
         <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-muted-foreground">Single admin</span>
+          <Link
+            href={ACCOUNT_PATH}
+            className="text-xs text-muted-foreground hover:text-ink"
+          >
+            Account
+          </Link>
           <FooterActions />
         </div>
       </div>

@@ -4,7 +4,7 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute, updateRoute } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import {
@@ -46,7 +46,7 @@ export async function saveRouteAction(
     if (touched === 'untouched') return 'ok';
     if (touched === 'missing') return 'missing';
   }
-  if (typed.data === null || !(await confirmAdminPassword(typed.data)))
+  if (typed.data === null || !(await confirmAccountPassword(typed.data)))
     return 'password';
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);

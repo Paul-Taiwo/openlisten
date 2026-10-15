@@ -1,6 +1,8 @@
+import type { Capability, McpScope } from './types.ts';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+export const MS_PER_SECOND = 1000;
 export const MAX_TIMER_MS = 2_147_483_647;
 export const MAX_DATE_SECONDS = 8_640_000_000_000;
 export const HN_MAX_HITS_PER_PAGE = 1000;
@@ -179,3 +181,55 @@ export const SECRET_SETTINGS_KEYS = [
   'TYPESAFE_API_KEY',
   'SMTP_PASSWORD',
 ] as const;
+
+export const PASSWORD_SCRYPT_N = 65_536;
+export const PASSWORD_SCRYPT_R = 8;
+export const PASSWORD_SCRYPT_P = 1;
+export const PASSWORD_SCRYPT_MAXMEM = 128 * 1024 * 1024;
+export const PASSWORD_HASH_BYTES = 32;
+export const PASSWORD_SALT_BYTES = 16;
+export const PASSWORD_HASH_CONCURRENCY = 2;
+export const PASSWORD_HASH_QUEUE_MAX = 32;
+export const PASSWORD_HASH_VERSION = '1';
+export const PASSWORD_SCRYPT_MIN_N = 16_384;
+export const PASSWORD_SCRYPT_MAX_N = 65_536;
+export const PASSWORD_SCRYPT_MIN_R = 1;
+export const PASSWORD_SCRYPT_MAX_R = 8;
+export const PASSWORD_SCRYPT_MIN_P = 1;
+export const PASSWORD_SCRYPT_MAX_P = 2;
+export const PASSWORD_SCRYPT_MAX_WORK = 1_048_576;
+export const PASSWORD_HASH_ENCODED_MAX = 128;
+export const ACCOUNT_EMAIL_MAX_LENGTH = 254;
+export const ACCOUNT_ADDRESS_MAX_LENGTH = 256;
+export const ACCOUNT_TOKEN_LENGTH = 43;
+export const ACCOUNT_WEB_NAMESPACE = 'web:accounts';
+export const PASSWORD_MIN_LENGTH = 12;
+export const PASSWORD_MAX_LENGTH = 128;
+export const ACCOUNT_TOKEN_BYTES = 32;
+export const ACCOUNT_SESSION_DAYS = 7;
+export const ACCOUNT_SESSION_MS =
+  ACCOUNT_SESSION_DAYS * MINUTES_PER_DAY * SECONDS_PER_MINUTE * MS_PER_SECOND;
+export const ACCOUNT_LINK_MS = SECONDS_PER_HOUR * MS_PER_SECOND;
+export const BOOTSTRAP_LOCK = 'accounts:bootstrap';
+export const AUTH_RATE_WINDOW_SECONDS = 15 * 60;
+export const AUTH_RATE_GLOBAL_MAX = 100;
+export const AUTH_RATE_IDENTITY_MAX = 10;
+export const AUTH_RATE_ADDRESS_MAX = 20;
+export const CAPABILITIES = [
+  'read',
+  'triage',
+  'manage-project',
+  'spend',
+  'manage-settings',
+  'manage-routes',
+  'manage-members',
+  'manage-ownership',
+  'issue-mcp',
+  'linear-write',
+] as const;
+
+export const CAPABILITY_SCOPES: Partial<Record<Capability, McpScope>> = {
+  read: 'read',
+  triage: 'triage',
+  'linear-write': 'linear-write',
+};

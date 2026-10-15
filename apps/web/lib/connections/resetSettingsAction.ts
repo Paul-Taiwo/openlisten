@@ -2,7 +2,7 @@
 
 import { classifySettings, resetSettings } from '@openlisten/core';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import { passwordSchema } from '../schemas.ts';
 import { settingsDb } from '../server/settingsDb.ts';
@@ -23,7 +23,7 @@ export async function resetSettingsAction(
     (state === 'ready' && health.status === 'damaged');
   if (!damaged) return 'not-needed';
   const parsed = passwordSchema.safeParse(password);
-  if (!parsed.success || !(await confirmAdminPassword(parsed.data)))
+  if (!parsed.success || !(await confirmAccountPassword(parsed.data)))
     return 'password';
   return resetSettings(
     db,

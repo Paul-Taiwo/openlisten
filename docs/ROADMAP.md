@@ -92,7 +92,7 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 ### [ ] M2. Accounts and sessions
 
 **Owner:** Codex; Claude reviews.
-**Prompt:** Operator bootstrap token, login, logout, logout everywhere, database sessions, password change and reset, step-up with the acting user's password, membership authorization primitives and the role policy table. Retire `SESSION_SECRET`, the Redis session version and `ADMIN_PASSWORD` login (legacy one-time claim only).
+**Prompt:** Operator bootstrap token, login, logout, logout everywhere, database sessions, password change and reset, step-up with the acting user's password, membership authorization primitives and the role policy table. Retire `SESSION_SECRET`, the Redis session version and `ADMIN_PASSWORD` login (local purpose-bound token for legacy claim).
 **Acceptance:** the M2 done criteria in docs/TENANCY.md.
 
 ### [ ] M3. Workspace scoping

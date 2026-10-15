@@ -39,8 +39,8 @@ vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/requireSession.ts', () => ({
   requireSession: mockRequireSession,
 }));
-vi.mock('../lib/auth/confirmAdminPassword.ts', () => ({
-  confirmAdminPassword: mockConfirmAdminPassword,
+vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
+  confirmAccountPassword: mockConfirmAdminPassword,
 }));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,

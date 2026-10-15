@@ -209,8 +209,8 @@ export function CostStep({
           <div className="mt-5 sm:max-w-sm">
             <SetupField
               id="cost-password"
-              label="Admin password"
-              help="Raising a cap needs the admin password."
+              label="Your password"
+              help="Raising a cap needs your password."
               type="password"
               autoComplete="current-password"
               value={password}

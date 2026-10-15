@@ -1,6 +1,20 @@
 import { z } from 'zod';
 
 import {
+  ACCOUNT_ADDRESS_MAX_LENGTH,
+  ACCOUNT_EMAIL_MAX_LENGTH,
+  ACCOUNT_TOKEN_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  PASSWORD_HASH_VERSION,
+  PASSWORD_HASH_ENCODED_MAX,
+  PASSWORD_SCRYPT_MIN_N,
+  PASSWORD_SCRYPT_MAX_N,
+  PASSWORD_SCRYPT_MIN_R,
+  PASSWORD_SCRYPT_MAX_R,
+  PASSWORD_SCRYPT_MIN_P,
+  PASSWORD_SCRYPT_MAX_P,
+  PASSWORD_SCRYPT_MAX_WORK,
   BLUESKY_MAX_PAGE_SIZE,
   BRIEF_QUIET_DAY_MODES,
   CORE_LABELS,
@@ -264,8 +278,6 @@ export const configSchema = z.object({
   MCP_BEARER_TOKEN: optionalSourceCredential,
   APP_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   TRUSTED_PROXY: z.stringbool().default(false),
-  ADMIN_PASSWORD: optionalSourceCredential,
-  SESSION_SECRET: optionalSourceCredential,
   MCP_HOST: z.string().min(1).default('127.0.0.1'),
   MCP_ALLOWED_ORIGINS: commaList(
     z.url().transform((url) => new URL(url).origin),
@@ -525,3 +537,100 @@ export const settingsValuesSchema = z.partialRecord(
   z.enum(SETTINGS_KEYS),
   z.string(),
 );
+
+const scryptParameter = z
+  .string()
+  .regex(/^[1-9][0-9]*$/)
+  .transform(Number)
+  .pipe(z.number().int());
+export const accountHashSchema = z
+  .string()
+  .max(PASSWORD_HASH_ENCODED_MAX)
+  .transform((value) => value.split('$'))
+  .pipe(
+    z.tuple([
+      z.literal('scrypt'),
+      z.literal(PASSWORD_HASH_VERSION),
+      scryptParameter
+        .pipe(z.number().min(PASSWORD_SCRYPT_MIN_N).max(PASSWORD_SCRYPT_MAX_N))
+        .refine((value) => Number.isInteger(Math.log2(value))),
+      scryptParameter.pipe(
+        z.number().min(PASSWORD_SCRYPT_MIN_R).max(PASSWORD_SCRYPT_MAX_R),
+      ),
+      scryptParameter.pipe(
+        z.number().min(PASSWORD_SCRYPT_MIN_P).max(PASSWORD_SCRYPT_MAX_P),
+      ),
+      z.string().regex(/^[A-Za-z0-9_-]{22}$/),
+      z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    ]),
+  )
+  .refine((parts) => parts[2] * parts[3] * parts[4] <= PASSWORD_SCRYPT_MAX_WORK)
+  .transform((parts) => ({
+    N: parts[2],
+    r: parts[3],
+    p: parts[4],
+    salt: parts[5],
+    hash: parts[6],
+  }));
+
+export const accountEmailSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(ACCOUNT_EMAIL_MAX_LENGTH)
+  .pipe(z.email());
+export const accountPasswordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH)
+  .max(PASSWORD_MAX_LENGTH);
+export const opaqueTokenSchema = z
+  .string()
+  .length(ACCOUNT_TOKEN_LENGTH)
+  .regex(/^[A-Za-z0-9_-]+$/);
+export const bootstrapAccountSchema = z.object({
+  token: opaqueTokenSchema,
+  email: accountEmailSchema,
+  password: accountPasswordSchema,
+  address: z
+    .string()
+    .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+    .nullable()
+    .optional()
+    .default(null),
+});
+export const accountLoginSchema = z.object({
+  email: accountEmailSchema,
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  address: z.string().max(ACCOUNT_ADDRESS_MAX_LENGTH).nullable(),
+});
+export const issueAccountTokenSchema = z.discriminatedUnion('purpose', [
+  z.object({ purpose: z.literal('bootstrap') }),
+  z.object({ purpose: z.literal('legacy-claim') }),
+  z.object({ purpose: z.literal('password-reset'), email: accountEmailSchema }),
+]);
+
+export const resetAccountSchema = z.object({
+  token: opaqueTokenSchema,
+  password: accountPasswordSchema,
+  address: z
+    .string()
+    .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+    .nullable()
+    .optional()
+    .default(null),
+});
+
+export const accountChangeSchema = z.object({
+  currentPassword: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+  password: accountPasswordSchema,
+});
+
+export const unlockAccountSchema = z.object({
+  email: accountEmailSchema,
+  address: z
+    .string()
+    .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+    .nullable()
+    .optional()
+    .default(null),
+});

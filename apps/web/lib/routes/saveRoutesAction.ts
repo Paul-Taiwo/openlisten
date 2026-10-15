@@ -4,7 +4,7 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
-import { confirmAdminPassword } from '../auth/confirmAdminPassword.ts';
+import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { requireSession } from '../auth/requireSession.ts';
 import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
@@ -42,7 +42,7 @@ export async function saveRoutesAction(
   const key = serverConfig().ENCRYPTION_KEY;
   if (add !== null && key === undefined) return 'no-key';
   if (add !== null && scope.state !== 'ready') return 'failed';
-  if (password === null || !(await confirmAdminPassword(password)))
+  if (password === null || !(await confirmAccountPassword(password)))
     return 'password';
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);

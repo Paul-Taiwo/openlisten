@@ -45,7 +45,7 @@ export async function writeSettings(
     if (current === null) return 'unreadable';
     const requested =
       Object.keys(change.set).length > 0 || change.clear.length > 0;
-    if (requested && !(await steps.authorize())) return 'password';
+    if (requested && !(await steps.authorize(tx))) return 'password';
     const merged: SettingsValues = Object.fromEntries(
       Object.entries({ ...current, ...change.set }).filter(
         ([name]) => !change.clear.some((cleared) => cleared === name),

@@ -1,3 +1,7 @@
+export { createAccounts } from './accounts/createAccounts.ts';
+export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
+export { createPasswordHasher } from './accounts/createPasswordHasher.ts';
+export { tenancyEnabled } from './accounts/tenancyEnabled.ts';
 export { createDb } from './db/createDb.ts';
 export { runMigrations } from './db/runMigrations.ts';
 export * as schema from './db/schema.ts';
@@ -11,6 +15,14 @@ export { createQueues } from './queues/createQueues.ts';
 export { createRedis } from './queues/createRedis.ts';
 export { rawMentionSchema, httpsOriginSchema } from './schemas.ts';
 export {
+  ACCOUNT_EMAIL_MAX_LENGTH,
+  ACCOUNT_TOKEN_LENGTH,
+  ACCOUNT_SESSION_DAYS,
+  ACCOUNT_SESSION_MS,
+  ACCOUNT_WEB_NAMESPACE,
+  MS_PER_SECOND,
+  PASSWORD_MIN_LENGTH,
+  PASSWORD_MAX_LENGTH,
   BLUESKY_MAX_PAGE_SIZE,
   BRIEF_MAX_ACTIONS,
   CORE_LABELS,
@@ -93,6 +105,13 @@ export { packCodes } from './packs/packCodes.ts';
 export { projectPacks } from './packs/projectPacks.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
+  AccountSession,
+  AccountsOptions,
+  McpPrincipal,
+  SessionPrincipal,
+  Principal,
+  WorkspaceContext,
+  Capability,
   BudgetGuard,
   BudgetProvider,
   BudgetReservation,
