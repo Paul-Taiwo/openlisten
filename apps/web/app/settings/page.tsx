@@ -7,6 +7,7 @@ import { AiTab } from '../../components/settings/AiTab.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
 import { RoutesTab } from '../../components/settings/RoutesTab.tsx';
+import { SecurityTab } from '../../components/settings/SecurityTab.tsx';
 import { SettingsTabs } from '../../components/settings/SettingsTabs.tsx';
 import { SourcesTab } from '../../components/settings/SourcesTab.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
@@ -84,6 +85,7 @@ export default async function SettingsPage({
                 data={await briefTabData(project.id)}
               />
             ) : null}
+            {tab === 'security' ? <SecurityTab /> : null}
             {tab === 'ai' ? (
               <AiTab
                 key={project.id}

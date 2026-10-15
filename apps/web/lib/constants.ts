@@ -227,6 +227,7 @@ export const SETTINGS_TAB_IDS = [
   'ai',
   'routes',
   'brief',
+  'security',
 ] as const;
 export const SETTINGS_TAB_NAMES = {
   project: 'Project',
@@ -234,6 +235,7 @@ export const SETTINGS_TAB_NAMES = {
   ai: 'AI',
   routes: 'Routes',
   brief: 'Brief',
+  security: 'Security',
 } as const;
 export const QUERY_CHECK_DEBOUNCE_MS = 400;
 export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
@@ -438,3 +440,48 @@ export const VENDOR_WEBHOOKS = {
     path: '/api/webhooks/',
   },
 } as const;
+export const MCP_DOCS_URL =
+  'https://github.com/Paul-Taiwo/openlisten#use-it-from-claude-or-codex-mcp';
+export const MCP_SETUP = [
+  {
+    heading: 'Local agents (stdio)',
+    body: 'The server runs as a child process of the client.',
+    commands: [
+      {
+        label: 'Run the server',
+        command: 'pnpm --silent --dir /path/to/openlisten mcp:stdio',
+      },
+      {
+        label: 'Codex',
+        command:
+          'codex mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio',
+      },
+      {
+        label: 'Claude Code',
+        command:
+          'claude mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio',
+      },
+    ],
+  },
+  {
+    heading: 'Over HTTP',
+    body: 'Set MCP_BEARER_TOKEN (at least 32 characters, for example openssl rand -hex 32) and run pnpm mcp:http. It listens on http://127.0.0.1:3333/mcp and rejects any request without that token. The token is separate from the admin password.',
+    commands: [
+      {
+        label: 'Token',
+        command:
+          'export OPENLISTEN_MCP_TOKEN=...   # the same value as MCP_BEARER_TOKEN',
+      },
+      {
+        label: 'Codex',
+        command:
+          'codex mcp add openlisten --url http://127.0.0.1:3333/mcp --bearer-token-env-var OPENLISTEN_MCP_TOKEN',
+      },
+      {
+        label: 'Claude Code',
+        command:
+          'claude mcp add --transport http openlisten http://127.0.0.1:3333/mcp --header "Authorization: Bearer $OPENLISTEN_MCP_TOKEN"',
+      },
+    ],
+  },
+] as const;
