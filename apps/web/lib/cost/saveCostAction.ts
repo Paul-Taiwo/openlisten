@@ -7,7 +7,7 @@ import { requireSession } from '../auth/requireSession.ts';
 import { changeCaps } from '../budget/changeCaps.ts';
 import { costFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
-import { lockDraft } from '../setup/lockDraft.ts';
+import { lockProject } from '../projects/lockProject.ts';
 import type { CostForm, CostSaveOutcome } from '../types.ts';
 
 const { sources } = schema;
@@ -22,7 +22,7 @@ export async function saveCostAction(
   if (!id.success || !parsed.success) return 'invalid';
   const { xCapUsd, llmBudgetUsd, pollIntervalMinutes, password } = parsed.data;
   return serverDb().transaction(async (tx) => {
-    if (!(await lockDraft(tx, id.data))) return 'finished';
+    if ((await lockProject(tx, id.data, true)) === null) return 'finished';
     const caps = await changeCaps(
       tx,
       id.data,

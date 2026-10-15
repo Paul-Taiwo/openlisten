@@ -24,6 +24,7 @@ import type {
 } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { Label } from '../ui/label.tsx';
+import { PreviewEstimate } from './PreviewEstimate.tsx';
 import { SetupCard } from './SetupCard.tsx';
 import { SetupField } from './SetupField.tsx';
 import { WizardFooter } from './WizardFooter.tsx';
@@ -163,7 +164,7 @@ export function CostStep({
                   }
                   setProblem(null);
                   setPreview(
-                    await previewXAction(draftId, true).catch(() => ({
+                    await previewXAction(draftId, true, null).catch(() => ({
                       status: 'failed' as const,
                     })),
                   );
@@ -174,24 +175,7 @@ export function CostStep({
               Run cost preview
             </Button>
             {preview?.status === 'ok' ? (
-              <div className="mt-5 rounded-md bg-fill p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <h2 className="text-lg font-semibold">
-                    Estimated {formatCents(preview.estimatedMonthlyCostUsd)} /
-                    month{preview.lowerBound ? ' or more' : ''}
-                  </h2>
-                  <span className="rounded-sm bg-paper px-2 py-1 text-xs font-medium text-brand">
-                    {preview.estimatedMonthlyCostUsd <= preview.capUsd
-                      ? `Within ${formatCents(preview.capUsd)} cap`
-                      : `Over the ${formatCents(preview.capUsd)} cap`}
-                  </span>
-                </div>
-                <p className="mt-2.5 text-xs text-muted-foreground">
-                  From one small sample of recent posts at the current price.
-                  Real volume can change. Polling stops at the cap. The poll
-                  interval changes how quickly posts arrive, not this estimate.
-                </p>
-              </div>
+              <PreviewEstimate preview={preview} />
             ) : null}
           </>
         ) : (

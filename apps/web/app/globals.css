@@ -77,6 +77,22 @@
 }
 
 @layer components {
+  .settings-section {
+    @apply border-t py-6;
+  }
+
+  .settings-heading {
+    @apply mb-2 text-lg leading-[1.4] font-semibold;
+  }
+
+  .settings-lead {
+    @apply mb-6 leading-[1.6] text-muted-foreground max-sm:text-base;
+  }
+
+  .tag {
+    @apply inline-flex rounded-sm bg-fill px-2 py-1 text-xs leading-[1.4] font-medium;
+  }
+
   .intent-chip {
     background: var(--chip-bg);
     color: var(--chip-ink);

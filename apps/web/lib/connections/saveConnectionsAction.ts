@@ -11,7 +11,7 @@ import { requireSession } from '../auth/requireSession.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import { lockDraft } from '../setup/lockDraft.ts';
+import { lockProject } from '../projects/lockProject.ts';
 import type { ConnectionsForm, SaveConnectionsOutcome } from '../types.ts';
 import { syncDraftSources } from './syncDraftSources.ts';
 
@@ -36,7 +36,7 @@ export async function saveConnectionsAction(
         authorize: async () =>
           password !== null && confirmAdminPassword(password),
         apply: async (tx, config) => {
-          if (!(await lockDraft(tx, id.data))) return false;
+          if ((await lockProject(tx, id.data, true)) === null) return false;
           await syncDraftSources(tx, id.data, config, config, sources);
           return true;
         },
@@ -48,7 +48,7 @@ export async function saveConnectionsAction(
       ? (await effectiveConfig(serverDb(), process.env)).config
       : null;
   const saved = await serverDb().transaction(async (tx) => {
-    if (!(await lockDraft(tx, id.data))) return false;
+    if ((await lockProject(tx, id.data, true)) === null) return false;
     await syncDraftSources(
       tx,
       id.data,

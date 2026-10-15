@@ -17,34 +17,47 @@ import {
   PREVIEWS_MAX,
   PREVIEWS_WINDOW_SECONDS,
 } from '../constants.ts';
-import { previewConsentSchema, projectIdSchema } from '../schemas.ts';
+import {
+  previewConsentSchema,
+  projectChangeSchema,
+  projectIdSchema,
+} from '../schemas.ts';
 import { reserveRateLimit } from '../server/reserveRateLimit.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverLogger } from '../server/serverLogger.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import { serverRedis } from '../server/serverRedis.ts';
-import type { PreviewOutcome } from '../types.ts';
+import { proposedProject } from '../settings/proposedProject.ts';
+import type { PreviewOutcome, ProjectChange } from '../types.ts';
 
 const { projects, sources } = schema;
 
 export async function previewXAction(
   projectId: string,
   consent: boolean,
+  change: ProjectChange | null,
 ): Promise<PreviewOutcome> {
   await requireSession();
   const id = projectIdSchema.safeParse(projectId);
-  if (!id.success || !previewConsentSchema.safeParse(consent).success)
+  const proposal = projectChangeSchema.nullable().safeParse(change);
+  if (
+    !id.success ||
+    !proposal.success ||
+    !previewConsentSchema.safeParse(consent).success
+  )
     return { status: 'invalid' };
   const effective = await runtimeConfig();
   if (effective.status === 'unreadable') return { status: 'failed' };
   const { config } = effective;
-  const [project] = await serverDb()
+  const [saved] = await serverDb()
     .select()
     .from(projects)
     .where(eq(projects.id, id.data));
-  if (project?.draft !== true || project.keywords.length === 0)
-    return { status: 'invalid' };
+  if (saved === undefined) return { status: 'invalid' };
+  const project =
+    proposal.data === null ? saved : proposedProject(saved, proposal.data);
+  if (project.keywords.length === 0) return { status: 'invalid' };
   const [xSource] = await serverDb()
     .select({ id: sources.id })
     .from(sources)

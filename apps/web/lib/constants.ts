@@ -40,6 +40,7 @@ export const UI_ICON_NAMES = [
   'file-text',
   'funnel',
   'gauge',
+  'gear-six',
   'key',
   'list',
   'magnifying-glass',
@@ -64,10 +65,12 @@ export const BRAND_ICON_NAMES = [
 ] as const;
 export const PROJECT_COOKIE = 'openlisten_project';
 export const PROJECT_TTL_SECONDS = 365 * SECONDS_PER_DAY;
+export const SETTINGS_PATH = '/settings';
 export const NAV_ITEMS = [
-  { href: HOME_PATH, label: 'Mentions', icon: 'list' },
-  { href: '/briefs', label: 'Briefs', icon: 'file-text' },
-  { href: '/budget', label: 'Budget', icon: 'gauge' },
+  { href: HOME_PATH, label: 'Mentions', icon: 'list', tab: true },
+  { href: '/briefs', label: 'Briefs', icon: 'file-text', tab: true },
+  { href: '/budget', label: 'Budget', icon: 'gauge', tab: true },
+  { href: SETTINGS_PATH, label: 'Settings', icon: 'gear-six', tab: false },
 ] as const;
 export const FEED_STATUSES = ['open', 'all', 'handled'] as const;
 export const FEED_SORTS = ['latest', 'relevance'] as const;
@@ -183,7 +186,7 @@ export const KEYWORD_TERM_PROBLEMS = {
 } as const;
 export const KEYWORD_POSITION_MAX = 10_000;
 export const SETUP_FORM_ID = 'setup-step';
-export const MANUAL_KEYWORD_GROUP = 'brand';
+export const MANUAL_KEYWORD_GROUP: KeywordGroup = 'brand';
 export const SUGGEST_QUERY_KEY = 'keywords';
 export const PRODUCT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
@@ -218,6 +221,18 @@ export const EMPTY_PRODUCT = {
 };
 export const CHECKBOX_CLASS =
   'size-[18px] shrink-0 accent-(--accent) dark:[color-scheme:dark]';
+export const QUERY_CHECK_DEBOUNCE_MS = 400;
+export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
+  `Region pack ${code} is unavailable. Listening continues without its local context.`;
+export const X_QUERY_REJECTED =
+  'X would reject this search. Remove some terms.';
+export const PROJECT_SAVE_PROBLEMS = {
+  ...PRODUCT_PROBLEMS,
+  'no-keywords':
+    'Not saved. Tick at least one keyword to listen for. Negative keywords and founder handles don’t count.',
+  'x-query': `Not saved. ${X_QUERY_REJECTED}`,
+  failed: 'Not saved. Try again.',
+} as const;
 export const START_PROBLEMS = {
   'no-keywords':
     'Couldn’t start listening. Go back to Keywords and tick at least one keyword.',

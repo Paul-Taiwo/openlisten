@@ -1,6 +1,6 @@
 'use server';
 
-import { schema } from '@openlisten/core';
+import { projectPacks, schema } from '@openlisten/core';
 import { and, eq, ne } from 'drizzle-orm';
 
 import { requireSession } from '../auth/requireSession.ts';
@@ -10,8 +10,8 @@ import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
-import { lockDraft } from './lockDraft.ts';
-import { xQueryAccepted } from './xQueryAccepted.ts';
+import { lockProject } from '../projects/lockProject.ts';
+import { xQuery } from './xQuery.ts';
 
 const { keywordSuggestions, projects, sources } = schema;
 
@@ -27,12 +27,8 @@ export async function startListeningAction(
   const effective = await runtimeConfig();
   if (effective.status === 'unreadable') return 'failed';
   const outcome = await serverDb().transaction(async (tx) => {
-    if (!(await lockDraft(tx, id.data))) return 'failed';
-    const [project] = await tx
-      .select()
-      .from(projects)
-      .where(eq(projects.id, id.data));
-    if (project === undefined) return 'failed';
+    const project = await lockProject(tx, id.data, true);
+    if (project === null) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';
     const [xSource] = await tx
       .select({ id: sources.id })
@@ -43,11 +39,8 @@ export async function startListeningAction(
     if (consent.data && !xReady) return 'x-unavailable';
     if (
       consent.data &&
-      !xQueryAccepted(
-        effective.config,
-        project,
-        packs.filter((pack) => project.packs.includes(pack.id)),
-      )
+      xQuery(effective.config, project, projectPacks(packs, project)).status ===
+        'invalid'
     )
       return 'x-query';
     await tx

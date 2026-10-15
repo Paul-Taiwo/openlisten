@@ -13,14 +13,17 @@ const variants = {
     link: 'flex h-9 items-center gap-2 rounded-md px-3 py-2 text-nav-muted hover:bg-hover',
     current: 'bg-nav-current font-medium text-nav-text hover:bg-nav-current',
     icon: true,
+    tabsOnly: false,
   },
   drawer: {
     list: 'grid gap-[5px]',
     link: 'flex h-9 items-center rounded-md px-3 py-2 text-nav-muted hover:bg-hover',
     current: '',
     icon: false,
+    tabsOnly: false,
   },
   tabs: {
+    tabsOnly: true,
     list: 'contents',
     link: 'flex flex-col items-center justify-center gap-1 rounded-md p-[5px] text-xs text-nav-muted',
     current: 'bg-nav-current font-semibold text-nav-text',
@@ -39,7 +42,7 @@ export function NavLinks({
   const style = variants[variant];
   return (
     <div className={style.list}>
-      {NAV_ITEMS.map((item) => {
+      {NAV_ITEMS.filter((item) => item.tab || !style.tabsOnly).map((item) => {
         const current =
           pathname === item.href ||
           (item.href !== HOME_PATH && pathname.startsWith(`${item.href}/`));

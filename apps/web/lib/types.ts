@@ -5,6 +5,8 @@ import type {
   CoreLabel,
   createRedis,
   Db,
+  KeywordGroup,
+  schema,
   Sentiment,
 } from '@openlisten/core';
 import type { Brief, OutputConfig } from '@openlisten/outputs';
@@ -24,6 +26,7 @@ import type {
   feedParamsSchema,
   keywordChoicesSchema,
   productFormSchema,
+  projectChangeSchema,
   sessionPayloadSchema,
   setupParamsSchema,
   themeSchema,
@@ -169,6 +172,51 @@ export type StartOutcome =
   'ok' | 'no-keywords' | 'x-query' | 'x-unavailable' | 'failed';
 export type KeywordChoice = z.infer<typeof keywordChoicesSchema>[number];
 
+export type ProjectChange = z.input<typeof projectChangeSchema>;
+export type ProjectChangeFields = z.infer<typeof projectChangeSchema>;
+
+export type ProjectSaveOutcome =
+  'ok' | 'invalid' | 'full' | 'no-keywords' | 'x-query' | 'failed';
+
+export interface PackBadge {
+  id: string;
+  name: string;
+  installed: boolean;
+}
+
+export interface SettingsProject {
+  id: string;
+  product: ProductForm;
+  keywords: string[];
+  packs: PackBadge[];
+  installedPacks: PackOption[];
+  xPolling: boolean;
+  previewWorstCaseUsd: number;
+}
+
+export type SettingsPageId = 'project' | 'keywords' | 'region';
+
+export interface SettingsPage {
+  shell: ShellData;
+  project: SettingsProject | null;
+}
+
+export type XQueryState =
+  { status: 'ok'; query: string } | { status: 'off' | 'invalid' };
+
+export type SuggestionRow = typeof schema.keywordSuggestions.$inferSelect;
+
+export interface TermEntry {
+  term: string;
+  group: KeywordGroup;
+}
+
+export interface KeywordColumns {
+  keywords: string[];
+  negativeKeywords: string[];
+  founderHandles: string[];
+}
+
 export interface SetupDraft {
   id: string;
   name: string;
@@ -190,6 +238,7 @@ export interface PackOption {
   id: string;
   name: string;
   description: string;
+  installed: boolean;
 }
 
 export interface BudgetStatusView {
@@ -260,14 +309,16 @@ export interface CostData {
 export type CostSaveOutcome =
   'ok' | 'invalid' | 'password' | 'finished' | 'failed';
 
+export interface PreviewEstimateView {
+  status: 'ok';
+  estimatedMonthlyCostUsd: number;
+  sampledPosts: number;
+  lowerBound: boolean;
+  capUsd: number;
+}
+
 export type PreviewOutcome =
-  | {
-      status: 'ok';
-      estimatedMonthlyCostUsd: number;
-      sampledPosts: number;
-      lowerBound: boolean;
-      capUsd: number;
-    }
+  | PreviewEstimateView
   | { status: 'no-x' | 'budget' | 'busy' | 'failed' | 'invalid' };
 
 export type CapChanges = Partial<Record<BudgetProvider, number | null>>;

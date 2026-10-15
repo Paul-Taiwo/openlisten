@@ -9,7 +9,7 @@ import { requireSession } from '../auth/requireSession.ts';
 import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import { lockDraft } from '../setup/lockDraft.ts';
+import { lockProject } from '../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../types.ts';
 
 const { routes } = schema;
@@ -38,7 +38,7 @@ export async function saveRoutesAction(
   if (password === null || !(await confirmAdminPassword(password)))
     return 'password';
   return serverDb().transaction(async (tx) => {
-    if (!(await lockDraft(tx, id.data))) return 'finished';
+    if ((await lockProject(tx, id.data, true)) === null) return 'finished';
     if (removable.length > 0)
       await tx.delete(routes).where(
         and(

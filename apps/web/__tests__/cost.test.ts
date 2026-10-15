@@ -216,9 +216,11 @@ describe('saveCostAction', () => {
 describe('previewXAction', () => {
   it('runs only with consent and returns the estimate fields', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
-    expect(await previewXAction(draftId, false)).toEqual({ status: 'invalid' });
+    expect(await previewXAction(draftId, false, null)).toEqual({
+      status: 'invalid',
+    });
     expect(mockPreview).not.toHaveBeenCalled();
-    expect(await previewXAction(draftId, true)).toEqual({
+    expect(await previewXAction(draftId, true, null)).toEqual({
       status: 'ok',
       estimatedMonthlyCostUsd: 6.8,
       sampledPosts: 4,
@@ -230,9 +232,11 @@ describe('previewXAction', () => {
     );
   });
 
-  it('refuses without an X source or token, and for a live project', async () => {
+  it('refuses without an X source or token', async () => {
     await db.delete(sources);
-    expect(await previewXAction(draftId, true)).toEqual({ status: 'no-x' });
+    expect(await previewXAction(draftId, true, null)).toEqual({
+      status: 'no-x',
+    });
     await db.insert(sources).values({
       projectId: draftId,
       type: 'x',
@@ -240,23 +244,53 @@ describe('previewXAction', () => {
       pollIntervalMinutes: 30,
     });
     vi.stubEnv('X_BEARER_TOKEN', '');
-    expect(await previewXAction(draftId, true)).toEqual({ status: 'no-x' });
-    vi.stubEnv('X_BEARER_TOKEN', 'x-token');
+    expect(await previewXAction(draftId, true, null)).toEqual({
+      status: 'no-x',
+    });
+    expect(mockPreview).not.toHaveBeenCalled();
+  });
+
+  it('previews an unsaved keyword change on a live project without saving it', async () => {
     await db
       .update(projects)
       .set({ draft: false })
       .where(eq(projects.id, draftId));
-    expect(await previewXAction(draftId, true)).toEqual({ status: 'invalid' });
-    expect(mockPreview).not.toHaveBeenCalled();
+    mockPreview.mockResolvedValue(PREVIEW);
+    const change = {
+      kind: 'keywords' as const,
+      choices: [
+        {
+          term: 'Zuri pay',
+          group: 'brand' as const,
+          position: null,
+          kept: true,
+        },
+      ],
+    };
+    expect(await previewXAction(draftId, true, change)).toMatchObject({
+      status: 'ok',
+    });
+    expect(mockPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ keywords: ['Zuri pay'] }),
+    );
+    const [project] = await db
+      .select()
+      .from(projects)
+      .where(eq(projects.id, draftId));
+    expect(project?.keywords).toEqual(['Zuripay']);
   });
 
   it('reports a budget refusal and stops after the hourly limit', async () => {
     mockPreview.mockRejectedValue(new BudgetExceededError('x', 10));
-    expect(await previewXAction(draftId, true)).toEqual({ status: 'budget' });
+    expect(await previewXAction(draftId, true, null)).toEqual({
+      status: 'budget',
+    });
     mockPreview.mockResolvedValue(PREVIEW);
     for (let index = 1; index < PREVIEWS_MAX; index += 1)
-      await previewXAction(draftId, true);
-    expect(await previewXAction(draftId, true)).toEqual({ status: 'busy' });
+      await previewXAction(draftId, true, null);
+    expect(await previewXAction(draftId, true, null)).toEqual({
+      status: 'busy',
+    });
   });
 });
 

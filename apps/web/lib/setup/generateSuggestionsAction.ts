@@ -24,7 +24,7 @@ import { serverLogger } from '../server/serverLogger.ts';
 import { serverRedis } from '../server/serverRedis.ts';
 import type { SuggestOutcome } from '../types.ts';
 import { keywordChoices } from './keywordChoices.ts';
-import { lockDraft } from './lockDraft.ts';
+import { lockProject } from '../projects/lockProject.ts';
 import { setupDraft } from './setupDraft.ts';
 import { usableTerm } from './usableTerm.ts';
 
@@ -82,7 +82,7 @@ export async function generateSuggestionsAction(
     const { suggestions } = result;
     if (suggestions === null) return { status: 'failed' };
     const stored = await serverDb().transaction(async (tx) => {
-      if (!(await lockDraft(tx, draft.id))) return false;
+      if ((await lockProject(tx, draft.id, true)) === null) return false;
       const existing = await tx
         .select({
           term: keywordSuggestions.term,

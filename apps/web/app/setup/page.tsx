@@ -1,5 +1,4 @@
-import { KEYWORD_GROUPS, X_HANDLE_PATTERN } from '@openlisten/core';
-import { KEYWORD_TERM_MAX_LENGTH, KEYWORD_TERM_PATTERN } from '@openlisten/llm';
+import { KEYWORD_GROUPS } from '@openlisten/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
@@ -23,6 +22,7 @@ import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { keywordChoices } from '../../lib/setup/keywordChoices.ts';
 import { setupDraft } from '../../lib/setup/setupDraft.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
+import { termRules } from '../../lib/setup/termRules.ts';
 
 export const metadata: Metadata = { title: 'Setup' };
 
@@ -57,11 +57,7 @@ export default async function SetupPage({
           draftId={draft.id}
           initial={await keywordChoices(draft.id)}
           groups={KEYWORD_GROUPS}
-          termRules={{
-            termPattern: KEYWORD_TERM_PATTERN.source,
-            handlePattern: `^@${X_HANDLE_PATTERN}$`,
-            maxLength: KEYWORD_TERM_MAX_LENGTH,
-          }}
+          termRules={termRules()}
         />
       ) : null}
       {step === 'region' ? (
@@ -71,6 +67,7 @@ export default async function SetupPage({
             id,
             name,
             description,
+            installed: true,
           }))}
           chosen={draft.packs}
         />
