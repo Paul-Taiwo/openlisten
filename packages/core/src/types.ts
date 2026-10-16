@@ -3,6 +3,8 @@ import type { DestinationStream, Logger } from 'pino';
 import type { z } from 'zod';
 
 import type {
+  OUTBOUND_PURPOSES,
+  OUTBOUND_SCHEMES,
   ACCOUNT_TOKEN_PURPOSES,
   BRIEF_QUIET_DAY_MODES,
   CAPABILITIES,
@@ -20,10 +22,12 @@ import type {
   QUEUE_NAMES,
   SENTIMENTS,
   SETTINGS_KEYS,
+  ADDRESS_CLASSES,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
+  policySnapshotSchema,
   systemEmailSchema,
   memberChangeSchema,
   briefScheduleSchema,
@@ -400,3 +404,39 @@ export interface InvitationAcceptance {
 }
 
 export type MemberChange = z.infer<typeof memberChangeSchema>;
+
+export type AddressClass = (typeof ADDRESS_CLASSES)[number];
+export type OutboundScheme = (typeof OUTBOUND_SCHEMES)[number];
+export type OutboundScope =
+  { kind: 'workspace'; workspaceId: string } | { kind: 'instance' };
+export interface OutboundException {
+  scope: OutboundScope;
+  scheme: OutboundScheme;
+  host: string;
+  port: number;
+  address: string;
+  cidr?: string;
+}
+export interface OutboundTarget {
+  scheme: OutboundScheme;
+  host: string;
+  port: number;
+  address: string;
+}
+export type OutboundDecision =
+  { allowed: true; exception: boolean } | { allowed: false; reason: string };
+export interface ResolvedAddress {
+  address: string;
+  family: number;
+}
+export type OutboundResolver = (host: string) => Promise<ResolvedAddress[]>;
+export type OutboundPurpose = (typeof OUTBOUND_PURPOSES)[number];
+export type PolicySnapshot = z.infer<typeof policySnapshotSchema>;
+export interface PolicyFetchOptions {
+  scope: OutboundScope;
+  loadPolicy: () => Promise<unknown>;
+  timeoutMs?: number;
+  purpose?: OutboundPurpose;
+  resolve?: OutboundResolver;
+  ca?: string;
+}

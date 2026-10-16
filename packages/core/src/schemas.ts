@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import {
   MAX_TCP_PORT,
+  OUTBOUND_SCHEMES,
   WORKSPACE_PLAIN_KEYS,
   SECRET_SETTINGS_KEYS,
   PRICE_CONFIG_KEYS,
@@ -63,6 +64,7 @@ import {
   X_PREVIEW_MEMORY_MAX_HOURS,
   X_RECENT_SEARCH_MINUTES,
 } from './constants.ts';
+import { exceptionRange } from './network/exceptionRange.ts';
 import { timeZones } from './dates/timeZones.ts';
 
 export const rawMentionSchema = z.object({
@@ -851,3 +853,36 @@ export const acceptInvitationSchema = z.object({
     .optional()
     .default(null),
 });
+
+const outboundScopeSchema = z.discriminatedUnion('kind', [
+  z
+    .object({ kind: z.literal('workspace'), workspaceId: z.string().min(1) })
+    .strict(),
+  z.object({ kind: z.literal('instance') }).strict(),
+]);
+
+export const policySnapshotSchema = z
+  .object({
+    generation: z.number().int().nonnegative(),
+    exceptions: z.array(
+      z
+        .object({
+          scope: outboundScopeSchema,
+          scheme: z.enum(OUTBOUND_SCHEMES),
+          host: z.string().min(1),
+          port: z.number().int().min(1).max(MAX_TCP_PORT),
+          address: z.union([z.ipv4(), z.ipv6()]),
+          cidr: z.string().min(1).optional(),
+        })
+        .strict()
+        .refine(
+          ({ cidr, address }) =>
+            cidr === undefined || exceptionRange(cidr, address),
+          {
+            path: ['cidr'],
+            error: 'must be a private range containing address',
+          },
+        ),
+    ),
+  })
+  .strict();

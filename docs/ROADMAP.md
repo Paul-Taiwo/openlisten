@@ -107,11 +107,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Invite, accept, remove, leave, change role and transfer ownership, with last-owner safeguards and system SMTP or copy-link delivery.
 **Acceptance:** the M4 done criteria in docs/TENANCY.md.
 
-### [ ] M5a. Settings out of .env
+### [x] M5a. Settings out of .env
 
 **Owner:** Claude; Codex reviews.
 **Prompt:** Operator and workspace settings pages, typed effective config with operator maxima, the one-time env import, and `.env.example` cut to infrastructure, per the manifest in docs/TENANCY.md.
 **Acceptance:** the M5a done criteria in docs/TENANCY.md.
+**Done in:** `13d285a` (settings layers and import), `5b540c1` (settings screens), `baeb13f` (step-up hardening), `f900510` (cap snapshot under ordered locks). An existing install still has to run `pnpm db:migrate` and `pnpm settings:import` itself.
 
 ### [ ] M5b. Outbound network policy
 

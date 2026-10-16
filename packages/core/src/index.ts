@@ -99,6 +99,10 @@ export { capRule } from './budget/capRule.ts';
 export { operatorConfig } from './settings/operatorConfig.ts';
 export { writeOperatorSettings } from './settings/writeOperatorSettings.ts';
 export { limitImpact } from './settings/limitImpact.ts';
+export { classifyAddress } from './network/classifyAddress.ts';
+export { decideOutbound } from './network/decideOutbound.ts';
+export { createPolicyFetch } from './network/createPolicyFetch.ts';
+export { OutboundRefusedError } from './network/outboundRefusedError.ts';
 export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
@@ -142,6 +146,15 @@ export type {
   OperatorSettings,
   OperatorState,
   LimitImpact,
+  AddressClass,
+  OutboundScope,
+  OutboundException,
+  OutboundTarget,
+  OutboundDecision,
+  OutboundResolver,
+  PolicyFetchOptions,
+  PolicySnapshot,
+  OutboundPurpose,
   StepUpProof,
   SystemEmail,
   SystemEmailChange,

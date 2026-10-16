@@ -375,3 +375,102 @@ export const INVITATION_TTL_MS =
   INVITATION_TTL_DAYS * MINUTES_PER_DAY * SECONDS_PER_MINUTE * MS_PER_SECOND;
 export const MEMBERS_LOCK_PREFIX = 'members:workspace:';
 export const ACCOUNT_EMAIL_LOCK_PREFIX = 'accounts:email:';
+
+export const ADDRESS_CLASSES = ['refused', 'exception', 'public'] as const;
+export const IANA_IPV4_SPECIAL_PURPOSE_REGISTRY: readonly (readonly [
+  string,
+  number,
+  'refused' | 'exception',
+])[] = [
+  ['0.0.0.0', 8, 'refused'],
+  ['10.0.0.0', 8, 'exception'],
+  ['100.64.0.0', 10, 'exception'],
+  ['127.0.0.0', 8, 'exception'],
+  ['169.254.0.0', 16, 'refused'],
+  ['172.16.0.0', 12, 'exception'],
+  ['192.0.0.0', 24, 'refused'],
+  ['192.0.2.0', 24, 'refused'],
+  ['192.31.196.0', 24, 'refused'],
+  ['192.52.193.0', 24, 'refused'],
+  ['192.88.99.0', 24, 'refused'],
+  ['192.168.0.0', 16, 'exception'],
+  ['192.175.48.0', 24, 'refused'],
+  ['198.18.0.0', 15, 'refused'],
+  ['198.51.100.0', 24, 'refused'],
+  ['203.0.113.0', 24, 'refused'],
+  ['224.0.0.0', 4, 'refused'],
+  ['240.0.0.0', 4, 'refused'],
+];
+export const IANA_IPV6_SPECIAL_PURPOSE_REGISTRY: readonly (readonly [
+  string,
+  number,
+  'refused' | 'exception',
+])[] = [
+  ['::', 128, 'refused'],
+  ['::1', 128, 'exception'],
+  ['::', 96, 'refused'],
+  ['64:ff9b:1::', 48, 'refused'],
+  ['100::', 64, 'refused'],
+  ['100:0:0:1::', 64, 'refused'],
+  ['2001::', 23, 'refused'],
+  ['2001:db8::', 32, 'refused'],
+  ['2620:4f:8000::', 48, 'refused'],
+  ['3fff::', 20, 'refused'],
+  ['5f00::', 16, 'refused'],
+  ['fc00::', 7, 'exception'],
+  ['fe80::', 10, 'refused'],
+  ['fec0::', 10, 'refused'],
+  ['ff00::', 8, 'refused'],
+];
+export const IPV6_GLOBAL_UNICAST: readonly [string, number] = ['2000::', 3];
+export const IPV4_EMBEDDED_IN_IPV6: readonly (readonly [string, number])[] = [
+  ['::ffff:0:0', 96],
+  ['64:ff9b::', 96],
+];
+export const IPV6_6TO4: readonly [string, number] = ['2002::', 16];
+export const CLOUD_METADATA_ADDRESSES = [
+  '169.254.169.254',
+  '169.254.170.2',
+  '169.254.170.23',
+  '100.100.100.200',
+  '168.63.129.16',
+  '192.0.0.192',
+  'fd00:ec2::254',
+  'fd00:ec2::23',
+] as const;
+export const IPV6_BYTES = 16;
+export const IPV6_GROUPS = 8;
+export const IPV6_GROUP_BYTES = 2;
+export const BYTE_BITS = 8;
+export const HEX_RADIX = 16;
+export const IPV4_EMBEDDED_OFFSET = 12;
+export const IPV6_6TO4_OFFSET = 2;
+export const IPV4_BYTES = 4;
+export const IPV4_VERSION = 4;
+export const CIDR_PARTS = 2;
+export const IPV4_PREFIX_BITS = 32;
+export const IPV6_PREFIX_BITS = 128;
+export const OUTBOUND_EXCEPTION_KEEP_ALIVE_MS = 0;
+export const OUTBOUND_EXCEPTION_CONNECTIONS = 1;
+export const HTTP_PORT = 80;
+export const HTTPS_PORT = 443;
+export const DEFAULT_OUTBOUND_PORTS = {
+  http: [HTTP_PORT],
+  https: [HTTPS_PORT],
+  smtp: [25, 465, 587],
+} as const;
+export const OUTBOUND_MAX_REDIRECTS = 3;
+export const REDIRECT_STATUSES = [301, 302, 303, 307, 308] as const;
+export const OUTBOUND_MAX_DISPATCHERS = 256;
+export const OUTBOUND_MAX_ORIGINS_PER_AGENT = 64;
+export const OUTBOUND_CONNECTIONS_PER_ORIGIN = 8;
+export const OUTBOUND_KEEP_ALIVE_MS = 10_000;
+export const OUTBOUND_KEEP_ALIVE_MAX_MS = 60_000;
+export const OUTBOUND_PURPOSES = [
+  'public-read',
+  'credentialed',
+  'delivery',
+] as const;
+export const OUTBOUND_READ_METHODS = ['GET', 'HEAD'] as const;
+export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
+export const BYTE_MASK = 0xff;
