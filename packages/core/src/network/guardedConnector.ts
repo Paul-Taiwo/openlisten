@@ -7,6 +7,7 @@ import type {
   OutboundResolver,
   OutboundScope,
 } from '../types.ts';
+import { bareHost } from './bareHost.ts';
 import { classifyAddress } from './classifyAddress.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { OutboundRefusedError } from './outboundRefusedError.ts';
@@ -35,7 +36,7 @@ export function guardedConnector(
     return decision.allowed && decision.exception === exceptionMode;
   };
   return (options, callback) => {
-    const host = options.hostname.replace(/^\[|\]$/g, '');
+    const host = bareHost(options.hostname);
     if (isIP(host) !== 0) {
       if (admits(host, options.protocol, options.port, host))
         connect(options, callback);

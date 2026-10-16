@@ -10,8 +10,6 @@ import {
   loadBootstrapConfig,
   runMigrations,
   schema,
-  type OutboundFetch,
-  type OutboundPurpose,
 } from '@openlisten/core';
 import {
   addRoute,
@@ -91,8 +89,7 @@ vi.mock('../lib/server/serverRedis.ts', () => ({
   serverRedis: mockServerRedis,
 }));
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
@@ -581,9 +578,12 @@ describe('testRouteAction for addresses the admin typed', () => {
           'right',
         ),
       ).toBe('refused-address');
-      expect(mockWorkspaceFetch.mock.calls).toEqual([
-        [ownerContext.workspaceId, 'delivery'],
-      ]);
+      expect(
+        mockWorkspaceFetch.mock.calls.map(([, workspaceId, purpose]) => [
+          workspaceId,
+          purpose,
+        ]),
+      ).toEqual([[ownerContext.workspaceId, 'delivery']]);
       expect(server.hits.count).toBe(0);
     } finally {
       await server.close();

@@ -49,6 +49,6 @@ export async function verifyProjectHandles({
     bearerToken: config.X_BEARER_TOKEN,
     pricePerUserRead: config.X_PRICE_PER_USER_READ,
     timeoutMs: config.X_REQUEST_TIMEOUT_MS,
-    fetch: workspaceFetch(project.workspaceId, 'credentialed'),
+    fetch: workspaceFetch(db, project.workspaceId, 'credentialed'),
   });
 }

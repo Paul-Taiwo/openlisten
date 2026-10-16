@@ -493,4 +493,11 @@ export const OUTBOUND_REFUSAL_KINDS = [
 ] as const;
 export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
 export const SMTP_TLS_MODES = ['implicit', 'starttls'] as const;
+export const OUTBOUND_SCOPE_KINDS = ['workspace', 'instance'] as const;
+export const NETWORK_EXCEPTION_TARGET = 'network-exception';
+export const NETWORK_EXCEPTION_APPROVED = 'network-exception.approve';
+export const NETWORK_EXCEPTION_REMOVED = 'network-exception.remove';
+export const NETWORK_EXCEPTION_LABEL_MAX = 80;
+export const HOST_NAME_CHARACTERS = /^[^\s/\\@*%?#[\]:]+$/;
+export const IPV4_MAPPED_PREFIX = '::ffff:';
 export const BYTE_MASK = 0xff;

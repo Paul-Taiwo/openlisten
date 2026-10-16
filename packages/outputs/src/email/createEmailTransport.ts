@@ -1,4 +1,8 @@
-import { openSmtpSocket } from '@openlisten/core';
+import {
+  canonicalHost,
+  openSmtpSocket,
+  OutboundRefusedError,
+} from '@openlisten/core';
 import { createTransport } from 'nodemailer';
 
 import type {
@@ -21,8 +25,15 @@ export function createEmailTransport(
   ]);
   const opened: OpenedSmtp = { closed: false };
   try {
+    const host = canonicalHost(smtp.host);
+    if (host === null)
+      throw new OutboundRefusedError(
+        'address',
+        'the email host is not a valid host name',
+        false,
+      );
     const transport = createTransport({
-      host: smtp.host,
+      host,
       port: smtp.port,
       secure: false,
       requireTLS: true,
@@ -30,7 +41,7 @@ export function createEmailTransport(
       opportunisticTLS: false,
       tls: {
         rejectUnauthorized: true,
-        servername: smtp.host,
+        servername: host,
         ...(network.ca === undefined ? {} : { ca: network.ca }),
       },
       auth:
@@ -51,7 +62,7 @@ export function createEmailTransport(
         openSmtpSocket({
           scope: network.scope,
           loadPolicy: network.loadPolicy,
-          host: smtp.host,
+          host,
           port: smtp.port,
           signal,
           resolve: network.resolve,

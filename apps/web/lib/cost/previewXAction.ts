@@ -91,7 +91,7 @@ export async function previewXAction(
     preview = await createXAdapter({
       cache: serverRedis(),
       now,
-      fetch: workspaceFetch(context.workspaceId, 'credentialed'),
+      fetch: workspaceFetch(serverDb(), context.workspaceId, 'credentialed'),
     }).preview({
       ...input,
       budget: createBudgetGuard({

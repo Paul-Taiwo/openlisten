@@ -1,5 +1,6 @@
 import {
   type Config,
+  type Db,
   type Logger,
   type RegionPack,
   sourceInterval,
@@ -27,6 +28,7 @@ import type { Poller } from '../types.ts';
 import { searchInput } from './searchInput.ts';
 
 export function createPollers(
+  db: Db,
   config: Config,
   limits: OperatorLimits,
   logger: Logger,
@@ -34,8 +36,8 @@ export function createPollers(
   now: () => Date,
   workspaceId: string,
 ): Record<string, Poller> {
-  const publicRead = workspaceFetch(workspaceId, 'public-read');
-  const credentialed = workspaceFetch(workspaceId, 'credentialed');
+  const publicRead = workspaceFetch(db, workspaceId, 'public-read');
+  const credentialed = workspaceFetch(db, workspaceId, 'credentialed');
   const hn = createHackerNewsAdapter(publicRead, now);
   const github = createGitHubAdapter(credentialed, now);
   const bluesky = createBlueskyAdapter(credentialed, now);

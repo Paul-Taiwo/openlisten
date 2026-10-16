@@ -21,20 +21,28 @@ import {
 import {
   ACCOUNT_TOKEN_PURPOSES,
   CLAIM_TOKEN_PURPOSES,
+  DEFAULT_OUTBOUND_PORTS,
+  MAX_TCP_PORT,
   MCP_SCOPES,
+  OUTBOUND_SCHEMES,
+  OUTBOUND_SCOPE_KINDS,
   PASSWORD_RESET_PURPOSE,
+  SMTP_TLS_MODES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
 } from '../constants.ts';
 import type {
   AccountTokenPurpose,
   BriefQuietDay,
+  OutboundScheme,
   CoreLabel,
   DeliveryStatus,
   KeywordGroup,
   RouteMatch,
   McpScope,
+  OutboundScopeKind,
   Sentiment,
+  SmtpTlsMode,
   WorkspaceRole,
   WorkspaceStatus,
 } from '../types.ts';
@@ -54,10 +62,20 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });
 
-export const instanceState = pgTable('instance_state', {
-  id: text().primaryKey(),
-  bootstrapCompletedAt: timestamp({ withTimezone: true }),
-});
+export const instanceState = pgTable(
+  'instance_state',
+  {
+    id: text().primaryKey(),
+    bootstrapCompletedAt: timestamp({ withTimezone: true }),
+    networkPolicyRevision: integer().notNull().default(0),
+  },
+  (t) => [
+    check(
+      'instance_state_network_policy_revision',
+      sql`${t.networkPolicyRevision} >= 0`,
+    ),
+  ],
+);
 
 export const instanceSettings = pgTable('instance_settings', {
   id: text().primaryKey(),
@@ -74,9 +92,16 @@ export const workspaces = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
     status: text().$type<WorkspaceStatus>().notNull().default('active'),
+    networkPolicyRevision: integer().notNull().default(0),
     createdAt: createdAt(),
   },
-  (t) => [check('workspaces_status', oneOf(t.status, WORKSPACE_STATUSES))],
+  (t) => [
+    check('workspaces_status', oneOf(t.status, WORKSPACE_STATUSES)),
+    check(
+      'workspaces_network_policy_revision',
+      sql`${t.networkPolicyRevision} >= 0`,
+    ),
+  ],
 );
 
 export const workspaceSettings = pgTable('workspace_settings', {
@@ -236,6 +261,49 @@ export const securityEvents = pgTable(
       'security_events_target',
       sql`(${t.targetType} is null) = (${t.targetId} is null)`,
     ),
+  ],
+);
+
+export const networkExceptions = pgTable(
+  'network_exceptions',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    scope: text().$type<OutboundScopeKind>().notNull(),
+    workspaceId: uuid().references(() => workspaces.id, {
+      onDelete: 'cascade',
+    }),
+    scheme: text().$type<OutboundScheme>().notNull(),
+    host: text().notNull(),
+    port: integer().notNull(),
+    address: text().notNull(),
+    cidr: text(),
+    smtpTls: text().$type<SmtpTlsMode>(),
+    label: text().notNull(),
+    createdBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    check('network_exceptions_scope', oneOf(t.scope, OUTBOUND_SCOPE_KINDS)),
+    check(
+      'network_exceptions_workspace',
+      sql`(${t.scope} = 'workspace') = (${t.workspaceId} is not null)`,
+    ),
+    check('network_exceptions_scheme', oneOf(t.scheme, OUTBOUND_SCHEMES)),
+    check(
+      'network_exceptions_port',
+      sql`${t.port} between 1 and ${sql.raw(String(MAX_TCP_PORT))}`,
+    ),
+    check(
+      'network_exceptions_host',
+      sql`${t.host} <> '' and ${t.host} = lower(${t.host}) and ${t.host} !~ '[*/@%[:space:]]|[.]$'`,
+    ),
+    check(
+      'network_exceptions_smtp_tls',
+      sql`(${t.smtpTls} is null or ${oneOf(t.smtpTls, SMTP_TLS_MODES)}) and (${t.smtpTls} is not null) = (${t.scheme} = 'smtp' and ${t.port} not in (${sql.raw(DEFAULT_OUTBOUND_PORTS.smtp.join(', '))}))`,
+    ),
+    unique('network_exceptions_target')
+      .on(t.scope, t.workspaceId, t.scheme, t.host, t.port, t.address)
+      .nullsNotDistinct(),
   ],
 );
 

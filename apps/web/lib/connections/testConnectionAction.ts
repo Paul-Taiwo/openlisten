@@ -59,7 +59,7 @@ export async function testConnectionAction(
       : !(await gate.holds(db, ['manage-settings']))
   )
     return 'invalid';
-  const fetcher = workspaceFetch(context.workspaceId, 'credentialed');
+  const fetcher = workspaceFetch(db, context.workspaceId, 'credentialed');
   if (check.data === 'ai') return (await checkLlm(config, fetcher)).status;
   if (check.data === 'github') return checkGitHub(config, fetcher);
   if (check.data === 'bluesky') return checkBluesky(config, fetcher);

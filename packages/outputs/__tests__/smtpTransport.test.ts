@@ -27,6 +27,12 @@ const UNTRUSTED = {
   cert: readFileSync(new URL('untrusted-test-cert.pem', FIXTURES), 'utf8'),
   key: readFileSync(new URL('untrusted-test-key.pem', FIXTURES), 'utf8'),
 };
+const IDNA = {
+  cert: readFileSync(new URL('idna-test-cert.pem', FIXTURES), 'utf8'),
+  key: readFileSync(new URL('idna-test-key.pem', FIXTURES), 'utf8'),
+};
+const A_LABEL = 'xn--bcher-kva.invented';
+const TLS_MODES: ('implicit' | 'starttls')[] = ['implicit', 'starttls'];
 const LOOPBACK = '127.0.0.1';
 const SMTP_FAILURE = 'Email delivery failed';
 const TIMEOUT_MS = 2000;
@@ -281,6 +287,39 @@ describe('the guarded SMTP transport', () => {
       expect(server.commands).not.toContain('DATA');
     },
   );
+
+  it.each(TLS_MODES)(
+    'sends over %s to a Unicode host, checked against its A-label certificate',
+    async (mode) => {
+      const server = await fixture(mode, IDNA);
+      const resolved: string[] = [];
+      await send(smtp(server.port, 'BÜCHER.Invented'), {
+        ...network(
+          policy([{ ...exception(server.port, mode), host: A_LABEL }]),
+          (host) => {
+            resolved.push(host);
+            return Promise.resolve([{ address: LOOPBACK, family: 4 }]);
+          },
+        ),
+        ca: IDNA.cert,
+      });
+      expect(resolved).toEqual([A_LABEL]);
+      expect(server.connections).toBe(1);
+      expect(server.commands).toContain('DATA');
+    },
+  );
+
+  it('refuses a configured host that is not a host name before connecting', async () => {
+    const server = await fixture('implicit', TRUSTED);
+    expect(() =>
+      createEmailTransport(
+        smtp(server.port, 'relay.invented/admin'),
+        TIMEOUT_MS,
+        network(policy([exception(server.port, 'implicit')])),
+      ),
+    ).toThrow(SMTP_FAILURE);
+    expect(server.connections).toBe(0);
+  });
 
   it('connects nowhere for a metadata literal, a host resolving to a refused address, or a failed policy load', async () => {
     const server = await fixture('implicit', TRUSTED);

@@ -53,7 +53,10 @@ export async function deliverRoute(
         ({ issueUrl } = await deps.outputs.createLinearIssue(
           output,
           { project, mention },
-          { ...options, fetch: workspaceFetch(workspaceId, 'credentialed') },
+          {
+            ...options,
+            fetch: workspaceFetch(tx, workspaceId, 'credentialed'),
+          },
         ));
       } catch (error) {
         await fail([mention.id], error);
@@ -69,7 +72,7 @@ export async function deliverRoute(
     await deps.outputs.sendDigest(
       output,
       { project, mentions: delivery.mentions },
-      { ...options, fetch: workspaceFetch(workspaceId, 'delivery') },
+      { ...options, fetch: workspaceFetch(tx, workspaceId, 'delivery') },
     );
   } catch (error) {
     await fail(ids, error);

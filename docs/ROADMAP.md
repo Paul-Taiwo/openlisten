@@ -154,6 +154,18 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Add a demo mode with seeded fake mentions (including a Nigerian fintech pile-on example, no real brand shamed) so people can try the UI without keys. Add CONTRIBUTING.md ("how to add a source in one file", "how to add a region pack"), issue templates, and a good first issue list: Dev.to, Stack Overflow, Mastodon, YouTube adapters; region packs for Kenya, India, Brazil; Nigerian founder handles with source links.
 **Acceptance:** demo mode works with zero keys; CONTRIBUTING covers both guides.
 
+## Hardening backlog
+
+### [ ] H1. Keep provider and accounting failures together
+
+**Prompt:** When a paid call fails and closing its budget reservation (release or worst-case settle) also fails, keep both error identities in the log with the operation and project, instead of the accounting error replacing the provider error. The accounting failure stays visible to operators. Log no raw request, credential, provider body or endpoint secret. This is observability only, not a retry change.
+**Acceptance:** a test forces a provider rejection plus an accounting rejection and asserts both errors are kept and the reservation is closed only once; when cleanup succeeds, behaviour is unchanged.
+
+### [ ] H2. Recover a failed spend settlement durably
+
+**Prompt:** Design recovery for a settle that fails after the paid request (crash, Postgres or Redis failure). Keep the conservative reservation while spend is uncertain. Never subtract a reservation just because a row is missing or a settle threw, since the request may already have been billed. Establish the accounting invariant and the recovery design, with durable evidence of completed usage, before writing code.
+**Acceptance:** failure-injection tests prove no lost spend, no double settlement and no cap bypass.
+
 ## After v1 (backlog)
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.

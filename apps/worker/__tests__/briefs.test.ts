@@ -7,13 +7,11 @@ import {
   createRedis,
   getSpend,
   capRule,
-  noExceptionsPolicy,
   OutboundRefusedError,
   runMigrations,
   schema,
   type Db,
   type OutboundFetch,
-  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -87,8 +85,7 @@ interface Sent {
 }
 
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
@@ -101,6 +98,7 @@ function fakeOutputs(fail?: (destination: string) => Error | undefined) {
   const sent: Sent[] = [];
   const fetches: OutboundFetch[] = [];
   const emails: EmailOptions[] = [];
+  const policies: unknown[] = [];
   const record = (destination: string, brief: Brief) => {
     const error = fail?.(destination);
     if (error !== undefined) return Promise.reject(error);
@@ -115,12 +113,13 @@ function fakeOutputs(fail?: (destination: string) => Error | undefined) {
       fetches.push(options.fetch);
       return record(output.kind, brief);
     },
-    sendBriefEmail: (smtp, brief, options) => {
+    sendBriefEmail: async (smtp, brief, options) => {
       emails.push(options);
+      policies.push(await options.network.loadPolicy());
       return record(EMAIL_DESTINATION, brief);
     },
   };
-  return { outputs, sent, emails, fetches };
+  return { outputs, sent, emails, fetches, policies };
 }
 
 function fakeLlm(answer: (request: LlmRequest<unknown>) => unknown) {
@@ -231,7 +230,23 @@ describe('daily brief', () => {
         },
       ],
     }));
-    const { outputs, sent, emails, fetches } = fakeOutputs();
+    await db.insert(schema.networkExceptions).values({
+      scope: 'workspace',
+      workspaceId: project.workspaceId,
+      scheme: 'smtp',
+      host: 'relay.invented',
+      port: 2525,
+      address: '10.0.0.25',
+      smtpTls: 'starttls',
+      label: 'Relay',
+    });
+    const [scope] = await db
+      .update(schema.workspaces)
+      .set({ networkPolicyRevision: 1 })
+      .where(eq(schema.workspaces.id, project.workspaceId))
+      .returning();
+    expect(scope?.networkPolicyRevision).toBe(1);
+    const { outputs, sent, emails, fetches, policies } = fakeOutputs();
     await addRoute(db, key, {
       projectId: project.id,
       match: {},
@@ -267,14 +282,29 @@ describe('daily brief', () => {
       kind: 'workspace',
       workspaceId: project.workspaceId,
     });
-    expect(emails[0]?.network.loadPolicy).toBe(noExceptionsPolicy);
+    expect(policies).toEqual([
+      {
+        generation: 1,
+        exceptions: [
+          {
+            scope: { kind: 'workspace', workspaceId: project.workspaceId },
+            scheme: 'smtp',
+            host: 'relay.invented',
+            port: 2525,
+            address: '10.0.0.25',
+            smtpTls: 'starttls',
+          },
+        ],
+      },
+    ]);
     const built = mockWorkspaceFetch.mock.calls.flatMap(
-      ([workspaceId, purpose], index) =>
+      ([, workspaceId, purpose], index) =>
         mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
           ? [`${workspaceId}:${purpose}`]
           : [],
     );
     expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:delivery`]);
+    await db.delete(schema.networkExceptions);
     const row = await storedBrief(project.id);
     if (row === undefined) throw new Error('brief not stored');
     const brief = briefSchema.parse(row.data);

@@ -20,6 +20,7 @@ describe('public subpaths', () => {
         'createTestDatabase',
         'deniedPolicyFetch',
         'initializeSettings',
+        'noExceptionsPolicy',
         'testConfig',
         'testEnv',
       ],

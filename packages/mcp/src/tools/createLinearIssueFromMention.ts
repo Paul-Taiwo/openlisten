@@ -100,7 +100,7 @@ export async function createLinearIssueFromMention(
     },
     {
       timeoutMs: settings.OUTPUT_REQUEST_TIMEOUT_MS,
-      fetch: workspaceFetch(project.workspaceId, 'credentialed'),
+      fetch: workspaceFetch(db, project.workspaceId, 'credentialed'),
       now: deps.now,
     },
   );

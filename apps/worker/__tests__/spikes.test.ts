@@ -10,7 +10,6 @@ import {
   schema,
   type Db,
   type OutboundFetch,
-  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -63,8 +62,7 @@ afterAll(async () => {
 });
 
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
@@ -224,7 +222,7 @@ describe('spike detection', () => {
     });
     expect(alerts).toHaveLength(1);
     const built = mockWorkspaceFetch.mock.calls.flatMap(
-      ([workspaceId, purpose], index) =>
+      ([, workspaceId, purpose], index) =>
         mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
           ? [`${workspaceId}:${purpose}`]
           : [],

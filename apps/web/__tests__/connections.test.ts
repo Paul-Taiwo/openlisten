@@ -11,8 +11,6 @@ import {
   runMigrations,
   schema,
   sealSettings,
-  type OutboundFetch,
-  type OutboundPurpose,
 } from '@openlisten/core';
 import type * as Llm from '@openlisten/llm';
 import {
@@ -86,8 +84,7 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
 }));
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
@@ -569,9 +566,12 @@ describe('testConnectionAction for Ollama', () => {
             'right',
           ),
         ).toBe(outcome);
-        expect(mockWorkspaceFetch.mock.calls).toEqual([
-          [ownerContext.workspaceId, 'credentialed'],
-        ]);
+        expect(
+          mockWorkspaceFetch.mock.calls.map(([, workspaceId, purpose]) => [
+            workspaceId,
+            purpose,
+          ]),
+        ).toEqual([[ownerContext.workspaceId, 'credentialed']]);
         expect(server.hits.count).toBe(0);
       } finally {
         await server.close();

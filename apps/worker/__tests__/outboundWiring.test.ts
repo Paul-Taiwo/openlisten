@@ -1,15 +1,24 @@
 import { createServer } from 'node:http';
 
 import {
+  DEFAULT_WORKSPACE_ID,
+  approveNetworkException,
+  createDb,
   createLogger,
+  networkPolicyRevision,
   refusalOutcome,
+  removeNetworkException,
+  runMigrations,
+  settingsRevision,
+  schema,
   type Config,
-  type OutboundFetch,
-  type OutboundPurpose,
+  type OutboundScope,
+  type Db,
   type Project,
   type Source,
+  type TestDatabase,
 } from '@openlisten/core';
-import { testConfig } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import {
   afterAll,
   beforeAll,
@@ -23,17 +32,17 @@ import { z } from 'zod';
 
 import { createPollers } from '../src/polling/createPollers.ts';
 import { buildRuntime } from '../src/runtime/buildRuntime.ts';
+import { refreshNetworkRuntime } from '../src/runtime/refreshNetworkRuntime.ts';
 
 const { mockWorkspaceFetch, used } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
   used: new Array<string>(),
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
-  mockWorkspaceFetch.mockImplementation((workspaceId, purpose) => {
-    const real = actual.workspaceFetch(workspaceId, purpose);
+  mockWorkspaceFetch.mockImplementation((db, workspaceId, purpose) => {
+    const real = actual.workspaceFetch(db, workspaceId, purpose);
     return (input, init) => {
       used.push(purpose);
       return real(input, init);
@@ -42,7 +51,9 @@ vi.mock('@openlisten/core', async (importOriginal) => {
   return { ...actual, workspaceFetch: mockWorkspaceFetch };
 });
 
-const WORKSPACE = 'workspace-under-test';
+const WORKSPACE = DEFAULT_WORKSPACE_ID;
+let testDb: TestDatabase;
+let db: Db;
 const server = createServer();
 const hits = { count: 0 };
 server.on('connection', (socket) => {
@@ -52,6 +63,9 @@ server.on('connection', (socket) => {
 let port = 0;
 
 beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });
@@ -63,7 +77,16 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise((resolve) => server.close(resolve));
+  await db.$client.end();
+  await testDb.drop();
 });
+
+function scopes() {
+  return mockWorkspaceFetch.mock.calls.map(([, workspaceId, purpose]) => [
+    workspaceId,
+    purpose,
+  ]);
+}
 
 beforeEach(() => {
   used.length = 0;
@@ -112,6 +135,7 @@ function pollers(
 ) {
   const { config, limits } = testConfig(values);
   return createPollers(
+    db,
     { ...config, ...operator },
     limits,
     silent,
@@ -124,7 +148,7 @@ function pollers(
 describe('worker outbound wiring', () => {
   it('scopes poller transports to the workspace, public reads apart from credentialed ones', () => {
     pollers();
-    expect(mockWorkspaceFetch.mock.calls).toEqual([
+    expect(scopes()).toEqual([
       [WORKSPACE, 'public-read'],
       [WORKSPACE, 'credentialed'],
     ]);
@@ -171,14 +195,16 @@ describe('worker outbound wiring', () => {
       OLLAMA_BASE_URL: `http://127.0.0.1:${String(port)}/v1`,
     });
     const runtime = buildRuntime(
+      db,
       config,
       limits,
       silent,
       [],
       () => new Date(),
       WORKSPACE,
+      await networkPolicyRevision(db, WORKSPACE),
     );
-    expect(mockWorkspaceFetch).toHaveBeenCalledWith(WORKSPACE, 'credentialed');
+    expect(scopes()).toContainEqual([WORKSPACE, 'credentialed']);
     const error: unknown = await runtime.llm?.provider
       .complete({
         system: 's',
@@ -190,5 +216,175 @@ describe('worker outbound wiring', () => {
     expect(refusalOutcome(error)).toBe('refused-address');
     expect(used).toEqual(['credentialed']);
     expect(hits.count).toBe(0);
+  });
+});
+
+describe('worker outbound wiring with an operator exception', () => {
+  const scope: OutboundScope = { kind: 'workspace', workspaceId: WORKSPACE };
+  const approval = { id: '', actor: '' };
+
+  beforeAll(async () => {
+    const [user] = await db
+      .insert(schema.users)
+      .values({
+        email: 'operator@invented.example',
+        passwordHash: 'invented-hash',
+        operator: true,
+        passwordChangedAt: new Date(),
+      })
+      .returning({ id: schema.users.id });
+    if (user === undefined) throw new Error('no operator');
+    approval.actor = user.id;
+    const outcome = await approveNetworkException(
+      db,
+      {
+        scope,
+        revision: 0,
+        scheme: 'http',
+        host: '127.0.0.1',
+        port,
+        address: '127.0.0.1',
+        label: 'Local services',
+      },
+      new Date(),
+      () => Promise.resolve(approval.actor),
+    );
+    if (outcome.status !== 'ok') throw new Error(outcome.status);
+    approval.id = outcome.id;
+  });
+
+  afterAll(async () => {
+    await removeNetworkException(
+      db,
+      { scope, revision: 1, id: approval.id },
+      new Date(),
+      () => Promise.resolve(approval.actor),
+    );
+  });
+
+  it('lets the RSS poller reach an approved private feed', async () => {
+    const poll = pollers().rss?.({
+      source: {
+        ...source,
+        config: { url: `http://127.0.0.1:${String(port)}/feed` },
+      },
+      project,
+      budget,
+      surgeActive: false,
+    });
+    await poll?.catch((reason: unknown) => reason);
+    expect(used).toEqual(['public-read']);
+    expect(hits.count).toBeGreaterThan(0);
+  });
+
+  it('lets the credentialed LLM client reach an approved local Ollama', async () => {
+    const { config, limits } = testConfig({
+      LLM_MODEL: 'invented-model',
+      OLLAMA_BASE_URL: `http://127.0.0.1:${String(port)}/v1`,
+    });
+    const runtime = buildRuntime(
+      db,
+      config,
+      limits,
+      silent,
+      [],
+      () => new Date(),
+      WORKSPACE,
+      await networkPolicyRevision(db, WORKSPACE),
+    );
+    await runtime.llm?.provider
+      .complete({
+        system: 's',
+        prompt: 'p',
+        schema: z.object({}),
+        schemaName: 'out',
+      })
+      .catch((reason: unknown) => reason);
+    expect(used).toContain('credentialed');
+    expect(hits.count).toBeGreaterThan(0);
+  });
+});
+
+describe('worker runtime refresh on a network policy change', () => {
+  const scope: OutboundScope = { kind: 'workspace', workspaceId: WORKSPACE };
+  const { config, limits } = testConfig();
+  const build = (networkRevision: number) =>
+    buildRuntime(
+      db,
+      config,
+      limits,
+      silent,
+      [],
+      () => new Date(),
+      WORKSPACE,
+      networkRevision,
+    );
+  const refresh = (current: ReturnType<typeof build>) =>
+    refreshNetworkRuntime(db, WORKSPACE, current, build);
+  const poll = (current: ReturnType<typeof build>, type: 'rss' | 'hn') =>
+    current.pollers[type]?.({
+      source: {
+        ...source,
+        type,
+        config: { url: `http://127.0.0.1:${String(port)}/feed` },
+      },
+      project,
+      budget,
+      surgeActive: false,
+    })?.catch((reason: unknown) => reason);
+
+  it('picks up an approval and a removal at the next operation without a settings change', async () => {
+    const settings = await settingsRevision(db, WORKSPACE);
+    const [operator] = await db
+      .insert(schema.users)
+      .values({
+        email: 'refresh-operator@invented.example',
+        passwordHash: 'invented-hash',
+        operator: true,
+        passwordChangedAt: new Date(),
+      })
+      .returning({ id: schema.users.id });
+    if (operator === undefined) throw new Error('no operator');
+    const authorize = () => Promise.resolve(operator.id);
+    const used = build(await networkPolicyRevision(db, WORKSPACE));
+    expect(refusalOutcome(await poll(used, 'rss'))).toBe('refused-address');
+    expect(await refresh(used)).toBe(used);
+
+    const approved = await approveNetworkException(
+      db,
+      {
+        scope,
+        revision: used.networkRevision,
+        scheme: 'http',
+        host: '127.0.0.1',
+        port,
+        address: '127.0.0.1',
+        label: 'Local feed',
+      },
+      new Date(),
+      authorize,
+    );
+    if (approved.status !== 'ok') throw new Error(approved.status);
+    expect(refusalOutcome(await poll(used, 'rss'))).toBe('refused-policy');
+    expect(refusalOutcome(await poll(used, 'hn'))).toBe('refused-policy');
+
+    const fresh = await refresh(used);
+    expect(fresh).not.toBe(used);
+    await poll(fresh, 'rss');
+    expect(hits.count).toBeGreaterThan(0);
+    expect(refusalOutcome(await poll(fresh, 'hn'))).toBe('refused-unresolved');
+
+    const reached = hits.count;
+    const removed = await removeNetworkException(
+      db,
+      { scope, revision: fresh.networkRevision, id: approved.id },
+      new Date(),
+      authorize,
+    );
+    expect(removed.status).toBe('ok');
+    const after = await refresh(fresh);
+    expect(refusalOutcome(await poll(after, 'rss'))).toBe('refused-address');
+    expect(hits.count).toBe(reached);
+    expect(await settingsRevision(db, WORKSPACE)).toBe(settings);
   });
 });

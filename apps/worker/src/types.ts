@@ -3,6 +3,7 @@ import type {
   Config,
   CoreLabel,
   Db,
+  DbTransaction,
   DeliveryStatus,
   Logger,
   Project,
@@ -305,7 +306,7 @@ export type LabelledRow<T extends Unlabelled> = Omit<T, keyof Unlabelled> & {
 
 export interface BriefSend {
   destination: string;
-  send: (() => Promise<void>) | null;
+  send: ((tx: DbTransaction) => Promise<void>) | null;
 }
 
 export interface MatchedMention {
@@ -314,6 +315,7 @@ export interface MatchedMention {
 }
 
 export interface Runtime {
+  networkRevision: number;
   config: Config;
   limits: OperatorLimits;
   pollers: Record<string, Poller>;

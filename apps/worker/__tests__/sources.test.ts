@@ -1,4 +1,5 @@
 import {
+  createDb,
   createLogger,
   loadPacks,
   type BudgetGuard,
@@ -6,7 +7,7 @@ import {
   type Source,
 } from '@openlisten/core';
 import { testConfig } from '@openlisten/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it } from 'vitest';
 
 import { createPollers } from '../src/polling/createPollers.ts';
 import { searchInput } from '../src/polling/searchInput.ts';
@@ -18,6 +19,12 @@ const { config, limits } = testConfig(
     REDIS_URL: 'redis://localhost:6379',
   },
 );
+const db = createDb(config.DATABASE_URL);
+
+afterAll(async () => {
+  await db.$client.end();
+});
+
 const source: Source = {
   id: 's',
   projectId: 'p',
@@ -77,7 +84,7 @@ describe('createPollers', () => {
     'leaves %s off without its credentials',
     (type) => {
       expect(
-        createPollers(config, limits, silent, [], () => new Date(), 'w')[
+        createPollers(db, config, limits, silent, [], () => new Date(), 'w')[
           type
         ]?.(context),
       ).toBeNull();
@@ -87,7 +94,7 @@ describe('createPollers', () => {
   it('registers every source type', () => {
     expect(
       Object.keys(
-        createPollers(config, limits, silent, [], () => new Date(), 'w'),
+        createPollers(db, config, limits, silent, [], () => new Date(), 'w'),
       ).sort(),
     ).toEqual(['bluesky', 'github', 'hn', 'lobsters', 'reddit', 'rss', 'x']);
   });

@@ -107,7 +107,11 @@ export { createPolicyFetch } from './network/createPolicyFetch.ts';
 export { OutboundRefusedError } from './network/outboundRefusedError.ts';
 export { smtpTlsMode } from './network/smtpTlsMode.ts';
 export { openSmtpSocket } from './network/openSmtpSocket.ts';
-export { noExceptionsPolicy } from './network/noExceptionsPolicy.ts';
+export { canonicalHost } from './network/canonicalHost.ts';
+export { loadNetworkPolicy } from './network/loadNetworkPolicy.ts';
+export { networkPolicyRevision } from './network/networkPolicyRevision.ts';
+export { approveNetworkException } from './network/approveNetworkException.ts';
+export { removeNetworkException } from './network/removeNetworkException.ts';
 export { workspaceFetch } from './network/workspaceFetch.ts';
 export { refusalOutcome } from './network/refusalOutcome.ts';
 export { refusedBeforeDispatch } from './network/refusedBeforeDispatch.ts';
@@ -193,6 +197,9 @@ export type {
   InfraConfig,
   OutboundFetch,
   OutboundRefusalKind,
+  NetworkExceptionApproval,
+  NetworkExceptionOutcome,
+  NetworkExceptionRemoval,
   OutboundRefusalOutcome,
   EnvSource,
   CoreLabel,

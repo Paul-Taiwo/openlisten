@@ -65,6 +65,7 @@ export async function testRouteAction(
   const options = {
     timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
     fetch: workspaceFetch(
+      db,
       context.workspaceId,
       config.kind === 'linear' ? 'credentialed' : 'delivery',
     ),

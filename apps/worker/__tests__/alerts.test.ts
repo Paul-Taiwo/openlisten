@@ -9,8 +9,6 @@ import {
   runMigrations,
   schema,
   type Db,
-  type OutboundFetch,
-  type OutboundPurpose,
   type RouteMatch,
   type TestDatabase,
 } from '@openlisten/core';
@@ -46,8 +44,7 @@ import { alertsJob } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
 
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
@@ -404,7 +401,7 @@ describe('alertsJob', () => {
       { projectId: project.id, mentionIds: [mention] },
     );
     const built = new Map(
-      mockWorkspaceFetch.mock.calls.map(([workspaceId, purpose], index) => [
+      mockWorkspaceFetch.mock.calls.map(([, workspaceId, purpose], index) => [
         mockWorkspaceFetch.mock.results[index]?.value,
         `${workspaceId}:${purpose}`,
       ]),

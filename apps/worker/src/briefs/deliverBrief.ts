@@ -1,4 +1,9 @@
-import { noExceptionsPolicy, schema, workspaceFetch } from '@openlisten/core';
+import {
+  loadNetworkPolicy,
+  schema,
+  workspaceFetch,
+  type OutboundScope,
+} from '@openlisten/core';
 import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -52,14 +57,16 @@ export async function deliverBrief(
         send:
           smtp === null || workspaceId === null
             ? null
-            : () =>
-                deps.outputs.sendBriefEmail(smtp, brief, {
+            : (tx) => {
+                const scope: OutboundScope = { kind: 'workspace', workspaceId };
+                return deps.outputs.sendBriefEmail(smtp, brief, {
                   ...options,
                   network: {
-                    scope: { kind: 'workspace', workspaceId },
-                    loadPolicy: noExceptionsPolicy,
+                    scope,
+                    loadPolicy: () => loadNetworkPolicy(tx, scope),
                   },
-                }),
+                });
+              },
       };
     }
     const route = reachable.get(destination);
@@ -72,10 +79,10 @@ export async function deliverBrief(
       send:
         output === null || output.kind === 'linear' || workspaceId === null
           ? null
-          : () =>
+          : (tx) =>
               deps.outputs.sendBrief(output, brief, {
                 ...options,
-                fetch: workspaceFetch(workspaceId, 'delivery'),
+                fetch: workspaceFetch(tx, workspaceId, 'delivery'),
               }),
     };
   });
@@ -110,7 +117,7 @@ export async function deliverBrief(
         return;
       }
       try {
-        await send();
+        await send(tx);
       } catch (error) {
         const { definitive } = deliveryFailure(error);
         if (definitive) await reject();

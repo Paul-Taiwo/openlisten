@@ -65,8 +65,12 @@ import {
   X_PREVIEW_MEMORY_MAX_HOURS,
   X_RECENT_SEARCH_MINUTES,
   DEFAULT_OUTBOUND_PORTS,
+  IPV4_MAPPED_PREFIX,
+  NETWORK_EXCEPTION_LABEL_MAX,
   SMTP_TLS_MODES,
 } from './constants.ts';
+import { canonicalHost } from './network/canonicalHost.ts';
+import { classifyAddress } from './network/classifyAddress.ts';
 import { exceptionRange } from './network/exceptionRange.ts';
 import { timeZones } from './dates/timeZones.ts';
 
@@ -911,5 +915,75 @@ export const policySnapshotSchema = z
           },
         ),
     ),
+  })
+  .strict();
+
+const ipAddressSchema = z.union([z.ipv4(), z.ipv6()]);
+
+const canonicalHostSchema = z
+  .string()
+  .min(1)
+  .transform((raw, context) => {
+    const host = canonicalHost(raw);
+    if (host === null) {
+      context.addIssue({
+        code: 'custom',
+        error: 'must be a host name or IP address only',
+      });
+      return z.NEVER;
+    }
+    return host;
+  });
+
+const networkExceptionScopeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('workspace'), workspaceId: z.uuid() }).strict(),
+  z.object({ kind: z.literal('instance') }).strict(),
+]);
+
+export const networkExceptionApprovalSchema = z
+  .object({
+    scope: networkExceptionScopeSchema,
+    revision: z.number().int().nonnegative(),
+    scheme: z.enum(OUTBOUND_SCHEMES),
+    host: canonicalHostSchema,
+    port: z.number().int().min(1).max(MAX_TCP_PORT),
+    address: canonicalHostSchema.pipe(ipAddressSchema),
+    cidr: z.string().min(1).optional(),
+    smtpTls: z.enum(SMTP_TLS_MODES).optional(),
+    label: z.string().trim().min(1).max(NETWORK_EXCEPTION_LABEL_MAX),
+  })
+  .strict()
+  .superRefine((value, context) => {
+    const fail = (path: string, error: string) => {
+      context.addIssue({ code: 'custom', path: [path], error });
+    };
+    if (
+      ipAddressSchema.safeParse(value.host).success &&
+      value.host !== value.address
+    )
+      fail('address', 'must be the same IP as the host');
+    if (value.address.startsWith(IPV4_MAPPED_PREFIX))
+      fail('address', 'must be the IPv4 address itself');
+    const kind = classifyAddress(value.address);
+    const standard: readonly number[] = DEFAULT_OUTBOUND_PORTS[value.scheme];
+    if (kind === 'refused') fail('address', 'is never allowed');
+    if (kind === 'public' && standard.includes(value.port))
+      fail('port', 'is already allowed for public addresses');
+    if (kind === 'public' && value.cidr !== undefined)
+      fail('cidr', 'is only allowed for private addresses');
+    if (value.cidr !== undefined && !exceptionRange(value.cidr, value.address))
+      fail('cidr', 'must be a private range containing address');
+    if (
+      (value.scheme === 'smtp' && !standard.includes(value.port)) !==
+      (value.smtpTls !== undefined)
+    )
+      fail('smtpTls', 'is required for, and only for, a non-default SMTP port');
+  });
+
+export const networkExceptionRemovalSchema = z
+  .object({
+    scope: networkExceptionScopeSchema,
+    revision: z.number().int().nonnegative(),
+    id: z.uuid(),
   })
   .strict();

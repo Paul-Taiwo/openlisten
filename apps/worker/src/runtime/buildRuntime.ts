@@ -1,5 +1,6 @@
 import type {
   Config,
+  Db,
   Logger,
   RegionPack,
   OperatorLimits,
@@ -11,20 +12,23 @@ import { createPollers } from '../polling/createPollers.ts';
 import type { Runtime } from '../types.ts';
 
 export function buildRuntime(
+  db: Db,
   config: Config,
   limits: OperatorLimits,
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,
   workspaceId: string,
+  networkRevision: number,
 ): Runtime {
-  const credentialed = workspaceFetch(workspaceId, 'credentialed');
+  const credentialed = workspaceFetch(db, workspaceId, 'credentialed');
   const llm = resolveLlm(config, credentialed);
   const jev = resolveJev(config, credentialed);
   return {
+    networkRevision,
     config,
     limits,
-    pollers: createPollers(config, limits, logger, packs, now, workspaceId),
+    pollers: createPollers(db, config, limits, logger, packs, now, workspaceId),
     llm: llm.status === 'ready' ? llm.setup : null,
     jev: jev.status === 'ready' ? jev.setup : null,
     llmStatus: llm.status === 'ready' ? 'ready' : llm.reason,

@@ -13,8 +13,6 @@ import {
   schema,
   settingsRevision,
   writeSettings,
-  type OutboundFetch,
-  type OutboundPurpose,
   type SettingsKey,
   type SettingsValues,
 } from '@openlisten/core';
@@ -97,8 +95,7 @@ vi.mock('../lib/server/serverLogger.ts', () => ({
   serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
 }));
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
@@ -441,7 +438,7 @@ describe('previewXAction', () => {
       expect.objectContaining({ keywords: ['Zuripay'], cursor: null }),
     );
     const built = mockWorkspaceFetch.mock.calls.findIndex(
-      ([workspaceId, purpose]) =>
+      ([, workspaceId, purpose]) =>
         workspaceId === DEFAULT_WORKSPACE_ID && purpose === 'credentialed',
     );
     expect(built).toBeGreaterThanOrEqual(0);

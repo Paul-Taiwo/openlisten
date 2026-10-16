@@ -1,5 +1,14 @@
-import { loadConfig, workspaceFetch } from '@openlisten/core';
-import { describe, expect, it } from 'vitest';
+import {
+  DEFAULT_WORKSPACE_ID,
+  createDb,
+  loadConfig,
+  runMigrations,
+  workspaceFetch,
+  type Db,
+  type TestDatabase,
+} from '@openlisten/core';
+import { createTestDatabase } from '@openlisten/core/testing';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { checkBluesky } from '../src/checks/checkBluesky.ts';
 import { checkGitHub } from '../src/checks/checkGitHub.ts';
@@ -18,6 +27,20 @@ function recorder(status: number) {
   }) as typeof fetch;
   return { calls, fetcher };
 }
+
+let testDb: TestDatabase;
+let db: Db;
+
+beforeAll(async () => {
+  testDb = await createTestDatabase();
+  await runMigrations(testDb.url);
+  db = createDb(testDb.url);
+});
+
+afterAll(async () => {
+  await db.$client.end();
+  await testDb.drop();
+});
 
 describe('connection checks', () => {
   it('reports missing credentials without a request', async () => {
@@ -86,7 +109,10 @@ describe('connection checks', () => {
       BLUESKY_SERVICE_URL: 'https://localhost:8443',
     });
     expect(
-      await checkBluesky(config, workspaceFetch('workspace-a', 'credentialed')),
+      await checkBluesky(
+        config,
+        workspaceFetch(db, DEFAULT_WORKSPACE_ID, 'credentialed'),
+      ),
     ).toBe('refused-address');
   });
 });

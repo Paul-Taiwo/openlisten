@@ -50,7 +50,7 @@ export async function generateSuggestionsAction(
   const { config, limits } = effective;
   const llm = resolveLlm(
     config,
-    workspaceFetch(context.workspaceId, 'credentialed'),
+    workspaceFetch(serverDb(), context.workspaceId, 'credentialed'),
   );
   if (llm.status === 'disabled') return { status: 'no-ai' };
   if ((await keywordChoices(draft.id)).length >= KEYWORD_CHOICES_MAX)

@@ -7,8 +7,6 @@ import {
   runMigrations,
   schema,
   writeSettings,
-  type OutboundFetch,
-  type OutboundPurpose,
 } from '@openlisten/core';
 import {
   createTestDatabase,
@@ -57,8 +55,7 @@ const {
 
 vi.mock('server-only', () => ({}));
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
@@ -348,7 +345,7 @@ describe('generateSuggestionsAction', () => {
       status: 'no-ai',
     });
     const built = mockWorkspaceFetch.mock.calls.findIndex(
-      ([workspaceId, purpose]) =>
+      ([, workspaceId, purpose]) =>
         workspaceId === DEFAULT_WORKSPACE_ID && purpose === 'credentialed',
     );
     expect(built).toBeGreaterThanOrEqual(0);

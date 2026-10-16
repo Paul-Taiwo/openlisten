@@ -9,6 +9,7 @@ import type {
 import { classifyAddress } from './classifyAddress.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { loadPolicySnapshot } from './loadPolicySnapshot.ts';
+import { canonicalHost } from './canonicalHost.ts';
 import { OutboundRefusedError } from './outboundRefusedError.ts';
 import { smtpTlsMode } from './smtpTlsMode.ts';
 import { systemResolver } from './systemResolver.ts';
@@ -84,7 +85,13 @@ export async function openSmtpSocket(
     loadPolicySnapshot(options.scope, options.loadPolicy),
     signal,
   );
-  const host = options.host.toLowerCase();
+  const host = canonicalHost(options.host);
+  if (host === null)
+    throw new OutboundRefusedError(
+      'address',
+      'the email host is not a valid host name',
+      false,
+    );
   const version = isIP(host);
   const answers: ResolvedAddress[] =
     version === 0

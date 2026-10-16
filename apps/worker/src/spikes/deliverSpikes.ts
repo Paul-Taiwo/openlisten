@@ -76,7 +76,7 @@ export async function deliverSpikes(
       try {
         await deps.outputs.sendSpikeAlert(output, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
-          fetch: workspaceFetch(workspaceId, 'delivery'),
+          fetch: workspaceFetch(tx, workspaceId, 'delivery'),
           now: deps.now,
         });
       } catch (error) {

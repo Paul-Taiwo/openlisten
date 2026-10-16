@@ -26,11 +26,16 @@ import type {
   ADDRESS_CLASSES,
   SMTP_TLS_MODES,
   OUTBOUND_REFUSAL_KINDS,
+  OUTBOUND_SCOPE_KINDS,
+  NETWORK_EXCEPTION_APPROVED,
+  NETWORK_EXCEPTION_REMOVED,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
   policySnapshotSchema,
+  networkExceptionApprovalSchema,
+  networkExceptionRemovalSchema,
   systemEmailSchema,
   memberChangeSchema,
   briefScheduleSchema,
@@ -415,6 +420,7 @@ export type MemberChange = z.infer<typeof memberChangeSchema>;
 
 export type AddressClass = (typeof ADDRESS_CLASSES)[number];
 export type OutboundScheme = (typeof OUTBOUND_SCHEMES)[number];
+export type OutboundScopeKind = (typeof OUTBOUND_SCOPE_KINDS)[number];
 export type OutboundScope =
   { kind: 'workspace'; workspaceId: string } | { kind: 'instance' };
 export interface OutboundException {
@@ -454,6 +460,34 @@ export interface ResolvedAddress {
 export type OutboundResolver = (host: string) => Promise<ResolvedAddress[]>;
 export type OutboundPurpose = (typeof OUTBOUND_PURPOSES)[number];
 export type PolicySnapshot = z.infer<typeof policySnapshotSchema>;
+export type NetworkExceptionApproval = z.infer<
+  typeof networkExceptionApprovalSchema
+>;
+export type NetworkExceptionRemoval = z.infer<
+  typeof networkExceptionRemovalSchema
+>;
+export type NetworkExceptionOutcome =
+  | { status: 'ok' | 'unchanged'; id: string }
+  | {
+      status:
+        | 'invalid'
+        | 'conflict'
+        | 'password'
+        | 'missing'
+        | 'suspended'
+        | 'exists';
+    };
+export type NetworkExceptionOperation =
+  typeof NETWORK_EXCEPTION_APPROVED | typeof NETWORK_EXCEPTION_REMOVED;
+export interface PolicyChange {
+  actorUserId: string;
+  operation: NetworkExceptionOperation;
+  exceptionId: string;
+}
+export interface PolicyScopeLock {
+  active: boolean;
+  revision: number;
+}
 export type OutboundFetch = typeof globalThis.fetch;
 export type OutboundRefusalKind = (typeof OUTBOUND_REFUSAL_KINDS)[number];
 export type OutboundRefusalOutcome = `refused-${OutboundRefusalKind}`;

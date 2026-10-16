@@ -9,6 +9,7 @@ import {
   RETIRED_ENV_NOTICE,
   retiredEnvKeys,
   loadBootstrapConfig,
+  networkPolicyRevision,
   rebuildBudgetCounters,
   runMigrations,
   settingsRevision,
@@ -48,6 +49,7 @@ import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
 import { loadSettings } from './settings/loadSettings.ts';
 import { buildRuntime } from './runtime/buildRuntime.ts';
+import { refreshNetworkRuntime } from './runtime/refreshNetworkRuntime.ts';
 import type { Runtime } from './types.ts';
 import {
   mentionBatchJobSchema,
@@ -116,19 +118,32 @@ const { workspaceId, locked, loaded } = await loadSettings(
   process.exit(1);
 });
 let { revision } = loaded;
+const initialNetworkRevision = await networkPolicyRevision(db, workspaceId);
 let paused = true;
 let runtime =
   loaded.status === 'ok'
     ? buildRuntime(
+        db,
         loaded.config,
         loaded.limits,
         logger,
         packs,
         now,
         workspaceId,
+        initialNetworkRevision,
       )
-    : buildRuntime(config, instance.limits, logger, packs, now, workspaceId);
+    : buildRuntime(
+        db,
+        config,
+        instance.limits,
+        logger,
+        packs,
+        now,
+        workspaceId,
+        initialNetworkRevision,
+      );
 let refreshing: Promise<void> | null = null;
+let networkRefreshing: Promise<void> | null = null;
 const started = new Set<Worker>();
 const pollLogger = logger.child({ module: 'poll' });
 const classifyLogger = logger.child({ module: 'classify' });
@@ -155,15 +170,16 @@ const pollWorker = new Worker(
       ]);
     }
     if (paused) return { status: 'skipped' };
+    const current = await currentRuntime();
     return pollSource(
       {
         db,
         redis,
         classifyQueue: queues.classify,
         alertsQueue: queues.alerts,
-        pollers: runtime.pollers,
-        config: runtime.config,
-        limits: runtime.limits,
+        pollers: current.pollers,
+        config: current.config,
+        limits: current.limits,
         logger: pollLogger,
         now,
       },
@@ -182,7 +198,7 @@ pollWorker.on('error', (error) => {
 const classifyWorker = new Worker(
   queues.classify.name,
   async (job) => {
-    const { config: current, limits, llm, jev } = runtime;
+    const { config: current, limits, llm, jev } = await currentRuntime();
     return classifyJob(
       {
         db,
@@ -261,7 +277,7 @@ logger.info(
 const briefsWorker = new Worker(
   queues.briefs.name,
   async () => {
-    const { config: current, limits, llm } = runtime;
+    const { config: current, limits, llm } = await currentRuntime();
     return sendDailyBriefs({
       db,
       redis,
@@ -292,7 +308,7 @@ const suggestionsWorker = new Worker(
   async (job) => {
     if (job.name === SUGGEST_DISPATCH_JOB)
       return dispatchSuggestions(db, queues.suggestions, runtime.config, now);
-    const { config: current, limits, llm } = runtime;
+    const { config: current, limits, llm } = await currentRuntime();
     return discoverSuggestions(
       {
         db,
@@ -400,7 +416,16 @@ async function reloadRuntime(): Promise<void> {
     }
     if (changed)
       await applyState(
-        buildRuntime(next.config, next.limits, logger, packs, now, workspaceId),
+        buildRuntime(
+          db,
+          next.config,
+          next.limits,
+          logger,
+          packs,
+          now,
+          workspaceId,
+          await networkPolicyRevision(db, workspaceId),
+        ),
         false,
         [],
       );
@@ -408,6 +433,34 @@ async function reloadRuntime(): Promise<void> {
     logger.error({ err: error }, 'Settings refresh failed');
     if (!paused) await applyState(runtime, true, ['settings refresh failed']);
   }
+}
+
+async function currentRuntime(): Promise<Runtime> {
+  const seen = runtime;
+  networkRefreshing ??= refreshNetworkRuntime(
+    db,
+    workspaceId,
+    seen,
+    (networkRevision) =>
+      buildRuntime(
+        db,
+        seen.config,
+        seen.limits,
+        logger,
+        packs,
+        now,
+        workspaceId,
+        networkRevision,
+      ),
+  )
+    .then((next) => {
+      if (runtime === seen) runtime = next;
+    })
+    .finally(() => {
+      networkRefreshing = null;
+    });
+  await networkRefreshing;
+  return runtime;
 }
 
 async function refreshRuntime(): Promise<void> {

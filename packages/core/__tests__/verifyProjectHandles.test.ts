@@ -21,18 +21,11 @@ import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
-import type {
-  Db,
-  HandleVerification,
-  OutboundFetch,
-  OutboundPurpose,
-  TestDatabase,
-} from '../src/types.ts';
+import type { Db, HandleVerification, TestDatabase } from '../src/types.ts';
 
 const { mockCheck, mockWorkspaceFetch } = vi.hoisted(() => ({
   mockCheck: vi.fn<HandleVerification['check']>(),
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 
 vi.mock('../src/network/workspaceFetch.ts', async (importOriginal) => {
@@ -122,9 +115,12 @@ describe('verifyProjectHandles', () => {
       bearerToken: 'invented-token',
       pricePerUserRead: 0.02,
     });
-    expect(mockWorkspaceFetch.mock.calls).toEqual([
-      [DEFAULT_WORKSPACE_ID, 'credentialed'],
-    ]);
+    expect(
+      mockWorkspaceFetch.mock.calls.map(([, workspaceId, purpose]) => [
+        workspaceId,
+        purpose,
+      ]),
+    ).toEqual([[DEFAULT_WORKSPACE_ID, 'credentialed']]);
     expect(mockCheck.mock.calls[0]?.[1].fetch).toBe(
       mockWorkspaceFetch.mock.results[0]?.value,
     );

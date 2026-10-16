@@ -13,8 +13,6 @@ import {
   schema,
   writeSettings,
   type Db,
-  type OutboundFetch,
-  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -47,8 +45,7 @@ const env = { ...testEnv(), ENCRYPTION_KEY: key };
 const config = loadBootstrapConfig(env);
 const mockCreateLinearIssue = vi.fn<McpDeps['createLinearIssue']>();
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
-  mockWorkspaceFetch:
-    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
 }));
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
@@ -526,7 +523,7 @@ describe('create_linear_issue_from_mention', () => {
     if (firstCall === undefined) throw new Error('no Linear call');
     expect(firstCall[1].mention.id).toBe(mention);
     const built = mockWorkspaceFetch.mock.calls.flatMap(
-      ([workspaceId, purpose], index) =>
+      ([, workspaceId, purpose], index) =>
         mockWorkspaceFetch.mock.results[index]?.value === firstCall[2].fetch
           ? [`${workspaceId}:${purpose}`]
           : [],

@@ -22,6 +22,8 @@ import type {
   PolicySnapshot,
   OutboundFetch,
 } from '../types.ts';
+import { bareHost } from './bareHost.ts';
+import { classifyAddress } from './classifyAddress.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { guardedConnector } from './guardedConnector.ts';
 import { loadPolicySnapshot } from './loadPolicySnapshot.ts';
@@ -87,6 +89,13 @@ function globalBody(
   });
 }
 
+function insecureCredentials(): OutboundRefusedError {
+  return new OutboundRefusedError(
+    'insecure',
+    'credentials are never sent over plain http',
+  );
+}
+
 function readMethod(method: string): boolean {
   return OUTBOUND_READ_METHODS.some((read) => read === method);
 }
@@ -141,11 +150,11 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
     }
     return accept(await load());
   };
-  const isException = (url: URL, snapshot: PolicySnapshot) =>
-    snapshot.exceptions.some((exception) => {
+  const isException = (url: URL, exceptions: PolicySnapshot['exceptions']) =>
+    exceptions.some((exception) => {
       const target = outboundTarget(
         url.protocol,
-        url.hostname,
+        bareHost(url.hostname),
         url.port,
         exception.address,
       );
@@ -180,29 +189,31 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
   };
   const send = async (request: Request, signal: AbortSignal) => {
     const snapshot = await current();
-    const { exceptions } = snapshot;
     const url = new URL(request.url);
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
       throw new OutboundRefusedError(
         'insecure',
         `${url.protocol} is not allowed`,
       );
-    const exception = isException(url, snapshot);
-    const host = url.hostname.replace(/^\[|\]$/g, '');
+    const cleartextCredentials =
+      url.protocol === 'http:' && purpose === 'credentialed';
+    const exceptions = cleartextCredentials
+      ? snapshot.exceptions.filter(
+          ({ address }) => classifyAddress(address) === 'exception',
+        )
+      : snapshot.exceptions;
+    const exception = isException(url, exceptions);
+    const host = bareHost(url.hostname);
     if (isIP(host) !== 0) {
-      const decision = decideOutbound(
-        scope,
-        exceptions,
-        outboundTarget(url.protocol, host, url.port, host),
-      );
+      const target = outboundTarget(url.protocol, host, url.port, host);
+      const decision = decideOutbound(scope, exceptions, target);
       if (!decision.allowed)
-        throw new OutboundRefusedError('address', decision.reason);
+        throw cleartextCredentials &&
+          decideOutbound(scope, snapshot.exceptions, target).allowed
+          ? insecureCredentials()
+          : new OutboundRefusedError('address', decision.reason);
     }
-    if (url.protocol === 'http:' && !exception && purpose === 'credentialed')
-      throw new OutboundRefusedError(
-        'insecure',
-        'credentials are never sent over plain http',
-      );
+    if (cleartextCredentials && !exception) throw insecureCredentials();
     const dispatcher = exception
       ? new Agent({
           pipelining: OUTBOUND_EXCEPTION_KEEP_ALIVE_MS,
@@ -265,7 +276,7 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
                 ? 'too many redirects'
                 : from.protocol === 'https:' && next.protocol === 'http:'
                   ? 'redirect would downgrade to plain http'
-                  : exception || isException(next, snapshot)
+                  : exception || isException(next, snapshot.exceptions)
                     ? 'redirects never involve an operator exception'
                     : null;
       if (refusal !== null) throw new OutboundRefusedError('redirect', refusal);
