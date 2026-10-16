@@ -997,3 +997,11 @@ export const networkExceptionRemovalSchema = z
     id: z.uuid(),
   })
   .strict();
+export const settingsResetArgsSchema = z
+  .object({
+    workspace: z.uuid(),
+    'dry-run': z.boolean(),
+    yes: z.boolean(),
+  })
+  .strict()
+  .refine((args) => args['dry-run'] !== args.yes);

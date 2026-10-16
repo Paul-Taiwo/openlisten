@@ -102,6 +102,22 @@ pnpm accounts:unlock you@example.com 203.0.113.10
 This is not a remote unlock endpoint. A sustained attack may exhaust the limits
 again; restrict exposure at the trusted proxy while investigating.
 
+If a workspace's saved settings can't be read, because `ENCRYPTION_KEY` was lost
+or changed or the saved data is damaged, a local operator can reset them. The
+command has no sign-in: shell access with the server's `.env` and database is
+the authority, and the security event records no user:
+
+```bash
+pnpm settings:reset --workspace <workspace-id> --dry-run
+pnpm settings:reset --workspace <workspace-id> --yes
+```
+
+The reset clears that workspace's saved keys and defaults, seals empty settings
+with the current key and stops its X sources. Projects, history and routes stay.
+It refuses settings that can still be read, and it does not recover the old
+keys: owners enter them again in Settings. A saved route that can't be read
+still has to be removed in the app.
+
 ## Use it from Claude or Codex (MCP)
 
 These instructions are for the instance operator. They describe the current interface, which reads the whole database (stdio) or uses one instance-wide bearer token (HTTP). It is not workspace-scoped yet. Workspace-scoped MCP tokens replace it before more than one workspace is enabled.

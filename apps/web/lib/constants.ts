@@ -297,12 +297,12 @@ export const KEYED_SOURCES = ['github', 'bluesky', 'reddit'] as const;
 export const FREE_SOURCES = ['hn', 'lobsters'] as const;
 export const MEMBER_NOTICES = {
   unreadable: {
-    title: 'Saved keys can’t be read',
-    body: 'Polling, classification and alerts are paused. Only a workspace admin can reset them.',
+    title: 'Settings need attention',
+    body: 'Ask whoever runs this server to review the settings. Polling, classification and alerts are paused until this is fixed.',
   },
   locked: {
     title: 'Saved keys are locked',
-    body: 'Polling, classification and alerts are paused. Only a workspace admin can fix this.',
+    body: 'Polling, classification and alerts are paused. Ask whoever runs this server to restore the encryption key.',
   },
   'import-required': {
     title: 'Settings need an upgrade',
@@ -639,12 +639,6 @@ export const NO_KEY_SOURCES = [
   { key: 'hn', label: 'Hacker News' },
   { key: 'lobsters', label: 'Lobsters' },
 ] as const;
-export const RESET_PROBLEMS = {
-  password: `That password is wrong, or there were too many tries. After too many, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
-  'no-key': 'Set ENCRYPTION_KEY in .env and restart first.',
-  'not-needed': 'The saved keys can be read now. Nothing was cleared.',
-  conflict: 'The saved keys changed while you were here. Nothing was cleared.',
-} as const;
 export const X_POLL_INTERVAL_OPTIONS = [
   { minutes: 30, label: 'Every 30 minutes' },
   { minutes: 60, label: 'Every 60 minutes' },
@@ -772,7 +766,7 @@ export const ROUTES_NOTICES: Record<
   },
   'settings-unreadable': {
     title: 'Routes can’t be added or edited right now',
-    body: 'Saved keys can’t be read. Reset them where keys are saved, then come back.',
+    body: 'Settings need attention. Ask whoever runs this server to review the settings.',
   },
   'routes-unreadable': {
     title: 'A saved route can’t be read',

@@ -8,7 +8,6 @@ import {
   createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
-  lockSettings,
   runMigrations,
   schema,
   type DbTransaction,
@@ -38,7 +37,6 @@ import {
 
 import { pageScope } from '../lib/auth/pageScope.ts';
 import { editCapAction } from '../lib/budget/editCapAction.ts';
-import { resetSettingsAction } from '../lib/connections/resetSettingsAction.ts';
 import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
 import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
 import { previewXAction } from '../lib/cost/previewXAction.ts';
@@ -411,11 +409,6 @@ function refusals(target: {
       call: () =>
         saveConnectionsAction(target.draft, { ...tab, sources: free }),
       refusal: 'failed',
-    },
-    {
-      name: 'resetSettings',
-      call: () => resetSettingsAction(target.project, password),
-      refusal: 'not-needed',
     },
     {
       name: 'testConnection',
@@ -935,34 +928,6 @@ describe('authority that ends while an action is running', () => {
     await held.release();
     expect(await pending).toBe('finished');
     expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
-  });
-
-  it('refuses a settings reset that waited on the settings lock while the admin was demoted', async () => {
-    const key = randomBytes(32).toString('base64');
-    vi.stubEnv('ENCRYPTION_KEY', key);
-    mockConfig.mockReturnValue({ ...config, APP_URL, ENCRYPTION_KEY: key });
-    await db.insert(workspaceSettings).values({
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      value: 'v2.not.readable.here',
-      revision: 1,
-      updatedAt: new Date(),
-    });
-    try {
-      await signInAs('admin@example.test');
-      const before = await snapshot(DEFAULT_WORKSPACE_ID);
-      const held = holdLock((tx) => lockSettings(tx, DEFAULT_WORKSPACE_ID));
-      await held.locked;
-      const pending = resetSettingsAction(ids.ownProject, password);
-      await untilWaitingOnLock();
-      await setRole('admin@example.test', 'member');
-      await held.release();
-      expect(await pending).toBe('password');
-      expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
-    } finally {
-      await db
-        .delete(workspaceSettings)
-        .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID));
-    }
   });
 });
 

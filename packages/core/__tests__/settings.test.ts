@@ -352,27 +352,13 @@ describe('settings', () => {
       NOW,
       allow,
     );
-    const rotated = {
-      ...env,
-      ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-    };
-    expect((await effectiveConfig(db, rotated, WS)).status).toBe('unreadable');
+    const rotated = randomBytes(32).toString('base64');
+    expect(await resetSettings(db, KEY, WS, 1, NOW)).toBe('not-eligible');
+    expect(await resetSettings(db, rotated, WS, 0, NOW)).toBe('conflict');
+    expect(await resetSettings(db, rotated, WS, 1, NOW)).toBe('ok');
     expect(
-      await resetSettings(db, rotated, WS, NOW, 1, () =>
-        Promise.resolve(false),
-      ),
-    ).toBe('forbidden');
-    expect((await effectiveConfig(db, rotated, WS)).status).toBe('unreadable');
-    expect(await resetSettings(db, rotated, WS, NOW, 0, allow.authorize)).toBe(
-      'conflict',
-    );
-    expect(await resetSettings(db, rotated, WS, NOW, 1, allow.authorize)).toBe(
-      'ok',
-    );
-    expect(await effectiveConfig(db, rotated, WS)).toMatchObject({
-      status: 'ok',
-      revision: 2,
-    });
+      await effectiveConfig(db, { ...env, ENCRYPTION_KEY: rotated }, WS),
+    ).toMatchObject({ status: 'ok', revision: 2 });
   });
 
   it('asks for authorization for any submitted key, so a guess cannot be checked, and writes nothing when refused', async () => {
@@ -533,17 +519,15 @@ describe('workspace binding and the legacy re-bind', () => {
       updatedAt: NOW,
     });
     expect((await readSettings(db, KEY, OTHER)).status).toBe('unreadable');
-    expect(await resetSettings(db, env, WS, NOW, 1, allow.authorize)).toBe(
-      'ok',
-    );
+    expect(await resetSettings(db, KEY, OTHER, 1, NOW)).toBe('ok');
     expect(
       decryptBound(
-        (await storedRow())?.value ?? '',
+        (await storedRow(OTHER))?.value ?? '',
         KEY,
-        workspaceSettingsContext(WS),
+        workspaceSettingsContext(OTHER),
       ),
     ).toBe('{}');
-    expect((await storedRow())?.options).toEqual({});
+    expect((await storedRow())?.value).toBe(sealed);
   });
 
   it('reads a copied legacy row as unreadable until it is re-bound', async () => {

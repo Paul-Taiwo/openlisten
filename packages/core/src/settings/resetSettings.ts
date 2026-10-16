@@ -1,43 +1,48 @@
-import { sql } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 
-import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { workspaceSettings } from '../db/schema.ts';
-import type { Db, DbTransaction } from '../types.ts';
+import {
+  WORKSPACE_SETTINGS_RESET,
+  WORKSPACE_SETTINGS_TARGET,
+} from '../constants.ts';
+import { securityEvents, workspaceSettings } from '../db/schema.ts';
+import type { Db, SettingsResetOutcome } from '../types.ts';
 import { lockSettings } from './lockSettings.ts';
+import { resetEligibility } from './resetEligibility.ts';
 import { sealSettings } from './sealSettings.ts';
-import { settingsRevision } from './settingsRevision.ts';
 import { stopXSources } from './stopXSources.ts';
 
 export async function resetSettings(
   db: Db,
-  env: NodeJS.ProcessEnv,
+  key: string,
   workspaceId: string,
-  now: Date,
   revision: number,
-  authorize: (tx: DbTransaction) => Promise<boolean>,
-): Promise<'ok' | 'no-key' | 'conflict' | 'forbidden'> {
-  const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
-  if (key === undefined) return 'no-key';
-  const value = sealSettings({}, key, workspaceId);
+  now: Date,
+): Promise<SettingsResetOutcome> {
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
-    if (!(await authorize(tx))) return 'forbidden';
-    if ((await settingsRevision(tx, workspaceId)) !== revision)
-      return 'conflict';
+    const current = await resetEligibility(tx, key, workspaceId);
+    if (current.status !== 'eligible') return 'not-eligible';
+    if (current.revision !== revision) return 'conflict';
     await tx
-      .insert(workspaceSettings)
-      .values({ workspaceId, value, options: {}, revision: 1, updatedAt: now })
-      .onConflictDoUpdate({
-        target: workspaceSettings.workspaceId,
-        set: {
-          value,
-          options: {},
-          revision: sql`${workspaceSettings.revision} + 1`,
-          updatedAt: now,
-          legacyContext: null,
-        },
-      });
+      .update(workspaceSettings)
+      .set({
+        value: sealSettings({}, key, workspaceId),
+        options: {},
+        revision: sql`${workspaceSettings.revision} + 1`,
+        updatedAt: now,
+        legacyContext: null,
+      })
+      .where(eq(workspaceSettings.workspaceId, workspaceId));
     await stopXSources(tx, workspaceId);
+    await tx.insert(securityEvents).values({
+      at: now,
+      actorUserId: null,
+      workspaceId,
+      operation: WORKSPACE_SETTINGS_RESET,
+      result: 'ok',
+      targetType: WORKSPACE_SETTINGS_TARGET,
+      targetId: workspaceId,
+    });
     return 'ok';
   });
 }

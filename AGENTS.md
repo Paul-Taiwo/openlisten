@@ -97,6 +97,7 @@ pnpm db:migrate      # apply migrations (the worker also applies them on boot)
 pnpm db:seed         # invented demo project, sources and mentions for local UI work
 pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
 pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (operator)
+pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (operator)
 pnpm dev             # web + worker locally
 ```
 

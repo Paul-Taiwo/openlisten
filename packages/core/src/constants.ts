@@ -523,6 +523,11 @@ export const OUTBOUND_SCOPE_KINDS = ['workspace', 'instance'] as const;
 export const NETWORK_EXCEPTION_TARGET = 'network-exception';
 export const NETWORK_EXCEPTION_APPROVED = 'network-exception.approve';
 export const NETWORK_EXCEPTION_REMOVED = 'network-exception.remove';
+export const WORKSPACE_SETTINGS_TARGET = 'workspace-settings';
+export const WORKSPACE_SETTINGS_RESET = 'workspace-settings.reset';
+export const SETTINGS_RESET_EFFECT =
+  'Saved keys and workspace defaults are cleared, and X sources stop. Projects, history and routes stay as they are.';
+export const INVALID_ARGS_EXIT_CODE = 2;
 export const NETWORK_EXCEPTION_LABEL_MAX = 80;
 export const HOST_NAME_CHARACTERS = /^[^\s/\\@*%?#[\]:]+$/;
 export const IPV4_MAPPED_PREFIX = '::ffff:';

@@ -132,7 +132,6 @@ export { removeNetworkException } from './network/removeNetworkException.ts';
 export { workspaceFetch } from './network/workspaceFetch.ts';
 export { refusalOutcome } from './network/refusalOutcome.ts';
 export { refusedBeforeDispatch } from './network/refusedBeforeDispatch.ts';
-export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
 export { rebindWorkspace } from './settings/rebindWorkspace.ts';

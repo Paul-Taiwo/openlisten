@@ -33,7 +33,6 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { editCapAction } from '../lib/budget/editCapAction.ts';
-import { resetSettingsAction } from '../lib/connections/resetSettingsAction.ts';
 import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
 import { saveCostAction } from '../lib/cost/saveCostAction.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
@@ -510,7 +509,7 @@ describe('the step-up gate on routes', () => {
   });
 });
 
-describe('the step-up gate on reset, setup routes and setup cost', () => {
+describe('the step-up gate on setup routes and setup cost', () => {
   async function draft() {
     const [row] = await db
       .insert(projects)
@@ -524,58 +523,6 @@ describe('the step-up gate on reset, setup routes and setup cost', () => {
     if (row === undefined) throw new Error('no draft');
     return row.id;
   }
-
-  async function damage() {
-    await db
-      .update(schema.workspaceSettings)
-      .set({ options: { OLLAMA_BASE_URL: 'file:///etc/passwd' } });
-  }
-
-  async function settingsRow() {
-    const [row] = await db.select().from(schema.workspaceSettings);
-    return row;
-  }
-
-  it.each(LOSSES)(
-    'refuses a reset after %s during the settings wait, keeping the row',
-    async (label, lose) => {
-      const userId = await person('owner');
-      await damage();
-      try {
-        const before = await settingsRow();
-        const release = await holdSettingsLock(
-          database.url,
-          DEFAULT_WORKSPACE_ID,
-        );
-        const pending = resetSettingsAction(projectId, PASSWORD);
-        await untilWaitingOnLock(db);
-        await lose(userId);
-        await release();
-        expect(await pending, label).toBe('password');
-        expect(await settingsRow()).toEqual(before);
-      } finally {
-        await db.update(schema.workspaceSettings).set({ options: {} });
-      }
-    },
-  );
-
-  it('resets damaged settings after the wait when the proof holds', async () => {
-    await person('owner');
-    await damage();
-    try {
-      const release = await holdSettingsLock(
-        database.url,
-        DEFAULT_WORKSPACE_ID,
-      );
-      const pending = resetSettingsAction(projectId, PASSWORD);
-      await untilWaitingOnLock(db);
-      await release();
-      expect(await pending).toBe('ok');
-      expect((await settingsRow())?.options).toEqual({});
-    } finally {
-      await db.update(schema.workspaceSettings).set({ options: {} });
-    }
-  });
 
   it.each([
     ['a stale password', true],

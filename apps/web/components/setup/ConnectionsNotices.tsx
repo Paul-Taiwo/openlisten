@@ -1,6 +1,5 @@
 import type { ConnectionsData } from '../../lib/types.ts';
 import { RouteRepairLinks } from './RouteRepairLinks.tsx';
-import { SettingsRecovery } from './SettingsRecovery.tsx';
 
 export function ConnectionsNotices({
   data,
@@ -13,15 +12,22 @@ export function ConnectionsNotices({
     ? ' You can still choose the free sources below.'
     : '';
   if (data.status === 'unreadable')
-    return <SettingsRecovery projectId={data.projectId} />;
+    return (
+      <div role="alert" className="mb-5 rounded-md bg-fill p-4">
+        <b className="font-medium">Settings need attention</b>
+        <p className="mt-1 text-muted-foreground">
+          Ask whoever runs this server to review the settings. Polling,
+          classification and alerts are paused until this is fixed.
+        </p>
+      </div>
+    );
   if (data.status === 'locked')
     return (
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
         <b className="font-medium">Saved keys are locked</b>
         <p className="mt-1 text-muted-foreground">
-          Keys were saved with an ENCRYPTION_KEY that isn’t set now. Set the
-          same ENCRYPTION_KEY in .env and restart. Polling, classification and
-          alerts are paused until then.{free}
+          Ask whoever runs this server to restore the encryption key. Polling,
+          classification and alerts are paused until then.{free}
         </p>
       </div>
     );

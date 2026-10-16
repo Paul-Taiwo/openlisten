@@ -548,9 +548,6 @@ export type CheckOutcome =
   | 'password'
   | OutboundRefusalOutcome;
 
-export type ResetSettingsOutcome =
-  'ok' | 'password' | 'no-key' | 'not-needed' | 'conflict';
-
 declare global {
   var openlistenClients:
     | {

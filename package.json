@@ -23,7 +23,8 @@
     "packs:check-handles": "tsx packages/core/src/scripts/packsCheckHandles.ts",
     "accounts:issue": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/accountsIssue.ts",
     "settings:import": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/settingsImport.ts",
-    "accounts:unlock": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/accountsUnlock.ts"
+    "accounts:unlock": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/accountsUnlock.ts",
+    "settings:reset": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/settingsReset.ts"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

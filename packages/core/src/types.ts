@@ -192,6 +192,10 @@ export type StoredSettings =
     }
   | { status: 'none' | 'unreadable'; revision: number };
 export type WorkspaceRebind = 'ok' | 'no-key' | 'unreadable';
+export type ResetEligibility =
+  | { status: 'eligible'; revision: number }
+  | { status: 'missing' | 'healthy' | 'legacy' };
+export type SettingsResetOutcome = 'ok' | 'conflict' | 'not-eligible';
 export type RouteValidator = (value: unknown) => boolean;
 export interface UnreadableRoute {
   id: string;

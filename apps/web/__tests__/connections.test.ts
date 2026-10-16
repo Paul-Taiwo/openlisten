@@ -31,7 +31,6 @@ import {
 
 import { connectionsChange } from '../lib/connections/connectionsChange.ts';
 import { connectionsData } from '../lib/connections/connectionsData.ts';
-import { resetSettingsAction } from '../lib/connections/resetSettingsAction.ts';
 import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
 import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
 import {
@@ -430,44 +429,6 @@ describe('connectionsData status', () => {
   });
 });
 
-describe('resetSettingsAction', () => {
-  it('only clears keys that can no longer be read, after the password', async () => {
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    await saveConnectionsAction(
-      draftId,
-      form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
-    );
-    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
-    vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'unreadable',
-    );
-    mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(await resetSettingsAction(draftId, 'wrong')).toBe('password');
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
-  });
-});
-
-describe('resetSettingsAction when saved values fail validation', () => {
-  it('offers and performs the clear for a saved value that is no longer valid', async () => {
-    await db.insert(workspaceSettings).values({
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      value: sealSettings({}, KEY, DEFAULT_WORKSPACE_ID),
-      options: { OLLAMA_BASE_URL: 'file:///etc/passwd' },
-      revision: 4,
-      updatedAt: new Date(),
-    });
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'unreadable',
-    );
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
-  });
-});
-
 describe('testConnectionAction', () => {
   it('tests the unsaved values and stops after the per-minute limit', async () => {
     mockCheckGitHub.mockResolvedValue('ok');
@@ -701,8 +662,6 @@ describe('workspace state and recovery', () => {
     expect(await db.select().from(workspaceSettings)).toEqual(before);
     expect(await sourceTypes(draftId)).toEqual([]);
     expect(await startListeningAction(draftId, false)).toBe('failed');
-    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
-    expect(await db.select().from(workspaceSettings)).toEqual(before);
     expect(
       await saveRoutesAction(draftId, {
         add: null,
@@ -763,7 +722,7 @@ describe('workspace state and recovery', () => {
     expect(await startListeningAction(draftId, false)).toBe('failed');
   });
 
-  it('recovers damaged settings and a damaged route in two explicit steps', async () => {
+  it('still needs the damaged route removed after the operator resets damaged settings', async () => {
     await storeSettings(
       sealSettings({ GITHUB_TOKEN: 'gh' }, OTHER_KEY, DEFAULT_WORKSPACE_ID),
     );
@@ -772,11 +731,13 @@ describe('workspace state and recovery', () => {
       'unreadable',
     );
     mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await resetSettingsAction(draftId, 'right')).toBe('ok');
+    await db
+      .update(workspaceSettings)
+      .set({ value: sealSettings({}, KEY, DEFAULT_WORKSPACE_ID), options: {} })
+      .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID));
     expect((await connectionsData(ownerContext, draftId)).status).toBe(
       'routes-unreadable',
     );
-    expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
     expect(
       await saveRoutesAction(draftId, {
         add: null,
@@ -799,7 +760,6 @@ describe('workspace state and recovery', () => {
         'suspended',
       );
       expect(await saveConnectionsAction(draftId, form())).toBe('unreadable');
-      expect(await resetSettingsAction(draftId, 'right')).toBe('not-needed');
       expect(
         await saveRoutesAction(draftId, {
           add: null,
