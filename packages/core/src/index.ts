@@ -30,6 +30,7 @@ export {
   ACCOUNT_SESSION_MS,
   ACCOUNT_WEB_NAMESPACE,
   MS_PER_SECOND,
+  LLM_MAX_OUTPUT_TOKENS_FLOOR,
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
   BLUESKY_MAX_PAGE_SIZE,
@@ -94,6 +95,8 @@ export { sourceInterval } from './config/sourceInterval.ts';
 export { leftoverEnvKeys } from './config/leftoverEnvKeys.ts';
 export { capRule } from './budget/capRule.ts';
 export { operatorConfig } from './settings/operatorConfig.ts';
+export { writeOperatorSettings } from './settings/writeOperatorSettings.ts';
+export { limitImpact } from './settings/limitImpact.ts';
 export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
@@ -115,6 +118,8 @@ export {
   briefScheduleSchema,
   configSchema,
   operatorLimitsSchema,
+  operatorLimitChoicesSchema,
+  systemEmailSchema,
   regionPackSchema,
   routeMatchSchema,
   xHandleSchema,
@@ -126,6 +131,18 @@ export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
   CapRule,
   OperatorConfig,
+  OperatorChange,
+  OperatorWriteOutcome,
+  OperatorValues,
+  OperatorValueKey,
+  OperatorLimitChoices,
+  OperatorLimitKey,
+  OperatorSettings,
+  OperatorState,
+  LimitImpact,
+  StepUpProof,
+  SystemEmail,
+  SystemEmailChange,
   OperatorLimits,
   WorkspaceConfig,
   MemberChangeResult,
@@ -175,6 +192,7 @@ export type {
   EffectiveConfig,
   SettingsHealth,
   SettingsWriteSteps,
+  SettingsTransition,
   SettingsChange,
   SettingsKey,
   RouteValidator,

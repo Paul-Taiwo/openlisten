@@ -32,6 +32,7 @@ export function EditCapDialog({
   projectId,
   provider,
   capUsd,
+  requestedUsd,
   defaultCapUsd,
   custom,
   spentUsd,
@@ -39,13 +40,15 @@ export function EditCapDialog({
   projectId: string;
   provider: BudgetProvider;
   capUsd: number;
+  requestedUsd: number | null;
   defaultCapUsd: number;
   custom: boolean;
   spentUsd: number;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [value, setValue] = useState(String(capUsd));
+  const baseline = requestedUsd ?? capUsd;
+  const [value, setValue] = useState(String(baseline));
   const [password, setPassword] = useState('');
   const [useDefault, setUseDefault] = useState(false);
   const [problem, setProblem] = useState<CapEditProblem | null>(null);
@@ -53,12 +56,13 @@ export function EditCapDialog({
   const name = BUDGET_NAMES[provider];
   const fieldId = `cap-${provider}`;
   const target = useDefault ? defaultCapUsd : Number(value);
-  const raising = target > capUsd || problem === 'password';
+  const untouched = !useDefault && target === baseline;
+  const raising = (!untouched && target > capUsd) || problem === 'password';
   return (
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        setValue(String(capUsd));
+        setValue(String(baseline));
         setPassword('');
         setUseDefault(false);
         setProblem(null);

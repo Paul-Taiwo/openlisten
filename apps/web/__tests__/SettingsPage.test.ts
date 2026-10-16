@@ -137,6 +137,7 @@ beforeEach(() => {
     status: 'ok',
     routeRepairs: [],
     problems: [],
+    repairable: false,
     revision: 1,
     stored: ['SMTP_HOST', 'BRIEF_TO'],
     fromEnv: [],

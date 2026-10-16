@@ -22,8 +22,10 @@ export function SettingsRecovery({ projectId }: { projectId: string }) {
       <b className="font-medium">Saved keys can’t be read</b>
       <p className="mt-1 text-muted-foreground">
         They were saved with a different ENCRYPTION_KEY, or the saved data is
-        damaged. Polling, classification and alerts are paused. Clear the saved
-        keys, then enter them again.
+        damaged. Polling, classification and alerts are paused. Clearing removes
+        this workspace’s saved keys and its defaults, so projects follow the
+        instance defaults until you set them again. Projects, routes and
+        instance settings stay as they are.
       </p>
       <div className="mt-3 grid gap-2 sm:max-w-sm">
         <SetupField
@@ -58,7 +60,7 @@ export function SettingsRecovery({ projectId }: { projectId: string }) {
           }}
           className="h-8 w-fit max-sm:h-11"
         >
-          Clear saved keys
+          Clear keys and defaults
         </Button>
       </div>
     </div>

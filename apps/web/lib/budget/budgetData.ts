@@ -58,12 +58,14 @@ export async function budgetData(
   ]);
   const cards = spends.map(({ provider, spend }) => {
     const { spentUsd, capUsd } = spend;
+    const stored = caps?.[provider] ?? null;
     return {
       provider,
       spentUsd,
       capUsd,
       defaultCapUsd: capRule(provider, config, limits).defaultUsd,
-      custom: (caps?.[provider] ?? null) !== null,
+      custom: stored !== null,
+      requestedUsd: stored !== null && stored > capUsd ? stored : null,
       projectedUsd: spend.projectedUsd,
       warning:
         spentUsd * PERCENT_FULL >= capUsd * config.BUDGET_WARNING_PERCENT,

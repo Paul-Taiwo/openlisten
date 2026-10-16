@@ -1,6 +1,7 @@
 import { cn } from 'cn';
 
 import { LLM_PROVIDER_OPTIONS, SELECT_CLASS } from '../../lib/constants.ts';
+import { priceHelp } from '../../lib/connections/priceHelp.ts';
 import type { ConnectionsFormState } from '../../lib/types.ts';
 import { Label } from '../ui/label.tsx';
 import { ConnectionSecret } from './ConnectionSecret.tsx';
@@ -63,19 +64,20 @@ export function LlmFields({
           label="Ollama base URL"
         />
       ) : (
-        <>
+        <div className={cn('grid gap-4', columns)}>
           <ConnectionText
             form={form}
             name="LLM_PRICE_INPUT_PER_MTOK"
-            label="Input price per million tokens (USD)"
-            help="From your provider’s price list. Needed so spend can be capped."
+            label="Input price per million tokens"
+            help={priceHelp(form.data, 'LLM_PRICE_INPUT_PER_MTOK')}
           />
           <ConnectionText
             form={form}
             name="LLM_PRICE_OUTPUT_PER_MTOK"
-            label="Output price per million tokens (USD)"
+            label="Output price per million tokens"
+            help={priceHelp(form.data, 'LLM_PRICE_OUTPUT_PER_MTOK')}
           />
-        </>
+        </div>
       )}
     </>
   );

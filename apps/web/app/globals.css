@@ -120,6 +120,9 @@
     @apply border-t p-4 max-sm:p-3;
   }
 
+  .instance-fieldset {
+    @apply m-0 min-w-0 border-0 p-0;
+  }
   .settings-section {
     @apply border-t py-6;
   }
@@ -130,6 +133,33 @@
 
   .settings-lead {
     @apply mb-6 leading-[1.6] text-muted-foreground max-sm:text-base;
+  }
+  .field-stack {
+    @apply grid content-start gap-[7px];
+  }
+  .field-label {
+    @apply leading-normal font-medium;
+  }
+  .instance-grid {
+    @apply grid gap-[18px] sm:grid-cols-2;
+  }
+  .settings-grid {
+    @apply grid gap-[18px] wide:grid-cols-2 wide:gap-x-6;
+  }
+  .settings-details {
+    @apply border-t py-[18px];
+  }
+  .settings-summary {
+    @apply min-h-8 cursor-pointer list-none text-base font-semibold;
+  }
+  .settings-summary::-webkit-details-marker {
+    display: none;
+  }
+  details[open] > .settings-summary {
+    @apply mb-2.5;
+  }
+  .form-section {
+    @apply border-t py-7 first-of-type:border-t-0 first-of-type:pt-0 max-sm:py-6;
   }
 
   .tag {

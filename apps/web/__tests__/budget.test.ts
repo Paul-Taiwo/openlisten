@@ -124,6 +124,25 @@ describe('budgetData', () => {
     expect(data.cards.map((card) => card.capUsd)).toEqual([10, 5]);
   });
 
+  it('shows a stored cap the instance limit holds lower, and only then', async () => {
+    await db
+      .update(projects)
+      .set({ xCapUsd: 50 })
+      .where(eq(projects.id, projectId));
+    const limited = {
+      ...READY,
+      limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 20 },
+    };
+    expect((await budgetData(limited, projectId, NOW)).cards[0]).toMatchObject({
+      capUsd: 20,
+      requestedUsd: 50,
+    });
+    expect((await budgetData(READY, projectId, NOW)).cards[0]).toMatchObject({
+      capUsd: 50,
+      requestedUsd: null,
+    });
+  });
+
   it('reports spend, the current workspace cap and per-query spend from getSpend', async () => {
     await db.insert(budgets).values({
       projectId,
@@ -176,6 +195,41 @@ describe('editCapAction', () => {
       .where(eq(projects.id, projectId));
     return row;
   }
+
+  it('keeps a held saved cap on an unchanged save, so a higher maximum restores it', async () => {
+    const held = {
+      ...READY,
+      limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 20 },
+    };
+    await db
+      .update(projects)
+      .set({ xCapUsd: 50 })
+      .where(eq(projects.id, projectId));
+    mockReady.mockReturnValue(held);
+    expect(await editCapAction(projectId, 'x', 50, null)).toBe('ok');
+    expect(await caps()).toEqual({ x: 50, llm: null });
+    expect((await budgetData(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
+    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(50);
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
+
+  it('asks no password to follow a higher default the maximum holds at the current cap', async () => {
+    const higher = testConfig({ X_MONTHLY_CAP_USD: '25' });
+    const held = {
+      ...higher,
+      limits: { ...higher.limits, X_MONTHLY_CAP_MAX_USD: 20 },
+    };
+    mockReady.mockReturnValue(held);
+    await db
+      .update(projects)
+      .set({ xCapUsd: 20 })
+      .where(eq(projects.id, projectId));
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    expect(await editCapAction(projectId, 'x', null, null)).toBe('ok');
+    expect(await caps()).toEqual({ x: null, llm: null });
+    expect((await budgetData(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
 
   it('lowers the project cap without a password and leaves spend alone', async () => {
     await db.insert(budgets).values({

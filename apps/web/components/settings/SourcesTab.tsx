@@ -8,10 +8,8 @@ import {
   CHECKBOX_CLASS,
   FREE_SOURCES,
   KEYED_SOURCES,
-  SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
   SOURCE_NAMES,
-  X_POLL_INTERVAL_OPTIONS,
 } from '../../lib/constants.ts';
 import { keyStatus } from '../../lib/settings/keyStatus.ts';
 import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
@@ -25,9 +23,9 @@ import type {
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { Button } from '../ui/button.tsx';
-import { Label } from '../ui/label.tsx';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 import { SourceRow } from './SourceRow.tsx';
+import { IntervalChoice } from '../setup/IntervalChoice.tsx';
 
 function SourcesForm({
   projectId,
@@ -127,31 +125,16 @@ function SourcesForm({
         control={toggle('x')}
       >
         {listen.x ? (
-          <div className="grid content-start gap-[7px] sm:max-w-sm">
-            <Label htmlFor="x-interval" className="leading-normal font-medium">
-              X poll interval
-            </Label>
-            <select
+          <div className="sm:max-w-sm">
+            <IntervalChoice
               id="x-interval"
-              value={xInterval ?? data.xPollIntervalMinutes}
-              onChange={(event) => {
-                setXInterval(Number(event.target.value));
-              }}
-              className={SELECT_CLASS}
-            >
-              {X_POLL_INTERVAL_OPTIONS.some(
-                (option) => option.minutes === data.xPollIntervalMinutes,
-              ) ? null : (
-                <option value={data.xPollIntervalMinutes}>
-                  {`Every ${String(data.xPollIntervalMinutes)} minutes`}
-                </option>
-              )}
-              {X_POLL_INTERVAL_OPTIONS.map((option) => (
-                <option key={option.minutes} value={option.minutes}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
+              label="X poll interval"
+              value={xInterval}
+              effective={data.xPollIntervalMinutes}
+              defaults={data.xInterval}
+              disabled={false}
+              onChange={setXInterval}
+            />
           </div>
         ) : null}
         {listen.x && !data.listen.x ? (

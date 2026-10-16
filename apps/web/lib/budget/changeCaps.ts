@@ -50,8 +50,11 @@ export async function changeCaps(
   )
     return 'limit';
   const raising = changed.some((provider) => {
-    const fallback = rules[provider].defaultUsd;
-    return (caps[provider] ?? fallback) > (row[provider] ?? fallback);
+    const { defaultUsd, maxUsd } = rules[provider];
+    return (
+      Math.min(caps[provider] ?? defaultUsd, maxUsd) >
+      Math.min(row[provider] ?? defaultUsd, maxUsd)
+    );
   });
   if (
     !(await recheckScope(

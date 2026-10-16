@@ -119,6 +119,8 @@ export const BOUND_SECRET_VERSION = 'v2';
 export const SETTINGS_SECRET_PURPOSE = 'openlisten:settings';
 export const WORKSPACE_SETTINGS_PURPOSE = 'openlisten:workspace-settings';
 export const ROUTE_SECRET_PURPOSE = 'openlisten:route';
+export const INSTANCE_SECRETS_PURPOSE = 'openlisten:instance-settings';
+export const MAX_TCP_PORT = 65535;
 export const LEGACY_SETTINGS_PROVENANCE = 'instance-settings';
 export const DELIVERY_STATUSES = [
   'pending',
@@ -152,6 +154,7 @@ export const ACCOUNT_TOKEN_PURPOSES = [
   PASSWORD_RESET_PURPOSE,
 ] as const;
 export const MCP_SCOPES = ['read', 'triage', 'linear-write'] as const;
+export const INSTANCE_SECRETS_CONTEXT = `${INSTANCE_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const LEGACY_SETTINGS_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const INFRA_CONFIG_KEYS = [
   'DATABASE_URL',

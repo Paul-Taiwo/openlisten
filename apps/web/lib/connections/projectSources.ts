@@ -58,5 +58,9 @@ export async function projectSources(
       limits,
     ),
     xPollIntervalOverride: row('x')?.pollIntervalMinutes ?? null,
+    xInterval: {
+      workspaceMinutes: config.X_POLL_INTERVAL_MINUTES,
+      floorMinutes: limits.POLL_INTERVAL_FLOOR_MINUTES,
+    },
   };
 }

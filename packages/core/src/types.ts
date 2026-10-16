@@ -24,6 +24,7 @@ import type {
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
+  systemEmailSchema,
   memberChangeSchema,
   briefScheduleSchema,
   configSchema,
@@ -176,6 +177,44 @@ export type WorkspaceState =
   | 'routes-unreadable';
 export type OperatorLimits = z.infer<typeof operatorLimitsSchema>;
 export type OperatorSettings = z.infer<typeof operatorSettingsSchema>;
+export type SystemEmail = z.infer<typeof systemEmailSchema>;
+export type OperatorValues = OperatorSettings['values'];
+export type OperatorValueKey = keyof OperatorValues;
+export type OperatorLimitChoices = OperatorSettings['limits'];
+export type OperatorLimitKey = keyof OperatorLimits;
+export interface StepUpProof {
+  userId: string;
+  passwordHash: string;
+}
+export interface SystemEmailChange {
+  settings: SystemEmail | null;
+  password: string | null;
+}
+export interface OperatorChange {
+  revision: number;
+  set: OperatorValues;
+  clear: OperatorValueKey[];
+  limits: OperatorLimitChoices;
+  clearLimits: OperatorLimitKey[];
+  email: SystemEmailChange | null;
+}
+export type OperatorWriteOutcome =
+  | {
+      status:
+        | 'ok'
+        | 'import-required'
+        | 'unreadable'
+        | 'conflict'
+        | 'password'
+        | 'no-key';
+    }
+  | { status: 'invalid'; keys: string[] };
+export interface LimitImpact {
+  workspaces: number;
+  projects: number;
+  sources: number;
+  unavailableModels: number;
+}
 export type WorkspaceOptions = z.infer<typeof workspaceOptionsSchema>;
 export type WorkspaceSecrets = z.infer<typeof workspaceSecretsSchema>;
 export type ResolvedConfig =
@@ -184,7 +223,12 @@ export type ResolvedConfig =
 export type OperatorState =
   | { status: 'pending' }
   | { status: 'invalid'; revision: number }
-  | { status: 'ok'; settings: OperatorSettings; revision: number };
+  | {
+      status: 'ok';
+      settings: OperatorSettings;
+      revision: number;
+      emailPasswordSaved: boolean;
+    };
 export type OperatorConfig =
   | { status: 'ok'; config: Config; limits: OperatorLimits }
   | { status: 'import-required' }
@@ -255,6 +299,10 @@ export type SettingsWriteOutcome =
   | 'no-key';
 
 export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
+export interface SettingsTransition {
+  before: Config | null;
+  after: Config;
+}
 export interface SettingsWriteSteps {
   authorize: (tx: DbTransaction) => Promise<boolean>;
   apply?: (
@@ -262,6 +310,7 @@ export interface SettingsWriteSteps {
     config: Config,
     limits: OperatorLimits,
   ) => Promise<boolean>;
+  approve?: (tx: DbTransaction, change: SettingsTransition) => Promise<boolean>;
 }
 export interface SettingsHealth {
   status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'import-required';

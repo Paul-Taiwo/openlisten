@@ -16,8 +16,11 @@ import { z } from 'zod';
 
 import {
   BUDGET_PROVIDERS,
+  INSTANCE_FIELD_MAX_LENGTH,
+  INSTANCE_SECTIONS,
   CONNECTION_CHECKS,
   CONNECTION_KEYS,
+  DEFAULTS_KEYS,
   ROUTES_PER_SAVE_MAX,
   RSS_URLS_MAX,
   USD_COLUMN_MAX,
@@ -192,6 +195,13 @@ export const settingsTabFormSchema = connectionsFormSchema
     brief: briefChoiceSchema.nullable().default(null),
   });
 
+export const defaultsFormSchema = z.object({
+  revision: z.int().nonnegative(),
+  password: optionalPasswordSchema,
+  set: z.partialRecord(z.enum(DEFAULTS_KEYS), z.string().trim().min(1)),
+  clear: z.array(z.enum(DEFAULTS_KEYS)),
+});
+
 export const connectionCheckSchema = z.enum(CONNECTION_CHECKS);
 
 export const costFormSchema = z.object({
@@ -245,3 +255,58 @@ export const routesSaveSchema = z.object({
   remove: z.array(z.uuid()).max(ROUTES_PER_SAVE_MAX),
   password: optionalPasswordSchema,
 });
+
+const instanceValueSchema = z.string().trim().max(INSTANCE_FIELD_MAX_LENGTH);
+
+export const instanceFormSchema = z.discriminatedUnion('section', [
+  z
+    .object({
+      section: z.literal('prices'),
+      values: z.record(z.string(), instanceValueSchema),
+    })
+    .strict(),
+  z
+    .object({
+      section: z.literal('advanced'),
+      values: z.record(z.string(), instanceValueSchema),
+    })
+    .strict(),
+  z
+    .object({
+      section: z.literal('limits'),
+      limits: z.record(z.string(), instanceValueSchema),
+      jevModels: instanceValueSchema.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      section: z.literal('packs'),
+      available: z.array(instanceValueSchema),
+    })
+    .strict(),
+  z
+    .object({
+      section: z.literal('system-email'),
+      email: z
+        .object({
+          host: instanceValueSchema,
+          port: instanceValueSchema,
+          user: instanceValueSchema,
+          from: instanceValueSchema,
+        })
+        .strict()
+        .nullable(),
+      password: z.string().max(INSTANCE_FIELD_MAX_LENGTH).nullable(),
+    })
+    .strict(),
+]);
+
+export const instanceSectionSchema = z.enum(INSTANCE_SECTIONS);
+
+export const instanceRevisionSchema = z.int().nonnegative();
+
+export const instanceParamsSchema = z.object({
+  section: instanceSectionSchema.catch('workspaces'),
+});
+
+export const acknowledgementSchema = z.boolean();

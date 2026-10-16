@@ -9,9 +9,7 @@ import {
   CHECKBOX_CLASS,
   COST_PROBLEMS,
   PREVIEW_PROBLEMS,
-  SELECT_CLASS,
   SETUP_FORM_ID,
-  X_POLL_INTERVAL_OPTIONS,
 } from '../../lib/constants.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { capValue } from '../../lib/cost/capValue.ts';
@@ -23,11 +21,11 @@ import type {
   PreviewOutcome,
 } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
-import { Label } from '../ui/label.tsx';
 import { PreviewEstimate } from './PreviewEstimate.tsx';
 import { SetupCard } from './SetupCard.tsx';
 import { SetupField } from './SetupField.tsx';
 import { WizardFooter } from './WizardFooter.tsx';
+import { IntervalChoice } from './IntervalChoice.tsx';
 
 export function CostStep({
   draftId,
@@ -106,36 +104,15 @@ export function CostStep({
               setXEdited(true);
             }}
           />
-          <div className="grid content-start gap-[7px]">
-            <Label
-              htmlFor="cost-interval"
-              className="leading-normal font-medium"
-            >
-              Poll interval
-            </Label>
-            <select
-              id="cost-interval"
-              value={interval ?? data.pollIntervalMinutes}
-              disabled={!data.xReady}
-              onChange={(event) => {
-                setPollInterval(Number(event.target.value));
-              }}
-              className={SELECT_CLASS}
-            >
-              {X_POLL_INTERVAL_OPTIONS.some(
-                (option) => option.minutes === data.pollIntervalMinutes,
-              ) ? null : (
-                <option value={data.pollIntervalMinutes}>
-                  {`Every ${String(data.pollIntervalMinutes)} minutes`}
-                </option>
-              )}
-              {X_POLL_INTERVAL_OPTIONS.map((option) => (
-                <option key={option.minutes} value={option.minutes}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-          </div>
+          <IntervalChoice
+            id="cost-interval"
+            label="Poll interval"
+            value={interval}
+            effective={data.pollIntervalMinutes}
+            defaults={data.interval}
+            disabled={!data.xReady}
+            onChange={setPollInterval}
+          />
         </div>
         {data.xReady ? (
           <>

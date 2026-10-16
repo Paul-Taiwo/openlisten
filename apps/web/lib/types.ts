@@ -11,16 +11,21 @@ import type {
   createRedis,
   Db,
   KeywordGroup,
+  LimitImpact,
   schema,
   Sentiment,
   WorkspaceContext,
   WorkspaceRole,
   WorkspaceState,
+  StepUpProof,
+  OperatorChange,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
 import type {
   BRAND_ICON_NAMES,
+  DEFAULTS_KEYS,
+  INSTANCE_SECTIONS,
   LISTEN_SOURCE_TYPES,
   SETTINGS_SECTION_IDS,
   SOURCE_TYPES,
@@ -28,6 +33,7 @@ import type {
 } from './constants.ts';
 import type {
   connectionCheckSchema,
+  instanceFormSchema,
   connectionsFormSchema,
   costFormSchema,
   routeChangeSchema,
@@ -150,6 +156,7 @@ export interface BudgetCard {
   capUsd: number;
   defaultCapUsd: number;
   custom: boolean;
+  requestedUsd: number | null;
   projectedUsd: number;
   warning: boolean;
   exhausted: boolean;
@@ -358,11 +365,63 @@ export interface ConnectionsData {
   status: ConnectionsStatus;
   routeRepairs: RouteRepair[];
   problems: string[];
+  repairable: boolean;
   revision: number;
   stored: ConnectionKey[];
   secrets: ConnectionKey[];
   values: Partial<Record<ConnectionKey, string>>;
   sources: { hn: boolean; lobsters: boolean; rss: string[] };
+  instance: InstanceAi | null;
+}
+
+export interface DefaultsField {
+  key: DefaultsKey;
+  label: string;
+  type: 'number' | 'text' | 'time' | 'zone';
+  help?: string;
+}
+
+export interface DefaultsGroup {
+  title: string;
+  collapsed: boolean;
+  capNote: boolean;
+  quietDay: boolean;
+  fields: readonly DefaultsField[];
+}
+
+export type DefaultsKey = (typeof DEFAULTS_KEYS)[number];
+
+export type DefaultsValues = Partial<Record<DefaultsKey, string>>;
+
+export interface DefaultsData {
+  revision: number;
+  values: DefaultsValues;
+  effective: Partial<Record<DefaultsKey, string>>;
+  inherited: Partial<Record<DefaultsKey, string>>;
+  stored: DefaultsKey[];
+  limitHelp: Partial<Record<DefaultsKey, string>>;
+  zones: string[];
+}
+
+export interface DefaultsForm {
+  revision: number;
+  set: Partial<Record<DefaultsKey, string>>;
+  clear: DefaultsKey[];
+  password: string | null;
+}
+
+export type DefaultsOutcome = SaveConnectionsOutcome;
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+export interface InstanceAi {
+  prices: Partial<Record<ConnectionKey, string>>;
+  minOutputTokens: number;
+  maxOutputTokens: number;
+  jevModels: string[];
 }
 
 export interface ConnectionsFormState {
@@ -445,6 +504,12 @@ export interface ProjectSources {
   rss: { url: string; on: boolean }[];
   xPollIntervalMinutes: number;
   xPollIntervalOverride: number | null;
+  xInterval: IntervalDefaults;
+}
+
+export interface IntervalDefaults {
+  workspaceMinutes: number;
+  floorMinutes: number;
 }
 
 export interface LiveSourcesData extends ProjectSources {
@@ -494,6 +559,7 @@ export interface CostData {
   llmLocal: boolean;
   pollIntervalMinutes: number;
   pollIntervalOverride: number | null;
+  interval: IntervalDefaults;
   previewWorstCaseUsd: number;
 }
 
@@ -612,3 +678,113 @@ export type MembershipTarget =
       role: 'owner' | 'admin' | 'member';
     }
   | { kind: 'leave' };
+
+export type InstanceSection = (typeof INSTANCE_SECTIONS)[number];
+export type InstanceForm = z.infer<typeof instanceFormSchema>;
+
+export interface InstanceField {
+  key: string;
+  label: string;
+  help: string;
+  value: string;
+  inherited: string;
+}
+
+export interface InstanceGroup {
+  id: string;
+  title: string;
+  fields: InstanceField[];
+}
+
+export interface InstanceWorkspace {
+  id: string;
+  name: string;
+  members: number;
+  projects: number;
+  status: string;
+}
+
+export interface InstancePack {
+  id: string;
+  name: string;
+  description: string;
+  available: boolean;
+  projects: number;
+}
+
+export interface InstanceEmail {
+  host: string;
+  port: string;
+  user: string;
+  from: string;
+  configured: boolean;
+  passwordSaved: boolean;
+}
+
+export type InstanceData =
+  | { section: 'workspaces'; rows: InstanceWorkspace[] }
+  | { section: 'system-email'; revision: number; email: InstanceEmail }
+  | { section: 'packs'; revision: number; packs: InstancePack[] }
+  | {
+      section: 'prices' | 'advanced';
+      revision: number;
+      groups: InstanceGroup[];
+    }
+  | {
+      section: 'limits';
+      revision: number;
+      fields: InstanceField[];
+      jevModels: InstanceField;
+    };
+
+export type InstanceImpact =
+  { kind: 'limits'; counts: LimitImpact } | { kind: 'packs'; projects: number };
+
+export type InstanceOutcome =
+  | {
+      status:
+        | 'ok'
+        | 'password'
+        | 'conflict'
+        | 'no-key'
+        | 'import-required'
+        | 'unreadable'
+        | 'forbidden'
+        | 'failed';
+    }
+  | { status: 'invalid'; keys: string[] }
+  | { status: 'confirm'; impact: InstanceImpact };
+
+export interface ProvenStepUp {
+  token: string;
+  proof: StepUpProof;
+}
+
+export type InstanceChangeParts = Omit<OperatorChange, 'revision'>;
+
+export interface InstanceChangeInvalid {
+  invalid: string[];
+}
+
+export interface InstanceFieldSpec {
+  key: keyof Config;
+  label: string;
+  unit: string;
+}
+
+export interface CountRow {
+  id: string;
+  total: number;
+}
+
+export interface InstanceSaveState {
+  outcome: InstanceOutcome | null;
+  proposal: InstanceForm | null;
+  pending: boolean;
+}
+
+export type InstanceSaveEvent =
+  | { type: 'submit'; form: InstanceForm }
+  | { type: 'result'; outcome: InstanceOutcome }
+  | { type: 'edited' }
+  | { type: 'dismiss' };

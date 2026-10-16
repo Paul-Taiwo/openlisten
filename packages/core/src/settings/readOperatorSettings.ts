@@ -17,6 +17,11 @@ export async function readOperatorSettings(
     return { status: 'pending' };
   const parsed = operatorSettingsSchema.safeParse(parseJson(row.value));
   return parsed.success
-    ? { status: 'ok', settings: parsed.data, revision: row.revision }
+    ? {
+        status: 'ok',
+        settings: parsed.data,
+        revision: row.revision,
+        emailPasswordSaved: row.secrets !== null,
+      }
     : { status: 'invalid', revision: row.revision };
 }

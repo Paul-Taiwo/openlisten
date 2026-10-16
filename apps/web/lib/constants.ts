@@ -5,7 +5,7 @@ import type {
   WorkspaceState,
 } from '@openlisten/core';
 
-import type { RouteDraft, RoutesBlocked } from './types.ts';
+import type { DefaultsGroup, RouteDraft, RoutesBlocked } from './types.ts';
 
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
@@ -233,6 +233,7 @@ export const WORKSPACE_SETTINGS_SECTIONS = [
   'connections',
   'ai',
   'email',
+  'defaults',
   'members',
 ] as const;
 export const SETTINGS_SECTION_IDS = [
@@ -247,6 +248,7 @@ export const SETTINGS_SECTION_NAMES = {
   connections: 'Connections',
   ai: 'AI',
   email: 'Email',
+  defaults: 'Defaults',
   members: 'Members',
 } as const;
 export const READ_ONLY_SETTINGS =
@@ -327,13 +329,199 @@ export const CONNECTION_KEYS = [
   'OLLAMA_BASE_URL',
   'LLM_PRICE_INPUT_PER_MTOK',
   'LLM_PRICE_OUTPUT_PER_MTOK',
+  'LLM_EFFORT',
+  'LLM_MAX_OUTPUT_TOKENS',
+  'SUMMARY_MIN_RELEVANCE',
   'TYPESAFE_API_KEY',
+  'JEV_MODEL',
+  'JEV_MIN_LABEL_CONFIDENCE',
   'SMTP_HOST',
   'SMTP_PORT',
   'SMTP_USER',
   'SMTP_PASSWORD',
   'BRIEF_FROM',
   'BRIEF_TO',
+] as const satisfies readonly SettingsKey[];
+export const BUDGET_PATH = '/budget';
+export const DEFAULTS_KEYS = [
+  'X_MONTHLY_CAP_USD',
+  'LLM_MONTHLY_BUDGET_USD',
+  'BUDGET_WARNING_PERCENT',
+  'X_POLL_INTERVAL_MINUTES',
+  'POLL_INTERVAL_MINUTES',
+  'X_SURGE_POLL_INTERVAL_MINUTES',
+  'X_QUERY_LANGUAGES',
+  'BRIEF_TIME',
+  'BRIEF_TIMEZONE',
+  'BRIEF_MIN_RELEVANCE',
+  'BRIEF_MAX_MENTIONS',
+  'BRIEF_LOOKBACK_DAYS',
+  'BRIEF_QUIET_DAY',
+  'SPIKE_WINDOW_MINUTES',
+  'SPIKE_MIN_MENTIONS',
+  'SPIKE_MIN_AUTHORS',
+  'SPIKE_BASELINE_MULTIPLIER',
+  'SPIKE_BASELINE_DAYS',
+  'SPIKE_CEO_TAG_WEIGHT',
+  'SPIKE_SURGE_HOURS',
+  'SUGGEST_MAX_POSTS',
+  'SUGGEST_POST_CHARS',
+  'SUGGEST_MAX_TERMS',
+  'X_PREVIEW_MAX_RESULTS',
+  'X_PREVIEW_SAMPLE_MINUTES',
+] as const satisfies readonly SettingsKey[];
+export const CAP_DEFAULT_KEYS = [
+  'X_MONTHLY_CAP_USD',
+  'LLM_MONTHLY_BUDGET_USD',
+] as const satisfies readonly SettingsKey[];
+export const DEFAULTS_GROUPS = [
+  {
+    title: 'Spending',
+    collapsed: false,
+    capNote: true,
+    quietDay: false,
+    fields: [
+      { key: 'X_MONTHLY_CAP_USD', label: 'X cap per project', type: 'number' },
+      {
+        key: 'LLM_MONTHLY_BUDGET_USD',
+        label: 'AI budget per project',
+        type: 'number',
+      },
+      {
+        key: 'BUDGET_WARNING_PERCENT',
+        label: 'Warn at',
+        type: 'number',
+        help: 'Percent of a cap.',
+      },
+    ],
+  },
+  {
+    title: 'Polling',
+    collapsed: false,
+    capNote: false,
+    quietDay: false,
+    fields: [
+      { key: 'X_POLL_INTERVAL_MINUTES', label: 'X every', type: 'number' },
+      {
+        key: 'POLL_INTERVAL_MINUTES',
+        label: 'Other sources every',
+        type: 'number',
+      },
+      {
+        key: 'X_SURGE_POLL_INTERVAL_MINUTES',
+        label: 'X during a spike',
+        type: 'number',
+      },
+      {
+        key: 'X_QUERY_LANGUAGES',
+        label: 'X languages',
+        type: 'text',
+        help: 'Codes such as en, fr. Empty means any.',
+      },
+    ],
+  },
+  {
+    title: 'Daily brief',
+    collapsed: false,
+    capNote: false,
+    quietDay: true,
+    fields: [
+      { key: 'BRIEF_TIME', label: 'Send at', type: 'time' },
+      { key: 'BRIEF_TIMEZONE', label: 'Timezone', type: 'zone' },
+      {
+        key: 'BRIEF_MIN_RELEVANCE',
+        label: 'Include mentions from relevance',
+        type: 'number',
+        help: 'Instance limit: 0 to 100.',
+      },
+      {
+        key: 'BRIEF_MAX_MENTIONS',
+        label: 'Most mentions per brief',
+        type: 'number',
+      },
+      { key: 'BRIEF_LOOKBACK_DAYS', label: 'Look back up to', type: 'number' },
+    ],
+  },
+  {
+    title: 'Spike alerts',
+    collapsed: true,
+    capNote: false,
+    quietDay: false,
+    fields: [
+      {
+        key: 'SPIKE_WINDOW_MINUTES',
+        label: 'Window',
+        type: 'number',
+        help: 'Minutes.',
+      },
+      { key: 'SPIKE_MIN_MENTIONS', label: 'Mentions needed', type: 'number' },
+      {
+        key: 'SPIKE_MIN_AUTHORS',
+        label: 'Different authors needed',
+        type: 'number',
+      },
+      {
+        key: 'SPIKE_BASELINE_MULTIPLIER',
+        label: 'Times the normal rate',
+        type: 'number',
+      },
+      {
+        key: 'SPIKE_BASELINE_DAYS',
+        label: 'Normal rate from the last',
+        type: 'number',
+        help: 'Days.',
+      },
+      {
+        key: 'SPIKE_CEO_TAG_WEIGHT',
+        label: 'Founder tag counts as',
+        type: 'number',
+        help: 'Mentions.',
+      },
+      {
+        key: 'SPIKE_SURGE_HOURS',
+        label: 'Faster X polling lasts',
+        type: 'number',
+        help: 'Hours.',
+      },
+    ],
+  },
+  {
+    title: 'Suggestions and cost previews',
+    collapsed: true,
+    capNote: false,
+    quietDay: false,
+    fields: [
+      {
+        key: 'SUGGEST_MAX_POSTS',
+        label: 'Posts read per weekly scan',
+        type: 'number',
+      },
+      {
+        key: 'SUGGEST_POST_CHARS',
+        label: 'Characters kept per post',
+        type: 'number',
+      },
+      {
+        key: 'SUGGEST_MAX_TERMS',
+        label: 'Suggestions per week',
+        type: 'number',
+      },
+      {
+        key: 'X_PREVIEW_MAX_RESULTS',
+        label: 'Posts in a cost preview',
+        type: 'number',
+      },
+      {
+        key: 'X_PREVIEW_SAMPLE_MINUTES',
+        label: 'Cost preview window',
+        type: 'number',
+      },
+    ],
+  },
+] as const satisfies readonly DefaultsGroup[];
+export const AI_PRICE_KEYS = [
+  'LLM_PRICE_INPUT_PER_MTOK',
+  'LLM_PRICE_OUTPUT_PER_MTOK',
 ] as const satisfies readonly SettingsKey[];
 export const RSS_URLS_MAX = 20;
 export const CONNECTION_CHECKS = ['ai', 'github', 'bluesky', 'reddit'] as const;
@@ -352,7 +540,7 @@ export const CONNECTION_PROBLEMS = {
   invalid: 'Not saved. One of the values isn’t valid.',
   password: `Not saved. Enter your password to save key, provider or new feed address changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
-  unreadable: 'Not saved. Clear the saved keys first.',
+  unreadable: 'Not saved. Clear the saved keys and defaults first.',
   failed: 'Not saved. Try again.',
   limit: 'Not saved. A value is outside the limit the instance allows.',
   'import-required': 'Not saved. Settings need an upgrade first.',
@@ -371,6 +559,14 @@ export const LLM_PROVIDER_OPTIONS = [
   { value: 'openai', label: 'OpenAI' },
   { value: 'ollama', label: 'Ollama' },
 ] as const;
+export const LLM_EFFORT_OPTIONS = [
+  { value: 'low', label: 'Low' },
+  { value: 'medium', label: 'Medium' },
+  { value: 'high', label: 'High' },
+  { value: 'xhigh', label: 'Extra high' },
+  { value: 'max', label: 'Max' },
+] as const;
+export const EFFORT_PROVIDER = 'anthropic';
 export const LISTEN_SOURCE_TYPES = [
   'x',
   'reddit',
@@ -594,3 +790,380 @@ export const CONFIG_READABLE_STATES: readonly WorkspaceState[] = [
 ];
 export const ENV_KEYS_UNUSED =
   'Product settings in .env are not used at runtime. Run pnpm settings:import before removing legacy settings.';
+export const INSTANCE_PATH = '/instance';
+export const INSTANCE_SECTIONS = [
+  'workspaces',
+  'system-email',
+  'packs',
+  'prices',
+  'limits',
+  'advanced',
+] as const;
+export const INSTANCE_SECTION_NAMES = {
+  workspaces: 'Workspaces',
+  'system-email': 'System email',
+  packs: 'Region packs',
+  prices: 'Prices',
+  limits: 'Limits',
+  advanced: 'Advanced',
+} as const;
+export const INSTANCE_FORBIDDEN_TITLE =
+  'Only the instance operator can open this';
+export const INSTANCE_FORBIDDEN_BODY =
+  'Ask whoever runs this Openlisten instance.';
+export const INSTANCE_CREATE_REASON =
+  'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
+export const INSTANCE_EMAIL_STATUS =
+  'Not used yet. Invitations are copied as links.';
+export const INSTANCE_PASSWORD_HELP = 'Needed to save instance settings.';
+export const INSTANCE_FIELD_MAX_LENGTH = 2048;
+export const JEV_MODELS_SEPARATOR = /[\s,]+/;
+export const INSTANCE_PRICE_GROUPS = [
+  {
+    id: 'x-prices',
+    title: 'X',
+    fields: [
+      {
+        key: 'X_PRICE_PER_POST_READ',
+        label: 'Per post read',
+        unit: 'Dollars.',
+      },
+      {
+        key: 'X_PRICE_PER_USER_READ',
+        label: 'Per user read',
+        unit: 'Dollars.',
+      },
+    ],
+  },
+  {
+    id: 'ai-prices',
+    title: 'AI',
+    fields: [
+      {
+        key: 'LLM_PRICE_INPUT_PER_MTOK',
+        label: 'Input per million tokens',
+        unit: 'Dollars.',
+      },
+      {
+        key: 'LLM_PRICE_OUTPUT_PER_MTOK',
+        label: 'Output per million tokens',
+        unit: 'Dollars.',
+      },
+      {
+        key: 'JEV_PRICE_PER_MTOK',
+        label: 'Jev per million tokens',
+        unit: 'Dollars.',
+      },
+    ],
+  },
+] as const;
+export const INSTANCE_LIMIT_FIELDS = [
+  {
+    key: 'X_MONTHLY_CAP_MAX_USD',
+    label: 'Highest X cap per project',
+    unit: 'Dollars a month.',
+  },
+  {
+    key: 'LLM_MONTHLY_BUDGET_MAX_USD',
+    label: 'Highest AI budget per project',
+    unit: 'Dollars a month.',
+  },
+  {
+    key: 'POLL_INTERVAL_FLOOR_MINUTES',
+    label: 'Shortest poll interval',
+    unit: 'Minutes.',
+  },
+  {
+    key: 'BRIEF_MAX_MENTIONS_LIMIT',
+    label: 'Most mentions per brief',
+    unit: 'Mentions.',
+  },
+  {
+    key: 'BRIEF_LOOKBACK_DAYS_LIMIT',
+    label: 'Longest brief lookback',
+    unit: 'Days.',
+  },
+  {
+    key: 'SUGGEST_MAX_POSTS_LIMIT',
+    label: 'Most posts per weekly scan',
+    unit: 'Posts.',
+  },
+  {
+    key: 'SUGGEST_POST_CHARS_LIMIT',
+    label: 'Most characters kept per post',
+    unit: 'Characters.',
+  },
+  {
+    key: 'SUGGEST_MAX_TERMS_LIMIT',
+    label: 'Most suggestions per week',
+    unit: 'Suggestions.',
+  },
+  {
+    key: 'X_PREVIEW_MAX_RESULTS_LIMIT',
+    label: 'Most posts in a cost preview',
+    unit: 'Posts.',
+  },
+  {
+    key: 'X_PREVIEW_SAMPLE_MINUTES_LIMIT',
+    label: 'Longest cost preview window',
+    unit: 'Minutes.',
+  },
+  {
+    key: 'LLM_MAX_OUTPUT_TOKENS_LIMIT',
+    label: 'Most AI output tokens per call',
+    unit: 'Tokens.',
+  },
+] as const;
+export const INSTANCE_ADVANCED_GROUPS = [
+  {
+    id: 'timeouts',
+    title: 'Request timeouts',
+    fields: [
+      { key: 'LLM_REQUEST_TIMEOUT_MS', label: 'AI', unit: 'Milliseconds.' },
+      { key: 'JEV_REQUEST_TIMEOUT_MS', label: 'Jev', unit: 'Milliseconds.' },
+      { key: 'X_REQUEST_TIMEOUT_MS', label: 'X', unit: 'Milliseconds.' },
+      {
+        key: 'HN_REQUEST_TIMEOUT_MS',
+        label: 'Hacker News',
+        unit: 'Milliseconds.',
+      },
+      { key: 'RSS_REQUEST_TIMEOUT_MS', label: 'RSS', unit: 'Milliseconds.' },
+      {
+        key: 'LOBSTERS_REQUEST_TIMEOUT_MS',
+        label: 'Lobsters',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'GITHUB_REQUEST_TIMEOUT_MS',
+        label: 'GitHub',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'BLUESKY_REQUEST_TIMEOUT_MS',
+        label: 'Bluesky',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'REDDIT_REQUEST_TIMEOUT_MS',
+        label: 'Reddit',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'OUTPUT_REQUEST_TIMEOUT_MS',
+        label: 'Outputs',
+        unit: 'Milliseconds.',
+      },
+    ],
+  },
+  {
+    id: 'pages',
+    title: 'Page sizes and first polls',
+    fields: [
+      { key: 'X_MAX_RESULTS', label: 'X results per request', unit: 'Posts.' },
+      {
+        key: 'HN_HITS_PER_PAGE',
+        label: 'Hacker News results per page',
+        unit: 'Posts.',
+      },
+      {
+        key: 'GITHUB_PAGE_SIZE',
+        label: 'GitHub results per page',
+        unit: 'Items.',
+      },
+      {
+        key: 'BLUESKY_PAGE_SIZE',
+        label: 'Bluesky results per page',
+        unit: 'Posts.',
+      },
+      {
+        key: 'REDDIT_PAGE_SIZE',
+        label: 'Reddit results per page',
+        unit: 'Posts.',
+      },
+      {
+        key: 'X_INITIAL_LOOKBACK_HOURS',
+        label: 'X first poll looks back',
+        unit: 'Hours.',
+      },
+      {
+        key: 'HN_INITIAL_LOOKBACK_HOURS',
+        label: 'Hacker News first poll looks back',
+        unit: 'Hours.',
+      },
+      {
+        key: 'GITHUB_INITIAL_LOOKBACK_HOURS',
+        label: 'GitHub first poll looks back',
+        unit: 'Hours.',
+      },
+      {
+        key: 'BLUESKY_INITIAL_LOOKBACK_HOURS',
+        label: 'Bluesky first poll looks back',
+        unit: 'Hours.',
+      },
+      {
+        key: 'REDDIT_INITIAL_LOOKBACK_HOURS',
+        label: 'Reddit first poll looks back',
+        unit: 'Hours.',
+      },
+      {
+        key: 'SEARCH_OVERLAP_MINUTES',
+        label: 'Search overlap',
+        unit: 'Minutes re-read before the last poll.',
+      },
+    ],
+  },
+  {
+    id: 'retries',
+    title: 'Retries and backoff',
+    fields: [
+      { key: 'POLL_JOB_ATTEMPTS', label: 'Poll attempts', unit: 'Attempts.' },
+      {
+        key: 'POLL_BACKOFF_MS',
+        label: 'First poll retry after',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'GITHUB_RETRY_ATTEMPTS',
+        label: 'GitHub retries',
+        unit: 'Retries.',
+      },
+      {
+        key: 'GITHUB_BACKOFF_MS',
+        label: 'GitHub shortest wait',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'GITHUB_MAX_BACKOFF_MS',
+        label: 'GitHub longest wait',
+        unit: 'Milliseconds.',
+      },
+      {
+        key: 'REDDIT_RETRY_ATTEMPTS',
+        label: 'Reddit retries',
+        unit: 'Retries.',
+      },
+      {
+        key: 'REDDIT_MAX_WAIT_MS',
+        label: 'Reddit longest wait',
+        unit: 'Milliseconds.',
+      },
+    ],
+  },
+  {
+    id: 'parallel',
+    title: 'Work in parallel',
+    fields: [
+      {
+        key: 'WORKER_POLL_CONCURRENCY',
+        label: 'Sources polled at once',
+        unit: 'Polls.',
+      },
+      {
+        key: 'CLASSIFY_CONCURRENCY',
+        label: 'AI batches at once',
+        unit: 'Batches.',
+      },
+      {
+        key: 'JEV_CONCURRENCY',
+        label: 'Jev requests at once',
+        unit: 'Requests.',
+      },
+      {
+        key: 'CLASSIFY_BATCH_SIZE',
+        label: 'Mentions per AI batch',
+        unit: 'Mentions.',
+      },
+      {
+        key: 'ALERTS_BATCH_SIZE',
+        label: 'Mentions per alert batch',
+        unit: 'Mentions.',
+      },
+    ],
+  },
+  {
+    id: 'schedules',
+    title: 'Schedules and caches',
+    fields: [
+      {
+        key: 'SCHEDULE_SYNC_SECONDS',
+        label: 'Settings and schedule refresh',
+        unit: 'Seconds.',
+      },
+      { key: 'POLL_LOCK_SECONDS', label: 'Poll lock', unit: 'Seconds.' },
+      {
+        key: 'SPIKE_CHECK_MINUTES',
+        label: 'Spike check every',
+        unit: 'Minutes.',
+      },
+      {
+        key: 'BRIEF_TICK_MINUTES',
+        label: 'Brief check every',
+        unit: 'Minutes.',
+      },
+      {
+        key: 'X_PREVIEW_CACHE_TTL_SECONDS',
+        label: 'Cost preview cache',
+        unit: 'Seconds.',
+      },
+      {
+        key: 'X_PREVIEW_MEMORY_HOURS',
+        label: 'Cost preview remembered for',
+        unit: 'Hours.',
+      },
+    ],
+  },
+  {
+    id: 'bluesky',
+    title: 'Bluesky service',
+    fields: [
+      {
+        key: 'BLUESKY_SERVICE_URL',
+        label: 'Service address',
+        unit: 'HTTPS address.',
+      },
+    ],
+  },
+] as const;
+export const INSTANCE_PROBLEMS = {
+  password: `Not saved. Check your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  conflict:
+    'Not saved. These settings changed somewhere else. Reload to see them.',
+  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
+  'import-required': 'Not saved. Run pnpm settings:import first.',
+  unreadable: 'Not saved. The instance settings can’t be read.',
+  forbidden: 'Not saved. Only the instance operator can change these.',
+  invalid: 'Not saved. Check the highlighted values.',
+  failed: 'Not saved. Try again.',
+} as const;
+export const DEFAULTS_RAISE_HELP =
+  'Needed because a cap or budget default goes up.';
+export const DEFAULTS_PROBLEMS = {
+  conflict:
+    'Not saved. These defaults changed somewhere else. Reload to see them, then make your changes again.',
+  invalid: 'Not saved. One of the values isn’t valid.',
+  password: 'Not saved. Raising a cap or budget default needs your password.',
+  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
+  unreadable: 'Not saved. Saved settings can’t be read right now.',
+  failed: 'Not saved. Try again.',
+  limit: OUTSIDE_LIMIT,
+  'import-required': 'Not saved. Settings need an upgrade first.',
+} as const;
+export const INSTANCE_SECTION_LEADS = {
+  workspaces:
+    'Workspaces on this instance. Listing one gives you no access to its posts or keys.',
+  'system-email':
+    'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
+  packs: 'Region packs that projects on this instance can choose.',
+  prices:
+    'Defaults for budget estimates. Workspaces can enter what they actually pay, including zero. Clear a field to use the built-in default.',
+  limits:
+    'The most any workspace or project can set. Lowering a limit keeps their saved values but holds them at the limit.',
+  advanced:
+    'Limits and timings for the whole instance. Most installs never change these.',
+} as const;
+export const SYSTEM_EMAIL_FIELDS = [
+  { name: 'host', label: 'SMTP host', type: 'text' },
+  { name: 'port', label: 'Port', type: 'number' },
+  { name: 'user', label: 'Username', type: 'text' },
+  { name: 'from', label: 'From', type: 'email' },
+] as const;

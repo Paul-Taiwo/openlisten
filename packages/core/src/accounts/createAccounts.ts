@@ -34,6 +34,7 @@ import type {
   Db,
   DbTransaction,
   SessionPrincipal,
+  StepUpProof,
 } from '../types.ts';
 import { accountDigest } from './accountDigest.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
@@ -318,6 +319,42 @@ export function createAccounts(
     return valid;
   }
 
+  async function proveStepUp(
+    token: string,
+    password: string,
+    address: string | null = null,
+  ): Promise<StepUpProof | null> {
+    const actor = await resolve(token);
+    if (actor === null) return null;
+    const reservation = await limiter.reserve('step-up', actor.userId, address);
+    if (reservation === null) return null;
+    const [user] = await db
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, actor.userId));
+    if (
+      user === undefined ||
+      !(await passwords.verify(password, user.passwordHash))
+    )
+      return null;
+    await limiter.release(reservation);
+    return { userId: actor.userId, passwordHash: user.passwordHash };
+  }
+
+  async function stepUpHolds(
+    token: string,
+    proof: StepUpProof,
+    transaction: DbTransaction,
+  ): Promise<SessionPrincipal | null> {
+    const actor = await resolve(token, transaction);
+    if (actor?.userId !== proof.userId) return null;
+    const [user] = await transaction
+      .select({ passwordHash: users.passwordHash })
+      .from(users)
+      .where(eq(users.id, actor.userId));
+    return user?.passwordHash === proof.passwordHash ? actor : null;
+  }
+
   async function changePassword(
     token: string,
     currentPassword: unknown,
@@ -489,6 +526,8 @@ export function createAccounts(
     resolve,
     logout,
     confirmPassword,
+    proveStepUp,
+    stepUpHolds,
     changePassword,
     logoutEverywhere,
     resetPassword,

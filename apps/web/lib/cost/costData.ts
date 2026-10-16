@@ -42,6 +42,10 @@ export async function costData(
     ),
     pollIntervalOverride:
       xSource === undefined ? null : xSource.pollIntervalMinutes,
+    interval: {
+      workspaceMinutes: config.X_POLL_INTERVAL_MINUTES,
+      floorMinutes: limits.POLL_INTERVAL_FLOOR_MINUTES,
+    },
     previewWorstCaseUsd:
       config.X_PREVIEW_MAX_RESULTS * config.X_PRICE_PER_POST_READ,
   };

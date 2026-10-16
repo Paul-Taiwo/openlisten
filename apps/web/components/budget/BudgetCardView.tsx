@@ -58,6 +58,12 @@ export function BudgetCardView({
         })}{' '}
         · {String(Math.round(percent))}% used
       </p>
+      {card.requestedUsd === null ? null : (
+        <p className="text-xs text-muted-foreground">
+          Saved as {formatCents(card.requestedUsd)}. The instance limit holds it
+          at {formatCents(card.capUsd)}.
+        </p>
+      )}
       <div
         role="meter"
         aria-label={`${name} monthly spend`}
@@ -81,6 +87,7 @@ export function BudgetCardView({
             projectId={projectId}
             provider={card.provider}
             capUsd={card.capUsd}
+            requestedUsd={card.requestedUsd}
             defaultCapUsd={card.defaultCapUsd}
             custom={card.custom}
             spentUsd={card.spentUsd}

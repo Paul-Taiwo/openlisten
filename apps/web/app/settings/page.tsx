@@ -12,6 +12,7 @@ import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
 import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
 import { ConnectionsTab } from '../../components/settings/ConnectionsTab.tsx';
+import { DefaultsTab } from '../../components/settings/DefaultsTab.tsx';
 import { EmailTab } from '../../components/settings/EmailTab.tsx';
 import { ProjectFacts } from '../../components/settings/ProjectFacts.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
@@ -37,6 +38,7 @@ import {
 import { routesData } from '../../lib/routes/routesData.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
 import { briefTabData } from '../../lib/settings/briefTabData.ts';
+import { defaultsData } from '../../lib/settings/defaultsData.ts';
 import { memberBrief } from '../../lib/settings/memberBrief.ts';
 import { settingsPage } from '../../lib/settings/settingsPage.ts';
 
@@ -124,7 +126,9 @@ export default async function SettingsPage({
                       <ProjectFacts project={project} />
                     )
                   ) : null}
-                  {section === 'sources' || section === 'brief' ? (
+                  {section === 'sources' ||
+                  section === 'brief' ||
+                  section === 'defaults' ? (
                     ready === null ? (
                       <ConfigUnavailable upgrade={shell.upgrade} />
                     ) : null
@@ -190,6 +194,14 @@ export default async function SettingsPage({
                       projectId={project.id}
                       workspaceName={workspace.name}
                       data={await connectionsData(context, project.id)}
+                    />
+                  ) : null}
+                  {section === 'defaults' && ready !== null ? (
+                    <DefaultsTab
+                      key={project.id}
+                      projectId={project.id}
+                      workspaceName={workspace.name}
+                      data={await defaultsData(context, ready)}
                     />
                   ) : null}
                 </>

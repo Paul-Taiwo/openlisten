@@ -82,6 +82,25 @@ export async function writeSettings(
     );
     if (resolved.exceeded.some((name) => changedKeys.some((k) => k === name)))
       return 'limit';
+    if (steps.approve !== undefined) {
+      const previous = splitSettings(current);
+      const before =
+        previous === null
+          ? null
+          : resolveConfig(
+              env,
+              operator.settings,
+              previous.options,
+              previous.secrets,
+            );
+      if (
+        !(await steps.approve(tx, {
+          before: before?.status === 'ok' ? before.config : null,
+          after: resolved.config,
+        }))
+      )
+        return 'password';
+    }
     if (
       steps.apply !== undefined &&
       !(await steps.apply(tx, resolved.config, resolved.limits))

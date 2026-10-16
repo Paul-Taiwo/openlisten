@@ -173,7 +173,7 @@ function ConnectionsForm({
           Reload
         </Button>
       ) : null}
-      {keysSavable(data.status) ? (
+      {keysSavable(data.status, data.repairable) ? (
         <SettingsSaveRow
           keys
           pending={pending}

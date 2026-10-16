@@ -59,7 +59,7 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
         <p className="settings-lead">
           Context for relevance scoring and your listening queries.
         </p>
-        <div className="grid gap-[18px] wide:grid-cols-2 wide:gap-x-6">
+        <div className="settings-grid">
           <SetupField
             id="product-name"
             label="Product name"

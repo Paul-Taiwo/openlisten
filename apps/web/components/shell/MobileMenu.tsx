@@ -8,6 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { logout } from '../../app/login/logout.ts';
 import {
   ACCOUNT_PATH,
+  INSTANCE_PATH,
   PROJECT_SWITCH_FAILED,
   SWITCH_FAILED,
 } from '../../lib/constants.ts';
@@ -198,6 +199,17 @@ export function MobileMenu({
             >
               Account
             </Link>
+            {identity.operator ? (
+              <Link
+                href={INSTANCE_PATH}
+                className="drawer-row"
+                onClick={() => {
+                  setOpen(false);
+                }}
+              >
+                Instance
+              </Link>
+            ) : null}
             <form
               action={toggleTheme}
               onSubmit={() => {

@@ -7,6 +7,7 @@ import {
   writeSettings,
 } from '@openlisten/core';
 
+import { settingsRepairable } from './settingsRepairable.ts';
 import { passwordGate } from '../auth/passwordGate.ts';
 import { actionScope } from '../auth/actionScope.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
@@ -38,7 +39,10 @@ export async function saveConnectionsAction(
       ? { status: 'locked' as const }
       : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
-  if (health.status === 'ok') {
+  if (
+    health.status === 'ok' ||
+    (health.status === 'damaged' && settingsRepairable(health.problems))
+  ) {
     const refused = { password: false };
     const outcome = await writeSettings(
       db,

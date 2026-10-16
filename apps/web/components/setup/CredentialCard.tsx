@@ -14,7 +14,7 @@ export function CredentialCard({
 }: {
   source?: SourceType;
   title: string;
-  detail: string;
+  detail?: string;
   configured?: boolean;
   children: ReactNode;
   test?: ReactNode;
@@ -27,7 +27,9 @@ export function CredentialCard({
             {source === undefined ? null : <SourceMark sourceType={source} />}
             {title}
           </h2>
-          <p className="text-xs text-muted-foreground">{detail}</p>
+          {detail === undefined ? null : (
+            <p className="text-xs text-muted-foreground">{detail}</p>
+          )}
         </div>
         {configured === undefined ? null : (
           <span

@@ -83,7 +83,7 @@ function BriefForm({
         </label>
         {useDefault ? null : (
           <>
-            <div className="grid gap-[18px] wide:grid-cols-2 wide:gap-x-6">
+            <div className="settings-grid">
               <SetupField
                 id="brief-time"
                 label="Send at"

@@ -1,7 +1,9 @@
 import 'server-only';
 
 import {
+  LLM_MAX_OUTPUT_TOKENS_FLOOR,
   classifySettings,
+  operatorConfig,
   readSettings,
   schema,
   type WorkspaceContext,
@@ -9,9 +11,10 @@ import {
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
-import { CONNECTION_KEYS } from '../constants.ts';
+import { AI_PRICE_KEYS, CONNECTION_KEYS } from '../constants.ts';
 import { connectionsStatus } from './connectionsStatus.ts';
 import { isSecret } from './isSecret.ts';
+import { settingsRepairable } from './settingsRepairable.ts';
 import { routeRepairs } from '../routes/routeRepairs.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
@@ -40,17 +43,22 @@ export async function connectionsData(
       : {};
   const effective = await runtimeConfig(context);
   const values: Partial<Record<ConnectionKey, string>> = {};
-  if (effective.status === 'ok')
-    for (const name of CONNECTION_KEYS) {
-      if (isSecret(name)) continue;
-      const value = effective.config[name];
-      if (value !== undefined) values[name] = String(value);
-    }
+  for (const name of CONNECTION_KEYS) {
+    if (isSecret(name)) continue;
+    const value =
+      effective.status === 'ok' ? effective.config[name] : saved[name];
+    if (value !== undefined) values[name] = String(value);
+  }
   const health = await classifySettings(db, process.env, workspaceId);
+  const operator = await operatorConfig(db, process.env);
   return {
     projectId,
     status: connectionsStatus(state, health.status),
     problems: state === 'ready' ? health.problems : [],
+    repairable:
+      state === 'ready' &&
+      health.status === 'damaged' &&
+      settingsRepairable(health.problems),
     routeRepairs: await routeRepairs(scope),
     revision: stored.revision,
     stored: CONNECTION_KEYS.filter((name) => saved[name] !== undefined),
@@ -64,5 +72,19 @@ export async function connectionsData(
         .filter((row) => row.type === 'rss')
         .map((row) => rssSourceConfigSchema.parse(row.config).url),
     },
+    instance:
+      operator.status === 'ok'
+        ? {
+            prices: Object.fromEntries(
+              AI_PRICE_KEYS.flatMap((name) => {
+                const price = operator.config[name];
+                return price === undefined ? [] : [[name, String(price)]];
+              }),
+            ),
+            minOutputTokens: LLM_MAX_OUTPUT_TOKENS_FLOOR,
+            maxOutputTokens: operator.limits.LLM_MAX_OUTPUT_TOKENS_LIMIT,
+            jevModels: operator.limits.JEV_MODELS,
+          }
+        : null,
   };
 }

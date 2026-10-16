@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import {
+  MAX_TCP_PORT,
   WORKSPACE_PLAIN_KEYS,
   SECRET_SETTINGS_KEYS,
   PRICE_CONFIG_KEYS,
@@ -541,10 +542,20 @@ export const operatorValuesSchema = z.partialRecord(
   z.string(),
 );
 
+export const systemEmailSchema = z
+  .object({
+    host: z.string().trim().min(1),
+    port: z.number().int().min(1).max(MAX_TCP_PORT),
+    user: z.string().trim().min(1).optional(),
+    from: z.email(),
+  })
+  .strict();
+
 export const operatorSettingsSchema = z
   .object({
     values: operatorValuesSchema.default({}),
     limits: operatorLimitChoicesSchema.default({}),
+    email: systemEmailSchema.optional(),
   })
   .strict();
 

@@ -3,11 +3,18 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
-import { SETTINGS_TAB_PROBLEMS } from '../../lib/constants.ts';
+import {
+  EFFORT_PROVIDER,
+  LLM_EFFORT_OPTIONS,
+  SETTINGS_TAB_PROBLEMS,
+} from '../../lib/constants.ts';
+import { jevModelOptions } from '../../lib/connections/jevModelOptions.ts';
 import { keysSavable } from '../../lib/connections/keysSavable.ts';
 import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
 import type { ConnectionsData, SettingsTabOutcome } from '../../lib/types.ts';
 import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
+import { ConnectionSelect } from '../setup/ConnectionSelect.tsx';
+import { ConnectionText } from '../setup/ConnectionText.tsx';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';
 import { ConnectionTest } from '../setup/ConnectionTest.tsx';
 import { CredentialCard } from '../setup/CredentialCard.tsx';
@@ -64,10 +71,37 @@ function AiForm({
       <section className="pb-6">
         <h2 className="settings-heading">AI provider</h2>
         <p className="settings-lead">
-          Choose your own provider. Local Ollama has no API charge.
+          Use your own provider. Local Ollama has no API charge.
         </p>
         <div className="grid gap-[18px]">
           <LlmFields form={form} columns="wide:grid-cols-2 wide:gap-x-6" />
+        </div>
+        <div className="settings-grid mt-[18px]">
+          {form.values.LLM_PROVIDER === EFFORT_PROVIDER ? (
+            <ConnectionSelect
+              form={form}
+              name="LLM_EFFORT"
+              label="Effort"
+              options={LLM_EFFORT_OPTIONS}
+              help="How much the model thinks before it labels a batch."
+            />
+          ) : null}
+          <ConnectionText
+            form={form}
+            name="LLM_MAX_OUTPUT_TOKENS"
+            label="Max output tokens"
+            help={
+              data.instance === null
+                ? 'Per classify call.'
+                : `Per classify call. Instance limit: ${String(data.instance.minOutputTokens)} to ${String(data.instance.maxOutputTokens)}.`
+            }
+          />
+          <ConnectionText
+            form={form}
+            name="SUMMARY_MIN_RELEVANCE"
+            label="Summaries from relevance"
+            help="0 to 100. Mentions at or above this get an AI summary."
+          />
         </div>
         <div className="mt-[18px] flex items-center gap-3">
           <ConnectionTest form={form} kind="ai" />
@@ -83,13 +117,36 @@ function AiForm({
           name="TYPESAFE_API_KEY"
           label="TypeSafe key"
         />
+        <ConnectionSelect
+          form={form}
+          name="JEV_MODEL"
+          label="Jev model"
+          options={jevModelOptions(data, form.values.JEV_MODEL)}
+          help={
+            data.instance !== null &&
+            form.values.JEV_MODEL !== undefined &&
+            !data.instance.jevModels.includes(form.values.JEV_MODEL)
+              ? 'This model is no longer offered on this instance. Choose a supported one to classify with Jev again.'
+              : 'Models the instance operator offers.'
+          }
+        />
+        <ConnectionText
+          form={form}
+          name="JEV_MIN_LABEL_CONFIDENCE"
+          label="Label confidence"
+          help="0 to 1. Below this, a pack label falls back to its parent label."
+        />
       </CredentialCard>
       {form.changing || (!form.locked && ollama) ? (
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
             label="Your password"
-            help="Needed to save key and provider changes, and to test a self-hosted Ollama address."
+            help={
+              ollama
+                ? 'Needed to save key and provider changes, and to test a self-hosted Ollama address.'
+                : 'Needed to save key and provider changes.'
+            }
             type="password"
             autoComplete="current-password"
             value={form.password}
@@ -111,7 +168,7 @@ function AiForm({
           Reload
         </Button>
       ) : null}
-      {keysSavable(data.status) ? (
+      {keysSavable(data.status, data.repairable) ? (
         <SettingsSaveRow
           keys
           pending={pending}

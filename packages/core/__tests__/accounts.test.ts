@@ -554,6 +554,23 @@ describe('account lifecycle', () => {
     ).not.toBeNull();
   });
 
+  it('proves a step-up outside the transaction and refuses it once the password hash changes', async () => {
+    const user = await owner();
+    expect(await accounts.proveStepUp(user.token, 'wrong-password')).toBeNull();
+    const proof = await accounts.proveStepUp(user.token, user.password);
+    if (proof === null) throw new Error('Step-up failed');
+    expect(
+      await db.transaction((tx) => accounts.stepUpHolds(user.token, proof, tx)),
+    ).toMatchObject({ userId: proof.userId });
+    await db
+      .update(users)
+      .set({ passwordHash: 'replaced' })
+      .where(eq(users.id, proof.userId));
+    expect(
+      await db.transaction((tx) => accounts.stepUpHolds(user.token, proof, tx)),
+    ).toBeNull();
+  });
+
   it('changes a password only with the acting account password and revokes every session', async () => {
     const user = await owner();
     const other = await accounts.login({ ...user, address: 'other-address' });
