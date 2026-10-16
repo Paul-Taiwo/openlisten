@@ -121,11 +121,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Acceptance:** the M5b done criteria in docs/TENANCY.md.
 **Done (16 Oct 2026):** code complete in `34c1289`, `e393902`, `f8efad1`, `eb1e310`, `bbc8f31` and `139baf4`. This does not migrate or import any existing install's database.
 
-### [ ] M6. Per-workspace worker
+### [x] M6. Per-workspace worker
 
 **Owner:** Claude; Codex reviews.
 **Prompt:** Runtime per workspace, job ids resolved to their workspace at run time, fair scheduling, config refresh and workspace suspension.
 **Acceptance:** the M6 done criteria in docs/TENANCY.md.
+**Done (16 Oct 2026):** code complete in `18ff085` (M6a), `c5c7e59` (M6b-1), `80a724d` (M6b-2), `e2cd234` (M6b-3) and `1f07344`. Fairness is non-preemptive. Suspending a workspace stops new admitted work and requests; a request already admitted may finish and settle, and a queued batch may be released without its work being done. It does not cancel a provider call in flight. This does not close M7 or M8, enable M9, or migrate or import any existing install's database.
 
 ### [ ] M7. Workspace MCP tokens
 
