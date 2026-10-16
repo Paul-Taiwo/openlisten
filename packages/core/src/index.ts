@@ -62,6 +62,12 @@ export {
   MAX_TIMER_MS,
   MINUTES_PER_DAY,
   QUEUE_NAMES,
+  BATCH_FAMILIES,
+  EXECUTION_STATES,
+  HELD_REASONS,
+  PROJECT_JOB_KINDS,
+  PROJECT_RUN_DISPOSITIONS,
+  PROJECT_RUN_STATES,
   SUGGEST_INTERVAL_DAYS,
   REDDIT_MAX_PAGE_SIZE,
   RELEVANCE_MAX,
@@ -114,6 +120,7 @@ export { createPolicyFetch } from './network/createPolicyFetch.ts';
 export { OutboundRefusedError } from './network/outboundRefusedError.ts';
 export { smtpTlsMode } from './network/smtpTlsMode.ts';
 export { stoppableFetch } from './network/stoppableFetch.ts';
+export { policyRefusal } from './network/policyRefusal.ts';
 export { stoppedWork } from './network/stoppedWork.ts';
 export { WorkStoppedError } from './network/workStoppedError.ts';
 export { openSmtpSocket } from './network/openSmtpSocket.ts';
@@ -230,6 +237,12 @@ export type {
   BriefQuietDay,
   BriefSchedule,
   QueueName,
+  BatchFamily,
+  ExecutionState,
+  HeldReason,
+  ProjectJobKind,
+  ProjectRunDisposition,
+  ProjectRunState,
   RawMention,
   RegionPack,
   Route,

@@ -31,7 +31,7 @@ import {
 } from '@openlisten/llm';
 import { createXAdapter, xConfigFromEnv } from '@openlisten/sources';
 import { Queue } from 'bullmq';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -267,8 +267,21 @@ async function classify(
   mentionIds: string[],
   classifyDeps: ClassifyDeps,
 ) {
+  const batchId = randomUUID();
+  await db
+    .update(schema.mentions)
+    .set({ classifyBatchId: batchId })
+    .where(inArray(schema.mentions.id, mentionIds));
   await expect(
-    classifyJob(classifyDeps, randomUUID(), { projectId, mentionIds }),
+    classifyJob(
+      classifyDeps,
+      batchId,
+      { projectId, mentionIds },
+      {
+        token: randomUUID(),
+        final: true,
+      },
+    ),
   ).rejects.toThrow();
 }
 

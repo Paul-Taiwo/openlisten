@@ -3,6 +3,7 @@ import {
   projectPacks,
   refusedBeforeDispatch,
   stoppedWork,
+  policyRefusal,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@openlisten/llm';
 
 import { JEV_QUERY_KEY } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import type {
   ClassifyContext,
   GroupOutcome,
@@ -95,6 +97,7 @@ export async function classifyWithJev(
   const failed: string[] = [];
   let spent = 0;
   let firstFailure: unknown = null;
+  let attributable = false;
   settled.forEach((outcome, index) => {
     if (outcome.status === 'fulfilled') {
       labels.set(outcome.value.id, outcome.value.classification);
@@ -114,6 +117,7 @@ export async function classifyWithJev(
       !refusedBeforeDispatch(outcome.reason)
     ) {
       spent += worstFor(mention);
+      if (!policyRefusal(outcome.reason)) attributable = true;
     }
   });
   if (spent === 0) await reservation.release();
@@ -127,8 +131,9 @@ export async function classifyWithJev(
     failure:
       failed.length === 0
         ? null
-        : new Error('Jev could not classify every mention', {
+        : new ProviderOutcomeError('Jev could not classify every mention', {
             cause: firstFailure,
+            attributable,
           }),
   };
 }

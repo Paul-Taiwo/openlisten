@@ -21,6 +21,12 @@ import type {
   LOG_FORMATS,
   LOG_LEVELS,
   QUEUE_NAMES,
+  BATCH_FAMILIES,
+  EXECUTION_STATES,
+  HELD_REASONS,
+  PROJECT_JOB_KINDS,
+  PROJECT_RUN_DISPOSITIONS,
+  PROJECT_RUN_STATES,
   SENTIMENTS,
   SETTINGS_KEYS,
   ADDRESS_CLASSES,
@@ -60,6 +66,12 @@ export type CoreLabel = (typeof CORE_LABELS)[number];
 export type KeywordGroup = (typeof KEYWORD_GROUPS)[number];
 export type Sentiment = (typeof SENTIMENTS)[number];
 export type QueueName = (typeof QUEUE_NAMES)[number];
+export type BatchFamily = (typeof BATCH_FAMILIES)[number];
+export type ExecutionState = (typeof EXECUTION_STATES)[number];
+export type HeldReason = (typeof HELD_REASONS)[number];
+export type ProjectJobKind = (typeof PROJECT_JOB_KINDS)[number];
+export type ProjectRunState = (typeof PROJECT_RUN_STATES)[number];
+export type ProjectRunDisposition = (typeof PROJECT_RUN_DISPOSITIONS)[number];
 export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export type RawMention = z.infer<typeof rawMentionSchema>;

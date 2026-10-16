@@ -135,6 +135,7 @@ function deps(outputs: OutputClient): SpikeDeps {
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
     signal: new AbortController().signal,
+    onRequest: () => undefined,
   };
 }
 

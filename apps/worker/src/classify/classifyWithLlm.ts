@@ -3,6 +3,7 @@ import {
   projectPacks,
   refusedBeforeDispatch,
   stoppedWork,
+  policyRefusal,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -15,6 +16,7 @@ import {
 } from '@openlisten/llm';
 
 import { BUDGET_QUERY_KEY, CLASSIFY_ATTEMPTS } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import type {
   ClassifyContext,
   GroupOutcome,
@@ -105,6 +107,9 @@ export async function classifyWithLlm(
         failure: null,
         stopped: true,
       };
-    throw error;
+    throw new ProviderOutcomeError('LLM classification failed', {
+      cause: error,
+      attributable: !error.definitive && !policyRefusal(error),
+    });
   }
 }

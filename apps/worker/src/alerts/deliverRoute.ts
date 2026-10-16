@@ -2,9 +2,11 @@ import {
   WorkStoppedError,
   stoppableFetch,
   workspaceFetch,
+  policyRefusal,
 } from '@openlisten/core';
 
 import type { RouteDelivery, AlertRouteOutcome } from '../types.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import { deliveryFailure } from './deliveryFailure.ts';
 import { recordDelivery } from './recordDelivery.ts';
 
@@ -44,7 +46,17 @@ export async function deliverRoute(
       updatedAt: now(),
     });
     if (definitive) outcome.failed += mentionIds.length;
-    else outcome.retry ??= new Error('Alert delivery failed', { cause: error });
+    else {
+      const attributable = !policyRefusal(error);
+      if (
+        outcome.retry === null ||
+        (attributable && !outcome.retry.attributable)
+      )
+        outcome.retry = new ProviderOutcomeError('Alert delivery failed', {
+          cause: error,
+          attributable,
+        });
+    }
     deps.logger.warn(
       {
         err: error,

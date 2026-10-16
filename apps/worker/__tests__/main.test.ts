@@ -81,6 +81,8 @@ const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
         await queue.close();
       }),
     );
+    const leftover = await redis.keys(`${prefix}:*`);
+    if (leftover.length > 0) await redis.del(...leftover);
   };
   running.push(stop);
   return { child, exited, output: () => output, prefix, stop };

@@ -10,6 +10,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
 import { DELIVERY_STOPPED_LOG, STORED_ALERT_INVALID } from '../constants.ts';
 import { lockRoute } from '../locks/lockRoute.ts';
+import { countedFetch } from '../runtime/countedFetch.ts';
 import type { RouteOutcome, SpikeDeps } from '../types.ts';
 import { recordSpikeDelivery } from './recordSpikeDelivery.ts';
 import { projectWorkspace } from '../projects/projectWorkspace.ts';
@@ -84,7 +85,10 @@ export async function deliverSpikes(
         await deps.outputs.sendSpikeAlert(output, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
           fetch: stoppableFetch(
-            workspaceFetch(tx, workspaceId, 'delivery'),
+            countedFetch(
+              workspaceFetch(tx, workspaceId, 'delivery'),
+              deps.onRequest,
+            ),
             deps.signal,
           ),
           now: deps.now,

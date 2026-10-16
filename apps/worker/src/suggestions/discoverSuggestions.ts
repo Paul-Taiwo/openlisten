@@ -4,6 +4,8 @@ import {
   SUGGEST_INTERVAL_DAYS,
   capRule,
   refusedBeforeDispatch,
+  stoppedWork,
+  policyRefusal,
 } from '@openlisten/core';
 import {
   discoverKeywords,
@@ -15,6 +17,7 @@ import {
 import { and, desc, eq, gte, isNotNull, isNull, max } from 'drizzle-orm';
 
 import { MS_PER_DAY, SUGGEST_QUERY_KEY } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import { lockProjectSuggestions } from '../locks/lockProjectSuggestions.ts';
 import type { SuggestDeps, SuggestOutcome } from '../types.ts';
 import { suggestionDue } from './suggestionDue.ts';
@@ -93,10 +96,16 @@ export async function discoverSuggestions(
     }).reserve(worstCase);
     const result = await discoverKeywords(llm.provider, input).catch(
       async (error: unknown) => {
-        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-          await reservation.release();
+        const unsent =
+          error instanceof LlmRejectedError || refusedBeforeDispatch(error);
+        if (unsent) await reservation.release();
         else await reservation.settle(worstCase, SUGGEST_QUERY_KEY);
-        throw error;
+        if (stoppedWork(error)) throw error;
+        throw new ProviderOutcomeError('Keyword discovery failed', {
+          cause: error,
+          attributable:
+            !(error instanceof LlmRejectedError) && !policyRefusal(error),
+        });
       },
     );
     await reservation.settle(
@@ -104,7 +113,10 @@ export async function discoverSuggestions(
       SUGGEST_QUERY_KEY,
     );
     if (result.terms === null)
-      throw new Error('Keyword discovery returned no usable answer');
+      throw new ProviderOutcomeError(
+        'Keyword discovery returned no usable answer',
+        { cause: null, attributable: true },
+      );
     const [locked] = await tx
       .select()
       .from(projects)

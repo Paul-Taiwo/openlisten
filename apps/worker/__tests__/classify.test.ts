@@ -28,7 +28,7 @@ import {
   type LlmRequest,
 } from '@openlisten/llm';
 import { Queue } from 'bullmq';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -39,7 +39,7 @@ import {
   vi,
 } from 'vitest';
 
-import { classifyJob } from '../src/classify/classifyJob.ts';
+import { classifyJob as runClassify } from '../src/classify/classifyJob.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import type { ClassifyDeps } from '../src/types.ts';
 
@@ -167,6 +167,34 @@ async function alertedIds(projectId: string): Promise<string[]> {
     .map((job) => job.data as { projectId: string; mentionIds: string[] })
     .filter((data) => data.projectId === projectId)
     .flatMap((data) => data.mentionIds);
+}
+
+const batches = new Map<string, string>();
+
+async function classifyJob(
+  deps: ClassifyDeps,
+  label: string,
+  job: { projectId: string; mentionIds: string[] },
+  final = true,
+) {
+  const batchId = batches.get(label) ?? randomUUID();
+  batches.set(label, batchId);
+  await db
+    .update(schema.mentions)
+    .set({ classifyBatchId: batchId })
+    .where(
+      and(
+        inArray(schema.mentions.id, job.mentionIds),
+        isNull(schema.mentions.classifiedAt),
+      ),
+    );
+  const outcome = await runClassify(deps, batchId, job, {
+    token: randomUUID(),
+    final,
+  });
+  return 'status' in outcome
+    ? { classified: 0, unclassified: 0, alerted: 0, stopped: false }
+    : outcome;
 }
 
 const mention = async (id: string) => {
@@ -464,8 +492,11 @@ describe('classifyJob', () => {
         projectId: project.id,
         mentionIds: [original],
       }),
-    ).rejects.toThrow('socket hang up');
-    expect((await mention(original))?.classifiedAt).toBeNull();
+    ).rejects.toMatchObject({ attributable: true });
+    expect(await mention(original)).toMatchObject({
+      classifiedAt: null,
+      classifyFailures: 1,
+    });
     expect(
       (
         await getSpend(

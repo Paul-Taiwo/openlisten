@@ -62,6 +62,29 @@ export const CORE_LABELS = [
 
 export const SENTIMENTS = ['positive', 'neutral', 'negative', 'angry'] as const;
 
+export const BATCH_FAMILIES = ['classify', 'alerts'] as const;
+export const EXECUTION_STATES = ['running', 'finished', 'uncertain'] as const;
+export const HELD_REASONS = ['quarantined', 'uncertain'] as const;
+export const PROJECT_JOB_KINDS = [
+  'build',
+  'deliver',
+  'spike',
+  'suggest',
+] as const;
+export const PROJECT_RUN_STATES = [
+  'reserved',
+  'running',
+  'retrying',
+  'succeeded',
+  'noop',
+  'stopped',
+  'stale',
+  'failed_provider',
+  'failed_other',
+  'uncertain',
+  'cancelled',
+] as const;
+export const PROJECT_RUN_DISPOSITIONS = ['released', 'quarantined'] as const;
 export const QUEUE_NAMES = [
   'poll-source',
   'classify',

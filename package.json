@@ -16,6 +16,7 @@
     "db:seed": "tsx packages/core/src/scripts/dbSeed.ts",
     "routes:add": "pnpm --filter @openlisten/worker routes:add",
     "project:founders": "pnpm --filter @openlisten/worker project:founders",
+    "worker:redrive": "pnpm --filter @openlisten/worker worker:redrive",
     "mcp:stdio": "pnpm --silent --filter @openlisten/mcp stdio",
     "mcp:http": "pnpm --filter @openlisten/mcp http",
     "packs:validate": "tsx packages/core/src/scripts/packsValidate.ts",

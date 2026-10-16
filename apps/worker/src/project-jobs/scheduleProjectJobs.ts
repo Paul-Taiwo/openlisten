@@ -15,6 +15,8 @@ import { outstandingKey } from './outstandingKey.ts';
 import { projectsAfter } from './projectsAfter.ts';
 import { reconcileOutstanding } from './reconcileOutstanding.ts';
 import { reserveOccurrence } from './reserveOccurrence.ts';
+import { reserveRun } from './reserveRun.ts';
+import { cancelRun } from './cancelRun.ts';
 
 export async function scheduleProjectJobs(
   control: ProjectControl,
@@ -35,7 +37,15 @@ export async function scheduleProjectJobs(
     const runtime = byWorkspace.get(workspaceId);
     if (runtime === undefined) continue;
     const key = outstandingKey(prefix, family.name, workspaceId);
-    await reconcileOutstanding(redis, key, family.queue);
+    await reconcileOutstanding(
+      db,
+      redis,
+      key,
+      family.queue,
+      family.name,
+      workspaceId,
+      now,
+    );
     const cursorKey = `${prefix}:tick-cursor:${family.name}:${workspaceId}`;
     const candidates = await projectsAfter(
       db,
@@ -49,7 +59,15 @@ export async function scheduleProjectJobs(
     for (const project of candidates) {
       let queuedHere = false;
       for (const request of await family.plan(project, runtime, now)) {
+        if ((await redis.hexists(key, request.identity)) === 1) continue;
         const occurrenceId = `${request.identity}:${randomUUID()}`;
+        const scope = {
+          family: family.name,
+          workspaceId,
+          projectId: project.id,
+          kind: request.kind,
+        };
+        if (!(await reserveRun(db, scope, occurrenceId, now))) continue;
         const reserved = await reserveOccurrence(
           redis,
           key,
@@ -57,6 +75,8 @@ export async function scheduleProjectJobs(
           occurrenceId,
           OUTSTANDING_PER_WORKSPACE,
         );
+        if (reserved !== 'reserved')
+          await cancelRun(db, scope, occurrenceId, now);
         if (reserved === 'full') {
           full = true;
           break;

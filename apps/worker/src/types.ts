@@ -15,6 +15,10 @@ import type {
   EnvSource,
   OperatorLimits,
   OutboundFetch,
+  BatchFamily,
+  ExecutionState,
+  HeldReason,
+  ProjectJobKind,
   QueueName,
   WorkspaceStatus,
   schema,
@@ -44,9 +48,12 @@ import type {
 import type { FetchResult } from '@openlisten/sources';
 import type { Job, Queue, Worker } from 'bullmq';
 import type { SQL } from 'drizzle-orm';
+import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Redis } from 'ioredis';
 import type { z } from 'zod';
 
+import type { PROJECT_JOB_FAMILIES, REDRIVE_FAMILIES } from './constants.ts';
+import type { ProviderOutcomeError } from './execution/providerOutcomeError.ts';
 import type { reservationSchema } from './schemas.ts';
 
 export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -78,22 +85,77 @@ export interface UnsentRow extends PendingRow {
   batchId: string | null;
 }
 
-export type MentionUpdate = Partial<typeof schema.mentions.$inferInsert>;
+export type MentionUpdate = PgUpdateSetSource<typeof schema.mentions>;
 
 export interface DispatchFamily {
-  name: 'classify' | 'alerts';
+  name: BatchFamily;
   batchId:
     | typeof schema.mentions.classifyBatchId
     | typeof schema.mentions.alertsBatchId;
   queuedAt:
     | typeof schema.mentions.classifyQueuedAt
     | typeof schema.mentions.alertsQueuedAt;
+  heldAt:
+    typeof schema.mentions.classifyHeldAt | typeof schema.mentions.alertsHeldAt;
+  failures:
+    | typeof schema.mentions.classifyFailures
+    | typeof schema.mentions.alertsFailures;
+  failedBatch:
+    | typeof schema.mentions.classifyFailedBatch
+    | typeof schema.mentions.alertsFailedBatch;
   pending: SQL;
   terminal: SQL;
   batchSize(config: Config): number;
   queueLimit(config: Config): number;
   assign(batchId: string): MentionUpdate;
   queued(at: Date): MentionUpdate;
+  release(): MentionUpdate;
+  hold(reason: HeldReason, at: Date): MentionUpdate;
+  failed(batchId: string): MentionUpdate;
+}
+
+export interface BatchClaim {
+  family: BatchFamily;
+  batchId: string;
+  token: string;
+}
+
+export interface ClaimRequest {
+  family: DispatchFamily;
+  batchId: string;
+  projectId: string;
+  mentionIds: string[];
+  workspaceId: string;
+  token: string;
+  now: Date;
+}
+
+export type BatchClaimOutcome =
+  | { status: 'stale' | 'blocked' }
+  | { status: 'claimed'; claim: BatchClaim; owned: string[] };
+
+export type ExecutionEnd = 'finished' | 'uncertain';
+
+export interface ClaimSnapshot {
+  state: ExecutionState;
+  generation: number;
+  token: string;
+}
+
+export interface RecoveryDeps {
+  db: Db;
+  redis: Redis;
+  prefix: string;
+  queue: Queue;
+  family: DispatchFamily;
+  workspaceId: string;
+  now: Date;
+  logger: Logger;
+}
+
+export interface JobAttempt {
+  token: string;
+  final: boolean;
 }
 
 export interface PollDeps {
@@ -146,6 +208,7 @@ export interface PendingMention {
 export interface ClassifyContext {
   deps: ClassifyDeps;
   jobId: string;
+  claim: BatchClaim;
   project: { id: string; name: string; description: string; packs: string[] };
   budget: BudgetGuard;
   hashOf: Map<string, string>;
@@ -156,7 +219,7 @@ export interface GroupOutcome {
   exhausted: boolean;
   failed: string[];
   labels: Map<string, Classification>;
-  failure: Error | null;
+  failure: ProviderOutcomeError | null;
   stopped: boolean;
 }
 
@@ -222,6 +285,7 @@ export interface RouteOutcome extends AlertsOutcome {
 }
 
 export interface AlertRouteOutcome extends RouteOutcome {
+  retry: ProviderOutcomeError | null;
   stopped: boolean;
 }
 
@@ -253,6 +317,7 @@ export interface SpikeDeps {
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
+  onRequest: () => void;
 }
 
 export interface SpikeMeasure extends Pick<
@@ -318,6 +383,7 @@ export interface BriefDeps {
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
+  onRequest: () => void;
 }
 
 export interface BriefPeriod {
@@ -443,11 +509,56 @@ export type KnobsOutcome =
 
 export type Reservation = z.infer<typeof reservationSchema>;
 
-export type OccurrenceKind = 'build' | 'deliver' | 'spike' | 'suggest';
+export type ProjectJobFamilyName = (typeof PROJECT_JOB_FAMILIES)[number];
 
-export type ProjectJobFamilyName = 'briefs' | 'spikes' | 'suggestions';
+export interface HeldOccurrence {
+  identity: string;
+  value: string;
+  occurrenceId: string;
+  reservedAt: number;
+  live: boolean;
+  updatedAt: Date | null;
+}
+
+export type RedriveFamily = (typeof REDRIVE_FAMILIES)[number];
+
+export interface RedriveRequest {
+  workspaceId: string;
+  family: RedriveFamily;
+  projectId: string | null;
+  acceptUncertain: boolean;
+}
+
+export type RedriveOutcome =
+  { status: 'mismatch' } | { status: 'done'; rows: number; identities: number };
+
+export interface PruneDeps {
+  db: Db;
+  redis: Redis;
+  prefix: string;
+  queues: Record<ProjectJobFamilyName, Queue>;
+  logger: Logger;
+}
+
+export interface RunScope {
+  family: ProjectJobFamilyName;
+  workspaceId: string;
+  projectId: string;
+  kind: ProjectJobKind;
+}
+
+export type RunOutcome =
+  | 'succeeded'
+  | 'noop'
+  | 'uncertain'
+  | 'stopped'
+  | 'stale'
+  | 'retrying'
+  | 'failed_provider'
+  | 'failed_other';
 
 export interface ProjectJobRequest {
+  kind: ProjectJobKind;
   identity: string;
   name: string;
   data: Record<string, unknown>;
@@ -463,10 +574,20 @@ export interface ProjectJobFamily {
   ): Promise<ProjectJobRequest[]>;
 }
 
+export interface ProjectExecution {
+  signal: AbortSignal;
+  requested: () => void;
+}
+
+export interface ProjectWork<T> {
+  executed: boolean;
+  result: T;
+}
+
 export interface ProjectJobSpec {
   family: ProjectJobFamilyName;
   queue: QueueName;
-  identity: string;
+  kind: ProjectJobKind;
   projectId: string;
 }
 
@@ -476,6 +597,7 @@ export interface ProjectJobDeps {
   prefix: string;
   registry: RuntimeRegistry;
   now: () => Date;
+  logger: Logger;
   lease(
     queue: QueueName,
     runtime: Runtime,

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   createDb,
   createLogger,
@@ -21,7 +23,7 @@ import {
   sendDigest,
   sendSpikeAlert,
 } from '@openlisten/outputs';
-import { Worker, type Job } from 'bullmq';
+import { Worker, type Job, type Queue } from 'bullmq';
 import { z } from 'zod';
 
 import { alertsJob } from './alerts/alertsJob.ts';
@@ -48,6 +50,8 @@ import {
   WORKSPACE_CONTENDED_LOG,
 } from './constants.ts';
 import { runWithLease } from './fairness/runWithLease.ts';
+import { deferBlocked } from './runtime/deferBlocked.ts';
+import { finalAttempt } from './runtime/finalAttempt.ts';
 import { jobJev } from './runtime/jobJev.ts';
 import { jobLlm } from './runtime/jobLlm.ts';
 import { awaitFleetLimits } from './knobs/awaitFleetLimits.ts';
@@ -57,6 +61,8 @@ import { runProjectJob } from './project-jobs/runProjectJob.ts';
 import { scheduleProjectJobs } from './project-jobs/scheduleProjectJobs.ts';
 import type {
   BriefPeriod,
+  ProjectExecution,
+  DispatchFamily,
   KnobsDeps,
   LeaseRun,
   PackHolder,
@@ -74,7 +80,12 @@ import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
 import { releaseAlertsBatch } from './dispatch/releaseAlertsBatch.ts';
+import { alertsFamily } from './dispatch/alertsFamily.ts';
+import { classifyFamily } from './dispatch/classifyFamily.ts';
 import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
+import { recoverBatches } from './recovery/recoverBatches.ts';
+import { pruneHistory } from './retention/pruneHistory.ts';
+import { pruneOutstanding } from './retention/pruneOutstanding.ts';
 import { releaseClassifyBatch } from './dispatch/releaseClassifyBatch.ts';
 import { createRuntimeRegistry } from './runtime/createRuntimeRegistry.ts';
 import { settleAdmission } from './runtime/settleAdmission.ts';
@@ -87,6 +98,7 @@ import {
 } from './schemas.ts';
 import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
+import { singleFlight } from './sync/singleFlight.ts';
 
 const bootstrap = (() => {
   try {
@@ -204,6 +216,7 @@ const projectJobs: ProjectJobDeps = {
   prefix: bootstrap.QUEUE_PREFIX,
   registry,
   now,
+  logger,
   lease: (queue, runtime, job, token) =>
     leaseRun(queue, runtime, FIXED_QUEUE_CONCURRENCY, job, token),
 };
@@ -213,8 +226,9 @@ const briefWork = async (
   runtime: Runtime,
   project: Project,
   period: BriefPeriod | null,
-  signal: AbortSignal,
+  execution: ProjectExecution,
 ) => {
+  const { signal } = execution;
   const outcome = await runBriefProject(
     {
       db,
@@ -222,10 +236,11 @@ const briefWork = async (
       outputs,
       logger: briefsLogger,
       now,
-      llm: jobLlm(runtime, signal),
+      llm: jobLlm(runtime, signal, execution.requested),
       config: runtime.config,
       limits: runtime.limits,
       signal,
+      onRequest: execution.requested,
     },
     project,
     period,
@@ -235,7 +250,17 @@ const briefWork = async (
       { err: outcome.retry, projectId: project.id },
       BRIEF_DELIVERY_RETRY_LOG,
     );
-  return { built: outcome.built, sent: outcome.sent, failed: outcome.failed };
+  return {
+    executed:
+      period === null
+        ? outcome.sent > 0 && outcome.retry === null
+        : outcome.built > 0,
+    result: {
+      built: outcome.built,
+      sent: outcome.sent,
+      failed: outcome.failed,
+    },
+  };
 };
 const briefFamily: ProjectJobFamily = {
   name: 'briefs',
@@ -249,6 +274,7 @@ const spikeFamily: ProjectJobFamily = {
   plan: (project, runtime, at) =>
     Promise.resolve([
       {
+        kind: 'spike',
         identity: occurrenceIdentity('spike', project.id),
         name: SPIKE_PROJECT_JOB,
         data: { observedAt: at.toISOString() },
@@ -262,7 +288,7 @@ const suggestionFamily: ProjectJobFamily = {
     Promise.resolve(planSuggestionJobs(project, at)),
 };
 
-async function syncTick() {
+async function controlPass() {
   contended.clear();
   const operator = await operatorConfig(db, process.env);
   if (operator.status !== 'ok') {
@@ -290,6 +316,34 @@ async function syncTick() {
       DISPATCH_WORKSPACES_PER_TICK,
     ),
   );
+  const recoverable: [DispatchFamily, Queue][] = [
+    [classifyFamily, queues.classify],
+    [alertsFamily, queues.alerts],
+  ];
+  for (const workspaceId of served)
+    for (const [family, queue] of recoverable)
+      await recoverBatches({
+        db,
+        redis,
+        prefix: bootstrap.QUEUE_PREFIX,
+        queue,
+        family,
+        workspaceId,
+        now: now(),
+        logger,
+      });
+  await pruneOutstanding({
+    db,
+    redis,
+    prefix: bootstrap.QUEUE_PREFIX,
+    queues: {
+      briefs: queues.briefs,
+      spikes: queues.spikes,
+      suggestions: queues.suggestions,
+    },
+    logger,
+  });
+  await pruneHistory(db, now());
   const [scheduled] = await Promise.all([
     syncSchedules(db, pollQueue, registry, now(), logger),
     dispatchClassify(
@@ -310,6 +364,7 @@ async function syncTick() {
   ]);
   return { status: 'synced', scheduled, workspaces: workspaces.length };
 }
+const syncTick = singleFlight(controlPass);
 
 const pollWorker = new Worker(
   pollQueue.name,
@@ -388,7 +443,7 @@ const classifyWorker = new Worker(
       job,
       token,
     );
-    return runWithLease(run, (signal) =>
+    const outcome = await runWithLease(run, (signal) =>
       classifyJob(
         {
           workspaceId: runtime.workspaceId,
@@ -406,8 +461,12 @@ const classifyWorker = new Worker(
         },
         batchId,
         batch,
+        { token: randomUUID(), final: finalAttempt(job) },
       ),
     );
+    if ('status' in outcome && outcome.status === 'blocked')
+      return deferBlocked(job, token, now());
+    return outcome;
   },
   {
     ...queueConnection,
@@ -445,7 +504,7 @@ const alertsWorker = new Worker(
       job,
       token,
     );
-    return runWithLease(run, (signal) =>
+    const outcome = await runWithLease(run, (signal) =>
       alertsJob(
         {
           db,
@@ -457,8 +516,12 @@ const alertsWorker = new Worker(
         },
         batchId,
         batch,
+        { token: randomUUID(), final: finalAttempt(job) },
       ),
     );
+    if ('status' in outcome && outcome.status === 'blocked')
+      return deferBlocked(job, token, now());
+    return outcome;
   },
   { ...queueConnection, autorun: false },
 );
@@ -488,10 +551,10 @@ const spikesWorker = new Worker(
       {
         family: 'spikes',
         queue: 'spikes',
-        identity: occurrenceIdentity('spike', projectId),
+        kind: 'spike',
         projectId,
       },
-      async (runtime, project, signal) => {
+      async (runtime, project, execution) => {
         const outcome = await runSpikeProject(
           {
             db,
@@ -501,7 +564,8 @@ const spikesWorker = new Worker(
             packs: runtime.packs,
             config: runtime.config,
             limits: runtime.limits,
-            signal,
+            signal: execution.signal,
+            onRequest: execution.requested,
           },
           project,
           observedAt,
@@ -512,9 +576,12 @@ const spikesWorker = new Worker(
             SPIKE_DELIVERY_RETRY_LOG,
           );
         return {
-          detected: outcome.detected,
-          sent: outcome.sent,
-          failed: outcome.failed,
+          executed: true,
+          result: {
+            detected: outcome.detected,
+            sent: outcome.sent,
+            failed: outcome.failed,
+          },
         };
       },
     );
@@ -542,11 +609,11 @@ const briefsWorker = new Worker(
         {
           family: 'briefs',
           queue: 'briefs',
-          identity: occurrenceIdentity('build', projectId),
+          kind: 'build',
           projectId,
         },
-        (runtime, project, signal) =>
-          briefWork(runtime, project, period, signal),
+        (runtime, project, execution) =>
+          briefWork(runtime, project, period, execution),
       );
     }
     const { projectId } = projectJobSchema.parse(job.data);
@@ -557,10 +624,11 @@ const briefsWorker = new Worker(
       {
         family: 'briefs',
         queue: 'briefs',
-        identity: occurrenceIdentity('deliver', projectId),
+        kind: 'deliver',
         projectId,
       },
-      (runtime, project, signal) => briefWork(runtime, project, null, signal),
+      (runtime, project, execution) =>
+        briefWork(runtime, project, null, execution),
     );
   },
   { ...queueConnection, autorun: false },
@@ -589,22 +657,27 @@ const suggestionsWorker = new Worker(
       {
         family: 'suggestions',
         queue: 'suggestions',
-        identity: occurrenceIdentity('suggest', projectId),
+        kind: 'suggest',
         projectId,
       },
-      (runtime, project, signal) =>
-        discoverSuggestions(
+      async (runtime, project, execution) => {
+        const outcome = await discoverSuggestions(
           {
             db,
             redis,
-            llm: jobLlm(runtime, signal),
+            llm: jobLlm(runtime, execution.signal, execution.requested),
             config: runtime.config,
             limits: runtime.limits,
             logger: logger.child({ module: 'suggestions' }),
             now,
           },
           projectId,
-        ),
+        );
+        return {
+          executed: outcome === 'suggested' || outcome === 'nothing-new',
+          result: outcome,
+        };
+      },
     );
   },
   { ...queueConnection, autorun: false },

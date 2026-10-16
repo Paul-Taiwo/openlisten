@@ -29,7 +29,7 @@ import {
   type OutputConfig,
   type OutputOptions,
 } from '@openlisten/outputs';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -40,7 +40,7 @@ import {
   vi,
 } from 'vitest';
 
-import { alertsJob } from '../src/alerts/alertsJob.ts';
+import { alertsJob as runAlerts } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
 
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
@@ -134,6 +134,7 @@ async function setup() {
       duplicateOf?: string;
       alertsBatchId?: string;
       alertsQueuedAt?: Date;
+      classifiedAt?: Date;
     },
   ) => {
     const [row] = await db
@@ -150,7 +151,7 @@ async function setup() {
         parentLabel: 'complaint',
         sentiment: 'negative',
         relevance: 75,
-        classifiedAt: new Date(),
+        classifiedAt: new Date(Date.now() + CLASSIFIED_AFTER_ROUTES_MS),
         ...values,
       })
       .returning({ id: schema.mentions.id });
@@ -167,6 +168,30 @@ async function setup() {
 }
 
 const BATCH_ID = '00000000-0000-4000-8000-0000000000b1';
+const CLASSIFIED_AFTER_ROUTES_MS = 3_600_000;
+
+async function alertsJob(
+  alertDeps: AlertsDeps,
+  batchId: string,
+  job: { projectId: string; mentionIds: string[] },
+  final = true,
+) {
+  await db
+    .update(schema.mentions)
+    .set({ alertsBatchId: batchId })
+    .where(
+      and(
+        inArray(schema.mentions.id, job.mentionIds),
+        isNull(schema.mentions.alertsBatchId),
+        isNull(schema.mentions.alertsSettledAt),
+      ),
+    );
+  const outcome = await runAlerts(alertDeps, batchId, job, {
+    token: randomUUID(),
+    final,
+  });
+  return 'status' in outcome ? { sent: 0, failed: 0, stopped: false } : outcome;
+}
 
 function deps(outputs: OutputClient, overrides: Partial<AlertsDeps> = {}) {
   return {
@@ -194,6 +219,14 @@ async function batchOf(mentionId: string) {
     .from(schema.mentions)
     .where(eq(schema.mentions.id, mentionId));
   return row?.batch ?? null;
+}
+
+async function failuresOf(mentionId: string) {
+  const [row] = await db
+    .select({ failures: schema.mentions.alertsFailures })
+    .from(schema.mentions)
+    .where(eq(schema.mentions.id, mentionId));
+  return row?.failures;
 }
 
 async function deliveriesFor(routeId: string) {
@@ -320,18 +353,23 @@ describe('alertsJob', () => {
       kind === 'linear' ? new Error('socket hang up') : undefined,
     );
     const job = { projectId: project.id, mentionIds: [mention] };
-    await expect(alertsJob(deps(flaky.outputs), BATCH_ID, job)).rejects.toThrow(
-      'Alert delivery failed',
-    );
-    expect(await deliveriesFor(linearRoute)).toMatchObject([
-      { status: 'retrying', attempts: 1 },
-    ]);
+    for (const attempt of [1, 2]) {
+      await expect(
+        alertsJob(deps(flaky.outputs), BATCH_ID, job),
+      ).rejects.toThrow('Alert delivery failed');
+      expect(await deliveriesFor(linearRoute)).toMatchObject([
+        { status: 'retrying', attempts: attempt },
+      ]);
+      expect(await failuresOf(mention)).toBe(1);
+    }
+    expect(flaky.sent).toEqual([{ kind: 'slack', mentionIds: [mention] }]);
     const healthy = fakeOutputs();
     await alertsJob(deps(healthy.outputs), BATCH_ID, job);
     expect(healthy.sent).toEqual([{ kind: 'linear', mentionIds: [mention] }]);
     expect(await deliveriesFor(linearRoute)).toMatchObject([
-      { status: 'sent', attempts: 2, lastError: null },
+      { status: 'sent', attempts: 3, lastError: null },
     ]);
+    expect(await settledAt(mention)).not.toBeNull();
   });
 
   it('skips routes without an encryption key and routes it cannot read', async () => {
@@ -420,7 +458,27 @@ describe('alertsJob', () => {
     expect(await batchOf(unreadable)).toBeNull();
   });
 
-  it('sends once when two jobs deliver the same route and mention at once', async () => {
+  it('skips a route created after the post was classified, but keeps a legacy route with no creation time', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({
+      classifiedAt: new Date(Date.now() - 60_000),
+    });
+    const newer = await addRoute({}, slack);
+    const legacy = await addRoute({}, slack);
+    await db
+      .update(schema.routes)
+      .set({ createdAt: null })
+      .where(eq(schema.routes.id, legacy));
+    const { outputs } = fakeOutputs();
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    expect(await deliveriesFor(newer)).toEqual([]);
+    expect(await deliveriesFor(legacy)).toMatchObject([{ status: 'sent' }]);
+  });
+
+  it('blocks a second attempt of the same batch while the first has a request in flight', async () => {
     const { project, insert, addRoute } = await setup();
     const mention = await insert({});
     const routeId = await addRoute({}, slack);
@@ -445,15 +503,15 @@ describe('alertsJob', () => {
     const job = { projectId: project.id, mentionIds: [mention] };
     const first = alertsJob(deps(gated), BATCH_ID, job);
     await entered;
-    const second = alertsJob(deps(gated), BATCH_ID, job);
-    await vi.waitFor(async () => {
-      const [blocked] = await db.execute<{ count: string }>(
-        sql`select count(*)::text as count from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
-      );
-      expect(Number(blocked?.count)).toBeGreaterThanOrEqual(1);
-    });
+    expect(
+      await runAlerts(deps(gated), BATCH_ID, job, {
+        token: randomUUID(),
+        final: true,
+      }),
+    ).toEqual({ status: 'blocked' });
+    expect(sends).toBe(1);
     release();
-    await Promise.all([first, second]);
+    await first;
     expect(sends).toBe(1);
     expect(await deliveriesFor(routeId)).toMatchObject([
       { status: 'sent', attempts: 1 },
@@ -574,19 +632,23 @@ describe('alertsJob', () => {
           secret: 'invented-secret-'.repeat(3),
         },
       );
-      await expect(
-        alertsJob(
-          deps({
-            sendDigest,
-            createLinearIssue,
-            sendSpikeAlert,
-            sendBrief,
-            sendBriefEmail,
-          }),
-          BATCH_ID,
-          { projectId: project.id, mentionIds: [mention] },
-        ),
-      ).rejects.toThrow('Alert delivery failed');
+      const refused = () =>
+        expect(
+          alertsJob(
+            deps({
+              sendDigest,
+              createLinearIssue,
+              sendSpikeAlert,
+              sendBrief,
+              sendBriefEmail,
+            }),
+            BATCH_ID,
+            { projectId: project.id, mentionIds: [mention] },
+          ),
+        ).rejects.toThrow('Alert delivery failed');
+      await refused();
+      await refused();
+      expect(await failuresOf(mention)).toBe(0);
       expect(await deliveriesFor(routeId)).toMatchObject([
         {
           status: 'retrying',

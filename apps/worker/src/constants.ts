@@ -1,4 +1,8 @@
-import { X_HANDLE_CHARACTERS, X_HANDLE_PATTERN } from '@openlisten/core';
+import {
+  BATCH_FAMILIES,
+  X_HANDLE_CHARACTERS,
+  X_HANDLE_PATTERN,
+} from '@openlisten/core';
 
 export const SYNC_SCHEDULER_ID = 'sync-schedules';
 export const MS_PER_SECOND = 1000;
@@ -7,6 +11,45 @@ export const SOURCE_SCHEDULER_PREFIX = 'source:';
 export const DISPATCH_BATCHES = 50;
 export const DISPATCH_WORKSPACES_PER_TICK = 20;
 export const OCCURRENCE_SEPARATOR = '|';
+export const RUNNING_JOB_STATES = [
+  'waiting',
+  'delayed',
+  'active',
+  'prioritized',
+  'waiting-children',
+];
+export const BATCH_COMPLETED_RETENTION = { age: 86_400, count: 1000 };
+export const BATCH_FAILED_RETENTION = { age: 604_800 };
+export const PROJECT_RETRY_AFTER_MS = 3_600_000;
+export const MAX_PROJECT_FAILURES = 3;
+export const PRUNE_SCAN_KEYS = 100;
+export const PROJECT_JOB_FAMILIES = [
+  'briefs',
+  'spikes',
+  'suggestions',
+] as const;
+export const PRUNE_HISTORY_ROWS = 500;
+export const HISTORY_RETENTION_MS = 2_592_000_000;
+export const OUTSTANDING_PRUNED_LOG =
+  'Removed job slots for a deleted workspace';
+export const REDRIVE_FAMILIES = [
+  ...BATCH_FAMILIES,
+  ...PROJECT_JOB_FAMILIES,
+] as const;
+export const REDRIVE_USAGE_LOG = `Pass --workspace <uuid> --family ${REDRIVE_FAMILIES.join('|')} [--project <uuid>] [--accept-uncertain]`;
+export const PROJECT_FAMILY_KINDS = {
+  briefs: ['build', 'deliver'],
+  spikes: ['spike'],
+  suggestions: ['suggest'],
+} as const;
+export const REDRIVE_DONE_LOG = 'Re-drove held work';
+export const REDRIVE_MISMATCH_LOG =
+  'That project is not in that workspace; nothing was changed';
+export const RECOVERY_BATCHES_PER_WORKSPACE = 10;
+export const RECOVERY_SCAN_AFTER_MS = 900_000;
+export const RECOVERY_STATE_BUDGET_MS = 2000;
+export const MAX_BATCH_FAILURES = 3;
+export const RECOVERY_CLAIMED_LOG = 'Recovered a stranded batch';
 export const TICK_WORKSPACES = 10;
 export const TICK_PROJECTS_PER_WORKSPACE = 5;
 export const TICK_SCAN_PROJECTS = 200;
@@ -101,6 +144,10 @@ export const ENV_KEYS_IGNORED =
 export const REGISTRY_MAX_WORKSPACES = 256;
 export const DELIVERY_STOPPED_LOG =
   'Delivery stopped when the workspace lease was lost; it stays unsent for the next run';
+export const UNCERTAIN_EXECUTION_LOG =
+  'Work stopped in an unknown state; its mentions are held until an operator re-drives them';
+export const BOOKKEEPING_FAILED_LOG =
+  'Could not record how a job ended; recovery will treat it as uncertain';
 export const ALERTS_STOPPED_LOG =
   'Alerts stopped when the workspace lease was lost; undelivered mentions were released';
 export const CLASSIFY_STOPPED_LOG =

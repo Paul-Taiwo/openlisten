@@ -42,6 +42,7 @@ export async function planBriefJobs(
   const requests: ProjectJobRequest[] = [];
   if (!recent.some((row) => row.date === period.date))
     requests.push({
+      kind: 'build',
       identity: occurrenceIdentity('build', project.id),
       name: BRIEF_BUILD_JOB,
       data: {
@@ -58,6 +59,7 @@ export async function planBriefJobs(
   });
   if (undelivered)
     requests.push({
+      kind: 'deliver',
       identity: occurrenceIdentity('deliver', project.id),
       name: BRIEF_DELIVER_JOB,
       data: {},

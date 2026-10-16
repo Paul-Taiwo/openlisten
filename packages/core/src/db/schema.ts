@@ -20,27 +20,39 @@ import {
 
 import {
   ACCOUNT_TOKEN_PURPOSES,
+  BATCH_FAMILIES,
   CLAIM_TOKEN_PURPOSES,
   DEFAULT_OUTBOUND_PORTS,
+  EXECUTION_STATES,
+  HELD_REASONS,
   MAX_TCP_PORT,
   MCP_SCOPES,
   OUTBOUND_SCHEMES,
   OUTBOUND_SCOPE_KINDS,
   PASSWORD_RESET_PURPOSE,
+  PROJECT_JOB_KINDS,
+  PROJECT_RUN_DISPOSITIONS,
+  PROJECT_RUN_STATES,
   SMTP_TLS_MODES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
 } from '../constants.ts';
 import type {
   AccountTokenPurpose,
+  BatchFamily,
   BriefQuietDay,
   OutboundScheme,
   CoreLabel,
   DeliveryStatus,
+  ExecutionState,
+  HeldReason,
   KeywordGroup,
   RouteMatch,
   McpScope,
   OutboundScopeKind,
+  ProjectJobKind,
+  ProjectRunDisposition,
+  ProjectRunState,
   Sentiment,
   SmtpTlsMode,
   WorkspaceRole,
@@ -385,8 +397,26 @@ export const mentions = pgTable(
     alertsQueuedAt: timestamp({ withTimezone: true }),
     alertsSettledAt: timestamp({ withTimezone: true }),
     briefedAt: timestamp({ withTimezone: true }),
+    classifyFailures: integer().notNull().default(0),
+    classifyFailedBatch: uuid(),
+    classifyHeldAt: timestamp({ withTimezone: true }),
+    classifyHeldReason: text().$type<HeldReason>(),
+    alertsFailures: integer().notNull().default(0),
+    alertsFailedBatch: uuid(),
+    alertsHeldAt: timestamp({ withTimezone: true }),
+    alertsHeldReason: text().$type<HeldReason>(),
   },
   (t) => [
+    check('mentions_classify_failures', sql`${t.classifyFailures} >= 0`),
+    check('mentions_alerts_failures', sql`${t.alertsFailures} >= 0`),
+    check(
+      'mentions_classify_held',
+      sql`(${t.classifyHeldAt} is null) = (${t.classifyHeldReason} is null) and (${t.classifyHeldReason} is null or ${oneOf(t.classifyHeldReason, HELD_REASONS)})`,
+    ),
+    check(
+      'mentions_alerts_held',
+      sql`(${t.alertsHeldAt} is null) = (${t.alertsHeldReason} is null) and (${t.alertsHeldReason} is null or ${oneOf(t.alertsHeldReason, HELD_REASONS)})`,
+    ),
     unique('mentions_project_source_external_unique').on(
       t.projectId,
       t.sourceType,
@@ -411,7 +441,90 @@ export const routes = pgTable('routes', {
   outputType: text().notNull(),
   outputConfig: text().notNull(),
   briefs: boolean().notNull().default(true),
+  createdAt: timestamp({ withTimezone: true }).defaultNow(),
 });
+
+export const batchExecutions = pgTable(
+  'batch_executions',
+  {
+    family: text().$type<BatchFamily>().notNull(),
+    batchId: uuid().notNull(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    generation: integer().notNull(),
+    token: uuid().notNull(),
+    state: text().$type<ExecutionState>().notNull(),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.family, t.batchId] }),
+    check('batch_executions_family', oneOf(t.family, BATCH_FAMILIES)),
+    check('batch_executions_state', oneOf(t.state, EXECUTION_STATES)),
+    check('batch_executions_generation', sql`${t.generation} >= 1`),
+    index('batch_executions_state_updated').on(t.state, t.updatedAt),
+  ],
+);
+
+export const projectJobHeads = pgTable(
+  'project_job_heads',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text().$type<ProjectJobKind>().notNull(),
+    nextGeneration: integer().notNull().default(1),
+    failures: integer().notNull().default(0),
+    lastFailedGeneration: integer().notNull().default(0),
+    blockedAt: timestamp({ withTimezone: true }),
+    blockedReason: text().$type<HeldReason>(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.projectId, t.kind] }),
+    check('project_job_heads_kind', oneOf(t.kind, PROJECT_JOB_KINDS)),
+    check('project_job_heads_failures', sql`${t.failures} >= 0`),
+    check(
+      'project_job_heads_generations',
+      sql`${t.nextGeneration} >= 1 and ${t.lastFailedGeneration} >= 0`,
+    ),
+    check(
+      'project_job_heads_blocked',
+      sql`(${t.blockedAt} is null) = (${t.blockedReason} is null) and (${t.blockedReason} is null or ${oneOf(t.blockedReason, HELD_REASONS)})`,
+    ),
+  ],
+);
+
+export const projectJobRuns = pgTable(
+  'project_job_runs',
+  {
+    occurrenceId: text().primaryKey(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    kind: text().$type<ProjectJobKind>().notNull(),
+    generation: integer().notNull(),
+    token: uuid(),
+    state: text().$type<ProjectRunState>().notNull(),
+    disposition: text().$type<ProjectRunDisposition>(),
+    failedAt: timestamp({ withTimezone: true }),
+    updatedAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    check('project_job_runs_kind', oneOf(t.kind, PROJECT_JOB_KINDS)),
+    check('project_job_runs_state', oneOf(t.state, PROJECT_RUN_STATES)),
+    check(
+      'project_job_runs_disposition',
+      sql`${t.disposition} is null or ${oneOf(t.disposition, PROJECT_RUN_DISPOSITIONS)}`,
+    ),
+    check('project_job_runs_generation', sql`${t.generation} >= 1`),
+    index('project_job_runs_project_kind').on(
+      t.projectId,
+      t.kind,
+      t.generation,
+    ),
+    index('project_job_runs_state_updated').on(t.state, t.updatedAt),
+  ],
+);
 
 export const deliveries = pgTable(
   'deliveries',

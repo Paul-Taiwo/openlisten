@@ -12,6 +12,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
 import { DELIVERY_STOPPED_LOG, EMAIL_DESTINATION } from '../constants.ts';
 import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
+import { countedFetch } from '../runtime/countedFetch.ts';
 import { appended } from './appended.ts';
 import { briefRouteCondition } from './briefRouteCondition.ts';
 import { smtpConfig } from './smtpConfig.ts';
@@ -85,7 +86,10 @@ export async function deliverBrief(
               deps.outputs.sendBrief(output, brief, {
                 ...options,
                 fetch: stoppableFetch(
-                  workspaceFetch(tx, workspaceId, 'delivery'),
+                  countedFetch(
+                    workspaceFetch(tx, workspaceId, 'delivery'),
+                    deps.onRequest,
+                  ),
                   deps.signal,
                 ),
               }),
@@ -123,6 +127,7 @@ export async function deliverBrief(
         return;
       }
       if (deps.signal.aborted) return;
+      if (destination === EMAIL_DESTINATION) deps.onRequest();
       try {
         await send(tx);
       } catch (error) {

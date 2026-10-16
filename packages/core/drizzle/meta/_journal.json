@@ -169,6 +169,27 @@
       "when": 1792163267473,
       "tag": "0023_flowery_joshua_kane",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792177412206,
+      "tag": "0024_cooing_mole_man",
+      "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1792177418565,
+      "tag": "0025_daffy_cerise",
+      "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792180016065,
+      "tag": "0026_pretty_proudstar",
+      "breakpoints": true
     }
   ]
 }

@@ -1,15 +1,29 @@
 import { schema } from '@openlisten/core';
 import { readRouteOutput } from '@openlisten/outputs';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
-import { ALERTS_STOPPED_LOG } from '../constants.ts';
-import { releaseAlertsBatch } from '../dispatch/releaseAlertsBatch.ts';
-import { settleAlertsBatch } from '../dispatch/settleAlertsBatch.ts';
+import {
+  ALERTS_STOPPED_LOG,
+  BOOKKEEPING_FAILED_LOG,
+  UNCERTAIN_EXECUTION_LOG,
+} from '../constants.ts';
+import { alertsFamily } from '../dispatch/alertsFamily.ts';
+import { claimBatch } from '../execution/claimBatch.ts';
+import { claimFence } from '../execution/claimFence.ts';
+import { finishBatch } from '../execution/finishBatch.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import { lockRoute } from '../locks/lockRoute.ts';
-import type { AlertsDeps, AlertsJob, AlertsJobOutcome } from '../types.ts';
+import type {
+  AlertsDeps,
+  AlertsJob,
+  AlertsJobOutcome,
+  JobAttempt,
+  Transaction,
+} from '../types.ts';
 import { deliverRoute } from './deliverRoute.ts';
 import { labelledMentions } from '../mentions/labelledMentions.ts';
 import { matchesRoute } from './matchesRoute.ts';
+import { routeEligible } from './routeEligible.ts';
 
 const { deliveries, mentions, projects, routes } = schema;
 
@@ -17,131 +31,218 @@ export async function alertsJob(
   deps: AlertsDeps,
   jobId: string,
   job: AlertsJob,
-): Promise<AlertsJobOutcome> {
+  attempt: JobAttempt,
+): Promise<AlertsJobOutcome | { status: 'stale' | 'blocked' }> {
   const { db, config, logger } = deps;
   const { now } = deps;
-  const outcome: AlertsJobOutcome = { sent: 0, failed: 0, stopped: false };
-  const release = () => releaseAlertsBatch(db, jobId, job.mentionIds);
-  const settle = () => settleAlertsBatch(db, jobId, job.mentionIds, now());
   const [live] = await db
     .select({ id: projects.id, workspaceId: projects.workspaceId })
     .from(projects)
-    .where(and(eq(projects.id, job.projectId), eq(projects.draft, false)));
-  if (live === undefined) {
-    await release();
-    return outcome;
-  }
-  const projectRoutes = await db
-    .select()
-    .from(routes)
-    .where(eq(routes.projectId, job.projectId));
-  if (projectRoutes.length === 0) {
-    await settle();
-    return outcome;
-  }
-  const key = config.ENCRYPTION_KEY;
-  if (key === undefined) {
-    logger.warn(
-      { projectId: job.projectId, routes: projectRoutes.length },
-      'ENCRYPTION_KEY is not set; routes skipped',
-    );
-    await release();
-    return outcome;
-  }
-
-  const [project] = await db
-    .select({ id: projects.id, name: projects.name })
-    .from(projects)
     .where(eq(projects.id, job.projectId));
-  if (!project) throw new Error(`Project ${job.projectId} is missing`);
-  const rows = await db
-    .select({
-      id: mentions.id,
-      url: mentions.url,
-      sourceType: mentions.sourceType,
-      author: mentions.author,
-      text: mentions.text,
-      label: mentions.label,
-      parentLabel: mentions.parentLabel,
-      sentiment: mentions.sentiment,
-      relevance: mentions.relevance,
-      summary: mentions.summary,
-      createdAt: mentions.createdAt,
-    })
-    .from(mentions)
-    .where(
-      and(
-        inArray(mentions.id, job.mentionIds),
-        eq(mentions.projectId, job.projectId),
-        isNull(mentions.duplicateOf),
-      ),
-    );
-  const labelled = labelledMentions(rows);
+  if (live === undefined) return { status: 'stale' };
+  const claimed = await claimBatch(db, {
+    family: alertsFamily,
+    batchId: jobId,
+    projectId: job.projectId,
+    mentionIds: job.mentionIds,
+    workspaceId: live.workspaceId,
+    token: attempt.token,
+    now: now(),
+  });
+  if (claimed.status !== 'claimed') return { status: claimed.status };
+  const { claim, owned } = claimed;
+  const outcome: AlertsJobOutcome = { sent: 0, failed: 0, stopped: false };
+  const unfinished = and(
+    inArray(mentions.id, owned),
+    eq(mentions.alertsBatchId, jobId),
+    isNull(mentions.alertsSettledAt),
+    isNull(mentions.alertsHeldAt),
+  );
+  const finish = (
+    end: 'finished' | 'uncertain',
+    writes: (tx: Transaction) => Promise<void>,
+  ) => finishBatch(db, claim, live.workspaceId, end, writes, now());
+  const release = () =>
+    finish('finished', async (tx) => {
+      await tx.update(mentions).set(alertsFamily.release()).where(unfinished);
+    });
+  const settle = () =>
+    finish('finished', async (tx) => {
+      await tx
+        .update(mentions)
+        .set({ alertsSettledAt: now() })
+        .where(unfinished);
+    });
 
-  let retry: Error | null = null;
-  let unavailable = false;
-  for (const route of projectRoutes) {
-    if (deps.signal.aborted) {
-      outcome.stopped = true;
-      break;
+  let delivering = false;
+  try {
+    const [project] = await db
+      .select({ id: projects.id, name: projects.name, draft: projects.draft })
+      .from(projects)
+      .where(eq(projects.id, job.projectId));
+    if (project === undefined || project.draft) {
+      await release();
+      return outcome;
     }
-    const matching = labelled.filter((mention) =>
-      matchesRoute(route.match, mention),
+    const projectRoutes = await db
+      .select()
+      .from(routes)
+      .where(eq(routes.projectId, job.projectId));
+    if (projectRoutes.length === 0) {
+      await settle();
+      return outcome;
+    }
+    const key = config.ENCRYPTION_KEY;
+    if (key === undefined) {
+      logger.warn(
+        { projectId: job.projectId, routes: projectRoutes.length },
+        'ENCRYPTION_KEY is not set; routes skipped',
+      );
+      await release();
+      return outcome;
+    }
+    const rows = await db
+      .select({
+        id: mentions.id,
+        url: mentions.url,
+        sourceType: mentions.sourceType,
+        author: mentions.author,
+        text: mentions.text,
+        label: mentions.label,
+        parentLabel: mentions.parentLabel,
+        sentiment: mentions.sentiment,
+        relevance: mentions.relevance,
+        summary: mentions.summary,
+        createdAt: mentions.createdAt,
+      })
+      .from(mentions)
+      .where(and(unfinished, isNull(mentions.duplicateOf)));
+    const classifiedAt = new Map(
+      (
+        await db
+          .select({ id: mentions.id, at: mentions.classifiedAt })
+          .from(mentions)
+          .where(unfinished)
+      ).map((row) => [row.id, row.at]),
     );
-    if (matching.length === 0) continue;
-    const output = readRouteOutput(route, key, live.workspaceId, logger);
-    if (output === null) {
-      unavailable = true;
-      continue;
+    const labelled = labelledMentions(rows);
+
+    let retry: ProviderOutcomeError | null = null;
+    let unavailable = false;
+    delivering = true;
+    for (const route of projectRoutes) {
+      if (deps.signal.aborted) {
+        outcome.stopped = true;
+        break;
+      }
+      const matching = labelled.filter(
+        (mention) =>
+          matchesRoute(route.match, mention) &&
+          routeEligible(route.createdAt, classifiedAt.get(mention.id) ?? null),
+      );
+      if (matching.length === 0) continue;
+      const output = readRouteOutput(route, key, live.workspaceId, logger);
+      if (output === null) {
+        unavailable = true;
+        continue;
+      }
+      const result = await db.transaction(async (tx) => {
+        await lockRoute(tx, route.id);
+        const [held] = await tx.execute<{ owned: boolean }>(
+          sql`select ${claimFence(claim)} as owned`,
+        );
+        if (held?.owned !== true) return null;
+        const settled = new Set(
+          (
+            await tx
+              .select({ mentionId: deliveries.mentionId })
+              .from(deliveries)
+              .where(
+                and(
+                  eq(deliveries.routeId, route.id),
+                  inArray(
+                    deliveries.mentionId,
+                    matching.map((mention) => mention.id),
+                  ),
+                  inArray(deliveries.status, ['sent', 'failed']),
+                ),
+              )
+          ).map((row) => row.mentionId),
+        );
+        return deliverRoute({
+          deps,
+          tx,
+          route,
+          output,
+          project,
+          workspaceId: live.workspaceId,
+          mentions: matching.filter((mention) => !settled.has(mention.id)),
+          now,
+        });
+      });
+      if (result === null) {
+        outcome.stopped = true;
+        break;
+      }
+      outcome.sent += result.sent;
+      outcome.failed += result.failed;
+      const { retry: routeRetry } = result;
+      if (
+        routeRetry !== null &&
+        (retry === null || (routeRetry.attributable && !retry.attributable))
+      )
+        retry = routeRetry;
+      if (result.stopped) {
+        outcome.stopped = true;
+        break;
+      }
     }
-    const result = await db.transaction(async (tx) => {
-      await lockRoute(tx, route.id);
-      const settled = new Set(
-        (
+    if (outcome.stopped) {
+      await release();
+      logger.warn(
+        { jobId, projectId: job.projectId, sent: outcome.sent },
+        ALERTS_STOPPED_LOG,
+      );
+      return outcome;
+    }
+    if (retry !== null) throw retry;
+    if (unavailable) await release();
+    else await settle();
+    return outcome;
+  } catch (error) {
+    const recorded = (end: Promise<boolean>) =>
+      end.catch((bookkeeping: unknown) => {
+        logger.error({ err: bookkeeping, jobId }, BOOKKEEPING_FAILED_LOG);
+        return false;
+      });
+    if (error instanceof ProviderOutcomeError) {
+      await recorded(
+        finish('finished', async (tx) => {
+          if (!attempt.final || !error.attributable) return;
           await tx
-            .select({ mentionId: deliveries.mentionId })
-            .from(deliveries)
+            .update(mentions)
+            .set(alertsFamily.failed(jobId))
             .where(
               and(
-                eq(deliveries.routeId, route.id),
-                inArray(
-                  deliveries.mentionId,
-                  matching.map((mention) => mention.id),
-                ),
-                inArray(deliveries.status, ['sent', 'failed']),
+                unfinished,
+                sql`${mentions.alertsFailedBatch} is distinct from ${jobId}`,
               ),
-            )
-        ).map((row) => row.mentionId),
+            );
+        }),
       );
-      return deliverRoute({
-        deps,
-        tx,
-        route,
-        output,
-        project,
-        workspaceId: live.workspaceId,
-        mentions: matching.filter((mention) => !settled.has(mention.id)),
-        now,
-      });
-    });
-    outcome.sent += result.sent;
-    outcome.failed += result.failed;
-    retry ??= result.retry;
-    if (result.stopped) {
-      outcome.stopped = true;
-      break;
+    } else if (delivering) {
+      await recorded(
+        finish('uncertain', async (tx) => {
+          await tx
+            .update(mentions)
+            .set(alertsFamily.hold('uncertain', now()))
+            .where(unfinished);
+        }),
+      );
+      logger.error({ err: error, jobId }, UNCERTAIN_EXECUTION_LOG);
+    } else {
+      await recorded(finish('finished', () => Promise.resolve()));
     }
+    throw error;
   }
-  if (outcome.stopped) {
-    await release();
-    logger.warn(
-      { jobId, projectId: job.projectId, sent: outcome.sent },
-      ALERTS_STOPPED_LOG,
-    );
-    return outcome;
-  }
-  if (retry !== null) throw retry;
-  if (unavailable) await release();
-  else await settle();
-  return outcome;
 }

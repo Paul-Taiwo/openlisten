@@ -12,6 +12,7 @@ export function planSuggestionJobs(
   return suggestionDue(project.suggestedAt, now)
     ? [
         {
+          kind: 'suggest',
           identity: occurrenceIdentity('suggest', project.id),
           name: SUGGEST_DISCOVER_JOB,
           data: {},

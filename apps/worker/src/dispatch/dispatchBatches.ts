@@ -49,13 +49,27 @@ export async function dispatchBatches(
       const [open] = await tx
         .select({ batches: countDistinct(family.batchId) })
         .from(mentions)
-        .where(and(isNotNull(family.batchId), not(family.terminal), owned));
+        .where(
+          and(
+            isNotNull(family.batchId),
+            not(family.terminal),
+            isNull(family.heldAt),
+            owned,
+          ),
+        );
       const room = cap - (open?.batches ?? 0);
       if (room > 0) {
         const pending = await tx
           .select({ id: mentions.id, projectId: mentions.projectId })
           .from(mentions)
-          .where(and(isNull(family.batchId), family.pending, owned))
+          .where(
+            and(
+              isNull(family.batchId),
+              family.pending,
+              isNull(family.heldAt),
+              owned,
+            ),
+          )
           .orderBy(
             asc(mentions.projectId),
             asc(mentions.createdAt),
@@ -78,6 +92,7 @@ export async function dispatchBatches(
             isNotNull(family.batchId),
             isNull(family.queuedAt),
             not(family.terminal),
+            isNull(family.heldAt),
             owned,
           ),
         )

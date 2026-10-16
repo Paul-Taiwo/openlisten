@@ -50,6 +50,7 @@ Fairness between workspaces:
 - **Dispatch.** Classify and alerts dispatch take a per-workspace advisory lock.
   - Under that lock they count the workspace's unfinished batches against `min(WORKER_WORKSPACE_CONCURRENCY, queue concurrency) * 50`, and create new batches only up to that number. Draft projects are left out.
   - Each sync tick serves at most 20 workspaces, in rotation from a Redis cursor.
+  - One worker process runs one sync tick at a time. A tick that starts while another is running waits for it and shares its result.
   - An alerts batch is finished when it is stamped `alerts_settled_at`. That happens after no route, no matching route, or every delivery sent or definitively refused. A missing key, an unreadable route or a draft project releases the batch instead.
 - **Project jobs.** Brief builds, brief deliveries, spike checks and keyword discovery run as one job per project, queued by cheap control jobs.
   - Each control run serves at most 10 workspaces, in rotation, and queues work for at most 5 projects per workspace. A project can get both a brief build and a delivery in the same run. A per-workspace project cursor makes sure projects left out are reached on later runs.
@@ -62,6 +63,32 @@ Fairness between workspaces:
   - Shared effects run under a short Redis lock, against a fresh read, and change only what differs from the actual queue state.
   - Each process sets its own worker concurrency.
   - While instance settings are invalid, the last applied values stay and no paid work is admitted.
+
+Recovery, quarantine and re-drive:
+
+- **Batch claims.** A classify or alerts job claims its batch in `batch_executions` under the workspace's dispatch lock before it can make any request. The claim has a generation and an attempt token.
+  - It works only on rows still assigned to its batch.
+  - Every write checks both the claim token and that ownership.
+  - Duplicates take their original's label or summary only after the original is proven owned.
+  - A second attempt of the same batch (a BullMQ rerun) is delayed while the first still holds the claim. It never takes over.
+  - A job finishes only after every request it started has returned and its usage is recorded. Finishing and releasing or settling the rows happen in one transaction.
+- **Failures.** On a job's final attempt, a provider or delivery failure (a typed `ProviderOutcomeError` that is attributable) adds one to the failure count of the rows still unfinished, once per batch. Budget, policy and stop refusals, definitive rejections, bad payloads and storage errors never count. Anything else that fails after requests began marks the batch uncertain instead of finished.
+- **Recovery.** Each sync tick, for the workspaces it serves, the worker checks up to 10 batches per family that were queued more than 15 minutes ago. It walks them with a cursor, so batches further on are not hidden behind live ones. The Redis job-state reads share a 2 second budget. Then, under the dispatch lock, and only if the claim has not changed since it was read:
+  - a batch with a running claim whose job is gone or finished becomes **uncertain**;
+  - a batch with no claim or a finished claim is released for dispatch, or **quarantined** once its rows reach 3 failures.
+
+  Uncertain and quarantined rows are held (`*_held_at`, `*_held_reason`). They are excluded from dispatch, the outstanding count, recovery and processing.
+
+- **Project jobs.** Brief, spike and suggestion jobs keep their state in Postgres (`project_job_heads`, `project_job_runs`), with a generation and token per run.
+  - A run is reserved before it is queued and claimed under the `project-jobs` lock. The claim also checks the run still owns its Redis slot.
+  - A slot that never started gets a cancelled record, so a late copy does nothing.
+  - A run that vanished while running is uncertain, and blocks its project and kind.
+  - A stop between requests is recorded as stopped and released, not held as uncertain. Results already saved are kept, but a paid step that finished before the stop may be paid for again on the next run, within the caps.
+  - A provider failure counts once per generation. It is retried after an hour, and quarantined at 3.
+  - Only a newer successful run resets the count. Postgres decides first, and the Redis slot is freed after that.
+- **Re-drive.** `pnpm worker:redrive --workspace <id> --family classify|alerts|briefs|spikes|suggestions [--project <id>]` releases quarantined work. Uncertain work needs `--accept-uncertain`, and only after the old worker has been stopped, because the uncertain request may already have been sent once. The command never touches running work, successful classifications, settled deliveries, brief rows or `suggested_at`. It refuses a project outside the workspace, and it does nothing while instance settings are invalid.
+- **Alert route eligibility.** A route is skipped for a mention when the route's known creation time (`routes.created_at`) is later than the mention's `classified_at`. Routes created before this column existed have no creation time and stay eligible. Mentions without `classified_at` are never sent as alerts. Briefs and spikes work differently: they record their destinations when the brief is built or the spike detected.
+- **Retention.** Finished claims, and released or cancelled project runs, are pruned after 30 days, 500 rows per tick, keeping each project's latest run and anything uncertain. Job slots of deleted workspaces are removed by a bounded Redis scan that resumes where it stopped. Classify and alert batch jobs are kept for a day after success, up to the latest 1,000, and for 7 days after failure.
 
 Redis also holds:
 

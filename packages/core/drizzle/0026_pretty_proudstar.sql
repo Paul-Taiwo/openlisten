@@ -1,0 +1,2 @@
+ALTER TABLE "project_job_runs" DROP CONSTRAINT "project_job_runs_state";--> statement-breakpoint
+ALTER TABLE "project_job_runs" ADD CONSTRAINT "project_job_runs_state" CHECK ("project_job_runs"."state" in ('reserved', 'running', 'retrying', 'succeeded', 'noop', 'stopped', 'stale', 'failed_provider', 'failed_other', 'uncertain', 'cancelled'));

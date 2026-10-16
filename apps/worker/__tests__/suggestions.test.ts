@@ -336,7 +336,12 @@ describe('planSuggestionJobs', () => {
     if (due === undefined || recent === undefined)
       throw new Error('no projects');
     expect(planSuggestionJobs(due, now)).toEqual([
-      { identity: `suggest:${due.id}`, name: SUGGEST_DISCOVER_JOB, data: {} },
+      {
+        kind: 'suggest',
+        identity: `suggest:${due.id}`,
+        name: SUGGEST_DISCOVER_JOB,
+        data: {},
+      },
     ]);
     expect(planSuggestionJobs(recent, now)).toEqual([]);
   });

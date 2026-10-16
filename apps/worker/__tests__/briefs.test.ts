@@ -212,6 +212,7 @@ function deps(
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
     signal: new AbortController().signal,
+    onRequest: () => undefined,
     ...overrides,
   };
 }

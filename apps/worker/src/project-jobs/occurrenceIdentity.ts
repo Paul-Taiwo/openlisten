@@ -1,7 +1,7 @@
-import type { OccurrenceKind } from '../types.ts';
+import type { ProjectJobKind } from '@openlisten/core';
 
 export function occurrenceIdentity(
-  kind: OccurrenceKind,
+  kind: ProjectJobKind,
   projectId: string,
 ): string {
   return `${kind}:${projectId}`;
