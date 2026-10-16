@@ -39,11 +39,11 @@ import {
   PREVIEWS_MAX,
 } from '../lib/constants.ts';
 import { capValue } from '../lib/cost/capValue.ts';
-import { costData } from '../lib/cost/costData.ts';
-import { previewXAction } from '../lib/cost/previewXAction.ts';
+import { getCost } from '../lib/cost/queries/getCost.ts';
+import { previewXAction } from '../lib/cost/actions/previewXAction.ts';
 import { readyPreview } from '../lib/cost/readyPreview.ts';
 import { readyConfig } from '../lib/server/readyConfig.ts';
-import { saveCostAction } from '../lib/cost/saveCostAction.ts';
+import { saveCostAction } from '../lib/cost/actions/saveCostAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
@@ -377,14 +377,14 @@ describe('saveCostAction', () => {
     ).toBe('ok');
     expect((await xSource())?.pollIntervalMinutes).toBe(30);
     await store({ X_POLL_INTERVAL_MINUTES: '60' });
-    expect((await costData(await ready(), draftId)).pollIntervalMinutes).toBe(
+    expect((await getCost(await ready(), draftId)).pollIntervalMinutes).toBe(
       30,
     );
     expect(
       await saveCostAction(draftId, form({ pollIntervalMinutes: null })),
     ).toBe('ok');
     expect((await xSource())?.pollIntervalMinutes).toBeNull();
-    expect((await costData(await ready(), draftId)).pollIntervalMinutes).toBe(
+    expect((await getCost(await ready(), draftId)).pollIntervalMinutes).toBe(
       60,
     );
   });
@@ -394,7 +394,7 @@ describe('saveCostAction', () => {
       .update(sources)
       .set({ pollIntervalMinutes: null })
       .where(eq(sources.projectId, draftId));
-    const inherited = (await costData(await ready(), draftId))
+    const inherited = (await getCost(await ready(), draftId))
       .pollIntervalOverride;
     expect(
       await saveCostAction(
@@ -407,8 +407,7 @@ describe('saveCostAction', () => {
       .update(sources)
       .set({ pollIntervalMinutes: 45 })
       .where(eq(sources.projectId, draftId));
-    const pinned = (await costData(await ready(), draftId))
-      .pollIntervalOverride;
+    const pinned = (await getCost(await ready(), draftId)).pollIntervalOverride;
     expect(
       await saveCostAction(
         draftId,

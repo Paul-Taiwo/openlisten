@@ -385,3 +385,21 @@ export const networkRemovalSchema = z
     id: z.uuid(),
   })
   .strict();
+export const saveConnectionsInputSchema = z.object({
+  projectId: projectIdSchema,
+  form: connectionsFormSchema,
+});
+export const testConnectionInputSchema = z.object({
+  kind: connectionCheckSchema,
+  form: connectionsFormSchema.pick({ set: true, clear: true }),
+  password: optionalPasswordSchema,
+});
+export const saveCostInputSchema = z.object({
+  projectId: projectIdSchema,
+  form: costFormSchema,
+});
+export const previewXInputSchema = z.object({
+  projectId: projectIdSchema,
+  change: projectChangeSchema.nullable(),
+  consent: previewConsentSchema,
+});

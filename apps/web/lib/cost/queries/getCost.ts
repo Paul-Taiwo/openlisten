@@ -3,13 +3,13 @@ import 'server-only';
 import { projectCap, schema, capRule, sourceInterval } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { LOCAL_LLM_PROVIDER } from '../constants.ts';
-import { serverDb } from '../server/serverDb.ts';
-import type { CostData, ReadyConfig } from '../types.ts';
+import { LOCAL_LLM_PROVIDER } from '../../constants.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { CostData, ReadyConfig } from '../../types.ts';
 
 const { projects, sources } = schema;
 
-export async function costData(
+export async function getCost(
   { config, limits }: ReadyConfig,
   projectId: string,
 ): Promise<CostData> {

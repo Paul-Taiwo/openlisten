@@ -3,16 +3,16 @@
 import { schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { actionScope } from '../auth/actionScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
-import { readyConfig } from '../server/readyConfig.ts';
-import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
-import { changeCaps } from '../budget/changeCaps.ts';
-import { lockCapSettings } from '../budget/lockCapSettings.ts';
-import { costFormSchema, projectIdSchema } from '../schemas.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { lockProject } from '../projects/lockProject.ts';
-import type { CostForm, CostSaveOutcome } from '../types.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { readyConfig } from '../../server/readyConfig.ts';
+import { PROJECT_SETTINGS_CAPABILITIES } from '../../constants.ts';
+import { changeCaps } from '../../budget/changeCaps.ts';
+import { lockCapSettings } from '../../budget/lockCapSettings.ts';
+import { saveCostInputSchema } from '../../schemas.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { lockProject } from '../../projects/lockProject.ts';
+import type { CostForm, CostSaveOutcome } from '../../types.ts';
 
 const { sources } = schema;
 
@@ -20,23 +20,27 @@ export async function saveCostAction(
   projectId: string,
   form: CostForm,
 ): Promise<CostSaveOutcome> {
-  const context = await actionScope(PROJECT_SETTINGS_CAPABILITIES, {
-    projectId,
-  });
-  if (context === null) return 'invalid';
+  const admitted = await admitScopedAction(
+    PROJECT_SETTINGS_CAPABILITIES,
+    { projectId },
+    saveCostInputSchema,
+    { projectId, form },
+  );
+  if (admitted.status !== 'admitted') return 'invalid';
+  const { context, input } = admitted;
   const ready = await readyConfig(context);
   if (ready === null) return 'invalid';
-  const id = projectIdSchema.safeParse(projectId);
-  const parsed = costFormSchema.safeParse(form);
-  if (!id.success || !parsed.success) return 'invalid';
-  const { xCapUsd, llmBudgetUsd, pollIntervalMinutes, password } = parsed.data;
+  const { xCapUsd, llmBudgetUsd, pollIntervalMinutes, password } = input.form;
   const gate = await stepUpGate(context, password);
   return serverDb().transaction(async (tx) => {
     const fresh = await lockCapSettings(tx, context.workspaceId);
     if (fresh === null) return 'invalid';
-    if ((await lockProject(tx, context, id.data, true)) === null)
+    if ((await lockProject(tx, context, input.projectId, true)) === null)
       return 'finished';
-    const xSource = and(eq(sources.projectId, id.data), eq(sources.type, 'x'));
+    const xSource = and(
+      eq(sources.projectId, input.projectId),
+      eq(sources.type, 'x'),
+    );
     const [stored] = await tx
       .select({ pollIntervalMinutes: sources.pollIntervalMinutes })
       .from(sources)
@@ -51,7 +55,7 @@ export async function saveCostAction(
       tx,
       context,
       fresh,
-      id.data,
+      input.projectId,
       { x: xCapUsd, llm: llmBudgetUsd },
       gate,
     );

@@ -13,8 +13,8 @@ import { RegionStep } from '../../components/setup/RegionStep.tsx';
 import { SetupFrame } from '../../components/setup/SetupFrame.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { pageScope } from '../../lib/auth/pageScope.ts';
-import { connectionsData } from '../../lib/connections/connectionsData.ts';
-import { costData } from '../../lib/cost/costData.ts';
+import { getConnections } from '../../lib/connections/queries/getConnections.ts';
+import { getCost } from '../../lib/cost/queries/getCost.ts';
 import { readyPreview } from '../../lib/cost/readyPreview.ts';
 import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
@@ -54,12 +54,12 @@ export default async function SetupPage({
   if (draft === null) notFound();
   const packs = await serverPacks();
   const connections =
-    step === 'connections' ? await connectionsData(context, draft.id) : null;
+    step === 'connections' ? await getConnections(context, draft.id) : null;
   const ready = await readyConfig(context);
   const needsConfig = step === 'cost' || step === 'ready';
   const readyRoutes = step === 'ready' ? await getRoutes(context, draft) : null;
   const readyCost =
-    step === 'ready' && ready !== null ? await costData(ready, draft.id) : null;
+    step === 'ready' && ready !== null ? await getCost(ready, draft.id) : null;
   return (
     <SetupFrame step={step} draftId={draft.id}>
       {step === 'product' ? (
@@ -99,7 +99,7 @@ export default async function SetupPage({
         />
       ) : null}
       {step === 'cost' && ready !== null ? (
-        <CostStep draftId={draft.id} data={await costData(ready, draft.id)} />
+        <CostStep draftId={draft.id} data={await getCost(ready, draft.id)} />
       ) : null}
       {step === 'routes' ? (
         <RoutesStep draftId={draft.id} data={await getRoutes(context, draft)} />

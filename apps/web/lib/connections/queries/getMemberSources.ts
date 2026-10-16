@@ -6,11 +6,11 @@ import type {
   MemberSourcesData,
   ReadyConfig,
   SettingsProject,
-} from '../types.ts';
-import { projectSources } from './projectSources.ts';
-import { settingsStatus } from './settingsStatus.ts';
+} from '../../types.ts';
+import { projectSources } from '../projectSources.ts';
+import { settingsStatus } from '../settingsStatus.ts';
 
-export async function memberSourcesData(
+export async function getMemberSources(
   context: WorkspaceContext,
   ready: ReadyConfig,
   project: SettingsProject,

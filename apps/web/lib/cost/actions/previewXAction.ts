@@ -12,29 +12,25 @@ import {
 import { createXAdapter, type XCostPreview } from '@openlisten/sources';
 import { and, eq } from 'drizzle-orm';
 
-import { actionScope } from '../auth/actionScope.ts';
-import { recheckScope } from '../auth/recheckScope.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { recheckScope } from '../../auth/recheckScope.ts';
 import {
   PREVIEWS_KEY,
   PREVIEWS_MAX,
   PREVIEWS_WINDOW_SECONDS,
   PAID_PROJECT_CAPABILITIES,
-} from '../constants.ts';
-import {
-  previewConsentSchema,
-  projectChangeSchema,
-  projectIdSchema,
-} from '../schemas.ts';
-import { reserveRateLimit } from '../server/reserveRateLimit.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { serverLogger } from '../server/serverLogger.ts';
-import { serverPacks } from '../server/serverPacks.ts';
-import { serverRedis } from '../server/serverRedis.ts';
-import { proposedProject } from '../settings/proposedProject.ts';
-import type { PreviewOutcome, ProjectChange } from '../types.ts';
-import { rememberPreview } from './rememberPreview.ts';
-import { xPreviewInput } from './xPreviewInput.ts';
+} from '../../constants.ts';
+import { previewXInputSchema } from '../../schemas.ts';
+import { reserveRateLimit } from '../../server/reserveRateLimit.ts';
+import { runtimeConfig } from '../../server/runtimeConfig.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { serverLogger } from '../../server/serverLogger.ts';
+import { serverPacks } from '../../server/serverPacks.ts';
+import { serverRedis } from '../../server/serverRedis.ts';
+import { proposedProject } from '../../settings/proposedProject.ts';
+import type { PreviewOutcome, ProjectChange } from '../../types.ts';
+import { rememberPreview } from '../rememberPreview.ts';
+import { xPreviewInput } from '../xPreviewInput.ts';
 
 const { projects } = schema;
 
@@ -43,16 +39,14 @@ export async function previewXAction(
   consent: boolean,
   change: ProjectChange | null,
 ): Promise<PreviewOutcome> {
-  const context = await actionScope(PAID_PROJECT_CAPABILITIES, { projectId });
-  if (context === null) return { status: 'invalid' };
-  const id = projectIdSchema.safeParse(projectId);
-  const proposal = projectChangeSchema.nullable().safeParse(change);
-  if (
-    !id.success ||
-    !proposal.success ||
-    !previewConsentSchema.safeParse(consent).success
-  )
-    return { status: 'invalid' };
+  const admitted = await admitScopedAction(
+    PAID_PROJECT_CAPABILITIES,
+    { projectId },
+    previewXInputSchema,
+    { projectId, change, consent },
+  );
+  if (admitted.status !== 'admitted') return { status: 'invalid' };
+  const { context, input: request } = admitted;
   const effective = await runtimeConfig(context);
   if (effective.status !== 'ok') return { status: 'failed' };
   const { config, limits } = effective;
@@ -62,12 +56,12 @@ export async function previewXAction(
     .where(
       and(
         eq(projects.workspaceId, context.workspaceId),
-        eq(projects.id, id.data),
+        eq(projects.id, request.projectId),
       ),
     );
   if (saved === undefined) return { status: 'invalid' };
   const project =
-    proposal.data === null ? saved : proposedProject(saved, proposal.data);
+    request.change === null ? saved : proposedProject(saved, request.change);
   if (project.keywords.length === 0) return { status: 'invalid' };
   const input = await xPreviewInput(
     serverDb(),
@@ -120,7 +114,7 @@ export async function previewXAction(
     return { status: refusalOutcome(error) ?? 'failed' };
   }
   if (!(await recheckScope(serverDb(), context))) return { status: 'invalid' };
-  if (proposal.data === null && saved.draft)
+  if (request.change === null && saved.draft)
     await rememberPreview(project.id, input, preview, config, now()).catch(
       (error: unknown) => {
         serverLogger().warn(

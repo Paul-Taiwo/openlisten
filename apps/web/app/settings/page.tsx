@@ -24,9 +24,9 @@ import { SourcesTab } from '../../components/settings/SourcesTab.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { Button } from '../../components/ui/button.tsx';
-import { connectionsData } from '../../lib/connections/connectionsData.ts';
-import { liveSourcesData } from '../../lib/connections/liveSourcesData.ts';
-import { memberSourcesData } from '../../lib/connections/memberSourcesData.ts';
+import { getConnections } from '../../lib/connections/queries/getConnections.ts';
+import { getLiveSources } from '../../lib/connections/queries/getLiveSources.ts';
+import { getMemberSources } from '../../lib/connections/queries/getMemberSources.ts';
 import {
   NO_PROJECT_MEMBER,
   PROJECT_SETTINGS_SECTIONS,
@@ -139,11 +139,11 @@ export default async function SettingsPage({
                         key={project.id}
                         projectId={project.id}
                         manageKeys={can.settings}
-                        data={await liveSourcesData(context, ready, project)}
+                        data={await getLiveSources(context, ready, project)}
                       />
                     ) : (
                       <SourcesFacts
-                        data={await memberSourcesData(context, ready, project)}
+                        data={await getMemberSources(context, ready, project)}
                       />
                     )
                   ) : null}
@@ -177,7 +177,7 @@ export default async function SettingsPage({
                       key={project.id}
                       projectId={project.id}
                       workspaceName={workspace.name}
-                      data={await connectionsData(context, project.id)}
+                      data={await getConnections(context, project.id)}
                     />
                   ) : null}
                   {section === 'ai' ? (
@@ -185,7 +185,7 @@ export default async function SettingsPage({
                       key={project.id}
                       projectId={project.id}
                       workspaceName={workspace.name}
-                      data={await connectionsData(context, project.id)}
+                      data={await getConnections(context, project.id)}
                     />
                   ) : null}
                   {section === 'email' ? (
@@ -193,7 +193,7 @@ export default async function SettingsPage({
                       key={project.id}
                       projectId={project.id}
                       workspaceName={workspace.name}
-                      data={await connectionsData(context, project.id)}
+                      data={await getConnections(context, project.id)}
                     />
                   ) : null}
                   {section === 'defaults' && ready !== null ? (

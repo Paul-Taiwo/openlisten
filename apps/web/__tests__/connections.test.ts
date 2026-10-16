@@ -30,9 +30,9 @@ import {
 } from 'vitest';
 
 import { connectionsChange } from '../lib/connections/connectionsChange.ts';
-import { connectionsData } from '../lib/connections/connectionsData.ts';
-import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
-import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
+import { getConnections } from '../lib/connections/queries/getConnections.ts';
+import { saveConnectionsAction } from '../lib/connections/actions/saveConnectionsAction.ts';
+import { testConnectionAction } from '../lib/connections/actions/testConnectionAction.ts';
 import {
   CONNECTION_TESTS_KEY,
   CONNECTION_TESTS_MAX,
@@ -254,7 +254,7 @@ describe('saveConnectionsAction', () => {
         password: 'right',
       }),
     );
-    const data = await connectionsData(ownerContext, draftId);
+    const data = await getConnections(ownerContext, draftId);
     expect(JSON.stringify(data)).not.toContain('gh-secret-value');
     expect(data.stored).toEqual(
       expect.arrayContaining(['GITHUB_TOKEN', 'BLUESKY_HANDLE']),
@@ -293,10 +293,10 @@ describe('saveConnectionsAction', () => {
   });
 });
 
-describe('connectionsData status', () => {
+describe('getConnections status', () => {
   it('starts with the free sources ticked and reports a missing key', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
-    const data = await connectionsData(ownerContext, draftId);
+    const data = await getConnections(ownerContext, draftId);
     expect(data.status).toBe('no-key');
     expect(data.sources).toEqual({ hn: true, lobsters: true, rss: [] });
   });
@@ -316,7 +316,7 @@ describe('connectionsData status', () => {
         }),
       ),
     ).toBe('ok');
-    expect((await connectionsData(ownerContext, draftId)).sources.rss).toEqual([
+    expect((await getConnections(ownerContext, draftId)).sources.rss).toEqual([
       'https://zuripay.example/feed.xml',
     ]);
   });
@@ -347,7 +347,7 @@ describe('connectionsData status', () => {
       'ok',
     );
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
-    expect((await connectionsData(ownerContext, draftId)).sources.rss).toEqual([
+    expect((await getConnections(ownerContext, draftId)).sources.rss).toEqual([
       'http://10.0.0.5/internal.xml',
     ]);
   });
@@ -355,9 +355,7 @@ describe('connectionsData status', () => {
   it('ignores credentials in env, so a keyless workspace adds only free sources', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
     vi.stubEnv('GITHUB_TOKEN', 'env-token');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'no-key',
-    );
+    expect((await getConnections(ownerContext, draftId)).status).toBe('no-key');
     expect(await saveConnectionsAction(draftId, form())).toBe('ok');
     expect(await sourceTypes(draftId)).toEqual([
       { type: 'hn', enabled: false },
@@ -367,11 +365,9 @@ describe('connectionsData status', () => {
 
   it('ignores a bad product value in env once settings are imported', async () => {
     vi.stubEnv('LLM_PROVIDER', 'not-a-provider');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
+    expect((await getConnections(ownerContext, draftId)).status).toBe('ok');
     vi.stubEnv('ENCRYPTION_KEY', '');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'no-key',
-    );
+    expect((await getConnections(ownerContext, draftId)).status).toBe('no-key');
     vi.stubEnv('LLM_PROVIDER', 'ollama');
   });
 
@@ -420,9 +416,7 @@ describe('connectionsData status', () => {
       form({ set: { GITHUB_TOKEN: 'gh' }, password: 'right' }),
     );
     vi.stubEnv('ENCRYPTION_KEY', '');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'locked',
-    );
+    expect((await getConnections(ownerContext, draftId)).status).toBe('locked');
     expect(await saveConnectionsAction(draftId, form({ revision: 1 }))).toBe(
       'ok',
     );
@@ -543,7 +537,7 @@ describe('testConnectionAction for Ollama', () => {
 
 describe('connectionsChange', () => {
   it('sends typed secrets, explicit clears and changed values only', async () => {
-    const data = await connectionsData(ownerContext, draftId);
+    const data = await getConnections(ownerContext, draftId);
     const change = connectionsChange(
       {
         ...data,
@@ -633,7 +627,7 @@ describe('workspace state and recovery', () => {
       BLUESKY_HANDLE: 'me.bsky.social',
     });
     const routeId = await unreadableRoute();
-    const data = await connectionsData(ownerContext, draftId);
+    const data = await getConnections(ownerContext, draftId);
     expect(data).toMatchObject({ status: 'routes-unreadable', stored: [] });
     expect(data.routeRepairs.map((repair) => repair.name)).toEqual([
       PRODUCT.name,
@@ -670,15 +664,13 @@ describe('workspace state and recovery', () => {
       }),
     ).toBe('ok');
     expect(await routeIds()).toEqual([]);
-    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
+    expect((await getConnections(ownerContext, draftId)).status).toBe('ok');
   });
 
   it('removes an unreadable route with the password and no encryption key', async () => {
     const routeId = await unreadableRoute();
     vi.stubEnv('ENCRYPTION_KEY', '');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'locked',
-    );
+    expect((await getConnections(ownerContext, draftId)).status).toBe('locked');
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(
       await saveRoutesAction(draftId, {
@@ -703,9 +695,7 @@ describe('workspace state and recovery', () => {
     await unreadableRoute();
     vi.stubEnv('ENCRYPTION_KEY', '');
     vi.stubEnv('GITHUB_TOKEN', 'env-token');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
-      'locked',
-    );
+    expect((await getConnections(ownerContext, draftId)).status).toBe('locked');
     expect(await saveConnectionsAction(draftId, form())).toBe('ok');
     expect(await sourceTypes(draftId)).toEqual([
       { type: 'hn', enabled: false },
@@ -727,7 +717,7 @@ describe('workspace state and recovery', () => {
       sealSettings({ GITHUB_TOKEN: 'gh' }, OTHER_KEY, DEFAULT_WORKSPACE_ID),
     );
     const routeId = await unreadableRoute();
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
+    expect((await getConnections(ownerContext, draftId)).status).toBe(
       'unreadable',
     );
     mockConfirmAdminPassword.mockResolvedValue(true);
@@ -735,7 +725,7 @@ describe('workspace state and recovery', () => {
       .update(workspaceSettings)
       .set({ value: sealSettings({}, KEY, DEFAULT_WORKSPACE_ID), options: {} })
       .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID));
-    expect((await connectionsData(ownerContext, draftId)).status).toBe(
+    expect((await getConnections(ownerContext, draftId)).status).toBe(
       'routes-unreadable',
     );
     expect(
@@ -745,7 +735,7 @@ describe('workspace state and recovery', () => {
         password: 'right',
       }),
     ).toBe('ok');
-    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
+    expect((await getConnections(ownerContext, draftId)).status).toBe('ok');
   });
 
   it('refuses everything, recovery included, while the workspace is suspended', async () => {
@@ -756,7 +746,7 @@ describe('workspace state and recovery', () => {
       .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
     try {
       mockConfirmAdminPassword.mockResolvedValue(true);
-      expect((await connectionsData(ownerContext, draftId)).status).toBe(
+      expect((await getConnections(ownerContext, draftId)).status).toBe(
         'suspended',
       );
       expect(await saveConnectionsAction(draftId, form())).toBe('unreadable');

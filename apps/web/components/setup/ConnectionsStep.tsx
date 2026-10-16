@@ -3,7 +3,7 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
-import { saveConnectionsAction } from '../../lib/connections/saveConnectionsAction.ts';
+import { saveConnectionsAction } from '../../lib/connections/actions/saveConnectionsAction.ts';
 import {
   CHECKBOX_CLASS,
   CONNECTION_PROBLEMS,

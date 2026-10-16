@@ -61,8 +61,8 @@ const INVENTORY: Record<string, ActionEntry> = {
     origin:
       'authorizedScope checks Origin; it skips the operator-health check because choosing a project only sets cookies',
   },
-  'lib/cost/saveCostAction.ts': scoped('saveCostAction'),
-  'lib/cost/previewXAction.ts': scoped('previewXAction'),
+  'lib/cost/actions/saveCostAction.ts': admitted('saveCostAction'),
+  'lib/cost/actions/previewXAction.ts': admitted('previewXAction'),
   'lib/setup/saveKeywordsAction.ts': scoped('saveKeywordsAction'),
   'lib/setup/saveProductAction.ts': scoped('saveProductAction'),
   'lib/setup/saveRegionAction.ts': scoped('saveRegionAction'),
@@ -71,8 +71,12 @@ const INVENTORY: Record<string, ActionEntry> = {
     'generateSuggestionsAction',
     'scopeWorkspace parses the project id; the draft is read from the database',
   ),
-  'lib/connections/testConnectionAction.ts': scoped('testConnectionAction'),
-  'lib/connections/saveConnectionsAction.ts': scoped('saveConnectionsAction'),
+  'lib/connections/actions/testConnectionAction.ts': admitted(
+    'testConnectionAction',
+  ),
+  'lib/connections/actions/saveConnectionsAction.ts': admitted(
+    'saveConnectionsAction',
+  ),
   'lib/feed/actions/markHandledAction.ts': admitted('markHandledAction'),
   'lib/feed/actions/relabelAction.ts': admitted('relabelAction'),
   'lib/suggestions/actions/dismissSuggestionAction.ts': admitted(

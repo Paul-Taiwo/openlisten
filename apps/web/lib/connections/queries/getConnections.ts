@@ -11,19 +11,19 @@ import {
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
-import { AI_PRICE_KEYS, CONNECTION_KEYS } from '../constants.ts';
-import { connectionsStatus } from './connectionsStatus.ts';
-import { isSecret } from './isSecret.ts';
-import { settingsRepairable } from './settingsRepairable.ts';
-import { routeRepairs } from '../routes/routeRepairs.ts';
-import { serverConfig } from '../server/serverConfig.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import type { ConnectionKey, ConnectionsData } from '../types.ts';
+import { AI_PRICE_KEYS, CONNECTION_KEYS } from '../../constants.ts';
+import { connectionsStatus } from '../connectionsStatus.ts';
+import { isSecret } from '../isSecret.ts';
+import { settingsRepairable } from '../settingsRepairable.ts';
+import { routeRepairs } from '../../routes/routeRepairs.ts';
+import { serverConfig } from '../../server/serverConfig.ts';
+import { runtimeConfig } from '../../server/runtimeConfig.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import type { ConnectionKey, ConnectionsData } from '../../types.ts';
 
 const { sources } = schema;
 
-export async function connectionsData(
+export async function getConnections(
   context: WorkspaceContext,
   projectId: string,
 ): Promise<ConnectionsData> {

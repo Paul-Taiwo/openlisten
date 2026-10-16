@@ -37,10 +37,10 @@ import {
 
 import { pageScope } from '../lib/auth/pageScope.ts';
 import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
-import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
-import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
-import { previewXAction } from '../lib/cost/previewXAction.ts';
-import { saveCostAction } from '../lib/cost/saveCostAction.ts';
+import { saveConnectionsAction } from '../lib/connections/actions/saveConnectionsAction.ts';
+import { testConnectionAction } from '../lib/connections/actions/testConnectionAction.ts';
+import { previewXAction } from '../lib/cost/actions/previewXAction.ts';
+import { saveCostAction } from '../lib/cost/actions/saveCostAction.ts';
 import { markHandledAction } from '../lib/feed/actions/markHandledAction.ts';
 import { relabelAction } from '../lib/feed/actions/relabelAction.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';

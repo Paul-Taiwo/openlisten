@@ -3,7 +3,7 @@
 import { useState } from 'react';
 
 import { connectionsChange } from '../../lib/connections/connectionsChange.ts';
-import { testConnectionAction } from '../../lib/connections/testConnectionAction.ts';
+import { testConnectionAction } from '../../lib/connections/actions/testConnectionAction.ts';
 import type {
   ConnectionKey,
   ConnectionsData,

@@ -58,8 +58,8 @@ vi.mock('../components/shell/AppShell.tsx', () => ({
 vi.mock('../lib/settings/settingsPage.ts', () => ({
   settingsPage: mockSettingsPage,
 }));
-vi.mock('../lib/connections/connectionsData.ts', () => ({
-  connectionsData: mockConnectionsData,
+vi.mock('../lib/connections/queries/getConnections.ts', () => ({
+  getConnections: mockConnectionsData,
 }));
 vi.mock('../lib/connections/projectSources.ts', () => ({
   projectSources: mockProjectSources,

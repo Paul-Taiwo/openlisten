@@ -3,8 +3,8 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
-import { previewXAction } from '../../lib/cost/previewXAction.ts';
-import { saveCostAction } from '../../lib/cost/saveCostAction.ts';
+import { previewXAction } from '../../lib/cost/actions/previewXAction.ts';
+import { saveCostAction } from '../../lib/cost/actions/saveCostAction.ts';
 import {
   CHECKBOX_CLASS,
   COST_PROBLEMS,

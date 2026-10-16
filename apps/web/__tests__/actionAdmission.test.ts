@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { saveConnectionsAction } from '../lib/connections/actions/saveConnectionsAction.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
@@ -24,7 +25,7 @@ beforeEach(() => {
   mockActionScope.mockReset();
 });
 
-describe('route action admission', () => {
+describe('scoped action admission mappings', () => {
   it('maps a refused scope to each action’s refusal without parsing or touching the database', async () => {
     mockActionScope.mockResolvedValue(null);
     expect(
@@ -32,6 +33,15 @@ describe('route action admission', () => {
     ).toBe('failed');
     expect(await saveRoutesAction(PROJECT, ADD)).toBe('failed');
     expect(await testRouteAction(PROJECT, SLACK, null)).toBe('unavailable');
+    expect(
+      await saveConnectionsAction(PROJECT, {
+        set: {},
+        clear: [],
+        revision: 0,
+        sources: { hn: false, lobsters: false, rss: [] },
+        password: null,
+      }),
+    ).toBe('failed');
     expect(mockServerDb).not.toHaveBeenCalled();
   });
 
@@ -44,7 +54,12 @@ describe('route action admission', () => {
         password: unknown,
       ): Promise<unknown>;
       saveMany(project: string, save: unknown): Promise<unknown>;
-    } = { saveOne: saveRouteAction, saveMany: saveRoutesAction };
+      saveConnections(project: string, form: unknown): Promise<unknown>;
+    } = {
+      saveOne: saveRouteAction,
+      saveMany: saveRoutesAction,
+      saveConnections: saveConnectionsAction,
+    };
     expect(await client.saveOne(PROJECT, { op: 'rename' }, null)).toBe(
       'invalid',
     );
@@ -53,6 +68,7 @@ describe('route action admission', () => {
       await testRouteAction(PROJECT, { kind: 'carrier-pigeon' }, null),
     ).toBe('invalid');
     expect(await testRouteAction(PROJECT, SLACK, 42)).toBe('invalid');
+    expect(await client.saveConnections(PROJECT, { set: 'x' })).toBe('invalid');
     expect(mockServerDb).not.toHaveBeenCalled();
   });
 });

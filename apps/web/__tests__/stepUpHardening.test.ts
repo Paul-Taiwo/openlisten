@@ -33,8 +33,8 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
-import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
-import { saveCostAction } from '../lib/cost/saveCostAction.ts';
+import { saveConnectionsAction } from '../lib/connections/actions/saveConnectionsAction.ts';
+import { saveCostAction } from '../lib/cost/actions/saveCostAction.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';

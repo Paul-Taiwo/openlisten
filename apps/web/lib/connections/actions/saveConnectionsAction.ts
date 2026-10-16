@@ -7,34 +7,36 @@ import {
   writeSettings,
 } from '@openlisten/core';
 
-import { settingsRepairable } from './settingsRepairable.ts';
-import { actionScope } from '../auth/actionScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
-import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
-import { lockProject } from '../projects/lockProject.ts';
-import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
-import { currentState } from '../server/currentState.ts';
-import { settingsDb } from '../server/settingsDb.ts';
+import { settingsRepairable } from '../settingsRepairable.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { PROJECT_SETTINGS_CAPABILITIES } from '../../constants.ts';
+import { lockProject } from '../../projects/lockProject.ts';
+import { saveConnectionsInputSchema } from '../../schemas.ts';
+import { currentState } from '../../server/currentState.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
 import type {
   ConnectionsForm,
   DbTransaction,
   SaveConnectionsOutcome,
-} from '../types.ts';
-import { addsFeeds } from './addsFeeds.ts';
-import { syncDraftSources } from './syncDraftSources.ts';
+} from '../../types.ts';
+import { addsFeeds } from '../addsFeeds.ts';
+import { syncDraftSources } from '../syncDraftSources.ts';
 
 export async function saveConnectionsAction(
   projectId: string,
   form: ConnectionsForm,
 ): Promise<SaveConnectionsOutcome> {
-  const context = await actionScope(PROJECT_SETTINGS_CAPABILITIES, {
-    projectId,
-  });
-  if (context === null) return 'failed';
-  const parsed = connectionsFormSchema.safeParse(form);
-  const id = projectIdSchema.safeParse(projectId);
-  if (!parsed.success || !id.success) return 'invalid';
-  const { set, clear, revision, sources, password } = parsed.data;
+  const admitted = await admitScopedAction(
+    PROJECT_SETTINGS_CAPABILITIES,
+    { projectId },
+    saveConnectionsInputSchema,
+    { projectId, form },
+  );
+  if (admitted.status === 'refused') return 'failed';
+  if (admitted.status === 'invalid') return 'invalid';
+  const { context, input } = admitted;
+  const { set, clear, revision, sources, password } = input.form;
   const gate = await stepUpGate(context, password);
   const confirm = (tx: DbTransaction) => gate.holds(tx, context.capabilities);
   const { db, workspaceId, state } = await settingsDb(context);
@@ -60,17 +62,17 @@ export async function saveConnectionsAction(
         apply: async (tx, config) => {
           if (
             (await currentState(tx, workspaceId)) !== 'ready' ||
-            (await lockProject(tx, context, id.data, true)) === null
+            (await lockProject(tx, context, input.projectId, true)) === null
           )
             return false;
           if (
-            (changing || (await addsFeeds(tx, id.data, sources.rss))) &&
+            (changing || (await addsFeeds(tx, input.projectId, sources.rss))) &&
             !(await confirm(tx))
           ) {
             refused.password = true;
             return false;
           }
-          await syncDraftSources(tx, id.data, config, sources);
+          await syncDraftSources(tx, input.projectId, config, sources);
           return true;
         },
       },
@@ -86,11 +88,14 @@ export async function saveConnectionsAction(
       health.status === 'no-key' && effective.status === 'ok'
         ? effective.config
         : null;
-    if ((await lockProject(tx, context, id.data, true)) === null)
+    if ((await lockProject(tx, context, input.projectId, true)) === null)
       return 'failed';
-    if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm(tx)))
+    if (
+      (await addsFeeds(tx, input.projectId, sources.rss)) &&
+      !(await confirm(tx))
+    )
       return 'password';
-    await syncDraftSources(tx, id.data, credentials, sources);
+    await syncDraftSources(tx, input.projectId, credentials, sources);
     return 'ok';
   });
 }

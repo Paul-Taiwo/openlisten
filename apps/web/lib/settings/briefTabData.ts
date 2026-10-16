@@ -2,7 +2,7 @@ import 'server-only';
 
 import type { WorkspaceContext } from '@openlisten/core';
 
-import { connectionsData } from '../connections/connectionsData.ts';
+import { getConnections } from '../connections/queries/getConnections.ts';
 import type { BriefTabData, ReadyConfig } from '../types.ts';
 import { projectBrief } from './projectBrief.ts';
 
@@ -13,7 +13,7 @@ export async function briefTabData(
 ): Promise<BriefTabData> {
   const [brief, connections] = await Promise.all([
     projectBrief(ready, projectId),
-    connectionsData(context, projectId),
+    getConnections(context, projectId),
   ]);
   return { ...brief, connections };
 }

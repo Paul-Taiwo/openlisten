@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useTransition } from 'react';
 
-import { previewXAction } from '../../lib/cost/previewXAction.ts';
+import { previewXAction } from '../../lib/cost/actions/previewXAction.ts';
 import {
   CHECKBOX_CLASS,
   PREVIEW_PROBLEMS,
