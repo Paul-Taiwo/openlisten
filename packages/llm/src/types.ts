@@ -76,6 +76,7 @@ export interface ClassifyBatchResult {
   unclassified: string[];
   usage: LlmUsage | null;
   refused: boolean;
+  stopped: boolean;
 }
 
 export interface LlmSetup {

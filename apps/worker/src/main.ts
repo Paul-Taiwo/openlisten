@@ -11,6 +11,8 @@ import {
   rebuildBudgetCounters,
   runMigrations,
   operatorConfig,
+  type Project,
+  type QueueName,
 } from '@openlisten/core';
 import {
   createLinearIssue,
@@ -19,7 +21,7 @@ import {
   sendDigest,
   sendSpikeAlert,
 } from '@openlisten/outputs';
-import { Worker } from 'bullmq';
+import { Worker, type Job } from 'bullmq';
 import { z } from 'zod';
 
 import { alertsJob } from './alerts/alertsJob.ts';
@@ -27,31 +29,61 @@ import { classifyJob } from './classify/classifyJob.ts';
 import {
   ENV_KEYS_IGNORED,
   IMPORT_REQUIRED,
-  MS_PER_MINUTE,
   MS_PER_SECOND,
+  FIXED_QUEUE_CONCURRENCY,
+  FLEET_LIMITS_MISSING_LOG,
   OPERATOR_SETTINGS_INVALID,
+  REGISTRY_MAX_WORKSPACES,
+  RENEWALS_PER_LEASE,
+  BRIEF_BUILD_JOB,
+  BRIEF_DELIVERY_RETRY_LOG,
+  BRIEFS_JOB,
   SPIKE_CHECK_JOB,
-  SPIKE_CHECK_SCHEDULER_ID,
+  STARTUP_LIMIT_ATTEMPTS,
+  STARTUP_LIMIT_DELAY_MS,
+  SPIKE_DELIVERY_RETRY_LOG,
+  SPIKE_PROJECT_JOB,
   SUGGEST_DISPATCH_JOB,
-  SYNC_SCHEDULER_ID,
+  DISPATCH_WORKSPACES_PER_TICK,
+  WORKSPACE_CONTENDED_LOG,
 } from './constants.ts';
-import { scheduleBriefChecks } from './briefs/scheduleBriefChecks.ts';
+import { runWithLease } from './fairness/runWithLease.ts';
+import { jobJev } from './runtime/jobJev.ts';
+import { jobLlm } from './runtime/jobLlm.ts';
+import { awaitFleetLimits } from './knobs/awaitFleetLimits.ts';
+import { reconcileKnobs } from './knobs/reconcileKnobs.ts';
+import { occurrenceIdentity } from './project-jobs/occurrenceIdentity.ts';
+import { runProjectJob } from './project-jobs/runProjectJob.ts';
+import { scheduleProjectJobs } from './project-jobs/scheduleProjectJobs.ts';
+import type {
+  BriefPeriod,
+  KnobsDeps,
+  LeaseRun,
+  PackHolder,
+  ProjectControl,
+  ProjectJobFamily,
+  ProjectJobDeps,
+  Runtime,
+} from './types.ts';
 import { discoverSuggestions } from './suggestions/discoverSuggestions.ts';
-import { dispatchSuggestions } from './suggestions/dispatchSuggestions.ts';
-import { scheduleSuggestionChecks } from './suggestions/scheduleSuggestionChecks.ts';
-import { sendDailyBriefs } from './briefs/sendDailyBriefs.ts';
-import { checkSpikes } from './spikes/checkSpikes.ts';
+import { planSuggestionJobs } from './suggestions/planSuggestionJobs.ts';
+import { planBriefJobs } from './briefs/planBriefJobs.ts';
+import { runBriefProject } from './briefs/runBriefProject.ts';
+import { runSpikeProject } from './spikes/runSpikeProject.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { pollSource } from './polling/pollSource.ts';
 import { releaseAlertsBatch } from './dispatch/releaseAlertsBatch.ts';
+import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
 import { releaseClassifyBatch } from './dispatch/releaseClassifyBatch.ts';
 import { createRuntimeRegistry } from './runtime/createRuntimeRegistry.ts';
 import { settleAdmission } from './runtime/settleAdmission.ts';
 import {
+  briefBuildJobSchema,
   mentionBatchJobSchema,
   pollJobSchema,
-  suggestJobSchema,
+  projectJobSchema,
+  spikeProjectJobSchema,
 } from './schemas.ts';
 import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
@@ -89,11 +121,12 @@ const ignored = leftoverEnvKeys(process.env);
 if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
 const retired = retiredEnvKeys(process.env);
 if (retired.length > 0) logger.warn({ keys: retired }, RETIRED_ENV_NOTICE);
-const packs = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
+const loaded = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
   logger.fatal({ err: error }, String(error));
   process.exit(1);
 });
-logger.info({ packs: packs.map((pack) => pack.id) }, 'Region packs loaded');
+const packs: PackHolder = { current: loaded };
+logger.info({ packs: loaded.map((pack) => pack.id) }, 'Region packs loaded');
 const rebuilt = await rebuildBudgetCounters(db, redis, now());
 logger.info({ rebuilt }, 'Budget counters rebuilt');
 
@@ -113,6 +146,7 @@ const registry = createRuntimeRegistry({
   logger,
   now,
   encryptionKey: bootstrap.ENCRYPTION_KEY,
+  maxWorkspaces: REGISTRY_MAX_WORKSPACES,
 });
 const pollLogger = logger.child({ module: 'poll' });
 const classifyLogger = logger.child({ module: 'classify' });
@@ -124,10 +158,112 @@ const outputs = {
   sendBrief,
   sendBriefEmail,
 };
-const runtimeFor = (projectId: string) => registry.forProject(projectId);
 const operatorState = { available: true };
+const contended = new Set<string>();
+const leaseRun = (
+  queue: QueueName,
+  runtime: Runtime,
+  queueLimit: number,
+  job: Job,
+  token: string | undefined,
+): LeaseRun => {
+  const leaseMs = runtime.config.POLL_LOCK_SECONDS * MS_PER_SECOND;
+  return {
+    redis,
+    request: {
+      key: `${bootstrap.QUEUE_PREFIX}:inflight:${queue}:${runtime.workspaceId}`,
+      limit: Math.min(runtime.config.WORKER_WORKSPACE_CONCURRENCY, queueLimit),
+      leaseMs,
+      renewEveryMs: leaseMs / RENEWALS_PER_LEASE,
+    },
+    job,
+    token,
+    now: now(),
+    onContended() {
+      const scope = `${queue}:${runtime.workspaceId}`;
+      if (contended.has(scope)) return;
+      contended.add(scope);
+      logger.info(
+        { queue, workspaceId: runtime.workspaceId },
+        WORKSPACE_CONTENDED_LOG,
+      );
+    },
+  };
+};
+
+const projectControl = async (): Promise<ProjectControl> => ({
+  db,
+  redis,
+  prefix: bootstrap.QUEUE_PREFIX,
+  runtimes: await registry.ready(),
+  now: now(),
+});
+const projectJobs: ProjectJobDeps = {
+  db,
+  redis,
+  prefix: bootstrap.QUEUE_PREFIX,
+  registry,
+  now,
+  lease: (queue, runtime, job, token) =>
+    leaseRun(queue, runtime, FIXED_QUEUE_CONCURRENCY, job, token),
+};
+const briefsLogger = logger.child({ module: 'briefs' });
+const spikesLogger = logger.child({ module: 'spikes' });
+const briefWork = async (
+  runtime: Runtime,
+  project: Project,
+  period: BriefPeriod | null,
+  signal: AbortSignal,
+) => {
+  const outcome = await runBriefProject(
+    {
+      db,
+      redis,
+      outputs,
+      logger: briefsLogger,
+      now,
+      llm: jobLlm(runtime, signal),
+      config: runtime.config,
+      limits: runtime.limits,
+      signal,
+    },
+    project,
+    period,
+  );
+  if (outcome.retry !== null)
+    briefsLogger.warn(
+      { err: outcome.retry, projectId: project.id },
+      BRIEF_DELIVERY_RETRY_LOG,
+    );
+  return { built: outcome.built, sent: outcome.sent, failed: outcome.failed };
+};
+const briefFamily: ProjectJobFamily = {
+  name: 'briefs',
+  queue: queues.briefs,
+  plan: (project, runtime, at) =>
+    planBriefJobs({ db, config: runtime.config }, project, at),
+};
+const spikeFamily: ProjectJobFamily = {
+  name: 'spikes',
+  queue: queues.spikes,
+  plan: (project, runtime, at) =>
+    Promise.resolve([
+      {
+        identity: occurrenceIdentity('spike', project.id),
+        name: SPIKE_PROJECT_JOB,
+        data: { observedAt: at.toISOString() },
+      },
+    ]),
+};
+const suggestionFamily: ProjectJobFamily = {
+  name: 'suggestions',
+  queue: queues.suggestions,
+  plan: (project, runtime, at) =>
+    Promise.resolve(planSuggestionJobs(project, at)),
+};
 
 async function syncTick() {
+  contended.clear();
   const operator = await operatorConfig(db, process.env);
   if (operator.status !== 'ok') {
     if (operatorState.available)
@@ -140,46 +276,81 @@ async function syncTick() {
     return { status: 'operator-unavailable' };
   }
   operatorState.available = true;
+  await reconcileKnobs(knobs);
   const ready = await registry.ready();
   const workspaces = ready.map((runtime) => runtime.workspaceId);
   const classifying = ready
     .filter((runtime) => runtime.llm !== null || runtime.jev !== null)
     .map((runtime) => runtime.workspaceId);
+  const served = new Set(
+    await rotateWorkspaces(
+      redis,
+      `${bootstrap.QUEUE_PREFIX}:dispatch-cursor`,
+      workspaces,
+      DISPATCH_WORKSPACES_PER_TICK,
+    ),
+  );
   const [scheduled] = await Promise.all([
     syncSchedules(db, pollQueue, registry, now(), logger),
-    dispatchClassify(db, queues.classify, operator.config, now, classifying),
-    dispatchAlerts(db, queues.alerts, operator.config, now, workspaces),
-    warnUnavailablePacks(db, packs, logger),
+    dispatchClassify(
+      db,
+      queues.classify,
+      operator.config,
+      now,
+      classifying.filter((workspaceId) => served.has(workspaceId)),
+    ),
+    dispatchAlerts(
+      db,
+      queues.alerts,
+      operator.config,
+      now,
+      workspaces.filter((workspaceId) => served.has(workspaceId)),
+    ),
+    warnUnavailablePacks(db, packs.current, logger),
   ]);
   return { status: 'synced', scheduled, workspaces: workspaces.length };
 }
 
 const pollWorker = new Worker(
   pollQueue.name,
-  async (job) => {
+  async (job, token) => {
     if (job.name === 'sync') return syncTick();
     const { sourceId } = pollJobSchema.parse(job.data);
     const admission = await registry.forSource(sourceId);
     if (admission.kind !== 'run')
       return { status: admission.kind === 'skip' ? 'skipped' : 'paused' };
     const { runtime } = admission;
-    return pollSource(
-      {
-        db,
-        redis,
-        classifyQueue: queues.classify,
-        alertsQueue: queues.alerts,
-        pollers: runtime.pollers,
-        classifierReady: runtime.llm !== null || runtime.jev !== null,
-        config: runtime.config,
-        limits: runtime.limits,
-        logger: pollLogger,
-        now,
-      },
-      sourceId,
+    const run = leaseRun(
+      'poll-source',
+      runtime,
+      runtime.config.WORKER_POLL_CONCURRENCY,
+      job,
+      token,
+    );
+    return runWithLease(run, (signal) =>
+      pollSource(
+        {
+          db,
+          redis,
+          classifyQueue: queues.classify,
+          alertsQueue: queues.alerts,
+          pollers: runtime.pollers,
+          classifierReady: runtime.llm !== null || runtime.jev !== null,
+          config: runtime.config,
+          limits: runtime.limits,
+          logger: pollLogger,
+          now,
+          signal,
+        },
+        sourceId,
+      ),
     );
   },
-  { ...queueConnection, concurrency: config.WORKER_POLL_CONCURRENCY },
+  {
+    ...queueConnection,
+    concurrency: config.WORKER_POLL_CONCURRENCY,
+    autorun: false,
+  },
 );
 pollWorker.on('failed', (job, error) => {
   logger.error({ err: error, job: job?.name, jobId: job?.id }, 'Job failed');
@@ -210,25 +381,39 @@ const classifyWorker = new Worker(
         release,
         now(),
       );
-    return classifyJob(
-      {
-        workspaceId: runtime.workspaceId,
-        db,
-        redis,
-        alertsQueue: queues.alerts,
-        llm: runtime.llm,
-        jev: runtime.jev,
-        packs: runtime.packs,
-        config: runtime.config,
-        limits: runtime.limits,
-        logger: classifyLogger,
-        now,
-      },
-      batchId,
-      batch,
+    const run = leaseRun(
+      'classify',
+      runtime,
+      runtime.config.CLASSIFY_CONCURRENCY,
+      job,
+      token,
+    );
+    return runWithLease(run, (signal) =>
+      classifyJob(
+        {
+          workspaceId: runtime.workspaceId,
+          db,
+          redis,
+          alertsQueue: queues.alerts,
+          llm: jobLlm(runtime, signal),
+          jev: jobJev(runtime, signal),
+          packs: runtime.packs,
+          config: runtime.config,
+          limits: runtime.limits,
+          logger: classifyLogger,
+          now,
+          signal,
+        },
+        batchId,
+        batch,
+      ),
     );
   },
-  { ...queueConnection, concurrency: config.CLASSIFY_CONCURRENCY },
+  {
+    ...queueConnection,
+    concurrency: config.CLASSIFY_CONCURRENCY,
+    autorun: false,
+  },
 );
 classifyWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
@@ -240,14 +425,7 @@ classifyWorker.on('error', (error) => {
 const alertsWorker = new Worker(
   queues.alerts.name,
   async (job, token) => {
-    if (job.name === SPIKE_CHECK_JOB)
-      return checkSpikes({
-        db,
-        outputs,
-        logger: alertsLogger.child({ check: 'spikes' }),
-        now,
-        runtimeFor,
-      });
+    if (job.name === SPIKE_CHECK_JOB) return { status: 'retired' };
     const batchId = z.string().min(1).parse(job.id);
     const batch = mentionBatchJobSchema.parse(job.data);
     const admission = await registry.forProject(batch.projectId);
@@ -259,29 +437,30 @@ const alertsWorker = new Worker(
         () => releaseAlertsBatch(db, batchId, batch.mentionIds),
         now(),
       );
-    return alertsJob(
-      {
-        db,
-        outputs,
-        config: admission.runtime.config,
-        logger: alertsLogger,
-        now,
-      },
-      batch,
+    const { runtime } = admission;
+    const run = leaseRun(
+      'alerts',
+      runtime,
+      FIXED_QUEUE_CONCURRENCY,
+      job,
+      token,
+    );
+    return runWithLease(run, (signal) =>
+      alertsJob(
+        {
+          db,
+          outputs,
+          config: runtime.config,
+          logger: alertsLogger,
+          now,
+          signal,
+        },
+        batchId,
+        batch,
+      ),
     );
   },
-  queueConnection,
-);
-await queues.alerts.upsertJobScheduler(
-  SPIKE_CHECK_SCHEDULER_ID,
-  { every: config.SPIKE_CHECK_MINUTES * MS_PER_MINUTE },
-  {
-    name: SPIKE_CHECK_JOB,
-    opts: {
-      attempts: config.POLL_JOB_ATTEMPTS,
-      backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
-    },
-  },
+  { ...queueConnection, autorun: false },
 );
 alertsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Alerts job failed');
@@ -296,20 +475,96 @@ logger.info(
     : 'Alerts on',
 );
 
+const spikesWorker = new Worker(
+  queues.spikes.name,
+  async (job, token) => {
+    if (job.name === SPIKE_CHECK_JOB)
+      return scheduleProjectJobs(await projectControl(), spikeFamily);
+    const { projectId, observedAt } = spikeProjectJobSchema.parse(job.data);
+    return runProjectJob(
+      projectJobs,
+      job,
+      token,
+      {
+        family: 'spikes',
+        queue: 'spikes',
+        identity: occurrenceIdentity('spike', projectId),
+        projectId,
+      },
+      async (runtime, project, signal) => {
+        const outcome = await runSpikeProject(
+          {
+            db,
+            outputs,
+            logger: spikesLogger,
+            now,
+            packs: runtime.packs,
+            config: runtime.config,
+            limits: runtime.limits,
+            signal,
+          },
+          project,
+          observedAt,
+        );
+        if (outcome.retry !== null)
+          spikesLogger.warn(
+            { err: outcome.retry, projectId },
+            SPIKE_DELIVERY_RETRY_LOG,
+          );
+        return {
+          detected: outcome.detected,
+          sent: outcome.sent,
+          failed: outcome.failed,
+        };
+      },
+    );
+  },
+  { ...queueConnection, autorun: false },
+);
+spikesWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Spike job failed');
+});
+spikesWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Spike worker error');
+});
+
 const briefsWorker = new Worker(
   queues.briefs.name,
-  () =>
-    sendDailyBriefs({
-      db,
-      redis,
-      outputs,
-      logger: logger.child({ module: 'briefs' }),
-      now,
-      runtimeFor,
-    }),
-  queueConnection,
+  async (job, token) => {
+    if (job.name === BRIEFS_JOB)
+      return scheduleProjectJobs(await projectControl(), briefFamily);
+    if (job.name === BRIEF_BUILD_JOB) {
+      const { projectId, period } = briefBuildJobSchema.parse(job.data);
+      return runProjectJob(
+        projectJobs,
+        job,
+        token,
+        {
+          family: 'briefs',
+          queue: 'briefs',
+          identity: occurrenceIdentity('build', projectId),
+          projectId,
+        },
+        (runtime, project, signal) =>
+          briefWork(runtime, project, period, signal),
+      );
+    }
+    const { projectId } = projectJobSchema.parse(job.data);
+    return runProjectJob(
+      projectJobs,
+      job,
+      token,
+      {
+        family: 'briefs',
+        queue: 'briefs',
+        identity: occurrenceIdentity('deliver', projectId),
+        projectId,
+      },
+      (runtime, project, signal) => briefWork(runtime, project, null, signal),
+    );
+  },
+  { ...queueConnection, autorun: false },
 );
-await scheduleBriefChecks(queues.briefs, config);
 briefsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Brief job failed');
 });
@@ -324,45 +579,36 @@ logger.info(
 const suggestionsWorker = new Worker(
   queues.suggestions.name,
   async (job, token) => {
-    if (job.name === SUGGEST_DISPATCH_JOB) {
-      const operator = await operatorConfig(db, process.env);
-      if (operator.status !== 'ok') return 0;
-      const ready = await registry.ready();
-      return dispatchSuggestions(
-        db,
-        queues.suggestions,
-        operator.config,
-        now,
-        ready.map((runtime) => runtime.workspaceId),
-      );
-    }
-    const { projectId } = suggestJobSchema.parse(job.data);
-    const admission = await registry.forProject(projectId);
-    if (admission.kind !== 'run')
-      return settleAdmission(
-        job,
-        token,
-        admission,
-        () => Promise.resolve(),
-        now(),
-      );
-    const { runtime } = admission;
-    return discoverSuggestions(
+    if (job.name === SUGGEST_DISPATCH_JOB)
+      return scheduleProjectJobs(await projectControl(), suggestionFamily);
+    const { projectId } = projectJobSchema.parse(job.data);
+    return runProjectJob(
+      projectJobs,
+      job,
+      token,
       {
-        db,
-        redis,
-        llm: runtime.llm,
-        config: runtime.config,
-        limits: runtime.limits,
-        logger: logger.child({ module: 'suggestions' }),
-        now,
+        family: 'suggestions',
+        queue: 'suggestions',
+        identity: occurrenceIdentity('suggest', projectId),
+        projectId,
       },
-      projectId,
+      (runtime, project, signal) =>
+        discoverSuggestions(
+          {
+            db,
+            redis,
+            llm: jobLlm(runtime, signal),
+            config: runtime.config,
+            limits: runtime.limits,
+            logger: logger.child({ module: 'suggestions' }),
+            now,
+          },
+          projectId,
+        ),
     );
   },
-  queueConnection,
+  { ...queueConnection, autorun: false },
 );
-await scheduleSuggestionChecks(queues.suggestions, config);
 suggestionsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Suggestion job failed');
 });
@@ -370,20 +616,46 @@ suggestionsWorker.on('error', (error) => {
   logger.error({ err: error }, 'Suggestion worker error');
 });
 
-await warnUnavailablePacks(db, packs, logger);
+const knobs: KnobsDeps = {
+  db,
+  env: process.env,
+  redis,
+  lockKey: `${bootstrap.QUEUE_PREFIX}:knobs-lock`,
+  queues,
+  workers: { poll: pollWorker, classify: classifyWorker },
+  packs,
+  logger,
+};
+if (
+  !(await awaitFleetLimits(knobs, {
+    attempts: STARTUP_LIMIT_ATTEMPTS,
+    delayMs: STARTUP_LIMIT_DELAY_MS,
+  }))
+) {
+  logger.fatal(FLEET_LIMITS_MISSING_LOG);
+  process.exit(1);
+}
+await warnUnavailablePacks(db, packs.current, logger);
 const synced = await syncTick();
-await pollQueue.upsertJobScheduler(
-  SYNC_SCHEDULER_ID,
-  { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },
-  { name: 'sync' },
-);
 logger.info(synced, 'Sources scheduled');
+for (const worker of [
+  pollWorker,
+  classifyWorker,
+  alertsWorker,
+  spikesWorker,
+  briefsWorker,
+  suggestionsWorker,
+])
+  worker.run().catch((error: unknown) => {
+    logger.error({ err: error, queue: worker.name }, 'Worker stopped');
+  });
 
 const shutdown = async () => {
   logger.info('Shutting down');
   await pollWorker.close();
   await classifyWorker.close();
   await alertsWorker.close();
+  await spikesWorker.close();
   await briefsWorker.close();
   await suggestionsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));

@@ -19,6 +19,7 @@ const input = {
   keywords: ['node'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 
 function serve(body: string, status = 200) {

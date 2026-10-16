@@ -1108,6 +1108,11 @@ export const INSTANCE_ADVANCED_GROUPS = [
         unit: 'Batches.',
       },
       {
+        key: 'WORKER_WORKSPACE_CONCURRENCY',
+        label: 'Jobs per workspace at once',
+        unit: 'Jobs.',
+      },
+      {
         key: 'JEV_CONCURRENCY',
         label: 'Jev requests at once',
         unit: 'Requests.',

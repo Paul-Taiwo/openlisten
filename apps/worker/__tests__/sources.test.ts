@@ -58,7 +58,13 @@ const project: Project = {
 const budget: BudgetGuard = {
   reserve: () => Promise.reject(new Error('not used')),
 };
-const context = { source, project, budget, surgeActive: false };
+const context = {
+  source,
+  project,
+  budget,
+  surgeActive: false,
+  signal: new AbortController().signal,
+};
 
 const silent = createLogger({ name: 'test', level: 'silent' });
 

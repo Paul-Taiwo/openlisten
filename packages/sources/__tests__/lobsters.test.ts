@@ -18,6 +18,7 @@ const input = {
   keywords: ['RAG', 'software'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 
 interface TestStory {

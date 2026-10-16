@@ -7,7 +7,9 @@ import {
   createRedis,
   runMigrations,
   schema,
+  stoppedWork,
   type Db,
+  type OutboundFetch,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -16,13 +18,26 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
-import { Queue } from 'bullmq';
 import { asc, eq } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { MS_PER_DAY, MS_PER_HOUR } from '../src/constants.ts';
+import {
+  MS_PER_DAY,
+  MS_PER_HOUR,
+  SUGGEST_DISCOVER_JOB,
+} from '../src/constants.ts';
 import { discoverSuggestions } from '../src/suggestions/discoverSuggestions.ts';
-import { dispatchSuggestions } from '../src/suggestions/dispatchSuggestions.ts';
+import { planSuggestionJobs } from '../src/suggestions/planSuggestionJobs.ts';
+import { jobLlm } from '../src/runtime/jobLlm.ts';
+import { admitted } from './fakes/admitted.ts';
 import type { SuggestDeps } from '../src/types.ts';
 
 const now = new Date('2026-10-14T07:00:00Z');
@@ -200,6 +215,31 @@ describe('discoverSuggestions', () => {
     expect(await suggestions()).toEqual([]);
   });
 
+  it('makes no paid request and keeps the schedule when ownership is lost first', async () => {
+    await post('ZuriPee');
+    const fetch = vi.fn<OutboundFetch>(() =>
+      Promise.reject(new Error('should not be called')),
+    );
+    const admission = admitted({
+      config: { ...config, LLM_MODEL: 'llama3' },
+      limits,
+    });
+    if (admission.kind !== 'run') throw new Error('not admitted');
+    const owner = new AbortController();
+    owner.abort();
+    const llm = jobLlm(
+      { ...admission.runtime, credentialed: fetch },
+      owner.signal,
+    );
+    const reason: unknown = await discoverSuggestions(
+      deps({ llm }),
+      projectId,
+    ).catch((error: unknown) => error);
+    expect(stoppedWork(reason)).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await scannedAt()).toBeNull();
+  });
+
   it('makes no call and keeps the schedule without an LLM', async () => {
     await post('ZuriPee');
     expect(await discoverSuggestions(deps(), projectId)).toBe('no-llm');
@@ -279,42 +319,25 @@ describe('discoverSuggestions', () => {
   });
 });
 
-describe('dispatchSuggestions', () => {
-  it('queues each due live project once per day', async () => {
-    const queue = new Queue<{ projectId: string }>(
-      `suggest-test-${randomUUID()}`,
-      {
-        connection: { url: config.REDIS_URL },
-      },
-    );
-    try {
-      await db.insert(schema.projects).values([
-        {
-          workspaceId: DEFAULT_WORKSPACE_ID,
-          name: 'Draft',
-          description: 'd',
-          draft: true,
-        },
+describe('planSuggestionJobs', () => {
+  it('plans discovery only for a project that has not had suggestions this week', async () => {
+    const [due, recent] = await db
+      .insert(schema.projects)
+      .values([
+        { workspaceId: DEFAULT_WORKSPACE_ID, name: 'Due', description: 'd' },
         {
           workspaceId: DEFAULT_WORKSPACE_ID,
           name: 'Recent',
           description: 'r',
           suggestedAt: new Date(now.getTime() - MS_PER_DAY),
         },
-      ]);
-      expect(
-        await dispatchSuggestions(db, queue, config, () => now, [
-          DEFAULT_WORKSPACE_ID,
-        ]),
-      ).toBe(1);
-      await dispatchSuggestions(db, queue, config, () => now, [
-        DEFAULT_WORKSPACE_ID,
-      ]);
-      const jobs = await queue.getJobs(['waiting', 'delayed']);
-      expect(jobs.map((job) => job.data)).toEqual([{ projectId }]);
-    } finally {
-      await queue.obliterate({ force: true });
-      await queue.close();
-    }
+      ])
+      .returning();
+    if (due === undefined || recent === undefined)
+      throw new Error('no projects');
+    expect(planSuggestionJobs(due, now)).toEqual([
+      { identity: `suggest:${due.id}`, name: SUGGEST_DISCOVER_JOB, data: {} },
+    ]);
+    expect(planSuggestionJobs(recent, now)).toEqual([]);
   });
 });

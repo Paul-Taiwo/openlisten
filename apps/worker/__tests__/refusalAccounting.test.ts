@@ -176,6 +176,7 @@ async function searchX(projectId: string, fetch: OutboundFetch) {
       keywords: ['moniepoint'],
       negativeKeywords: [],
       packs: [],
+      signal: new AbortController().signal,
       budget: createBudgetGuard({
         logger,
         db,
@@ -257,6 +258,7 @@ function deps(
     limits,
     logger,
     now: () => new Date(),
+    signal: new AbortController().signal,
   };
 }
 

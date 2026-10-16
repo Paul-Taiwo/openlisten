@@ -17,7 +17,6 @@ import {
   OPERATOR_SETTINGS_INVALID,
   PACKS_UNAVAILABLE_LOG,
   REGISTRY_BUILD_ATTEMPTS,
-  REGISTRY_MAX_WORKSPACES,
   SETTINGS_UNREADABLE_LOG,
   WORKSPACE_LOAD_FAILED_LOG,
   WORKSPACE_SUSPENDED_LOG,
@@ -44,16 +43,15 @@ function tupleKey(tuple: WorkspaceTuple): string {
   ].join(':');
 }
 
-function trim(map: Map<string, unknown>) {
+function trim(map: Map<string, unknown>, limit: number) {
   const [oldest] = map.keys();
-  if (map.size > REGISTRY_MAX_WORKSPACES && oldest !== undefined)
-    map.delete(oldest);
+  if (map.size > limit && oldest !== undefined) map.delete(oldest);
 }
 
 export function createRuntimeRegistry(
   options: RuntimeRegistryOptions,
 ): RuntimeRegistry {
-  const { db, env, logger, now, encryptionKey } = options;
+  const { db, env, logger, now, encryptionKey, maxWorkspaces } = options;
   const entries = new Map<string, RegistryEntry>();
   const building = new Map<string, Promise<RegistryEntry>>();
   const packSets = new Map<string, Promise<RegionPack[]>>();
@@ -69,7 +67,7 @@ export function createRuntimeRegistry(
       packSets.delete(name);
     });
     packSets.set(name, loading);
-    trim(packSets);
+    trim(packSets, maxWorkspaces);
     return loading;
   };
 
@@ -85,7 +83,7 @@ export function createRuntimeRegistry(
     if (announced.get(workspaceId) === label) return;
     announced.delete(workspaceId);
     announced.set(workspaceId, label);
-    trim(announced);
+    trim(announced, maxWorkspaces);
     if (admission.kind === 'run') {
       const { runtime } = admission;
       logger.info(
@@ -169,7 +167,7 @@ export function createRuntimeRegistry(
     entries.delete(workspaceId);
     if (entry.admission.kind !== 'run') return;
     entries.set(workspaceId, entry);
-    trim(entries);
+    trim(entries, maxWorkspaces);
   };
 
   const forWorkspace = async (

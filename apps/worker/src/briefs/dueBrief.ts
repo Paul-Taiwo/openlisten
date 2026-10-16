@@ -1,13 +1,9 @@
 import { localDate, type BriefSchedule } from '@openlisten/core';
 
-import { ISO_DATE_LENGTH, LATE_TICKS, MS_PER_MINUTE } from '../constants.ts';
+import { ISO_DATE_LENGTH } from '../constants.ts';
 import { scheduledInstant } from './scheduledInstant.ts';
 
-export function dueBrief(
-  schedule: BriefSchedule,
-  now: Date,
-  tickMinutes: number,
-): Date | null {
+export function dueBrief(schedule: BriefSchedule, now: Date): Date {
   const today = localDate(now, schedule.timezone);
   const due = scheduledInstant(today, schedule.time, schedule.timezone);
   if (now >= due) return due;
@@ -17,13 +13,5 @@ export function dueBrief(
   )
     .toISOString()
     .slice(0, ISO_DATE_LENGTH);
-  const previous = scheduledInstant(
-    yesterday,
-    schedule.time,
-    schedule.timezone,
-  );
-  return now.getTime() - previous.getTime() <
-    LATE_TICKS * tickMinutes * MS_PER_MINUTE
-    ? previous
-    : null;
+  return scheduledInstant(yesterday, schedule.time, schedule.timezone);
 }

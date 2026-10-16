@@ -168,7 +168,7 @@ describe('worker startup', () => {
       });
       await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
       expect(output()).toContain(
-        'Queues connected: poll-source, classify, alerts, briefs',
+        'Queues connected: poll-source, classify, alerts, spikes, briefs',
       );
       expect(output()).toContain('Migrations applied');
       expect(output()).toContain('"packs":["ng"]');

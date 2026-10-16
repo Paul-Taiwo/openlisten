@@ -8,8 +8,10 @@ import {
   getSpend,
   capRule,
   OutboundRefusedError,
+  briefSchedule,
   runMigrations,
   schema,
+  stoppedWork,
   type Db,
   type OutboundFetch,
   type TestDatabase,
@@ -27,34 +29,67 @@ import {
   type Brief,
   type EmailOptions,
 } from '@openlisten/outputs';
-import { Queue } from 'bullmq';
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { eq, sql } from 'drizzle-orm';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { briefPeriod } from '../src/briefs/briefPeriod.ts';
 import { deliverBrief } from '../src/briefs/deliverBrief.ts';
 import { dueBrief } from '../src/briefs/dueBrief.ts';
-import { scheduleBriefChecks } from '../src/briefs/scheduleBriefChecks.ts';
 import { scheduledInstant } from '../src/briefs/scheduledInstant.ts';
-import { sendDailyBriefs as runBriefs } from '../src/briefs/sendDailyBriefs.ts';
+import { planBriefJobs } from '../src/briefs/planBriefJobs.ts';
+import { runBriefProject } from '../src/briefs/runBriefProject.ts';
+import { lockProjectBrief } from '../src/locks/lockProjectBrief.ts';
+import { jobLlm } from '../src/runtime/jobLlm.ts';
 import {
+  BRIEF_BUILD_JOB,
   BRIEF_PERIOD_HOURS,
   EMAIL_DESTINATION,
   MS_PER_DAY,
   MS_PER_HOUR,
 } from '../src/constants.ts';
+import { briefBuildJobSchema } from '../src/schemas.ts';
 import type { BriefDeps, OutputClient } from '../src/types.ts';
 import { admitted } from './fakes/admitted.ts';
 
-const sendDailyBriefs = (deps: BriefDeps) =>
-  runBriefs({
-    db: deps.db,
-    redis: deps.redis,
-    outputs: deps.outputs,
-    logger: deps.logger,
-    now: deps.now,
-    runtimeFor: () => Promise.resolve(admitted(deps)),
-  });
+async function sendDailyBriefs(deps: BriefDeps) {
+  const outcome = { built: 0, sent: 0, failed: 0 };
+  let retry: unknown = null;
+  for (const project of await deps.db
+    .select()
+    .from(schema.projects)
+    .where(eq(schema.projects.draft, false))) {
+    for (const request of await planBriefJobs(deps, project, deps.now())) {
+      const period =
+        request.name === BRIEF_BUILD_JOB
+          ? briefBuildJobSchema.parse({
+              ...request.data,
+              projectId: project.id,
+            }).period
+          : null;
+      const result = await runBriefProject(deps, project, period).catch(
+        (error: unknown) => {
+          retry ??= error;
+          return null;
+        },
+      );
+      if (result === null) continue;
+      outcome.built += result.built;
+      outcome.sent += result.sent;
+      outcome.failed += result.failed;
+      retry ??= result.retry;
+    }
+  }
+  if (retry !== null) throw new Error('A brief will retry', { cause: retry });
+  return outcome;
+}
 
 const key = randomBytes(32).toString('base64');
 const SECOND_RUN_WAIT_MS = 1000;
@@ -84,6 +119,10 @@ beforeAll(async () => {
   db = createDb(testDb.url);
 });
 
+afterEach(() => {
+  transports.tagged = false;
+});
+
 afterAll(async () => {
   await redis.quit();
   await db.$client.end();
@@ -95,13 +134,18 @@ interface Sent {
   brief: Brief;
 }
 
-const { mockWorkspaceFetch } = vi.hoisted(() => ({
+const { mockWorkspaceFetch, transports } = vi.hoisted(() => ({
   mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
+  transports: { tagged: false },
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
-  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  mockWorkspaceFetch.mockImplementation((db, workspaceId, purpose) =>
+    transports.tagged
+      ? () => Promise.reject(new Error(`${workspaceId}:${purpose}`))
+      : actual.workspaceFetch(db, workspaceId, purpose),
+  );
   return { ...actual, workspaceFetch: mockWorkspaceFetch };
 });
 
@@ -167,6 +211,7 @@ function deps(
     limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
+    signal: new AbortController().signal,
     ...overrides,
   };
 }
@@ -258,6 +303,7 @@ describe('daily brief', () => {
       .returning();
     expect(scope?.networkPolicyRevision).toBe(1);
     const { outputs, sent, emails, fetches, policies } = fakeOutputs();
+    transports.tagged = true;
     await addRoute(db, key, {
       projectId: project.id,
       match: {},
@@ -308,13 +354,14 @@ describe('daily brief', () => {
         ],
       },
     ]);
-    const built = mockWorkspaceFetch.mock.calls.flatMap(
-      ([, workspaceId, purpose], index) =>
-        mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
-          ? [`${workspaceId}:${purpose}`]
-          : [],
-    );
-    expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:delivery`]);
+    transports.tagged = false;
+    const [transport] = fetches;
+    if (transport === undefined) throw new Error('no transport');
+    const reason: unknown = await transport(
+      'https://transport.invalid',
+      {},
+    ).catch((error: unknown) => error);
+    expect(reason).toEqual(new Error(`${DEFAULT_WORKSPACE_ID}:delivery`));
     await db.delete(schema.networkExceptions);
     const row = await storedBrief(project.id);
     if (row === undefined) throw new Error('brief not stored');
@@ -672,18 +719,18 @@ describe('dueBrief', () => {
 
   it('keeps a late-night time that a check catches just after midnight', () => {
     expect(
-      dueBrief(schedule, new Date('2026-10-15T00:00:00Z'), 15)?.toISOString(),
+      dueBrief(schedule, new Date('2026-10-15T00:00:00Z')).toISOString(),
     ).toBe('2026-10-14T23:59:00.000Z');
   });
 
-  it('builds nothing older than two checks back', () => {
+  it('takes the latest scheduled time at or before now, never an older one', () => {
+    const morning = { ...schedule, time: '08:00' };
     expect(
-      dueBrief(
-        { ...schedule, time: '08:00' },
-        new Date('2026-10-15T07:00:00Z'),
-        15,
-      ),
-    ).toBeNull();
+      dueBrief(morning, new Date('2026-10-15T07:00:00Z')).toISOString(),
+    ).toBe('2026-10-14T08:00:00.000Z');
+    expect(
+      dueBrief(morning, new Date('2026-10-15T09:00:00Z')).toISOString(),
+    ).toBe('2026-10-15T08:00:00.000Z');
   });
 });
 
@@ -710,13 +757,23 @@ describe('per-project schedule', () => {
       .sort();
   }
 
-  it('builds nothing before the project send time', async () => {
+  it('before the send time builds only the missing brief from yesterday', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
     await setSchedule(project.id, '07:30', 'UTC');
     const { outputs } = fakeOutputs();
-    expect((await sendDailyBriefs(deps(outputs))).built).toBe(0);
-    expect(await dates(project.id)).toEqual([]);
+    expect((await sendDailyBriefs(deps(outputs))).built).toBe(1);
+    expect(await dates(project.id)).toEqual(['2026-10-13']);
+  });
+
+  it('does not reach back for an older gap once the latest brief exists', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    const later = new Date(now.getTime() + 2 * MS_PER_DAY);
+    await sendDailyBriefs(deps(outputs, { now: () => later }));
+    expect(await dates(project.id)).toEqual(['2026-10-14', '2026-10-16']);
   });
 
   it('builds each project on its own time zone', async () => {
@@ -736,7 +793,7 @@ describe('per-project schedule', () => {
     const { outputs } = fakeOutputs();
     await sendDailyBriefs(deps(outputs));
     expect(await dates(project.id)).toEqual(['2026-10-14']);
-    expect(await dates(other.id)).toEqual([]);
+    expect(await dates(other.id)).toEqual(['2026-10-13']);
   });
 
   it('does not build a second brief for a date after the schedule changes', async () => {
@@ -766,14 +823,13 @@ describe('per-project schedule', () => {
     const { outputs, sent } = fakeOutputs();
     const before = new Date('2026-10-14T23:45:00Z');
     const after = new Date('2026-10-15T00:00:00Z');
-    expect(
-      (await sendDailyBriefs(deps(outputs, { now: () => before }))).built,
-    ).toBe(0);
+    await sendDailyBriefs(deps(outputs, { now: () => before }));
+    expect(await dates(project.id)).toEqual(['2026-10-13']);
     expect(
       (await sendDailyBriefs(deps(outputs, { now: () => after }))).built,
     ).toBe(1);
-    expect(await dates(project.id)).toEqual(['2026-10-14']);
-    expect(sent[0]?.brief.date).toBe('2026-10-14');
+    expect(await dates(project.id)).toEqual(['2026-10-13', '2026-10-14']);
+    expect(sent.at(-1)?.brief.date).toBe('2026-10-14');
   });
 
   it('still retries stored briefs when building a new one fails', async () => {
@@ -788,36 +844,106 @@ describe('per-project schedule', () => {
     const nextDay = new Date(now.getTime() + MS_PER_DAY);
     await expect(
       sendDailyBriefs(deps(healthy.outputs, { now: () => nextDay })),
-    ).rejects.toThrow('Brief build failed');
+    ).rejects.toThrow();
     expect(healthy.sent.map(({ brief }) => brief.date)).toEqual(['2026-10-14']);
     build.mockRestore();
   });
 });
 
-describe('scheduleBriefChecks', () => {
-  it('replaces the old daily cron with a repeating check under the same id', async () => {
-    const queue = new Queue(`briefs-test-${randomUUID()}`, {
-      connection: { url: config.REDIS_URL },
-    });
-    try {
-      await queue.upsertJobScheduler(
-        'daily-briefs',
-        { pattern: '0 8 * * *', tz: 'Africa/Lagos' },
-        { name: 'daily-briefs' },
-      );
-      await scheduleBriefChecks(queue, config);
-      const schedulers = await queue.getJobSchedulers();
-      expect(schedulers).toHaveLength(1);
-      expect(schedulers[0]).toMatchObject({
-        key: 'daily-briefs',
-        every: config.BRIEF_TICK_MINUTES * 60_000,
+describe('brief work stops with the workspace lease', () => {
+  it('sends nothing more once ownership is lost after the first destination', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    for (const webhookUrl of [
+      'https://hooks.slack.com/a',
+      'https://hooks.slack.com/b',
+    ])
+      await addRoute(db, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl },
       });
-      expect(schedulers[0]?.pattern).toBeUndefined();
-      expect(schedulers[0]?.tz).toBeUndefined();
-    } finally {
-      await queue.obliterate({ force: true });
-      await queue.close();
-    }
+    const down = fakeOutputs(() => new Error('temporary outage'));
+    await expect(sendDailyBriefs(deps(down.outputs))).rejects.toThrow();
+    const owner = new AbortController();
+    const { outputs, sent } = fakeOutputs(() => {
+      owner.abort();
+      return undefined;
+    });
+    const outcome = await runBriefProject(
+      deps(outputs, { signal: owner.signal }),
+      project,
+      null,
+    );
+    expect(sent).toHaveLength(1);
+    expect(outcome).toMatchObject({ sent: 1, failed: 0, retry: null });
+    const brief = await storedBrief(project.id);
+    expect(brief?.sentTo).toHaveLength(1);
+    expect(brief?.rejectedTo).toEqual([]);
+  });
+
+  it('makes no paid request when ownership is lost while waiting for the project lock', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const fetch = vi.fn<OutboundFetch>(() =>
+      Promise.reject(new Error('should not be called')),
+    );
+    const admission = admitted({
+      config: { ...config, LLM_MODEL: 'llama3' },
+      limits,
+    });
+    if (admission.kind !== 'run') throw new Error('not admitted');
+    const owner = new AbortController();
+    const llm = jobLlm(
+      { ...admission.runtime, credentialed: fetch },
+      owner.signal,
+    );
+    const gate = { open: () => undefined, held: () => undefined };
+    const hold = new Promise<undefined>((resolve) => {
+      gate.open = () => {
+        resolve(undefined);
+      };
+    });
+    const locked = new Promise<undefined>((resolve) => {
+      gate.held = () => {
+        resolve(undefined);
+      };
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockProjectBrief(tx, project.id);
+      gate.held();
+      await hold;
+    });
+    await locked;
+    const schedule = briefSchedule(project, config);
+    const run = runBriefProject(
+      deps(fakeOutputs().outputs, { llm, signal: owner.signal }),
+      project,
+      briefPeriod(dueBrief(schedule, now), schedule.timezone),
+    ).catch((error: unknown) => error);
+    await vi.waitFor(async () => {
+      const [waiting] = await db.execute<{ count: string }>(
+        sql`select count(*)::text as count from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
+      );
+      expect(Number(waiting?.count)).toBeGreaterThanOrEqual(1);
+    });
+    owner.abort();
+    gate.open();
+    await holder;
+    expect(stoppedWork(await run)).toBe(true);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await storedBrief(project.id)).toBeUndefined();
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          now,
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBe(0);
   });
 });
 

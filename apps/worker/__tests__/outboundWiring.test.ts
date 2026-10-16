@@ -37,6 +37,7 @@ import { z } from 'zod';
 
 import { createPollers } from '../src/polling/createPollers.ts';
 import { buildRuntime } from '../src/runtime/buildRuntime.ts';
+import { REGISTRY_MAX_WORKSPACES } from '../src/constants.ts';
 import { createRuntimeRegistry } from '../src/runtime/createRuntimeRegistry.ts';
 import type { Runtime, RuntimeRegistry } from '../src/types.ts';
 
@@ -170,6 +171,7 @@ describe('worker outbound wiring', () => {
       project,
       budget,
       surgeActive: false,
+      signal: new AbortController().signal,
     });
     const error: unknown = await poll?.catch((reason: unknown) => reason);
     expect(refusalOutcome(error)).toBe('refused-address');
@@ -189,6 +191,7 @@ describe('worker outbound wiring', () => {
       project,
       budget,
       surgeActive: false,
+      signal: new AbortController().signal,
     });
     const error: unknown = await poll?.catch((reason: unknown) => reason);
     expect(refusalOutcome(error)).toBe('refused-address');
@@ -278,6 +281,7 @@ describe('worker outbound wiring with an operator exception', () => {
       project,
       budget,
       surgeActive: false,
+      signal: new AbortController().signal,
     });
     await poll?.catch((reason: unknown) => reason);
     expect(used).toEqual(['public-read']);
@@ -322,6 +326,7 @@ describe('worker runtime refresh on a network policy change', () => {
       logger: silent,
       now: () => new Date(),
       encryptionKey: undefined,
+      maxWorkspaces: REGISTRY_MAX_WORKSPACES,
     });
   });
   const runtime = async (): Promise<Runtime> => {
@@ -340,6 +345,7 @@ describe('worker runtime refresh on a network policy change', () => {
       project,
       budget,
       surgeActive: false,
+      signal: new AbortController().signal,
     })?.catch((reason: unknown) => reason);
 
   it('picks up an approval and a removal at the next operation without a settings change', async () => {

@@ -23,25 +23,36 @@ import {
   type SpikeAlert,
 } from '@openlisten/outputs';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { MS_PER_HOUR, MS_PER_MINUTE } from '../src/constants.ts';
-import { checkSpikes as runSpikes } from '../src/spikes/checkSpikes.ts';
-import type {
-  OutputClient,
-  SpikeDeps,
-  WorkspaceAdmission,
-} from '../src/types.ts';
-import { admitted } from './fakes/admitted.ts';
+import { runSpikeProject } from '../src/spikes/runSpikeProject.ts';
+import type { OutputClient, SpikeDeps } from '../src/types.ts';
 
-const checkSpikes = (deps: SpikeDeps) =>
-  runSpikes({
-    db: deps.db,
-    outputs: deps.outputs,
-    logger: deps.logger,
-    now: deps.now,
-    runtimeFor: () => Promise.resolve(admitted(deps)),
-  });
+async function checkSpikes(deps: SpikeDeps) {
+  const outcome = { detected: 0, sent: 0, failed: 0 };
+  let retry: Error | null = null;
+  for (const project of await deps.db
+    .select()
+    .from(schema.projects)
+    .where(eq(schema.projects.draft, false))) {
+    const result = await runSpikeProject(deps, project, deps.now());
+    outcome.detected += result.detected;
+    outcome.sent += result.sent;
+    outcome.failed += result.failed;
+    retry ??= result.retry;
+  }
+  if (retry !== null) throw retry;
+  return outcome;
+}
 
 const key = randomBytes(32).toString('base64');
 const now = new Date('2026-10-14T12:00:00Z');
@@ -70,18 +81,27 @@ beforeAll(async () => {
   db = createDb(testDb.url);
 });
 
+afterEach(() => {
+  transports.tagged = false;
+});
+
 afterAll(async () => {
   await db.$client.end();
   await testDb.drop();
 });
 
-const { mockWorkspaceFetch } = vi.hoisted(() => ({
+const { mockWorkspaceFetch, transports } = vi.hoisted(() => ({
   mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
+  transports: { tagged: false },
 }));
 
 vi.mock('@openlisten/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@openlisten/core')>();
-  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  mockWorkspaceFetch.mockImplementation((db, workspaceId, purpose) =>
+    transports.tagged
+      ? () => Promise.reject(new Error(`${workspaceId}:${purpose}`))
+      : actual.workspaceFetch(db, workspaceId, purpose),
+  );
   return { ...actual, workspaceFetch: mockWorkspaceFetch };
 });
 
@@ -114,6 +134,7 @@ function deps(outputs: OutputClient): SpikeDeps {
     limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
+    signal: new AbortController().signal,
   };
 }
 
@@ -183,40 +204,6 @@ describe('spike detection', () => {
     expect(await checkSpikes(deps(outputs))).toMatchObject({ detected: 0 });
   });
 
-  const notAdmitted: WorkspaceAdmission[] = [
-    { kind: 'skip', reason: 'suspended' },
-    { kind: 'defer', workspaceId: DEFAULT_WORKSPACE_ID, reason: 'locked' },
-  ];
-
-  it.each(notAdmitted)(
-    'detects and sends nothing for a project whose workspace is not admitted: %o',
-    async (admission) => {
-      const zuripay = await project(['ZuriCEO']);
-      await zuripay.mentions(2, (index) => minutesAgo(index * 5), {
-        text: 'refund me now @zuriceo',
-      });
-      await zuripay.mentions(1, () => minutesAgo(20), { author: 'third' });
-      const { outputs, alerts } = fakeOutputs();
-      const base = deps(outputs);
-      expect(
-        await runSpikes({
-          db: base.db,
-          outputs: base.outputs,
-          logger: base.logger,
-          now: base.now,
-          runtimeFor: () => Promise.resolve(admission),
-        }),
-      ).toEqual({ detected: 0, sent: 0, failed: 0 });
-      expect(alerts).toHaveLength(0);
-      expect(
-        await db
-          .select()
-          .from(schema.spikes)
-          .where(eq(schema.spikes.projectId, zuripay.id)),
-      ).toEqual([]);
-    },
-  );
-
   it('counts founder tags ceo_tag_weight times', async () => {
     const zuripay = await project(['ZuriCEO']);
     await zuripay.mentions(2, (index) => minutesAgo(index * 5), {
@@ -263,19 +250,21 @@ describe('spike detection', () => {
       output: { kind: 'linear', apiKey: 'k', teamId: 't' },
     });
     const { outputs, alerts, fetches } = fakeOutputs();
+    transports.tagged = true;
     expect(await checkSpikes(deps(outputs))).toEqual({
       detected: 1,
       sent: 1,
       failed: 0,
     });
     expect(alerts).toHaveLength(1);
-    const built = mockWorkspaceFetch.mock.calls.flatMap(
-      ([, workspaceId, purpose], index) =>
-        mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
-          ? [`${workspaceId}:${purpose}`]
-          : [],
-    );
-    expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:delivery`]);
+    transports.tagged = false;
+    const [transport] = fetches;
+    if (transport === undefined) throw new Error('no transport');
+    const reason: unknown = await transport(
+      'https://transport.invalid',
+      {},
+    ).catch((error: unknown) => error);
+    expect(reason).toEqual(new Error(`${DEFAULT_WORKSPACE_ID}:delivery`));
     expect(alerts[0]).toMatchObject({
       mentions: 6,
       labelCounts: [
@@ -488,6 +477,129 @@ describe('spike edges', () => {
     const { outputs, alerts } = fakeOutputs();
     await checkSpikes(deps(outputs));
     expect(alerts).toHaveLength(0);
+  });
+});
+
+describe('spike evaluation time', () => {
+  const bound = 2 * config.SPIKE_CHECK_MINUTES * MS_PER_MINUTE;
+  const at = (offset: number) => (base: SpikeDeps) => ({
+    ...base,
+    now: () => new Date(now.getTime() + offset),
+  });
+
+  async function pileOn() {
+    const zuripay = await project(['ZuriCEO']);
+    await zuripay.mentions(2, (index) => minutesAgo(index * 5), {
+      text: 'refund me now @zuriceo',
+    });
+    await zuripay.mentions(1, () => minutesAgo(20), { author: 'third' });
+    const [row] = await db
+      .select()
+      .from(schema.projects)
+      .where(eq(schema.projects.id, zuripay.id));
+    if (row === undefined) throw new Error('no project');
+    return row;
+  }
+
+  async function spikesOf(projectId: string) {
+    return db
+      .select()
+      .from(schema.spikes)
+      .where(eq(schema.spikes.projectId, projectId));
+  }
+
+  it('evaluates the captured window when the job runs within the bound', async () => {
+    const row = await pileOn();
+    const late = at(bound - MS_PER_MINUTE)(deps(fakeOutputs().outputs));
+    expect(await runSpikeProject(late, row, now)).toMatchObject({
+      detected: 1,
+    });
+    const [spike] = await spikesOf(row.id);
+    expect(spike?.detectedAt).toEqual(now);
+  });
+
+  it('coalesces to the current window when the job runs past the bound', async () => {
+    const row = await pileOn();
+    const later = at(bound + config.SPIKE_WINDOW_MINUTES * MS_PER_MINUTE)(
+      deps(fakeOutputs().outputs),
+    );
+    expect(await runSpikeProject(later, row, now)).toMatchObject({
+      detected: 0,
+    });
+    expect(await spikesOf(row.id)).toEqual([]);
+  });
+
+  it('never lets an older evaluation rewind a newer spike', async () => {
+    const row = await pileOn();
+    const current = deps(fakeOutputs().outputs);
+    await runSpikeProject(current, row, now);
+    await runSpikeProject(
+      current,
+      row,
+      new Date(now.getTime() - 5 * MS_PER_MINUTE),
+    );
+    expect(await spikesOf(row.id)).toHaveLength(1);
+  });
+
+  it('sends no further alert once ownership is lost after the first route, leaving the rest pending', async () => {
+    const row = await pileOn();
+    for (const webhookUrl of [
+      'https://hooks.slack.com/a',
+      'https://hooks.slack.com/b',
+    ])
+      await addRoute(db, key, {
+        projectId: row.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl },
+      });
+    const owner = new AbortController();
+    const { outputs, alerts } = fakeOutputs(() => {
+      owner.abort();
+      return undefined;
+    });
+    expect(
+      await runSpikeProject(
+        { ...deps(outputs), signal: owner.signal },
+        row,
+        now,
+      ),
+    ).toMatchObject({ detected: 1, sent: 1, failed: 0, retry: null });
+    expect(alerts).toHaveLength(1);
+    const statuses = await db
+      .select({ status: schema.spikeDeliveries.status })
+      .from(schema.spikeDeliveries)
+      .innerJoin(
+        schema.spikes,
+        eq(schema.spikes.id, schema.spikeDeliveries.spikeId),
+      )
+      .where(eq(schema.spikes.projectId, row.id));
+    expect(statuses.map(({ status }) => status).sort()).toEqual([
+      'pending',
+      'sent',
+    ]);
+  });
+
+  it('records a late spike without turning on a surge that has already ended', async () => {
+    const row = await pileOn();
+    const [source] = await db
+      .insert(schema.sources)
+      .values({ projectId: row.id, type: 'x', pollIntervalMinutes: 30 })
+      .returning();
+    if (source === undefined) throw new Error('no source');
+    const late = at(90 * MS_PER_MINUTE)({
+      ...deps(fakeOutputs().outputs),
+      config: { ...config, SPIKE_SURGE_HOURS: 1, SPIKE_CHECK_MINUTES: 60 },
+    });
+    expect(await runSpikeProject(late, row, now)).toMatchObject({
+      detected: 1,
+    });
+    const [spike] = await spikesOf(row.id);
+    expect(spikeAlertSchema.parse(spike?.alert).surge).toBeNull();
+    const [after] = await db
+      .select({ surgeUntil: schema.sources.surgeUntil })
+      .from(schema.sources)
+      .where(eq(schema.sources.id, source.id));
+    expect(after?.surgeUntil).toBeNull();
   });
 });
 

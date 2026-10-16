@@ -30,6 +30,14 @@ export interface FetchInput<Config, Pack, Budget> {
   budget?: Budget;
 }
 
+export interface PollInput<Config, Pack, Budget> extends FetchInput<
+  Config,
+  Pack,
+  Budget
+> {
+  signal: AbortSignal;
+}
+
 export interface FetchResult {
   mentions: RawMention[];
   nextCursor: string | null;
@@ -39,7 +47,7 @@ export interface FetchResult {
 export interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
   type: string;
   configSchema: z.ZodType<Config>;
-  fetchSince(input: FetchInput<Config, Pack, Budget>): Promise<FetchResult>;
+  fetchSince(input: PollInput<Config, Pack, Budget>): Promise<FetchResult>;
 }
 
 export interface FeedItem {

@@ -15,6 +15,7 @@ const common = {
   keywords: ['Example'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 const OFFICIAL_BLUESKY = 'https://bsky.social';
 

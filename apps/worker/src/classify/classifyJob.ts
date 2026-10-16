@@ -1,7 +1,14 @@
-import { createBudgetGuard, schema, capRule } from '@openlisten/core';
+import {
+  capRule,
+  createBudgetGuard,
+  schema,
+  stoppedWork,
+} from '@openlisten/core';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
+import { CLASSIFY_STOPPED_LOG } from '../constants.ts';
 import { dispatchAlerts } from '../dispatch/dispatchAlerts.ts';
+import { releaseClassifyBatch } from '../dispatch/releaseClassifyBatch.ts';
 import { lockContentHashes } from '../locks/lockContentHashes.ts';
 import type {
   ClassifyContext,
@@ -41,6 +48,7 @@ export async function classifyJob(
   let classified = 0;
   let unclassified = 0;
   let failure: Error | null = null;
+  let stopped = false;
 
   if (pending.length > 0) {
     const [project] = await db
@@ -48,7 +56,8 @@ export async function classifyJob(
       .from(projects)
       .where(eq(projects.id, job.projectId));
     if (!project) throw new Error(`Project ${job.projectId} is missing`);
-    if (project.draft) return { classified: 0, unclassified: 0, alerted: 0 };
+    if (project.draft)
+      return { classified: 0, unclassified: 0, alerted: 0, stopped: false };
     const context: ClassifyContext = {
       deps,
       jobId,
@@ -70,25 +79,49 @@ export async function classifyJob(
     if (deps.jev !== null) {
       const outcome = await classifyWithJev(context, deps.jev, pending);
       classified = outcome.labels.size;
-      ({ failure } = outcome);
+      ({ failure, stopped } = outcome);
       if (deps.llm !== null) {
-        await summarizeRelevant(context, deps.llm, pending, outcome.labels);
+        await summarizeRelevant(
+          context,
+          deps.llm,
+          pending,
+          outcome.labels,
+        ).catch((error: unknown) => {
+          if (!stoppedWork(error)) throw error;
+          stopped = true;
+          return 0;
+        });
       }
     } else if (deps.llm !== null) {
       const { llm } = deps;
       const batch = await classifyWithLlm(context, llm, pending);
       classified = batch.labels.size;
-      if (!batch.exhausted && pending.length > 1) {
+      ({ stopped } = batch);
+      if (!batch.exhausted && !stopped && pending.length > 1) {
         for (const row of pending.filter((item) =>
           batch.failed.includes(item.id),
         )) {
           const single = await classifyWithLlm(context, llm, [row]);
           classified += single.labels.size;
-          if (single.exhausted) break;
+          ({ stopped } = single);
+          if (single.exhausted || stopped) break;
         }
       }
     } else {
       throw new Error('Classification needs Jev or an LLM to be configured');
+    }
+
+    if (stopped) {
+      await releaseClassifyBatch(
+        db,
+        jobId,
+        pending.map((row) => row.id),
+      );
+      deps.logger.warn(
+        { jobId, projectId: project.id, classified, failure },
+        CLASSIFY_STOPPED_LOG,
+      );
+      return { classified, unclassified: 0, alerted: 0, stopped: true };
     }
 
     if (failure === null) {
@@ -130,5 +163,5 @@ export async function classifyJob(
     deps.workspaceId,
   ]);
   if (failure !== null) throw failure;
-  return { classified, unclassified, alerted };
+  return { classified, unclassified, alerted, stopped: false };
 }

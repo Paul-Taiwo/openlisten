@@ -28,6 +28,7 @@ function addUsage(a: LlmUsage | null, b: LlmUsage | null): LlmUsage | null {
 export async function classifyBatch(
   provider: LlmProvider,
   input: ClassifyInput,
+  signal: AbortSignal,
 ): Promise<ClassifyBatchResult> {
   const { parents } = labelTable(input.packs);
   const schema = classificationSchema(input.packs);
@@ -47,7 +48,12 @@ export async function classifyBatch(
   let usage: LlmUsage | null = { inputTokens: 0, outputTokens: 0 };
   const classifications = new Map<string, Classification>();
   let refused = false;
+  let stopped = false;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
+    if (signal.aborted) {
+      stopped = true;
+      break;
+    }
     let outcome: LlmOutcome<z.infer<typeof schema>>;
     try {
       outcome = await provider.complete(request);
@@ -90,5 +96,6 @@ export async function classifyBatch(
       .filter((id) => !classifications.has(id)),
     usage,
     refused,
+    stopped,
   };
 }

@@ -12,7 +12,9 @@ export function createRssAdapter(
   return {
     type: 'rss',
     configSchema: rssConfigSchema,
-    async fetchSince({ config, cursor, keywords }) {
+    async fetchSince({ config, cursor, keywords, signal }) {
+      if (signal.aborted)
+        return { mentions: [], nextCursor: cursor, costUsd: 0 };
       const since =
         cursor === null ? null : new Date(rssCursorSchema.parse(cursor));
       const response = await fetcher(new URL(config.url), {

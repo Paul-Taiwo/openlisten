@@ -11,13 +11,15 @@ import {
 } from '@openlisten/core';
 import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
-import { inArray } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { and, inArray, isNotNull } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { dispatchAlerts } from '../src/dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from '../src/dispatch/dispatchClassify.ts';
 import { releaseAlertsBatch } from '../src/dispatch/releaseAlertsBatch.ts';
 import { releaseClassifyBatch } from '../src/dispatch/releaseClassifyBatch.ts';
+import { rotateWorkspaces } from '../src/dispatch/rotateWorkspaces.ts';
+import { DISPATCH_BATCHES } from '../src/constants.ts';
 
 const { config } = testConfig();
 const redis = createRedis(config.REDIS_URL);
@@ -41,16 +43,21 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-async function mentionsIn(workspaceId: string, values = {}) {
+async function mentionsIn(
+  workspaceId: string,
+  values: Partial<typeof mentions.$inferInsert> = {},
+  count = 2,
+  draft = false,
+) {
   const [project] = await db
     .insert(projects)
-    .values({ workspaceId, name: `P ${randomUUID()}`, description: 'd' })
+    .values({ workspaceId, name: `P ${randomUUID()}`, description: 'd', draft })
     .returning({ id: projects.id });
   if (project === undefined) throw new Error('no project');
   const rows = await db
     .insert(mentions)
     .values(
-      [0, 1].map(() => ({
+      Array.from({ length: count }, () => ({
         projectId: project.id,
         sourceType: 'x',
         externalId: randomUUID(),
@@ -131,5 +138,154 @@ describe('admitted dispatch', () => {
     await dispatchAlerts(db, queue, config, now, [DEFAULT_WORKSPACE_ID]);
     const [again] = await read(own);
     expect(again?.alertsQueuedAt).not.toBeNull();
+  });
+
+  it('counts outstanding batches against the cap and refills as they settle', async () => {
+    const [crowded] = await db
+      .insert(workspaces)
+      .values({ name: 'Crowded' })
+      .returning({ id: workspaces.id });
+    if (crowded === undefined) throw new Error('no workspace');
+    const tight = {
+      ...config,
+      CLASSIFY_BATCH_SIZE: 1,
+      WORKER_WORKSPACE_CONCURRENCY: 1,
+      CLASSIFY_CONCURRENCY: 1,
+    };
+    const cap = DISPATCH_BATCHES;
+    const ids = await mentionsIn(crowded.id, {}, cap + 10);
+    const now = () => new Date();
+    const [first, second] = await Promise.all([
+      dispatchClassify(db, queue, tight, now, [crowded.id]),
+      dispatchClassify(db, queue, tight, now, [crowded.id]),
+    ]);
+    const batched = async () =>
+      new Set(
+        (await read(ids))
+          .map((row) => row.classifyBatchId)
+          .filter((batch) => batch !== null),
+      ).size;
+    expect(await batched()).toBe(cap);
+    expect(first + second).toBeGreaterThanOrEqual(cap);
+    expect(await dispatchClassify(db, queue, tight, now, [crowded.id])).toBe(0);
+    const done = await db
+      .select({ id: mentions.id })
+      .from(mentions)
+      .where(
+        and(inArray(mentions.id, ids), isNotNull(mentions.classifyBatchId)),
+      )
+      .limit(5);
+    await db
+      .update(mentions)
+      .set({ classifiedAt: new Date() })
+      .where(
+        inArray(
+          mentions.id,
+          done.map((row) => row.id),
+        ),
+      );
+    await dispatchClassify(db, queue, tight, now, [crowded.id]);
+    expect(await batched()).toBe(cap + 5);
+  });
+
+  it('still batches a quiet workspace while a busy one is at its cap, and leaves drafts alone', async () => {
+    const [busy, quiet] = await db
+      .insert(workspaces)
+      .values([{ name: 'Busy' }, { name: 'Quiet' }])
+      .returning({ id: workspaces.id });
+    if (busy === undefined || quiet === undefined)
+      throw new Error('no workspaces');
+    const tight = {
+      ...config,
+      CLASSIFY_BATCH_SIZE: 1,
+      WORKER_WORKSPACE_CONCURRENCY: 1,
+      CLASSIFY_CONCURRENCY: 1,
+    };
+    await mentionsIn(busy.id, {}, DISPATCH_BATCHES + 5);
+    const waiting = await mentionsIn(quiet.id, {}, 1);
+    const drafted = await mentionsIn(quiet.id, {}, 1, true);
+    const now = () => new Date();
+    await dispatchClassify(db, queue, tight, now, [busy.id]);
+    await dispatchClassify(db, queue, tight, now, [busy.id, quiet.id]);
+    const [row] = await read(waiting);
+    expect(row?.classifyBatchId).not.toBeNull();
+    const [draft] = await read(drafted);
+    expect(draft?.classifyBatchId).toBeNull();
+  });
+
+  it('never dispatches settled alerts again and does not count them as outstanding', async () => {
+    const [team] = await db
+      .insert(workspaces)
+      .values({ name: 'Settled' })
+      .returning({ id: workspaces.id });
+    if (team === undefined) throw new Error('no workspace');
+    const settled = await mentionsIn(team.id, {
+      label: 'complaint',
+      classifiedAt: new Date(),
+      alertsBatchId: randomUUID(),
+      alertsQueuedAt: new Date(),
+      alertsSettledAt: new Date(),
+    });
+    const fresh = await mentionsIn(team.id, {
+      label: 'complaint',
+      classifiedAt: new Date(),
+    });
+    const now = () => new Date();
+    expect(await dispatchAlerts(db, queue, config, now, [team.id])).toBe(
+      fresh.length,
+    );
+    const before = await read(settled);
+    await dispatchAlerts(db, queue, config, now, [team.id]);
+    expect(await read(settled)).toEqual(before);
+  });
+});
+
+describe('dispatch stamping', () => {
+  it('never stamps a batch that was released before its queued time was written', async () => {
+    const [team] = await db
+      .insert(workspaces)
+      .values({ name: 'Racing' })
+      .returning({ id: workspaces.id });
+    if (team === undefined) throw new Error('no workspace');
+    const ids = await mentionsIn(team.id);
+    const now = () => new Date();
+    const add = vi.spyOn(queue, 'addBulk').mockImplementationOnce(async () => {
+      await db
+        .update(mentions)
+        .set({ classifyBatchId: null, classifyQueuedAt: null })
+        .where(inArray(mentions.id, ids));
+      return [];
+    });
+    await dispatchClassify(db, queue, config, now, [team.id]);
+    add.mockRestore();
+    expect(
+      (await read(ids)).every(
+        (row) => row.classifyBatchId === null && row.classifyQueuedAt === null,
+      ),
+    ).toBe(true);
+    await dispatchClassify(db, queue, config, now, [team.id]);
+    expect(
+      (await read(ids)).every(
+        (row) => row.classifyBatchId !== null && row.classifyQueuedAt !== null,
+      ),
+    ).toBe(true);
+  });
+});
+
+describe('rotateWorkspaces', () => {
+  it('serves every workspace in turn when there are more than one tick allows', async () => {
+    const key = `test-rotate-${randomUUID()}`;
+    const all = ['c', 'a', 'b'];
+    try {
+      expect(await rotateWorkspaces(redis, key, all, 2)).toEqual(['a', 'b']);
+      expect(await rotateWorkspaces(redis, key, all, 2)).toEqual(['c', 'a']);
+      expect(await rotateWorkspaces(redis, key, all, 2)).toEqual(['b', 'c']);
+      expect(await rotateWorkspaces(redis, key, ['b', 'd'], 2)).toEqual([
+        'b',
+        'd',
+      ]);
+    } finally {
+      await redis.del(key);
+    }
   });
 });

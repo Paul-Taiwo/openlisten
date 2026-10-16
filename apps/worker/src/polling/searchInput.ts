@@ -8,5 +8,6 @@ export function searchInput(context: PollContext, packs: RegionPack[]) {
     keywords: context.project.keywords,
     negativeKeywords: context.project.negativeKeywords,
     packs: projectPacks(packs, context.project),
+    signal: context.signal,
   };
 }

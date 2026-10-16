@@ -46,6 +46,7 @@ vi.mock('@openlisten/core', async (importOriginal) => {
 });
 
 const KEY = randomBytes(32).toString('base64');
+const SMALL_BOUND = 3;
 const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
 const allow = { authorize: () => Promise.resolve(true) };
 const silent = createLogger({ name: 'test', level: 'silent' });
@@ -55,13 +56,17 @@ let testDb: TestDatabase;
 let db: Db;
 let registry: RuntimeRegistry;
 
-function registryFor(encryptionKey: string | undefined) {
+function registryFor(
+  encryptionKey: string | undefined,
+  maxWorkspaces = REGISTRY_MAX_WORKSPACES,
+) {
   return createRuntimeRegistry({
     db,
     env: { ...env, ENCRYPTION_KEY: encryptionKey },
     logger: silent,
     now: () => new Date(),
     encryptionKey,
+    maxWorkspaces,
   });
 }
 
@@ -286,6 +291,7 @@ describe('runtime registry', () => {
         logger: silent,
         now: () => new Date(),
         encryptionKey: KEY,
+        maxWorkspaces: REGISTRY_MAX_WORKSPACES,
       });
       expect(await before.forWorkspace(DEFAULT_WORKSPACE_ID)).toMatchObject({
         kind: 'defer',
@@ -399,22 +405,23 @@ describe('runtime registry cache health', () => {
   });
 
   it('evicts the least recently used workspace past the bound and rebuilds it on its next use', async () => {
+    const small = registryFor(KEY, SMALL_BOUND);
     const rows = await db
       .insert(schema.workspaces)
       .values(
-        [...Array(REGISTRY_MAX_WORKSPACES).keys()].map((index) => ({
+        [...Array(SMALL_BOUND).keys()].map((index) => ({
           name: `Bulk ${String(index)}`,
         })),
       )
       .returning({ id: schema.workspaces.id });
-    const first = runtimeOf(await registry.forWorkspace(DEFAULT_WORKSPACE_ID));
-    for (const { id } of rows) runtimeOf(await registry.forWorkspace(id));
+    const first = runtimeOf(await small.forWorkspace(DEFAULT_WORKSPACE_ID));
+    for (const { id } of rows) runtimeOf(await small.forWorkspace(id));
     const [newest] = rows.slice(-1);
     if (newest === undefined) throw new Error('no workspaces');
-    const kept = runtimeOf(await registry.forWorkspace(newest.id));
-    expect(runtimeOf(await registry.forWorkspace(newest.id))).toBe(kept);
-    expect(
-      runtimeOf(await registry.forWorkspace(DEFAULT_WORKSPACE_ID)),
-    ).not.toBe(first);
+    const kept = runtimeOf(await small.forWorkspace(newest.id));
+    expect(runtimeOf(await small.forWorkspace(newest.id))).toBe(kept);
+    expect(runtimeOf(await small.forWorkspace(DEFAULT_WORKSPACE_ID))).not.toBe(
+      first,
+    );
   });
 });

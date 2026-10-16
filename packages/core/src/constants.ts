@@ -66,6 +66,7 @@ export const QUEUE_NAMES = [
   'poll-source',
   'classify',
   'alerts',
+  'spikes',
   'briefs',
   'suggestions',
 ] as const;
@@ -193,6 +194,7 @@ export const OPERATOR_CONFIG_KEYS = [
   'REDDIT_RETRY_ATTEMPTS',
   'REGION_PACKS',
   'WORKER_POLL_CONCURRENCY',
+  'WORKER_WORKSPACE_CONCURRENCY',
   'POLL_JOB_ATTEMPTS',
   'POLL_BACKOFF_MS',
   'POLL_LOCK_SECONDS',

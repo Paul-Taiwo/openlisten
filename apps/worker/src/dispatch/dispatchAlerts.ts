@@ -1,80 +1,31 @@
-import { randomUUID } from 'node:crypto';
-
 import { schema, type Config, type Db } from '@openlisten/core';
 import type { Queue } from 'bullmq';
-import { and, asc, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 
-import { chunkByProject } from './chunkByProject.ts';
-import { DISPATCH_BATCHES } from '../constants.ts';
-import { queueBatches } from './queueBatches.ts';
+import { FIXED_QUEUE_CONCURRENCY } from '../constants.ts';
+import type { DispatchFamily } from '../types.ts';
+import { dispatchBatches } from './dispatchBatches.ts';
 
-const { mentions, projects } = schema;
+const { mentions } = schema;
 
-export async function dispatchAlerts(
+const alertsFamily: DispatchFamily = {
+  name: 'alerts',
+  batchId: mentions.alertsBatchId,
+  queuedAt: mentions.alertsQueuedAt,
+  pending: sql`(${mentions.label} is not null and ${mentions.alertsSettledAt} is null)`,
+  terminal: sql`(${mentions.alertsSettledAt} is not null)`,
+  batchSize: (config) => config.ALERTS_BATCH_SIZE,
+  queueLimit: () => FIXED_QUEUE_CONCURRENCY,
+  assign: (batchId) => ({ alertsBatchId: batchId, alertsQueuedAt: null }),
+  queued: (at) => ({ alertsQueuedAt: at }),
+};
+
+export function dispatchAlerts(
   db: Db,
   queue: Queue,
   config: Config,
   now: () => Date,
   workspaces: string[],
 ): Promise<number> {
-  if (workspaces.length === 0) return 0;
-  const admitted = inArray(
-    mentions.projectId,
-    db
-      .select({ id: projects.id })
-      .from(projects)
-      .where(inArray(projects.workspaceId, workspaces)),
-  );
-  await db.transaction(async (tx) => {
-    const pending = await tx
-      .select({ id: mentions.id, projectId: mentions.projectId })
-      .from(mentions)
-      .where(
-        and(
-          isNull(mentions.alertsBatchId),
-          isNotNull(mentions.label),
-          admitted,
-        ),
-      )
-      .orderBy(
-        asc(mentions.projectId),
-        asc(mentions.createdAt),
-        asc(mentions.id),
-      )
-      .limit(config.ALERTS_BATCH_SIZE * DISPATCH_BATCHES)
-      .for('update', { skipLocked: true });
-    for (const ids of chunkByProject(pending, config.ALERTS_BATCH_SIZE)) {
-      await tx
-        .update(mentions)
-        .set({ alertsBatchId: randomUUID() })
-        .where(inArray(mentions.id, ids));
-    }
-  });
-  const unsent = await db
-    .select({
-      id: mentions.id,
-      projectId: mentions.projectId,
-      batchId: mentions.alertsBatchId,
-    })
-    .from(mentions)
-    .where(
-      and(
-        isNotNull(mentions.alertsBatchId),
-        isNull(mentions.alertsQueuedAt),
-        admitted,
-      ),
-    )
-    .orderBy(asc(mentions.createdAt), asc(mentions.id));
-  if (unsent.length === 0) return 0;
-  await queueBatches(queue, 'alerts', unsent, config);
-  await db
-    .update(mentions)
-    .set({ alertsQueuedAt: now() })
-    .where(
-      inArray(
-        mentions.id,
-        unsent.map((row) => row.id),
-      ),
-    );
-  return unsent.length;
+  return dispatchBatches(db, queue, config, now, alertsFamily, workspaces);
 }

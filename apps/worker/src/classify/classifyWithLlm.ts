@@ -2,6 +2,7 @@ import {
   BudgetExceededError,
   projectPacks,
   refusedBeforeDispatch,
+  stoppedWork,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -27,6 +28,14 @@ export async function classifyWithLlm(
   group: PendingMention[],
 ): Promise<GroupOutcome> {
   const { deps, project } = context;
+  if (deps.signal.aborted)
+    return {
+      exhausted: false,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: true,
+    };
   const input = {
     project,
     packs: projectPacks(deps.packs, project),
@@ -49,10 +58,16 @@ export async function classifyWithLlm(
       { jobId: context.jobId, projectId: project.id },
       'LLM budget exhausted; mentions left unclassified',
     );
-    return { exhausted: true, failed: [], labels: new Map(), failure: null };
+    return {
+      exhausted: true,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: false,
+    };
   }
   try {
-    const result = await classifyBatch(llm.provider, input);
+    const result = await classifyBatch(llm.provider, input, deps.signal);
     await reservation.settle(
       result.usage === null
         ? CLASSIFY_ATTEMPTS * attemptWorstCase
@@ -71,6 +86,7 @@ export async function classifyWithLlm(
       failed: result.unclassified,
       labels: result.classifications,
       failure: null,
+      stopped: result.stopped,
     };
   } catch (error) {
     if (!(error instanceof ClassifyBatchError)) throw error;
@@ -81,6 +97,14 @@ export async function classifyWithLlm(
       (error.definitive || refusedBeforeDispatch(error) ? 0 : attemptWorstCase);
     if (spent === 0) await reservation.release();
     else await reservation.settle(spent, BUDGET_QUERY_KEY);
+    if (stoppedWork(error))
+      return {
+        exhausted: false,
+        failed: [],
+        labels: new Map(),
+        failure: null,
+        stopped: true,
+      };
     throw error;
   }
 }

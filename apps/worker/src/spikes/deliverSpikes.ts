@@ -1,9 +1,14 @@
-import { schema, workspaceFetch } from '@openlisten/core';
+import {
+  schema,
+  stoppableFetch,
+  stoppedWork,
+  workspaceFetch,
+} from '@openlisten/core';
 import { readRouteOutput, spikeAlertSchema } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { STORED_ALERT_INVALID } from '../constants.ts';
+import { DELIVERY_STOPPED_LOG, STORED_ALERT_INVALID } from '../constants.ts';
 import { lockRoute } from '../locks/lockRoute.ts';
 import type { RouteOutcome, SpikeDeps } from '../types.ts';
 import { recordSpikeDelivery } from './recordSpikeDelivery.ts';
@@ -42,6 +47,7 @@ export async function deliverSpikes(
   const workspaceId = await projectWorkspace(db, projectId);
   if (workspaceId === null) return outcome;
   for (const { spike, route } of due) {
+    if (deps.signal.aborted) break;
     const output = readRouteOutput(route, key, workspaceId, logger);
     if (output === null || output.kind === 'linear') continue;
     const alert = spikeAlertSchema.safeParse(spike.alert);
@@ -73,13 +79,24 @@ export async function deliverSpikes(
         );
         return;
       }
+      if (deps.signal.aborted) return;
       try {
         await deps.outputs.sendSpikeAlert(output, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
-          fetch: workspaceFetch(tx, workspaceId, 'delivery'),
+          fetch: stoppableFetch(
+            workspaceFetch(tx, workspaceId, 'delivery'),
+            deps.signal,
+          ),
           now: deps.now,
         });
       } catch (error) {
+        if (stoppedWork(error)) {
+          logger.info(
+            { spikeId: spike.id, routeId: route.id },
+            DELIVERY_STOPPED_LOG,
+          );
+          return;
+        }
         const { status, lastError, definitive } = deliveryFailure(error);
         await recordSpikeDelivery(tx, {
           ...record,

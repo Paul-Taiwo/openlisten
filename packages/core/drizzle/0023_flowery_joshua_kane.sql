@@ -1,0 +1,1 @@
+ALTER TABLE "mentions" ADD COLUMN "alerts_settled_at" timestamp with time zone;

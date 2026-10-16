@@ -383,6 +383,7 @@ export const mentions = pgTable(
     classifyQueuedAt: timestamp({ withTimezone: true }),
     alertsBatchId: uuid(),
     alertsQueuedAt: timestamp({ withTimezone: true }),
+    alertsSettledAt: timestamp({ withTimezone: true }),
     briefedAt: timestamp({ withTimezone: true }),
   },
   (t) => [

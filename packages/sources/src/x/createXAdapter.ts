@@ -3,6 +3,8 @@ import {
   BudgetExceededError,
   refusedBeforeDispatch,
   X_RECENT_SEARCH_MINUTES,
+  stoppableFetch,
+  stoppedWork,
   type BudgetGuard,
   type RawMention,
 } from '@openlisten/core';
@@ -53,6 +55,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
     input: XInput,
     params: URLSearchParams,
     maxResults: number,
+    send: typeof fetch,
   ) => {
     if (!input.budget) throw new Error('X requires a BudgetGuard');
     const queryKey = spendKey(input, params.get('query') ?? '');
@@ -60,7 +63,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
     const reservation = await input.budget.reserve(worstCase);
     let response: Response;
     try {
-      response = await fetch(
+      response = await send(
         `https://api.x.com/2/tweets/search/recent?${params.toString()}`,
         {
           headers: { Authorization: `Bearer ${input.config.bearerToken}` },
@@ -164,14 +167,26 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       const tokens = new Set<string>();
       let resuming = gap !== null;
       for (;;) {
+        if (input.signal.aborted)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: gap ? JSON.stringify(gap) : newestId,
+            costUsd,
+          };
         let page: Awaited<ReturnType<typeof request>>;
         try {
-          page = await request(input, params, input.config.maxResults);
+          page = await request(
+            input,
+            params,
+            input.config.maxResults,
+            stoppableFetch(fetch, input.signal),
+          );
         } catch (cause) {
           if (
-            (gap || mentions.size > 0) &&
-            (cause instanceof BudgetExceededError ||
-              cause instanceof XRequestError)
+            stoppedWork(cause) ||
+            ((gap || mentions.size > 0) &&
+              (cause instanceof BudgetExceededError ||
+                cause instanceof XRequestError))
           ) {
             if (cause instanceof XRequestError) costUsd += cause.costUsd;
             return {
@@ -278,6 +293,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
             input,
             params,
             input.config.previewMaxResults,
+            fetch,
           );
           const monthMinutes =
             (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) -

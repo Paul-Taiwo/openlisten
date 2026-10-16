@@ -3,6 +3,8 @@ import {
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   type RawMention,
+  WorkStoppedError,
+  stoppableFetch,
 } from '@openlisten/core';
 import { createHash } from 'node:crypto';
 
@@ -24,7 +26,8 @@ export function createBlueskyAdapter(
   return {
     type: 'bluesky',
     configSchema: blueskyConfigSchema,
-    async fetchSince({ config, cursor, keywords }) {
+    async fetchSince({ config, cursor, keywords, signal }) {
+      const gated = stoppableFetch(fetcher, signal);
       const terms = [
         ...new Set(keywords.map((term) => term.trim()).filter(Boolean)),
       ];
@@ -56,7 +59,7 @@ export function createBlueskyAdapter(
         )
         .digest('hex');
       async function login(): Promise<BlueskySession> {
-        const response = await fetcher(
+        const response = await gated(
           new URL('/xrpc/com.atproto.server.createSession', service),
           {
             method: 'POST',
@@ -83,7 +86,7 @@ export function createBlueskyAdapter(
       }
       async function refresh(session: BlueskySession): Promise<BlueskySession> {
         try {
-          const response = await fetcher(
+          const response = await gated(
             new URL('/xrpc/com.atproto.server.refreshSession', service),
             {
               method: 'POST',
@@ -104,6 +107,7 @@ export function createBlueskyAdapter(
             throw new Error('Bluesky account is not active');
           return updated;
         } catch (refreshError) {
+          if (refreshError instanceof WorkStoppedError) throw refreshError;
           try {
             return await login();
           } catch (loginError) {
@@ -129,7 +133,7 @@ export function createBlueskyAdapter(
       async function search(url: URL): Promise<Response> {
         const original = sessions.get(identity) ?? cache(login);
         async function send(session: BlueskySession): Promise<Response> {
-          return fetcher(url, {
+          return gated(url, {
             headers: {
               Authorization: `Bearer ${session.accessJwt}`,
               'atproto-proxy': BLUESKY_SERVICE_PROXY,
@@ -155,66 +159,84 @@ export function createBlueskyAdapter(
         return send(await updated);
       }
       const mentions = new Map<string, RawMention>();
-      for (const term of terms) {
-        const windows = [
-          { lower: Date.parse(since), upper: Date.parse(until) },
-        ];
-        while (windows.length > 0) {
-          const window = windows.pop();
-          if (!window) break;
-          let after: string | undefined;
-          const seen = new Set<string>();
-          let more = true;
-          while (more) {
-            const url = new URL('/xrpc/app.bsky.feed.searchPosts', service);
-            url.searchParams.set(
-              'q',
-              /\s/.test(term)
-                ? `"${term.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
-                : term,
-            );
-            url.searchParams.set('sort', 'latest');
-            url.searchParams.set('since', new Date(window.lower).toISOString());
-            url.searchParams.set('until', new Date(window.upper).toISOString());
-            url.searchParams.set('limit', String(config.pageSize));
-            if (after !== undefined) url.searchParams.set('cursor', after);
-            const response = await search(url);
-            if (!response.ok)
-              throw new Error(
-                `Bluesky search failed: HTTP ${String(response.status)}`,
+      try {
+        for (const term of terms) {
+          const windows = [
+            { lower: Date.parse(since), upper: Date.parse(until) },
+          ];
+          while (windows.length > 0) {
+            const window = windows.pop();
+            if (!window) break;
+            let after: string | undefined;
+            const seen = new Set<string>();
+            let more = true;
+            while (more) {
+              const url = new URL('/xrpc/app.bsky.feed.searchPosts', service);
+              url.searchParams.set(
+                'q',
+                /\s/.test(term)
+                  ? `"${term.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`
+                  : term,
               );
-            const data = blueskySearchSchema.parse(await response.json());
-            for (const post of data.posts) {
-              if (post.record.text.trim() === '') continue;
-              const rkey = post.uri.slice(post.uri.lastIndexOf('/') + 1);
-              mentions.set(post.uri, {
-                sourceType: 'bluesky',
-                externalId: post.uri,
-                url: `https://bsky.app/profile/${encodeURIComponent(post.author.did)}/post/${encodeURIComponent(rkey)}`,
-                author: post.author.handle,
-                text: post.record.text,
-                createdAt: new Date(post.record.createdAt),
-              });
-            }
-            after = data.cursor;
-            more = after !== undefined;
-            if (after !== undefined) {
-              if (data.posts.length === 0 || seen.has(after))
-                throw new Error('Bluesky returned a stalled pagination cursor');
-              seen.add(after);
-            } else if (data.posts.length >= config.pageSize) {
-              if (window.upper - window.lower <= 1)
+              url.searchParams.set('sort', 'latest');
+              url.searchParams.set(
+                'since',
+                new Date(window.lower).toISOString(),
+              );
+              url.searchParams.set(
+                'until',
+                new Date(window.upper).toISOString(),
+              );
+              url.searchParams.set('limit', String(config.pageSize));
+              if (after !== undefined) url.searchParams.set('cursor', after);
+              const response = await search(url);
+              if (!response.ok)
                 throw new Error(
-                  'Bluesky search exceeds the minimum time-window result limit',
+                  `Bluesky search failed: HTTP ${String(response.status)}`,
                 );
-              const midpoint = Math.floor((window.lower + window.upper) / 2);
-              windows.push(
-                { lower: window.lower, upper: midpoint },
-                { lower: midpoint, upper: window.upper },
-              );
+              const data = blueskySearchSchema.parse(await response.json());
+              for (const post of data.posts) {
+                if (post.record.text.trim() === '') continue;
+                const rkey = post.uri.slice(post.uri.lastIndexOf('/') + 1);
+                mentions.set(post.uri, {
+                  sourceType: 'bluesky',
+                  externalId: post.uri,
+                  url: `https://bsky.app/profile/${encodeURIComponent(post.author.did)}/post/${encodeURIComponent(rkey)}`,
+                  author: post.author.handle,
+                  text: post.record.text,
+                  createdAt: new Date(post.record.createdAt),
+                });
+              }
+              after = data.cursor;
+              more = after !== undefined;
+              if (after !== undefined) {
+                if (data.posts.length === 0 || seen.has(after))
+                  throw new Error(
+                    'Bluesky returned a stalled pagination cursor',
+                  );
+                seen.add(after);
+              } else if (data.posts.length >= config.pageSize) {
+                if (window.upper - window.lower <= 1)
+                  throw new Error(
+                    'Bluesky search exceeds the minimum time-window result limit',
+                  );
+                const midpoint = Math.floor((window.lower + window.upper) / 2);
+                windows.push(
+                  { lower: window.lower, upper: midpoint },
+                  { lower: midpoint, upper: window.upper },
+                );
+              }
             }
           }
         }
+      } catch (error) {
+        if (error instanceof WorkStoppedError)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: cursor,
+            costUsd: 0,
+          };
+        throw error;
       }
       return {
         mentions: [...mentions.values()],

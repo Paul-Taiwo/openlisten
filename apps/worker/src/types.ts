@@ -12,8 +12,12 @@ import type {
   Route,
   Sentiment,
   Source,
+  EnvSource,
   OperatorLimits,
+  OutboundFetch,
+  QueueName,
   WorkspaceStatus,
+  schema,
 } from '@openlisten/core';
 import type {
   Classification,
@@ -38,8 +42,12 @@ import type {
   SpikeSurge,
 } from '@openlisten/outputs';
 import type { FetchResult } from '@openlisten/sources';
-import type { Queue } from 'bullmq';
+import type { Job, Queue, Worker } from 'bullmq';
+import type { SQL } from 'drizzle-orm';
 import type { Redis } from 'ioredis';
+import type { z } from 'zod';
+
+import type { reservationSchema } from './schemas.ts';
 
 export type Transaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 
@@ -48,6 +56,7 @@ export interface PollContext {
   project: Project;
   budget: BudgetGuard;
   surgeActive: boolean;
+  signal: AbortSignal;
 }
 
 export type Poller = (context: PollContext) => Promise<FetchResult> | null;
@@ -69,6 +78,24 @@ export interface UnsentRow extends PendingRow {
   batchId: string | null;
 }
 
+export type MentionUpdate = Partial<typeof schema.mentions.$inferInsert>;
+
+export interface DispatchFamily {
+  name: 'classify' | 'alerts';
+  batchId:
+    | typeof schema.mentions.classifyBatchId
+    | typeof schema.mentions.alertsBatchId;
+  queuedAt:
+    | typeof schema.mentions.classifyQueuedAt
+    | typeof schema.mentions.alertsQueuedAt;
+  pending: SQL;
+  terminal: SQL;
+  batchSize(config: Config): number;
+  queueLimit(config: Config): number;
+  assign(batchId: string): MentionUpdate;
+  queued(at: Date): MentionUpdate;
+}
+
 export interface PollDeps {
   db: Db;
   redis: Redis;
@@ -80,6 +107,7 @@ export interface PollDeps {
   limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
+  signal: AbortSignal;
 }
 
 export type PollOutcome =
@@ -98,12 +126,14 @@ export interface ClassifyDeps {
   limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
+  signal: AbortSignal;
 }
 
 export interface ClassifyOutcome {
   classified: number;
   unclassified: number;
   alerted: number;
+  stopped: boolean;
 }
 
 export interface PendingMention {
@@ -127,6 +157,7 @@ export interface GroupOutcome {
   failed: string[];
   labels: Map<string, Classification>;
   failure: Error | null;
+  stopped: boolean;
 }
 
 export interface OutputClient {
@@ -163,11 +194,16 @@ export interface AlertsDeps {
   config: Config;
   logger: Logger;
   now: () => Date;
+  signal: AbortSignal;
 }
 
 export interface AlertsOutcome {
   sent: number;
   failed: number;
+}
+
+export interface AlertsJobOutcome extends AlertsOutcome {
+  stopped: boolean;
 }
 
 export interface RouteDelivery {
@@ -183,6 +219,10 @@ export interface RouteDelivery {
 
 export interface RouteOutcome extends AlertsOutcome {
   retry: Error | null;
+}
+
+export interface AlertRouteOutcome extends RouteOutcome {
+  stopped: boolean;
 }
 
 export interface DeliveryRecord {
@@ -212,6 +252,7 @@ export interface SpikeDeps {
   limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
+  signal: AbortSignal;
 }
 
 export interface SpikeMeasure extends Pick<
@@ -229,6 +270,10 @@ export interface SpikeMeasure extends Pick<
 
 export interface SpikeCheckOutcome extends AlertsOutcome {
   detected: number;
+}
+
+export interface SpikeProjectOutcome extends SpikeCheckOutcome {
+  retry: Error | null;
 }
 
 export interface SpikeDeliveryRecord {
@@ -272,6 +317,7 @@ export interface BriefDeps {
   limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
+  signal: AbortSignal;
 }
 
 export interface BriefPeriod {
@@ -290,6 +336,10 @@ export interface BriefRunOutcome {
   built: number;
   sent: number;
   failed: number;
+}
+
+export interface BriefProjectOutcome extends BriefRunOutcome {
+  retry: Error | null;
 }
 
 export interface Unlabelled {
@@ -327,6 +377,7 @@ export interface Runtime {
   jev: JevSetup | null;
   llmStatus: string;
   jevStatus: string;
+  credentialed: OutboundFetch;
 }
 
 export type DeferReason =
@@ -350,6 +401,111 @@ export interface RegistryEntry {
   admission: WorkspaceAdmission;
 }
 
+export interface LeaseRequest {
+  key: string;
+  limit: number;
+  leaseMs: number;
+  renewEveryMs: number;
+}
+
+export interface SchedulerSpec {
+  queue: Queue;
+  id: string;
+  name: string;
+  every: number;
+  attempts: number | null;
+  backoffMs: number | null;
+}
+
+export interface PackHolder {
+  current: RegionPack[];
+}
+
+export interface StartupPolicy {
+  attempts: number;
+  delayMs: number;
+}
+
+export interface KnobsDeps {
+  db: Db;
+  env: EnvSource;
+  redis: Redis;
+  lockKey: string;
+  queues: Record<QueueName, Queue>;
+  workers: { poll: Worker; classify: Worker };
+  packs: PackHolder;
+  logger: Logger;
+}
+
+export type KnobsOutcome =
+  | { status: 'unavailable' }
+  | { status: 'reconciled'; shared: boolean; changed: number };
+
+export type Reservation = z.infer<typeof reservationSchema>;
+
+export type OccurrenceKind = 'build' | 'deliver' | 'spike' | 'suggest';
+
+export type ProjectJobFamilyName = 'briefs' | 'spikes' | 'suggestions';
+
+export interface ProjectJobRequest {
+  identity: string;
+  name: string;
+  data: Record<string, unknown>;
+}
+
+export interface ProjectJobFamily {
+  name: ProjectJobFamilyName;
+  queue: Queue;
+  plan(
+    project: Project,
+    runtime: Runtime,
+    now: Date,
+  ): Promise<ProjectJobRequest[]>;
+}
+
+export interface ProjectJobSpec {
+  family: ProjectJobFamilyName;
+  queue: QueueName;
+  identity: string;
+  projectId: string;
+}
+
+export interface ProjectJobDeps {
+  db: Db;
+  redis: Redis;
+  prefix: string;
+  registry: RuntimeRegistry;
+  now: () => Date;
+  lease(
+    queue: QueueName,
+    runtime: Runtime,
+    job: Job,
+    token: string | undefined,
+  ): LeaseRun;
+}
+
+export interface ProjectControl {
+  db: Db;
+  redis: Redis;
+  prefix: string;
+  runtimes: Runtime[];
+  now: Date;
+}
+
+export interface LeaseRun {
+  redis: Redis;
+  request: LeaseRequest;
+  job: Job;
+  token: string | undefined;
+  now: Date;
+  onContended(): void;
+}
+
+export interface WorkspaceLease {
+  signal: AbortSignal;
+  release(): Promise<void>;
+}
+
 export interface WorkspaceTuple {
   status: WorkspaceStatus;
   settings: string;
@@ -371,23 +527,5 @@ export interface RuntimeRegistryOptions {
   logger: Logger;
   now: () => Date;
   encryptionKey: string | undefined;
-}
-
-export type ProjectRuntime = (projectId: string) => Promise<WorkspaceAdmission>;
-
-export interface SpikeScan {
-  db: Db;
-  outputs: OutputClient;
-  logger: Logger;
-  now: () => Date;
-  runtimeFor: ProjectRuntime;
-}
-
-export interface BriefScan {
-  db: Db;
-  redis: Redis;
-  outputs: OutputClient;
-  logger: Logger;
-  now: () => Date;
-  runtimeFor: ProjectRuntime;
+  maxWorkspaces: number;
 }

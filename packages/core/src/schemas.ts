@@ -373,6 +373,12 @@ export const configSchema = z.object({
   LOG_LEVEL: z.enum(LOG_LEVELS).default('info'),
   LOG_FORMAT: z.enum(LOG_FORMATS).default('json'),
   WORKER_POLL_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(4),
+  WORKER_WORKSPACE_CONCURRENCY: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(50)
+    .default(2),
   POLL_JOB_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(3),
   POLL_BACKOFF_MS: z.coerce
     .number()

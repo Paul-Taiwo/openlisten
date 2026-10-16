@@ -4,6 +4,8 @@ import {
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   type RawMention,
+  WorkStoppedError,
+  stoppableFetch,
 } from '@openlisten/core';
 import { setTimeout as sleep } from 'node:timers/promises';
 import type { z } from 'zod';
@@ -30,7 +32,8 @@ export function createGitHubAdapter(
   return {
     type: 'github',
     configSchema: githubConfigSchema,
-    async fetchSince({ config, cursor, keywords }) {
+    async fetchSince({ config, cursor, keywords, signal }) {
+      const send = stoppableFetch(fetcher, signal);
       const terms = [
         ...new Set(keywords.map((term) => term.trim()).filter(Boolean)),
       ];
@@ -65,7 +68,7 @@ export function createGitHubAdapter(
           headers.set('Accept', 'application/vnd.github+json');
           headers.set('User-Agent', SOURCE_USER_AGENT);
           headers.set('X-GitHub-Api-Version', GITHUB_API_VERSION);
-          const response = await fetcher(url, {
+          const response = await send(url, {
             ...init,
             headers,
             signal: AbortSignal.timeout(config.timeoutMs),
@@ -137,139 +140,151 @@ export function createGitHubAdapter(
         mentions.set(mention.externalId, mention);
       }
 
-      for (const keyword of terms) {
-        const quoted = `"${keyword.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
-        for (const kind of ['issues', 'discussions'] as const) {
-          const windows = [{ lower: since, upper: until }];
-          while (windows.length > 0) {
-            const window = windows.pop();
-            if (!window) break;
-            const { lower, upper } = window;
-            if (lower > upper) continue;
-            const query = `${quoted} is:public in:title,body created:${new Date(lower * 1000).toISOString()}..${new Date(upper * 1000).toISOString()}${kind === 'issues' ? ' is:issue' : ' sort:created-desc'}`;
-            let page = 1;
-            let after: string | null = null;
-            const seen = new Set<string>();
-            let fetched = 0;
-            let hasMore = true;
-            while (hasMore) {
-              if (kind === 'issues') {
-                const url = new URL('https://api.github.com/search/issues');
-                url.searchParams.set('q', query);
-                url.searchParams.set('sort', 'created');
-                url.searchParams.set('order', 'desc');
-                url.searchParams.set('per_page', String(config.pageSize));
-                url.searchParams.set('page', String(page));
-                const data = githubIssuesSchema.parse(await request(url, {}));
-                if (data.incomplete_results)
-                  throw new Error('GitHub returned incomplete search results');
-                if (data.total_count > GITHUB_MAX_SEARCH_RESULTS) {
-                  if (lower === upper)
+      try {
+        for (const keyword of terms) {
+          const quoted = `"${keyword.replaceAll('\\', '\\\\').replaceAll('"', '\\"')}"`;
+          for (const kind of ['issues', 'discussions'] as const) {
+            const windows = [{ lower: since, upper: until }];
+            while (windows.length > 0) {
+              const window = windows.pop();
+              if (!window) break;
+              const { lower, upper } = window;
+              if (lower > upper) continue;
+              const query = `${quoted} is:public in:title,body created:${new Date(lower * 1000).toISOString()}..${new Date(upper * 1000).toISOString()}${kind === 'issues' ? ' is:issue' : ' sort:created-desc'}`;
+              let page = 1;
+              let after: string | null = null;
+              const seen = new Set<string>();
+              let fetched = 0;
+              let hasMore = true;
+              while (hasMore) {
+                if (kind === 'issues') {
+                  const url = new URL('https://api.github.com/search/issues');
+                  url.searchParams.set('q', query);
+                  url.searchParams.set('sort', 'created');
+                  url.searchParams.set('order', 'desc');
+                  url.searchParams.set('per_page', String(config.pageSize));
+                  url.searchParams.set('page', String(page));
+                  const data = githubIssuesSchema.parse(await request(url, {}));
+                  if (data.incomplete_results)
                     throw new Error(
-                      'GitHub search exceeds the per-second result limit',
+                      'GitHub returned incomplete search results',
                     );
-                  const midpoint = Math.floor((lower + upper) / 2);
-                  windows.push(
-                    { lower, upper: midpoint },
-                    { lower: midpoint + 1, upper },
-                  );
-                  break;
-                }
-                for (const issue of data.items) {
-                  add(
-                    {
-                      sourceType: 'github',
-                      externalId: `issue:${String(issue.id)}`,
-                      url: issue.html_url,
-                      author: issue.user?.login ?? null,
-                      text: [issue.title.trim(), (issue.body ?? '').trim()]
-                        .filter(Boolean)
-                        .join('\n\n'),
-                      createdAt: new Date(issue.created_at),
-                    },
-                    lower,
-                    upper,
-                  );
-                }
-                fetched += data.items.length;
-                hasMore = fetched < data.total_count;
-                if (hasMore && data.items.length === 0)
-                  throw new Error(
-                    'GitHub search ended before all results were returned',
-                  );
-                page += 1;
-              } else {
-                const data: z.infer<
-                  typeof githubDiscussionsSchema
-                >['data']['search'] = githubDiscussionsSchema.parse(
-                  await request(new URL('https://api.github.com/graphql'), {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      'User-Agent': SOURCE_USER_AGENT,
-                    },
-                    body: JSON.stringify({
-                      query: GITHUB_DISCUSSIONS_QUERY,
-                      variables: { query, first: config.pageSize, after },
+                  if (data.total_count > GITHUB_MAX_SEARCH_RESULTS) {
+                    if (lower === upper)
+                      throw new Error(
+                        'GitHub search exceeds the per-second result limit',
+                      );
+                    const midpoint = Math.floor((lower + upper) / 2);
+                    windows.push(
+                      { lower, upper: midpoint },
+                      { lower: midpoint + 1, upper },
+                    );
+                    break;
+                  }
+                  for (const issue of data.items) {
+                    add(
+                      {
+                        sourceType: 'github',
+                        externalId: `issue:${String(issue.id)}`,
+                        url: issue.html_url,
+                        author: issue.user?.login ?? null,
+                        text: [issue.title.trim(), (issue.body ?? '').trim()]
+                          .filter(Boolean)
+                          .join('\n\n'),
+                        createdAt: new Date(issue.created_at),
+                      },
+                      lower,
+                      upper,
+                    );
+                  }
+                  fetched += data.items.length;
+                  hasMore = fetched < data.total_count;
+                  if (hasMore && data.items.length === 0)
+                    throw new Error(
+                      'GitHub search ended before all results were returned',
+                    );
+                  page += 1;
+                } else {
+                  const data: z.infer<
+                    typeof githubDiscussionsSchema
+                  >['data']['search'] = githubDiscussionsSchema.parse(
+                    await request(new URL('https://api.github.com/graphql'), {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        'User-Agent': SOURCE_USER_AGENT,
+                      },
+                      body: JSON.stringify({
+                        query: GITHUB_DISCUSSIONS_QUERY,
+                        variables: { query, first: config.pageSize, after },
+                      }),
                     }),
-                  }),
-                ).data.search;
-                if (data.discussionCount > GITHUB_MAX_SEARCH_RESULTS) {
-                  if (lower === upper)
-                    throw new Error(
-                      'GitHub search exceeds the per-second result limit',
+                  ).data.search;
+                  if (data.discussionCount > GITHUB_MAX_SEARCH_RESULTS) {
+                    if (lower === upper)
+                      throw new Error(
+                        'GitHub search exceeds the per-second result limit',
+                      );
+                    const midpoint = Math.floor((lower + upper) / 2);
+                    windows.push(
+                      { lower, upper: midpoint },
+                      { lower: midpoint + 1, upper },
                     );
-                  const midpoint = Math.floor((lower + upper) / 2);
-                  windows.push(
-                    { lower, upper: midpoint },
-                    { lower: midpoint + 1, upper },
-                  );
-                  break;
+                    break;
+                  }
+                  for (const discussion of data.nodes) {
+                    if (discussion === null) continue;
+                    add(
+                      {
+                        sourceType: 'github',
+                        externalId: `discussion:${discussion.id}`,
+                        url: discussion.url,
+                        author: discussion.author?.login ?? null,
+                        text: [
+                          discussion.title.trim(),
+                          discussion.bodyText.trim(),
+                        ]
+                          .filter(Boolean)
+                          .join('\n\n'),
+                        createdAt: new Date(discussion.createdAt),
+                      },
+                      lower,
+                      upper,
+                    );
+                  }
+                  fetched += data.nodes.length;
+                  hasMore = data.pageInfo.hasNextPage;
+                  if (
+                    hasMore &&
+                    (data.nodes.length === 0 ||
+                      fetched >= GITHUB_MAX_SEARCH_RESULTS)
+                  )
+                    throw new Error(
+                      'GitHub discussion search cannot make further progress',
+                    );
+                  if (!hasMore && fetched < data.discussionCount)
+                    throw new Error(
+                      'GitHub discussion search ended before all results were returned',
+                    );
+                  after = data.pageInfo.endCursor;
+                  if (hasMore && (after === null || seen.has(after)))
+                    throw new Error(
+                      'GitHub returned a repeated or missing pagination cursor',
+                    );
+                  if (after !== null) seen.add(after);
                 }
-                for (const discussion of data.nodes) {
-                  if (discussion === null) continue;
-                  add(
-                    {
-                      sourceType: 'github',
-                      externalId: `discussion:${discussion.id}`,
-                      url: discussion.url,
-                      author: discussion.author?.login ?? null,
-                      text: [
-                        discussion.title.trim(),
-                        discussion.bodyText.trim(),
-                      ]
-                        .filter(Boolean)
-                        .join('\n\n'),
-                      createdAt: new Date(discussion.createdAt),
-                    },
-                    lower,
-                    upper,
-                  );
-                }
-                fetched += data.nodes.length;
-                hasMore = data.pageInfo.hasNextPage;
-                if (
-                  hasMore &&
-                  (data.nodes.length === 0 ||
-                    fetched >= GITHUB_MAX_SEARCH_RESULTS)
-                )
-                  throw new Error(
-                    'GitHub discussion search cannot make further progress',
-                  );
-                if (!hasMore && fetched < data.discussionCount)
-                  throw new Error(
-                    'GitHub discussion search ended before all results were returned',
-                  );
-                after = data.pageInfo.endCursor;
-                if (hasMore && (after === null || seen.has(after)))
-                  throw new Error(
-                    'GitHub returned a repeated or missing pagination cursor',
-                  );
-                if (after !== null) seen.add(after);
               }
             }
           }
         }
+      } catch (error) {
+        if (error instanceof WorkStoppedError)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: cursor,
+            costUsd: 0,
+          };
+        throw error;
       }
       return {
         mentions: [...mentions.values()],

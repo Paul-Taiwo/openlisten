@@ -15,36 +15,47 @@ export async function detectSpike(
   deps: SpikeDeps,
   project: Project,
   settings: SpikeSettings,
+  at: Date,
   now: Date,
 ): Promise<boolean> {
   return deps.db.transaction(async (tx) => {
     await lockProjectSpikes(tx, project.id);
     const [latest] = await tx
-      .select({ cooldownUntil: spikes.cooldownUntil })
+      .select({
+        detectedAt: spikes.detectedAt,
+        cooldownUntil: spikes.cooldownUntil,
+      })
       .from(spikes)
       .where(eq(spikes.projectId, project.id))
       .orderBy(desc(spikes.detectedAt))
       .limit(1);
-    if (latest !== undefined && latest.cooldownUntil > now) return false;
+    if (
+      latest !== undefined &&
+      (latest.detectedAt >= at || latest.cooldownUntil > at)
+    )
+      return false;
     const measure = await measureSpike(
       tx,
       project.id,
       settings,
       founderHandles(project.founderHandles, projectPacks(deps.packs, project)),
-      now,
+      at,
     );
     if (!measure.triggered) return false;
-    const { surge, sourceIds } = await planSurge(
+    const planned = await planSurge(
       deps.db,
       project.id,
       settings,
       capRule('x', deps.config, deps.limits),
       deps.config,
-      now,
+      at,
     );
+    const { sourceIds } = planned;
+    const until = planned.surge?.until ?? null;
+    const surge = until !== null && until <= now ? null : planned.surge;
     const alert: SpikeAlert = {
       project: { id: project.id, name: project.name },
-      detectedAt: now,
+      detectedAt: at,
       windowMinutes: settings.windowMinutes,
       mentions: measure.mentions,
       authors: measure.authors,
@@ -59,9 +70,9 @@ export async function detectSpike(
       .insert(spikes)
       .values({
         projectId: project.id,
-        detectedAt: now,
+        detectedAt: at,
         cooldownUntil: new Date(
-          now.getTime() + settings.surgeHours * MS_PER_HOUR,
+          at.getTime() + settings.surgeHours * MS_PER_HOUR,
         ),
         alert,
       })

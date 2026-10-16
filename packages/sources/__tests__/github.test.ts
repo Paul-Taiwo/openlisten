@@ -23,6 +23,7 @@ const input = {
   keywords: ['Example'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 const emptyIssues = { ...issues, items: [], total_count: 0 };
 const emptyDiscussions = {

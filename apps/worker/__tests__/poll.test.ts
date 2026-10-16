@@ -105,6 +105,7 @@ async function setup(poller: Poller) {
     limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => new Date(),
+    signal: new AbortController().signal,
   };
   return { project, source, deps };
 }

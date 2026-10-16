@@ -1,6 +1,8 @@
 import {
   loadNetworkPolicy,
   schema,
+  stoppableFetch,
+  stoppedWork,
   workspaceFetch,
   type OutboundScope,
 } from '@openlisten/core';
@@ -8,7 +10,7 @@ import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { EMAIL_DESTINATION } from '../constants.ts';
+import { DELIVERY_STOPPED_LOG, EMAIL_DESTINATION } from '../constants.ts';
 import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
 import { appended } from './appended.ts';
 import { briefRouteCondition } from './briefRouteCondition.ts';
@@ -82,12 +84,16 @@ export async function deliverBrief(
           : (tx) =>
               deps.outputs.sendBrief(output, brief, {
                 ...options,
-                fetch: workspaceFetch(tx, workspaceId, 'delivery'),
+                fetch: stoppableFetch(
+                  workspaceFetch(tx, workspaceId, 'delivery'),
+                  deps.signal,
+                ),
               }),
     };
   });
 
   for (const { destination, send } of sends) {
+    if (deps.signal.aborted) break;
     await db.transaction(async (tx) => {
       const [row] = await tx
         .select({ sentTo: briefs.sentTo, rejectedTo: briefs.rejectedTo })
@@ -116,9 +122,14 @@ export async function deliverBrief(
         );
         return;
       }
+      if (deps.signal.aborted) return;
       try {
         await send(tx);
       } catch (error) {
+        if (stoppedWork(error)) {
+          logger.info({ briefId, destination }, DELIVERY_STOPPED_LOG);
+          return;
+        }
         const { definitive } = deliveryFailure(error);
         if (definitive) await reject();
         else {

@@ -15,6 +15,7 @@ import {
 const TEST_CONNECTION_KEYS = ['DATABASE_URL', 'REDIS_URL'];
 const PROJECT_PARENTS = ['apps', 'packages'];
 const PROJECT_SCOPE = '@openlisten/';
+const MAX_TEST_WORKERS = 4;
 const EGRESS_SETUP = resolve('packages/core/__tests__/egress/egressSetup.ts');
 const local = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
 for (const key of [
@@ -40,6 +41,7 @@ const projects = PROJECT_PARENTS.flatMap((parent) =>
 export default defineConfig({
   test: {
     setupFiles: [EGRESS_SETUP],
+    maxWorkers: MAX_TEST_WORKERS,
     projects,
   },
 });

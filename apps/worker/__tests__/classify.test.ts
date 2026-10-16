@@ -12,6 +12,7 @@ import {
   OutboundRefusedError,
   runMigrations,
   schema,
+  WorkStoppedError,
   type CoreLabel,
   type Db,
   type TestDatabase,
@@ -27,7 +28,7 @@ import {
   type LlmRequest,
 } from '@openlisten/llm';
 import { Queue } from 'bullmq';
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -155,6 +156,7 @@ async function setup(provider: LlmProvider, capUsd = '5') {
     limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => new Date(),
+    signal: new AbortController().signal,
   };
   return { project, original, copy, deps };
 }
@@ -210,7 +212,7 @@ describe('classifyJob', () => {
         projectId: project.id,
         mentionIds: [original],
       }),
-    ).toEqual({ classified: 0, unclassified: 0, alerted: 0 });
+    ).toEqual({ classified: 0, unclassified: 0, alerted: 0, stopped: false });
     expect(calls).toEqual([]);
     expect((await mention(original))?.classifiedAt).toBeNull();
   });
@@ -223,7 +225,12 @@ describe('classifyJob', () => {
       projectId: project.id,
       mentionIds: [original],
     });
-    expect(outcome).toEqual({ classified: 1, unclassified: 0, alerted: 2 });
+    expect(outcome).toEqual({
+      classified: 1,
+      unclassified: 0,
+      alerted: 2,
+      stopped: false,
+    });
     for (const id of [original, copy]) {
       expect(await mention(id)).toMatchObject({
         label: 'complaint',
@@ -247,6 +254,169 @@ describe('classifyJob', () => {
     );
   });
 
+  it('stops after a bad first answer once ownership is lost, releasing the batch without stamping or a second call', async () => {
+    const owner = new AbortController();
+    const calls: string[] = [];
+    const { project, original, deps } = await setup(
+      fakeProvider((request) => {
+        calls.push(request.prompt);
+        owner.abort();
+        return { status: 'invalid', usage };
+      }),
+    );
+    const batchId = randomUUID();
+    await db
+      .update(schema.mentions)
+      .set({ classifyBatchId: batchId, classifyQueuedAt: new Date() })
+      .where(eq(schema.mentions.id, original));
+    const outcome = await classifyJob(
+      { ...deps, signal: owner.signal },
+      batchId,
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome).toEqual({
+      classified: 0,
+      unclassified: 0,
+      alerted: 0,
+      stopped: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(await mention(original)).toMatchObject({
+      classifiedAt: null,
+      classifyBatchId: null,
+      classifyQueuedAt: null,
+    });
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007, 6);
+  });
+
+  it('schedules no further Jev calls once ownership is lost, keeping finished labels', async () => {
+    const owner = new AbortController();
+    const { project, original, deps } = await setup(
+      fakeProvider(labelAll('complaint')),
+    );
+    const [other] = await db
+      .insert(schema.mentions)
+      .values({
+        projectId: project.id,
+        sourceType: 'x',
+        externalId: randomUUID(),
+        url: `https://x.com/i/web/status/${randomUUID()}`,
+        text: 'moniepoint app froze',
+        createdAt: new Date(),
+        contentHash: randomUUID(),
+      })
+      .returning({ id: schema.mentions.id });
+    if (other === undefined) throw new Error('no mention');
+    const batchId = randomUUID();
+    await db
+      .update(schema.mentions)
+      .set({ classifyBatchId: batchId, classifyQueuedAt: new Date() })
+      .where(inArray(schema.mentions.id, [original, other.id]));
+    const classified: string[] = [];
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        llm: null,
+        signal: owner.signal,
+        jev: {
+          pricePerMtok: 1,
+          concurrency: 1,
+          classifier: {
+            model: 'jev-fake',
+            classify: (input) => {
+              classified.push(input.text);
+              owner.abort();
+              return Promise.resolve({
+                inputTokens: 100,
+                classification: {
+                  relevance: 80,
+                  label: 'complaint',
+                  parentLabel: 'complaint',
+                  sentiment: 'negative',
+                  summary: null,
+                  labelConfidence: 0.9,
+                },
+              });
+            },
+          },
+        },
+      },
+      batchId,
+      { projectId: project.id, mentionIds: [original, other.id] },
+    );
+    expect(classified).toHaveLength(1);
+    expect(outcome).toMatchObject({ classified: 1, stopped: true });
+    const rows = await db
+      .select({
+        id: schema.mentions.id,
+        label: schema.mentions.label,
+        batch: schema.mentions.classifyBatchId,
+      })
+      .from(schema.mentions)
+      .where(inArray(schema.mentions.id, [original, other.id]));
+    expect(rows.filter((row) => row.label === 'complaint')).toHaveLength(1);
+    expect(rows.find((row) => row.label === null)?.batch).toBeNull();
+    await db.delete(schema.projects).where(eq(schema.projects.id, project.id));
+  });
+
+  it('treats a stop during summaries as a stop, keeping finished labels and recording no summary spend', async () => {
+    const { project, original, deps } = await setup(
+      fakeProvider(() => {
+        throw new WorkStoppedError();
+      }),
+    );
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          pricePerMtok: 0,
+          concurrency: 1,
+          classifier: {
+            model: 'jev-fake',
+            classify: () =>
+              Promise.resolve({
+                inputTokens: 0,
+                classification: {
+                  relevance: 90,
+                  label: 'complaint',
+                  parentLabel: 'complaint',
+                  sentiment: 'negative',
+                  summary: null,
+                  labelConfidence: 0.9,
+                },
+              }),
+          },
+        },
+      },
+      randomUUID(),
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome).toMatchObject({ classified: 1, stopped: true });
+    expect((await mention(original))?.label).toBe('complaint');
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBe(0);
+    await db.delete(schema.projects).where(eq(schema.projects.id, project.id));
+  });
+
   it('marks a refused batch unclassified instead of retrying forever', async () => {
     const { project, original, deps } = await setup(
       fakeProvider(() => ({ status: 'refused', usage })),
@@ -255,7 +425,12 @@ describe('classifyJob', () => {
       projectId: project.id,
       mentionIds: [original],
     });
-    expect(outcome).toEqual({ classified: 0, unclassified: 1, alerted: 0 });
+    expect(outcome).toEqual({
+      classified: 0,
+      unclassified: 1,
+      alerted: 0,
+      stopped: false,
+    });
     const row = await mention(original);
     expect(row?.label).toBeNull();
     expect(row?.classifiedAt).not.toBeNull();
@@ -414,6 +589,7 @@ async function duplicatePoll(
             }),
         },
         now: () => new Date(),
+        signal: new AbortController().signal,
       },
       source.id,
     );

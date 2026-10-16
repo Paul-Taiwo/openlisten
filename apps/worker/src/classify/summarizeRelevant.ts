@@ -1,4 +1,8 @@
-import { BudgetExceededError, refusedBeforeDispatch } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  refusedBeforeDispatch,
+  stoppedWork,
+} from '@openlisten/core';
 import {
   estimateSummaryInputBytes,
   LlmRejectedError,
@@ -20,6 +24,7 @@ export async function summarizeRelevant(
   labels: Map<string, Classification>,
 ): Promise<number> {
   const { deps, project } = context;
+  if (deps.signal.aborted) return 0;
   const relevant = pending.filter(
     (mention) =>
       (labels.get(mention.id)?.relevance ?? -1) >=
@@ -50,6 +55,7 @@ export async function summarizeRelevant(
     await saveSummaries(context, result.summaries);
     return result.summaries.size;
   } catch (error) {
+    if (stoppedWork(error)) throw error;
     deps.logger.warn(
       {
         err: error,

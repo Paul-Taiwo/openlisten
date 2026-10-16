@@ -92,6 +92,7 @@ export async function pollSource(
       source,
       project,
       surgeActive: source.surgeUntil !== null && source.surgeUntil > now(),
+      signal: deps.signal,
       budget: createBudgetGuard({
         logger: deps.logger,
         db,

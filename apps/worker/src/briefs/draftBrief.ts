@@ -4,6 +4,7 @@ import {
   type Project,
   capRule,
   refusedBeforeDispatch,
+  stoppedWork,
 } from '@openlisten/core';
 import {
   estimateBriefInputBytes,
@@ -67,6 +68,7 @@ export async function draftBrief(
     );
     return result.draft;
   } catch (error) {
+    if (stoppedWork(error)) throw error;
     logger.warn(
       {
         err: error,

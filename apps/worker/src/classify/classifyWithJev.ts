@@ -2,6 +2,7 @@ import {
   BudgetExceededError,
   projectPacks,
   refusedBeforeDispatch,
+  stoppedWork,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -52,7 +53,13 @@ export async function classifyWithJev(
       { jobId: context.jobId, projectId: project.id },
       'LLM budget exhausted; mentions left unclassified',
     );
-    return { exhausted: true, failed: [], labels: new Map(), failure: null };
+    return {
+      exhausted: true,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: false,
+    };
   }
 
   const settled: PromiseSettledResult<{
@@ -60,7 +67,12 @@ export async function classifyWithJev(
     classification: Classification;
     tokens: number;
   }>[] = [];
+  let stopped = false;
   for (let index = 0; index < group.length; index += jev.concurrency) {
+    if (deps.signal.aborted) {
+      stopped = true;
+      break;
+    }
     settled.push(
       ...(await Promise.allSettled(
         group.slice(index, index + jev.concurrency).map(async (mention) => {
@@ -89,9 +101,13 @@ export async function classifyWithJev(
       spent += usd(outcome.value.tokens);
       return;
     }
-    firstFailure ??= outcome.reason;
     const mention = group[index];
     if (mention === undefined) return;
+    if (stoppedWork(outcome.reason)) {
+      stopped = true;
+      return;
+    }
+    firstFailure ??= outcome.reason;
     failed.push(mention.id);
     if (
       !(outcome.reason instanceof LlmRejectedError) &&
@@ -105,6 +121,7 @@ export async function classifyWithJev(
   await saveClassifications(context, labels);
   return {
     exhausted: false,
+    stopped,
     failed,
     labels,
     failure:

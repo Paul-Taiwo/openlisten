@@ -28,6 +28,7 @@ export function admitted(runtime: {
       jev: null,
       llmStatus: 'test',
       jevStatus: 'test',
+      credentialed: () => Promise.reject(new Error('no network in tests')),
     },
   };
 }

@@ -35,5 +35,6 @@ export function buildRuntime(
     jev: jev.status === 'ready' ? jev.setup : null,
     llmStatus: llm.status === 'ready' ? 'ready' : llm.reason,
     jevStatus: jev.status === 'ready' ? 'ready' : jev.reason,
+    credentialed,
   };
 }

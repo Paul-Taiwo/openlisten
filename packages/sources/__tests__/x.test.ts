@@ -50,6 +50,7 @@ function setup() {
     keywords: ['Example', '@sample'],
     negativeKeywords: ['giveaway'],
     packs: [],
+    signal: new AbortController().signal,
     budget: { reserve },
   };
   return { input, fetch, reserve, settle, release };
@@ -140,6 +141,104 @@ describe('X adapter', () => {
     const url = new URL(z.string().parse(fetch.mock.calls[1]?.[0]));
     expect(url.searchParams.get('since_id')).toBe('1999999999999999999');
     expect(url.searchParams.get('next_token')).toBe('opaque');
+  });
+  it('makes no paid request once ownership is lost before the first page', async () => {
+    const { input, fetch, reserve } = setup();
+    const owner = new AbortController();
+    owner.abort();
+    const cursor = '1999999999999999999';
+    expect(
+      await createXAdapter({ fetch, now: clock }).fetchSince({
+        ...input,
+        cursor,
+        signal: owner.signal,
+      }),
+    ).toEqual({ mentions: [], nextCursor: cursor, costUsd: 0 });
+    expect(reserve).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('stops after a paid page once ownership is lost, and resumes the gap without skipping or repaying a page', async () => {
+    const { input, fetch, reserve, settle } = setup();
+    const owner = new AbortController();
+    fetch.mockImplementationOnce(() => {
+      owner.abort();
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ...fixture,
+            meta: { ...fixture.meta, next_token: 'opaque' },
+          }),
+        ),
+      );
+    });
+    const adapter = createXAdapter({ fetch, now: clock });
+    const stopped = await adapter.fetchSince({
+      ...input,
+      cursor: '1999999999999999999',
+      signal: owner.signal,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(stopped.mentions).toHaveLength(2);
+    expect(stopped.costUsd).toBeGreaterThan(0);
+    const gap = z
+      .object({
+        sinceId: z.string(),
+        untilId: z.string(),
+        newestId: z.string(),
+      })
+      .parse(JSON.parse(stopped.nextCursor ?? ''));
+    expect(gap).toMatchObject({
+      sinceId: '1999999999999999999',
+      newestId: '2000000000000000002',
+      untilId: '2000000000000000001',
+    });
+
+    fetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [{ ...fixture.data[0], id: '2000000000000000000' }],
+          meta: { result_count: 1 },
+        }),
+      ),
+    );
+    fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [], meta: { result_count: 0 } })),
+    );
+    const resumed = await adapter.fetchSince({
+      ...input,
+      cursor: stopped.nextCursor,
+    });
+    const gapPage = new URL(z.string().parse(fetch.mock.calls[1]?.[0]));
+    expect(gapPage.searchParams.get('since_id')).toBe('1999999999999999999');
+    expect(gapPage.searchParams.get('until_id')).toBe('2000000000000000001');
+    expect(gapPage.searchParams.get('next_token')).toBeNull();
+    const fresh = new URL(z.string().parse(fetch.mock.calls[2]?.[0]));
+    expect(fresh.searchParams.get('since_id')).toBe('2000000000000000002');
+    expect(resumed.mentions.map((mention) => mention.externalId)).toEqual([
+      '2000000000000000000',
+    ]);
+    expect(resumed.nextCursor).toBe('2000000000000000002');
+  });
+  it('sends no paid page when ownership is lost while its budget is being reserved', async () => {
+    const { input, fetch, reserve, release, settle } = setup();
+    const owner = new AbortController();
+    reserve.mockImplementationOnce(() => {
+      owner.abort();
+      return Promise.resolve({ settle, release });
+    });
+    const cursor = '1999999999999999999';
+    expect(
+      await createXAdapter({ fetch, now: clock }).fetchSince({
+        ...input,
+        cursor,
+        signal: owner.signal,
+      }),
+    ).toEqual({ mentions: [], nextCursor: cursor, costUsd: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(settle).not.toHaveBeenCalled();
   });
   it('does not make a paid call without a guard or after cap refusal', async () => {
     const { input, fetch, reserve } = setup();

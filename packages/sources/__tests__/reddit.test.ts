@@ -30,6 +30,7 @@ const input = {
   keywords: ['Example'],
   negativeKeywords: ['giveaway'],
   packs: [],
+  signal: new AbortController().signal,
 };
 function reply(
   value: unknown,
@@ -262,6 +263,29 @@ describe('Reddit adapter', () => {
     ).rejects.toThrow('keywords');
     expect(fetch).not.toHaveBeenCalled();
   });
+  it('stops before its next request without wrapping the stop as a request failure', async () => {
+    const { adapter, fetch } = setup();
+    const owner = new AbortController();
+    fetch.mockImplementationOnce(() => {
+      owner.abort();
+      return Promise.resolve(
+        reply({
+          access_token: 'fake-token',
+          token_type: 'bearer',
+          expires_in: 3600,
+        }),
+      );
+    });
+    expect(
+      await adapter.fetchSince({
+        ...input,
+        cursor: '1791921000',
+        signal: owner.signal,
+      }),
+    ).toEqual({ mentions: [], nextCursor: '1791921000', costUsd: 0 });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('honors HTTP-date Retry-After and bounds repeated 429s', async () => {
     const { adapter, fetch, wait } = setup();
     fetch.mockResolvedValueOnce(

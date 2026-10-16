@@ -11,6 +11,7 @@ export function createQueues(
     'poll-source': new Queue('poll-source', { connection, prefix }),
     classify: new Queue('classify', { connection, prefix }),
     alerts: new Queue('alerts', { connection, prefix }),
+    spikes: new Queue('spikes', { connection, prefix }),
     briefs: new Queue('briefs', { connection, prefix }),
     suggestions: new Queue('suggestions', { connection, prefix }),
   };

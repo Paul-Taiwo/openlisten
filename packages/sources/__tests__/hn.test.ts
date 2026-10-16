@@ -28,6 +28,7 @@ const input = {
   keywords: ['Example'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 
 function mockFetch() {
@@ -140,6 +141,26 @@ describe('Hacker News adapter', () => {
     expect(
       fetcher.mock.calls[1]?.[0].searchParams.get('numericFilters'),
     ).toContain('created_at_i<=');
+  });
+
+  it('keeps fetched pages and the old cursor when told to stop before the next page', async () => {
+    const hits = Array.from({ length: 2501 }, (value, index) => hit(index + 1));
+    const paged = search(hits, 249_918);
+    const owner = new AbortController();
+    const fetcher = mockFetch().mockImplementation(async (url, init) => {
+      const response = await paged(url, init);
+      owner.abort();
+      return response;
+    });
+    const cursor = String(nowSeconds - 3600);
+    const result = await createHackerNewsAdapter(fetcher, clock).fetchSince({
+      ...input,
+      cursor,
+      signal: owner.signal,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(result.mentions.length).toBeGreaterThan(0);
+    expect(result.nextCursor).toBe(cursor);
   });
 
   it('expands a stalled boundary to retrieve all same-second posts and terminates', async () => {
