@@ -1,0 +1,356 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+
+type ActionClass = 'scoped' | 'account' | 'operator' | 'public' | 'preference';
+
+interface ActionEntry {
+  action: string;
+  kind: ActionClass;
+  guards: string[];
+  parse: string;
+  origin: string;
+}
+
+const webRoot = fileURLToPath(new URL('..', import.meta.url));
+const SOURCE_FOLDERS = ['app', 'lib', 'components'];
+const SOURCE_FILE = /\.tsx?$/;
+const DIRECTIVE = 'use server';
+const GUARD_MODULES: Record<string, string> = {
+  actionScope: 'auth/actionScope.ts',
+  authorizedScope: 'auth/authorizedScope.ts',
+  actionOrigin: 'auth/actionOrigin.ts',
+  currentActor: 'auth/currentActor.ts',
+  requireActor: 'auth/requireActor.ts',
+  stepUpProof: 'auth/stepUpProof.ts',
+};
+const IN_ACTION = 'zod in the action';
+const IN_CORE = 'zod in the core entry it calls';
+const VIA_SCOPE = 'actionScope checks Origin';
+
+const scoped = (action: string, parse = IN_ACTION): ActionEntry => ({
+  action,
+  kind: 'scoped',
+  guards: ['actionScope'],
+  parse,
+  origin: VIA_SCOPE,
+});
+
+const INVENTORY: Record<string, ActionEntry> = {
+  'lib/settings/saveProjectAction.ts': scoped('saveProjectAction'),
+  'lib/settings/saveDefaultsAction.ts': scoped('saveDefaultsAction'),
+  'lib/settings/xQueryAction.ts': scoped('xQueryAction'),
+  'lib/settings/saveSettingsTabAction.ts': scoped('saveSettingsTabAction'),
+  'lib/projects/selectProject.ts': {
+    action: 'selectProject',
+    kind: 'scoped',
+    guards: ['authorizedScope'],
+    parse: 'scopeWorkspace parses the project id',
+    origin:
+      'authorizedScope checks Origin; it skips the operator-health check because choosing a project only sets cookies',
+  },
+  'lib/cost/saveCostAction.ts': scoped('saveCostAction'),
+  'lib/cost/previewXAction.ts': scoped('previewXAction'),
+  'lib/setup/saveKeywordsAction.ts': scoped('saveKeywordsAction'),
+  'lib/setup/saveProductAction.ts': scoped('saveProductAction'),
+  'lib/setup/saveRegionAction.ts': scoped('saveRegionAction'),
+  'lib/setup/startListeningAction.ts': scoped('startListeningAction'),
+  'lib/setup/generateSuggestionsAction.ts': scoped(
+    'generateSuggestionsAction',
+    'scopeWorkspace parses the project id; the draft is read from the database',
+  ),
+  'lib/connections/testConnectionAction.ts': scoped('testConnectionAction'),
+  'lib/connections/saveConnectionsAction.ts': scoped('saveConnectionsAction'),
+  'lib/feed/markHandledAction.ts': scoped('markHandledAction'),
+  'lib/feed/relabelAction.ts': scoped('relabelAction'),
+  'lib/suggestions/dismissSuggestionAction.ts': scoped(
+    'dismissSuggestionAction',
+  ),
+  'lib/suggestions/acceptSuggestionAction.ts': scoped('acceptSuggestionAction'),
+  'lib/suggestions/suggestionEvidenceAction.ts': {
+    action: 'suggestionEvidenceAction',
+    kind: 'scoped',
+    guards: ['authorizedScope'],
+    parse: IN_ACTION,
+    origin:
+      'authorizedScope checks Origin; it skips the operator-health check because it only reads evidence',
+  },
+  'lib/members/changeMembershipAction.ts': scoped(
+    'changeMembershipAction',
+    IN_CORE,
+  ),
+  'lib/routes/saveRoutesAction.ts': scoped('saveRoutesAction'),
+  'lib/routes/saveRouteAction.ts': scoped('saveRouteAction'),
+  'lib/routes/testRouteAction.ts': scoped('testRouteAction'),
+  'lib/budget/editCapAction.ts': scoped('editCapAction'),
+  'lib/workspaces/selectWorkspace.ts': {
+    action: 'selectWorkspace',
+    kind: 'account',
+    guards: ['actionOrigin', 'currentActor'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'app/account/changePassword.ts': {
+    action: 'changePassword',
+    kind: 'account',
+    guards: ['requireActor', 'actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin',
+  },
+  'app/account/logoutEverywhere.ts': {
+    action: 'logoutEverywhere',
+    kind: 'account',
+    guards: ['requireActor', 'actionOrigin'],
+    parse: 'no arguments',
+    origin: 'actionOrigin',
+  },
+  'app/login/logout.ts': {
+    action: 'logout',
+    kind: 'account',
+    guards: ['actionOrigin'],
+    parse: 'no arguments',
+    origin: 'actionOrigin',
+  },
+  'lib/instance/saveInstanceAction.ts': {
+    action: 'saveInstanceAction',
+    kind: 'operator',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'lib/instance/approveNetworkExceptionAction.ts': {
+    action: 'approveNetworkExceptionAction',
+    kind: 'operator',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'lib/instance/removeNetworkExceptionAction.ts': {
+    action: 'removeNetworkExceptionAction',
+    kind: 'operator',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'lib/members/inspectInvitationAction.ts': {
+    action: 'inspectInvitationAction',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'lib/members/acceptInvitationAction.ts': {
+    action: 'acceptInvitationAction',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'app/bootstrap/createAccount.ts': {
+    action: 'createAccount',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'app/login/login.ts': {
+    action: 'login',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'app/reset/resetPassword.ts': {
+    action: 'resetPassword',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'lib/theme/toggleTheme.ts': {
+    action: 'toggleTheme',
+    kind: 'preference',
+    guards: ['actionOrigin'],
+    parse: 'no arguments',
+    origin: 'actionOrigin; it only flips the theme cookie',
+  },
+};
+
+function sourceFiles(folder: string): string[] {
+  return readdirSync(folder, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(folder, entry.name);
+    if (entry.isDirectory()) return sourceFiles(path);
+    return SOURCE_FILE.test(entry.name) ? [path] : [];
+  });
+}
+
+function parsed(path: string) {
+  return ts.createSourceFile(
+    path,
+    readFileSync(path, 'utf8'),
+    ts.ScriptTarget.Latest,
+    true,
+  );
+}
+
+function isDirective(node: ts.Node) {
+  return (
+    ts.isExpressionStatement(node) &&
+    ts.isStringLiteral(node.expression) &&
+    node.expression.text === DIRECTIVE
+  );
+}
+
+function hasModifier(node: ts.Node, kind: ts.SyntaxKind) {
+  return (
+    ts.canHaveModifiers(node) &&
+    (ts.getModifiers(node) ?? []).some((modifier) => modifier.kind === kind)
+  );
+}
+
+function prologue(file: ts.SourceFile) {
+  const statements: ts.Statement[] = [];
+  for (const statement of file.statements) {
+    if (
+      !ts.isExpressionStatement(statement) ||
+      !ts.isStringLiteral(statement.expression)
+    )
+      break;
+    statements.push(statement);
+  }
+  return statements;
+}
+
+function nestedDirectives(file: ts.SourceFile) {
+  const top = new Set<ts.Node>(prologue(file));
+  const found: number[] = [];
+  const visit = (node: ts.Node) => {
+    if (isDirective(node) && !top.has(node))
+      found.push(file.getLineAndCharacterOfPosition(node.getStart()).line + 1);
+    ts.forEachChild(node, visit);
+  };
+  visit(file);
+  return found;
+}
+
+function importedFrom(file: ts.SourceFile) {
+  const modules = new Map<string, string>();
+  for (const statement of file.statements) {
+    if (
+      !ts.isImportDeclaration(statement) ||
+      !ts.isStringLiteral(statement.moduleSpecifier)
+    )
+      continue;
+    const bindings = statement.importClause?.namedBindings;
+    if (bindings === undefined || !ts.isNamedImports(bindings)) continue;
+    for (const element of bindings.elements)
+      modules.set(element.name.text, statement.moduleSpecifier.text);
+  }
+  return modules;
+}
+
+function exportsOf(file: ts.SourceFile) {
+  return file.statements.flatMap((statement) => {
+    if (ts.isExportDeclaration(statement) || ts.isExportAssignment(statement))
+      return [{ name: statement.getText(), body: undefined, async: false }];
+    if (!hasModifier(statement, ts.SyntaxKind.ExportKeyword)) return [];
+    if (
+      ts.isFunctionDeclaration(statement) &&
+      statement.name !== undefined &&
+      hasModifier(statement, ts.SyntaxKind.AsyncKeyword)
+    )
+      return [{ name: statement.name.text, body: statement.body, async: true }];
+    return [
+      { name: statement.getText().slice(0, 60), body: undefined, async: false },
+    ];
+  });
+}
+
+function calledNames(body: ts.Node | undefined) {
+  const names = new Set<string>();
+  const visit = (node: ts.Node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression))
+      names.add(node.expression.text);
+    ts.forEachChild(node, visit);
+  };
+  if (body !== undefined) visit(body);
+  return names;
+}
+
+function actionFiles() {
+  return SOURCE_FOLDERS.flatMap((folder) => sourceFiles(join(webRoot, folder)))
+    .map((path) => ({ path, file: parsed(path) }))
+    .filter(({ file }) => prologue(file).some(isDirective))
+    .map(({ path, file }) => ({ name: relative(webRoot, path), file }));
+}
+
+describe('exportsOf', () => {
+  const source = (text: string) =>
+    ts.createSourceFile('probe.ts', text, ts.ScriptTarget.Latest, true);
+  const action = "'use server';\nexport async function doThingAction() {}\n";
+
+  it('counts only a directly declared async function in an ordinary action file', () => {
+    expect(exportsOf(source(action))).toMatchObject([
+      { name: 'doThingAction', async: true },
+    ]);
+  });
+
+  it.each([
+    'const extraAction = async () => 1;\nexport { extraAction };',
+    "export { other } from './other.ts';",
+    "export * from './other.ts';",
+    'export default doThingAction;',
+    'export const value = 1;',
+  ])('counts the extra export in %s', (extra) => {
+    const exported = exportsOf(source(`${action}${extra}\n`));
+    expect(exported).toHaveLength(2);
+    expect(exported[1]?.async).toBe(false);
+  });
+});
+
+describe('server action inventory', () => {
+  const found = actionFiles();
+
+  it('lists every server action file, and no file that is not one', () => {
+    expect(found.map(({ name }) => name).sort()).toEqual(
+      Object.keys(INVENTORY).sort(),
+    );
+  });
+
+  it('declares server actions only as top-level directives', () => {
+    const inline = SOURCE_FOLDERS.flatMap((folder) =>
+      sourceFiles(join(webRoot, folder)),
+    ).flatMap((path) =>
+      nestedDirectives(parsed(path)).map(
+        (line) => `${relative(webRoot, path)}:${String(line)}`,
+      ),
+    );
+    expect(inline).toEqual([]);
+  });
+
+  it.each(found)(
+    '$name exports one async action that calls its imported guards',
+    ({ name, file }) => {
+      const entry = INVENTORY[name];
+      if (entry === undefined) throw new Error(`${name} is not classified`);
+      const exported = exportsOf(file);
+      expect(exported.map(({ name: exportName }) => exportName)).toEqual([
+        entry.action,
+      ]);
+      const [action] = exported;
+      expect(action?.async).toBe(true);
+      const calls = calledNames(action?.body);
+      const imports = importedFrom(file);
+      for (const guard of entry.guards) {
+        expect(calls.has(guard), `${name} calls ${guard}`).toBe(true);
+        expect(
+          imports.get(guard)?.endsWith(GUARD_MODULES[guard] ?? guard),
+          `${name} imports ${guard} from ${GUARD_MODULES[guard] ?? guard}`,
+        ).toBe(true);
+      }
+    },
+  );
+});
