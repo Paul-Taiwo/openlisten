@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { getSpend, schema } from '@openlisten/core';
+import { capRule, effectiveConfig, getSpend, schema } from '@openlisten/core';
 import { and, count, eq } from 'drizzle-orm';
 
-import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
+import { settingsUpgrade } from './settingsUpgrade.ts';
 import type {
   ProjectChoice,
   ShellData,
@@ -21,11 +21,13 @@ export async function shellData(
   now: Date,
 ): Promise<ShellData> {
   const db = serverDb();
-  const capUsd = serverConfig().X_MONTHLY_CAP_USD;
-  const [user] = await db
-    .select({ email: users.email })
-    .from(users)
-    .where(eq(users.id, scope.actor.userId));
+  const [[user], upgrade] = await Promise.all([
+    db
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, scope.actor.userId)),
+    settingsUpgrade(scope.actor.operator),
+  ]);
   if (user === undefined) throw new Error('Account unavailable');
   const identity: ShellIdentity = {
     email: user.email,
@@ -36,20 +38,29 @@ export async function shellData(
   const list =
     choice === null ? [] : choice.all.map(({ id, name }) => ({ id, name }));
   const current = choice === null ? null : choice.current;
-  if (current === null) {
+  if (current === null || scope.workspace === null) {
     return {
       identity,
+      upgrade,
       projects: list,
       project: null,
       packNames: [],
-      spentUsd: 0,
-      capUsd,
+      spend: null,
       sourceCount: 0,
       suggestionCount: 0,
     };
   }
+  const effective = await effectiveConfig(db, process.env, scope.workspace.id);
   const [spend, [listening], packs, [pending]] = await Promise.all([
-    getSpend(db, current.id, 'x', now, capUsd),
+    effective.status === 'ok'
+      ? getSpend(
+          db,
+          current.id,
+          'x',
+          now,
+          capRule('x', effective.config, effective.limits),
+        )
+      : null,
     db
       .select({ total: count() })
       .from(sources)
@@ -67,13 +78,16 @@ export async function shellData(
   ]);
   return {
     identity,
+    upgrade,
     projects: list,
     project: { id: current.id, name: current.name },
     packNames: packs
       .filter((pack) => current.packs.includes(pack.id))
       .map((pack) => pack.name),
-    spentUsd: spend.spentUsd,
-    capUsd: spend.capUsd,
+    spend:
+      spend === null
+        ? null
+        : { spentUsd: spend.spentUsd, capUsd: spend.capUsd },
     sourceCount: listening === undefined ? 0 : listening.total,
     suggestionCount: pending === undefined ? 0 : pending.total,
   };

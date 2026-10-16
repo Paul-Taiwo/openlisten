@@ -8,6 +8,7 @@ import { useState, useTransition } from 'react';
 import { editCapAction } from '../../lib/budget/editCapAction.ts';
 import {
   BUDGET_NAMES,
+  CAP_ABOVE_LIMIT,
   CHECKBOX_CLASS,
   LOGIN_WINDOW_MINUTES,
   USD_COLUMN_MAX,
@@ -31,14 +32,14 @@ export function EditCapDialog({
   projectId,
   provider,
   capUsd,
-  envCapUsd,
+  defaultCapUsd,
   custom,
   spentUsd,
 }: {
   projectId: string;
   provider: BudgetProvider;
   capUsd: number;
-  envCapUsd: number;
+  defaultCapUsd: number;
   custom: boolean;
   spentUsd: number;
 }) {
@@ -51,7 +52,7 @@ export function EditCapDialog({
   const [pending, startTransition] = useTransition();
   const name = BUDGET_NAMES[provider];
   const fieldId = `cap-${provider}`;
-  const target = useDefault ? envCapUsd : Number(value);
+  const target = useDefault ? defaultCapUsd : Number(value);
   const raising = target > capUsd || problem === 'password';
   return (
     <Dialog
@@ -134,7 +135,7 @@ export function EditCapDialog({
               />
               <p id={`${fieldId}-help`} className="field-help">
                 USD. Now {formatCents(capUsd)},{' '}
-                {custom ? 'custom' : 'the .env default'}. Lowering below
+                {custom ? 'custom' : 'the workspace default'}. Lowering below
                 recorded spend pauses paid requests immediately.
               </p>
               {custom ? (
@@ -147,7 +148,7 @@ export function EditCapDialog({
                     }}
                     className={CHECKBOX_CLASS}
                   />
-                  Use the .env default ({formatCents(envCapUsd)})
+                  Use the workspace default ({formatCents(defaultCapUsd)})
                 </label>
               ) : null}
               {problem === 'invalid' ? (
@@ -184,6 +185,11 @@ export function EditCapDialog({
                 <p role="alert" className="text-xs text-danger">
                   That password is wrong, or there were too many attempts. Wait{' '}
                   {String(LOGIN_WINDOW_MINUTES)} minutes and try again.
+                </p>
+              ) : null}
+              {problem === 'limit' ? (
+                <p role="alert" className="text-xs text-danger">
+                  {CAP_ABOVE_LIMIT}
                 </p>
               ) : null}
               {problem === 'unsaved' ? (

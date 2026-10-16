@@ -1,12 +1,19 @@
 import 'server-only';
 
-import { loadPacks, type RegionPack } from '@openlisten/core';
+import { loadPacks, operatorConfig, type RegionPack } from '@openlisten/core';
 
-import { serverConfig } from './serverConfig.ts';
+import { serverDb } from './serverDb.ts';
 
-let packs: Promise<RegionPack[]> | undefined;
+const loaded = new Map<string, Promise<RegionPack[]>>();
 
-export function serverPacks(): Promise<RegionPack[]> {
-  packs ??= loadPacks(serverConfig().REGION_PACKS);
+export async function serverPacks(): Promise<RegionPack[]> {
+  const instance = await operatorConfig(serverDb(), process.env);
+  if (instance.status !== 'ok') return [];
+  const codes = instance.config.REGION_PACKS;
+  const key = codes.join(',');
+  const cached = loaded.get(key);
+  if (cached !== undefined) return cached;
+  const packs = loadPacks(codes);
+  loaded.set(key, packs);
   return packs;
 }

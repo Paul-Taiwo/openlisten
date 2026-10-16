@@ -34,7 +34,7 @@ export async function saveProjectAction(
     const proposed = proposedProject(project, parsed.data);
     if (proposed.keywords.length === 0) return 'no-keywords';
     if (await xPolling(tx, project.id)) {
-      if (effective.status === 'unreadable') return 'failed';
+      if (effective.status !== 'ok') return 'failed';
       const query = xQuery(
         effective.config,
         proposed,

@@ -5,6 +5,8 @@ import type {
   BriefSchedule,
   BudgetProvider,
   Capability,
+  Config,
+  OperatorLimits,
   CoreLabel,
   createRedis,
   Db,
@@ -57,13 +59,18 @@ export interface ShellProject {
   name: string;
 }
 
+export interface ReadyConfig {
+  config: Config;
+  limits: OperatorLimits;
+}
+
 export interface ShellData {
   identity: ShellIdentity;
+  upgrade: 'operator' | 'member' | null;
   projects: ShellProject[];
   project: ShellProject | null;
   packNames: string[];
-  spentUsd: number;
-  capUsd: number;
+  spend: { spentUsd: number; capUsd: number } | null;
   sourceCount: number;
   suggestionCount: number;
 }
@@ -141,7 +148,7 @@ export interface BudgetCard {
   provider: BudgetProvider;
   spentUsd: number;
   capUsd: number;
-  envCapUsd: number;
+  defaultCapUsd: number;
   custom: boolean;
   projectedUsd: number;
   warning: boolean;
@@ -153,6 +160,11 @@ export interface BudgetQuery {
   query: string;
   spentUsd: number;
   projectedUsd: number;
+}
+
+export interface RecordedSpend {
+  providers: { provider: BudgetProvider; spentUsd: number }[];
+  queries: { query: string; spentUsd: number }[];
 }
 
 export interface BudgetData {
@@ -201,7 +213,7 @@ export interface SettingsProject {
   packs: PackBadge[];
   installedPacks: PackOption[];
   xPolling: boolean;
-  previewWorstCaseUsd: number;
+  previewWorstCaseUsd: number | null;
 }
 
 export type SettingsSection = (typeof SETTINGS_SECTION_IDS)[number];
@@ -211,6 +223,7 @@ export interface SettingsPage {
   shell: ShellData;
   project: SettingsProject | null;
   context: WorkspaceContext;
+  ready: ReadyConfig | null;
 }
 
 export type XQueryState =
@@ -265,7 +278,7 @@ export interface TermRules {
   maxLength: number;
 }
 
-export type CapEditOutcome = 'ok' | 'invalid' | 'password';
+export type CapEditOutcome = 'ok' | 'invalid' | 'password' | 'limit';
 
 export type CapEditProblem = Exclude<CapEditOutcome, 'ok'> | 'unsaved';
 
@@ -336,7 +349,7 @@ export type ConnectionsStatus =
   | 'unreadable'
   | 'no-key'
   | 'locked'
-  | 'env-invalid'
+  | 'import-required'
   | 'routes-unreadable'
   | 'suspended';
 
@@ -347,7 +360,6 @@ export interface ConnectionsData {
   problems: string[];
   revision: number;
   stored: ConnectionKey[];
-  fromEnv: ConnectionKey[];
   secrets: ConnectionKey[];
   values: Partial<Record<ConnectionKey, string>>;
   sources: { hn: boolean; lobsters: boolean; rss: string[] };
@@ -374,7 +386,8 @@ export type LiveSources = z.infer<typeof liveSourcesSchema>;
 export type BriefChoice = z.infer<typeof briefChoiceSchema>;
 export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
 export type SettingsTabFields = z.infer<typeof settingsTabFormSchema>;
-export type LiveSourcesOutcome = 'ok' | 'credentials' | 'x-consent' | 'x-query';
+export type LiveSourcesOutcome =
+  'ok' | 'credentials' | 'x-consent' | 'x-query' | 'limit';
 export type SettingsTabOutcome =
   SaveConnectionsOutcome | Exclude<LiveSourcesOutcome, 'ok'>;
 
@@ -391,7 +404,7 @@ export interface SuggestionsData {
   cards: SuggestionCard[];
   xSpend: { projectedUsd: number; capUsd: number } | null;
   xPolling: boolean;
-  previewWorstCaseUsd: number;
+  previewWorstCaseUsd: number | null;
 }
 
 export interface EvidenceMention {
@@ -431,6 +444,7 @@ export interface ProjectSources {
   ready: Record<ListenSourceType, boolean>;
   rss: { url: string; on: boolean }[];
   xPollIntervalMinutes: number;
+  xPollIntervalOverride: number | null;
 }
 
 export interface LiveSourcesData extends ProjectSources {
@@ -448,7 +462,9 @@ export type SaveConnectionsOutcome =
   | 'password'
   | 'no-key'
   | 'unreadable'
-  | 'failed';
+  | 'failed'
+  | 'limit'
+  | 'import-required';
 
 export type CheckOutcome =
   'ok' | 'failed' | 'missing' | 'invalid' | 'busy' | 'password';
@@ -477,11 +493,12 @@ export interface CostData {
   llmCustom: boolean;
   llmLocal: boolean;
   pollIntervalMinutes: number;
+  pollIntervalOverride: number | null;
   previewWorstCaseUsd: number;
 }
 
 export type CostSaveOutcome =
-  'ok' | 'invalid' | 'password' | 'finished' | 'failed';
+  'ok' | 'invalid' | 'password' | 'finished' | 'failed' | 'limit';
 
 export interface PreviewEstimateView {
   status: 'ok';

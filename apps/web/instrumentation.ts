@@ -1,14 +1,17 @@
 export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
-    const { loadConfig } = await import('@openlisten/core/config');
+    const { leftoverEnvKeys, loadBootstrapConfig } =
+      await import('@openlisten/core/config');
     const { createLogger } = await import('@openlisten/core/logger');
-    const { loadPacks } = await import('@openlisten/core/packs');
+    const { ENV_KEYS_UNUSED } = await import('./lib/constants.ts');
+    const logger = createLogger({ name: 'web' });
     try {
-      const config = loadConfig();
-      await loadPacks(config.REGION_PACKS);
+      loadBootstrapConfig();
     } catch (error) {
-      createLogger({ name: 'web' }).fatal({ err: error }, String(error));
+      logger.fatal({ err: error }, String(error));
       process.exit(1);
     }
+    const ignored = leftoverEnvKeys(process.env);
+    if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_UNUSED);
   }
 }

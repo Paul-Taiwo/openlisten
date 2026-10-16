@@ -4,44 +4,25 @@ import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import {
   BOUND_SECRET_VERSION,
   ENCRYPTED_SECRET_VERSION,
-  LEGACY_SETTINGS_CONTEXT,
   LEGACY_SETTINGS_PROVENANCE,
 } from '../constants.ts';
-import { decryptBound } from '../crypto/decryptBound.ts';
 import { decryptSecret } from '../crypto/decryptSecret.ts';
 import { encryptBound } from '../crypto/encryptBound.ts';
 import { routeContext } from '../crypto/routeContext.ts';
 import { projects, routes, workspaceSettings } from '../db/schema.ts';
-import { settingsValuesSchema } from '../schemas.ts';
 import type {
   Db,
   DbTransaction,
   RouteValidator,
-  SettingsValues,
   WorkspaceRebind,
 } from '../types.ts';
 import { lockSettings } from './lockSettings.ts';
+import { openLegacySettings } from './openLegacySettings.ts';
 import { sealSettings } from './sealSettings.ts';
+import { splitSettings } from './splitSettings.ts';
 
 function envelopeVersion(value: string): string | undefined {
   return value.split('.')[0];
-}
-
-function openLegacySettings(value: string, key: string): SettingsValues | null {
-  try {
-    const version = envelopeVersion(value);
-    const plaintext =
-      version === ENCRYPTED_SECRET_VERSION
-        ? decryptSecret(value, key)
-        : version === BOUND_SECRET_VERSION
-          ? decryptBound(value, key, LEGACY_SETTINGS_CONTEXT)
-          : null;
-    if (plaintext === null) return null;
-    const parsed = settingsValuesSchema.safeParse(JSON.parse(plaintext));
-    return parsed.success ? parsed.data : null;
-  } catch {
-    return null;
-  }
 }
 
 function openLegacyRoute(
@@ -70,10 +51,15 @@ async function rebindSettings(
   if (row === undefined || row.legacyContext === null) return 'ok';
   if (row.legacyContext !== LEGACY_SETTINGS_PROVENANCE) return 'unreadable';
   const values = openLegacySettings(row.value, key);
-  if (values === null) return 'unreadable';
+  const split = values === null ? null : splitSettings(values);
+  if (split === null) return 'unreadable';
   await tx
     .update(workspaceSettings)
-    .set({ value: sealSettings(values, key, workspaceId), legacyContext: null })
+    .set({
+      value: sealSettings(split.secrets, key, workspaceId),
+      options: split.options,
+      legacyContext: null,
+    })
     .where(eq(workspaceSettings.workspaceId, workspaceId));
   return 'ok';
 }

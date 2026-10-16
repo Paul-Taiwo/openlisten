@@ -7,14 +7,13 @@ import {
   createDb,
   createLogger,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type RawMention,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -33,10 +32,9 @@ import { pollSource } from '../src/polling/pollSource.ts';
 import { prefilter } from '../src/polling/prefilter.ts';
 import type { PollDeps, Poller } from '../src/types.ts';
 
-const config = loadConfig({
-  ...process.env,
-  CLASSIFY_BATCH_SIZE: '2',
-});
+const invented = testConfig();
+const { limits } = invented;
+const config = { ...invented.config, CLASSIFY_BATCH_SIZE: 2 };
 const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
@@ -103,6 +101,7 @@ async function setup(poller: Poller) {
     alertsQueue,
     pollers: { fake: poller },
     config,
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => new Date(),
   };

@@ -1,12 +1,21 @@
 import { randomUUID } from 'node:crypto';
 
+import { testConfig } from '@openlisten/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BudgetPage from '../app/budget/page.tsx';
 
-const { mockBudgetData, mockProjectChoice, nothing } = vi.hoisted(() => ({
+const {
+  mockBudgetData,
+  mockProjectChoice,
+  mockReady,
+  mockRecordedSpend,
+  nothing,
+} = vi.hoisted(() => ({
   mockBudgetData: vi.fn(),
   mockProjectChoice: vi.fn(),
+  mockReady: vi.fn(),
+  mockRecordedSpend: vi.fn(),
   nothing: () => null,
 }));
 
@@ -43,8 +52,12 @@ vi.mock('../lib/setup/firstDraftId.ts', () => ({
 vi.mock('../lib/server/settingsDb.ts', () => ({
   settingsDb: () => Promise.resolve({}),
 }));
-vi.mock('../lib/server/serverConfig.ts', () => ({
-  serverConfig: () => ({ BUDGET_WARNING_PERCENT: 80 }),
+vi.mock('../lib/server/readyConfig.ts', () => ({ readyConfig: mockReady }));
+vi.mock('../lib/budget/recordedSpend.ts', () => ({
+  recordedSpend: mockRecordedSpend,
+}));
+vi.mock('../components/budget/RecordedSpendView.tsx', () => ({
+  RecordedSpendView: nothing,
 }));
 vi.mock('@openlisten/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/core')>()),
@@ -60,6 +73,9 @@ function page(query: Record<string, string | string[]>) {
 
 beforeEach(() => {
   mockBudgetData.mockReset();
+  mockRecordedSpend.mockReset();
+  mockRecordedSpend.mockResolvedValue({ providers: [], queries: [] });
+  mockReady.mockResolvedValue(testConfig());
   mockBudgetData.mockResolvedValue({ cards: [], queries: [], recorded: false });
   mockProjectChoice.mockResolvedValue({
     all: [cookieProject, otherProject],
@@ -68,6 +84,16 @@ beforeEach(() => {
 });
 
 describe('BudgetPage', () => {
+  it('shows recorded spend without caps when settings cannot be used', async () => {
+    mockReady.mockResolvedValue(null);
+    await page({});
+    expect(mockRecordedSpend).toHaveBeenCalledWith(
+      cookieProject.id,
+      expect.any(Date),
+    );
+    expect(mockBudgetData).not.toHaveBeenCalled();
+  });
+
   it('shows the project named in the address, not the switcher’s', async () => {
     await page({ project: otherProject.id });
     expect(mockBudgetData).toHaveBeenCalledWith(

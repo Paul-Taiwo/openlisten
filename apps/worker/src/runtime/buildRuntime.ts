@@ -1,4 +1,9 @@
-import type { Config, Logger, RegionPack } from '@openlisten/core';
+import type {
+  Config,
+  Logger,
+  RegionPack,
+  OperatorLimits,
+} from '@openlisten/core';
 import { resolveJev, resolveLlm } from '@openlisten/llm';
 
 import { createPollers } from '../polling/createPollers.ts';
@@ -6,6 +11,7 @@ import type { Runtime } from '../types.ts';
 
 export function buildRuntime(
   config: Config,
+  limits: OperatorLimits,
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,
@@ -14,7 +20,8 @@ export function buildRuntime(
   const jev = resolveJev(config);
   return {
     config,
-    pollers: createPollers(config, logger, packs, now),
+    limits,
+    pollers: createPollers(config, limits, logger, packs, now),
     llm: llm.status === 'ready' ? llm.setup : null,
     jev: jev.status === 'ready' ? jev.setup : null,
     llmStatus: llm.status === 'ready' ? 'ready' : llm.reason,

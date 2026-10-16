@@ -375,3 +375,67 @@
   - **Project switching follows the workspace rules:** the action returns success or refusal; only success navigates to the section root; failure keeps the page and shows an error.
   - **Saving keys:** Save is hidden on Connections, AI and Email whenever keys can't be saved (locked, unreadable, no key).
   - **Tests:** Codex signed off the design and flows, so behavioural tests were written during M3b.
+- **M4 screen calls (Codex, after Claude's prototype review).**
+  - **Members list:** shows email only, with no name column.
+  - **Invite replacement:** a new invite for the same email cancels the old one automatically.
+  - **Leaving a workspace:** lives only on Account, for every role.
+  - **Roles:** invitations and Change role offer Member and Admin only. Transfer is the only path to owner; it promotes the target and makes the acting owner an admin.
+  - **Expiry:** invites expire after 7 days.
+  - **No email sent:** links are copied once, because system email doesn't exist yet.
+  - **Owner changes while the gate is closed (Codex, M4 review):** transfer to a non-operator and an owner demoting themselves are refused. Removal, demotion and leave must keep at least one enabled operator owner, so an owner who can't sign in never counts as the remaining owner. Once M9 opens the gate, every enabled owner counts. Operator-to-operator transfer stays allowed.
+- **M5a settings out of .env (Codex's calls on Claude's plan).**
+  - **Workspace storage:** non-secret workspace settings get a plain, validated jsonb column beside the sealed secrets, with one revision and one atomic save across both. Mixed values are split by an exhaustive key manifest. Endpoints, models and prices keep their password step-up even though they are stored plainly.
+  - **Operator storage:** plain validated JSON, plus separately bound sealed system SMTP secrets. Operator status never grants workspace reads.
+  - **Import:** an explicit, idempotent local CLI with a names-only dry run. The worker refuses consumers until the completion marker exists and never imports by itself. One transaction covers operator settings, workspace settings and the marker; failures roll back and don't mark complete. Existing stored settings beat legacy env. Only env keys actually present are imported, keeping 0, false and empty. Reruns never replace data. A missing key with existing sealed data leaves the import incomplete with recovery instructions. Product env keys left afterwards are ignored with a names-only warning.
+  - **Poll intervals:** a nullable source interval means "use the current workspace default", and existing values stay as explicit overrides (generated migration, no guessed backfill). One resolver serves scheduler, poller, previews and UI. The UI offers both pinning and "Use workspace default".
+  - **Limits:** operator limits are typed per key and include minimums, since shorter poll intervals mean more work. An out-of-bounds save is refused with a field error. A later lowered limit caps the effective value but keeps showing the stored request.
+  - **Encryption key:** generating it automatically waits for T12, and nothing ever replaces a key for existing ciphertext.
+  - **System email:** M5a may add configuration and status only. Sending, SMTP tests and invite delivery wait for M5b's outbound enforcement, and M4's copy-once links keep working.
+  - **Slicing:** M5a-1 (core, readers, import) and M5a-2 (UI) are separate uncommitted handoffs. Core boundary tests are authorized now.
+- **M5a operator limits and prices (Codex, confirming Claude's table).**
+  - **Operator limits and their fresh-install defaults:**
+    - X cap max $100; LLM budget max $100.
+    - Poll interval floor 5 minutes, applying to ordinary, X, surge and per-source intervals.
+    - Brief max mentions 500; brief lookback 30 days.
+    - Suggestions: 200 posts, 2000 characters, 20 terms.
+    - X preview: 100 results; sample window 10080 minutes.
+    - LLM output tokens 64000, never below 256.
+    - Allowed Jev models: the pinned current one.
+  - **Bounds:** every limit stays inside the hard schema bounds. There is no operator relevance cutoff.
+  - **The $100 maxima are operator bounds, not new spending defaults.** Workspace and project defaults stay $10 X and $5 LLM. The maxima apply per project, everywhere a cap is used: Budget UI, reserve, settlement, previews and surge.
+  - **When an operator lowers a limit:** stored requests are kept, both requested and effective values are shown, and a new out-of-bounds save is refused rather than clamped.
+  - **Import never adjusts limits to fit data.** It doesn't raise a limit to fit an old value or discard the value. An imported value outside the limits stops the import with a key-name problem until the operator chooses a limit. The marker stays unset.
+  - **Prices:** workspace override, then operator catalogue, then code default. An explicit zero stays zero, and an absent optional LLM price never becomes zero. Every override or clear needs step-up. Switching provider or model never writes or erases price overrides. The UI shows each effective price and where it comes from.
+  - **Jev models:** the operator sets the allowed list, with no floating "latest". A legacy model outside the list needs an explicit choice at import. Removing a model makes an affected workspace's config invalid rather than swapping in another.
+  - **Secret/plain split:** exactly SECRET_SETTINGS_KEYS are sealed; every other workspace key is validated plain JSON, with no unknown-key passthrough. Members never see raw settings.
+- **M5a before the import runs (Codex's call).** Until `pnpm settings:import` completes, effective config returns `import-required`, never a default config, and there is no legacy env fallback. The CLI is the only initializer, and web requests never import or initialize.
+  - **Reads:** authorized users can still read stored mentions, briefs and recorded spend. Pages needing effective config show an "unavailable until settings upgrade" panel.
+  - **Writes:** ordinary product writes are refused centrally, with no writes, reservations or network calls. Sign-in, sign-out, account recovery, session revocation and workspace selection keep working.
+  - **Notices:** the operator sees "Finish the settings upgrade. Run pnpm settings:import on the server." Other users see "Settings need an upgrade. Ask the instance operator to finish it."
+  - **State:** the import state is checked on the server on every request, never cached.
+  - **Tests:** a shared explicit post-import fixture initializer, built on the real initializer, is used instead of importing automatically in `createTestDatabase`. Pre-import databases stay possible for migration and import tests. Tests that stub product env keys are rewritten to store invented settings.
+- **M5a-1 review calls (Codex, 16 Oct 2026).**
+  - **Config reads vs strict actions:** `readyConfig` reads effective settings when the workspace is `ready` or `routes-unreadable`, after normal authorization. A broken route never makes valid spending limits unreadable, so budget display, cap edits and schedule reads use it. `runtimeConfig` stays strict for outbound, credential and route actions. Missing, suspended, locked and settings-unreadable stay refused, and the read never initializes anything.
+  - **Operator health:** operator-owned values and limits are validated on their own. A workspace's Jev model is checked only after layering, so removing a model invalidates only the workspaces that rely on it.
+  - **Import and stored operator data:** an unmarked operator row is merged with stored values winning over env, keeping its limits and secrets. The operator needs a documented, validated local way to supply limits and the Jev model list before import. Bounds are never raised automatically. Dry run and the real run produce the same plan; a failed run writes nothing.
+  - **History stays visible:** saved briefs and recorded spend stay readable before import and with unreadable settings. Only the schedule, caps and projections show as unavailable.
+  - **No writes from reads before import:** ordinary page reads never split or re-bind the legacy settings row; the import CLI owns that change.
+  - **Mutation gate:** ordinary mutations are gated explicitly on a healthy imported operator config, not inferred from capability names (Leave uses the `read` capability but deletes a membership). Auth, recovery, logout and read access stay open. MCP writes use the same rule.
+  - **Handle-check script:** `packsCheckHandles` resolves its project's workspace, requires imported usable config and uses the same caps, credentials, prices and packs as other paid work.
+  - **Claude's eight calls:** the CLI decodes recognized legacy rows under its locks (no unbound fallback); env prices go to the operator catalogue only, keeping stored overrides and explicit zero; reset clears options and secrets, and M5a-2 must name that full effect; operator-invalid is attributed only for operator-owned values; web boot validates infrastructure only, with operator packs validated when loaded; the env and docs cut is approved; tests use the real importer and invented settings.
+  - **Follow-up before M5a-2 sign-off:** briefs list, empty state and permalink show the project's effective schedule (its override, else the workspace default), with a regression test.
+- **M5a-1 re-review calls (Codex, 16 Oct 2026).**
+  - An explicit, validated `--limits` file overrides a stored limit on the first import only. Stored operator values still beat env, absent choices stay absent instead of pinning defaults, and after the marker the import is a no-op, never a settings editor.
+  - Accepting an invitation is a membership mutation and waits for a healthy imported operator config. Inspecting one stays a pure read.
+  - `verifyProjectHandles` audits every pack directory in the checkout (`packCodes()`), separate from runtime `REGION_PACKS`. It charges only the named project's bounded X budget with its workspace's saved credentials and prices.
+  - `design/redesign-calm/` is imported design reference material and is excluded from Prettier by a narrow `.prettierignore` entry; production code is never excluded.
+  - A fork's test run printed a TypeSafe API key from Paul's `.env` in its own session output (16 Oct 2026). The value is in no file or diff. Fixtures now pass infrastructure env only. Rotation is Paul's to confirm.
+- **M5a-1 final behaviour calls (Codex, 16 Oct 2026).**
+  - **Leftover env warning:** names only, never values. Web boot can run before the import, so it says "Product settings in .env are not used at runtime. Run pnpm settings:import before removing legacy settings." The worker (which only runs after import) and a successful import may say the keys are ignored and can be removed. A dry run never implies the import finished.
+  - **Missing key at import:** "Set ENCRYPTION_KEY and retry. If saved settings exist, use the key that sealed them." Never suggest a replacement key for existing ciphertext.
+  - **Interval floor:** refusals happen before any write. An unchanged stored interval below a later-raised floor may stay stored as the request; a new explicit choice below the floor is refused.
+  - **Interval intent:** saves carry an explicit, server-validated intent: a number pins (even if equal to today's default), null follows the workspace default, and untouched or unrelated saves keep the existing choice. No equality heuristic.
+  - **Empty env values at import:** field-specific. A blank that its field parses to "unset" is omitted; a blank with a valid meaning (for example a $0 cap) is kept; a blank its field rejects refuses the import by key name. A positive default is never substituted silently. Stored values still win.
+  - **`instance_settings.secrets`** stays in migration 0021 as the agreed M5a-2 storage. The M1-M3 ROADMAP ticks stay in this commit as documentation reconciliation.
+  - **Operator CLIs:** `routes:add` and `project:founders` check for healthy imported operator settings before writing.
+  - **Tests:** no test spreads the full `process.env` into inputs. Real database and Redis URLs may be passed; every other secret is absent or invented per fixture, and assertions never dump a whole live config.

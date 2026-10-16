@@ -47,7 +47,7 @@ function SourcesForm({
   const [feeds, setFeeds] = useState(data.rss);
   const [newFeed, setNewFeed] = useState('');
   const [password, setPassword] = useState('');
-  const [xInterval, setXInterval] = useState(data.xPollIntervalMinutes);
+  const [xInterval, setXInterval] = useState(data.xPollIntervalOverride);
   const [xConsent, setXConsent] = useState(false);
   const [outcome, setOutcome] = useState<SettingsTabOutcome | null>(null);
   const [pending, startTransition] = useTransition();
@@ -133,7 +133,7 @@ function SourcesForm({
             </Label>
             <select
               id="x-interval"
-              value={xInterval}
+              value={xInterval ?? data.xPollIntervalMinutes}
               onChange={(event) => {
                 setXInterval(Number(event.target.value));
               }}
@@ -285,6 +285,7 @@ export function SourcesTab({
         data.listen,
         data.rss,
         data.xPollIntervalMinutes,
+        data.xPollIntervalOverride,
       ])}
       projectId={projectId}
       manageKeys={manageKeys}

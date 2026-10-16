@@ -68,12 +68,14 @@ an existing project UUID whose X budget should pay for the check:
 pnpm packs:check-handles --project <existing-project-uuid>
 ```
 
-Export `DATABASE_URL`, `REDIS_URL`, the user's `X_BEARER_TOKEN` and normal X
-budget/price settings in the environment first. The script uses
-`X_PRICE_PER_USER_READ`, `X_MONTHLY_CAP_USD`, `BUDGET_WARNING_PERCENT` and
-`X_REQUEST_TIMEOUT_MS`; no new credential or price setting is introduced.
-It requires an initialized database and refuses an unknown project before any
-paid lookup. The command scans all pack directories, independent of REGION_PACKS.
+Export `DATABASE_URL` and `REDIS_URL` (and `ENCRYPTION_KEY`) in the environment
+first. The script reads everything else from the project's workspace settings,
+like any other paid work: the saved X bearer token, `X_PRICE_PER_USER_READ`,
+`X_REQUEST_TIMEOUT_MS`, `BUDGET_WARNING_PERCENT` and the project's X cap, held
+at the operator maximum. It refuses before any paid lookup when the project is
+unknown, the settings import has not run, the workspace settings can't be used
+or no X token is saved. The command scans all installed pack directories,
+independent of REGION_PACKS.
 
 Handles are deduplicated case-insensitively across packs, sent to the official
 `GET /2/users/by` endpoint in batches of at most 100, and guarded individually by

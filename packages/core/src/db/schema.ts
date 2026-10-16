@@ -62,6 +62,7 @@ export const instanceState = pgTable('instance_state', {
 export const instanceSettings = pgTable('instance_settings', {
   id: text().primaryKey(),
   value: text().notNull(),
+  secrets: text(),
   revision: integer().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
   envImportedAt: timestamp({ withTimezone: true }),
@@ -83,6 +84,7 @@ export const workspaceSettings = pgTable('workspace_settings', {
     .primaryKey()
     .references(() => workspaces.id, { onDelete: 'cascade' }),
   value: text().notNull(),
+  options: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   revision: integer().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
   legacyContext: text(),
@@ -276,7 +278,7 @@ export const sources = pgTable('sources', {
   type: text().notNull(),
   config: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   cursor: text(),
-  pollIntervalMinutes: integer().notNull(),
+  pollIntervalMinutes: integer(),
   surgeUntil: timestamp({ withTimezone: true }),
   enabled: boolean().notNull().default(true),
   pollGeneration: integer().notNull().default(0),

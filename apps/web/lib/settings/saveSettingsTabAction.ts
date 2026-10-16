@@ -3,6 +3,7 @@
 import {
   classifySettings,
   effectiveConfig,
+  operatorConfig,
   lockSettings,
   writeSettings,
 } from '@openlisten/core';
@@ -16,7 +17,6 @@ import { syncLiveSources } from '../connections/syncLiveSources.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { applySchedule } from './applySchedule.ts';
 import { projectIdSchema, settingsTabFormSchema } from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
 import { currentState } from '../server/currentState.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
@@ -55,7 +55,7 @@ export async function saveSettingsTabAction(
       ? { status: 'locked' as const }
       : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
-  if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
+  if (health.status === 'ok') {
     const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
       outcome: 'ok',
     };
@@ -67,7 +67,7 @@ export async function saveSettingsTabAction(
       new Date(),
       {
         authorize: confirm,
-        apply: async (tx, config) => {
+        apply: async (tx, config, limits) => {
           if ((await currentState(tx, workspaceId)) !== 'ready') return false;
           const project = await lockProject(tx, context, id.data, false);
           if (project === null) {
@@ -83,7 +83,7 @@ export async function saveSettingsTabAction(
               tx,
               project,
               config,
-              config,
+              limits.POLL_INTERVAL_FLOOR_MINUTES,
               packs,
               choices,
             );
@@ -103,9 +103,12 @@ export async function saveSettingsTabAction(
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== state) return 'unreadable';
+    const operator = await operatorConfig(tx, process.env);
+    if (operator.status !== 'ok') return 'unreadable';
+    const effective = await effectiveConfig(tx, process.env, workspaceId);
     const credentials =
-      health.status === 'no-key'
-        ? (await effectiveConfig(tx, process.env, workspaceId)).config
+      health.status === 'no-key' && effective.status === 'ok'
+        ? effective.config
         : null;
     const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'failed';
@@ -116,7 +119,7 @@ export async function saveSettingsTabAction(
         tx,
         project,
         credentials,
-        credentials ?? serverConfig(),
+        operator.limits.POLL_INTERVAL_FLOOR_MINUTES,
         packs,
         choices,
       );

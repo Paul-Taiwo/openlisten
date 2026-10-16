@@ -44,7 +44,7 @@ export async function startListeningAction(
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== 'ready') return 'failed';
     const effective = await effectiveConfig(tx, process.env, workspaceId);
-    if (effective.status === 'unreadable') return 'failed';
+    if (effective.status !== 'ok') return 'failed';
     const project = await lockProject(tx, context, id.data, true);
     if (project === null) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';

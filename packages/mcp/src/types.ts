@@ -1,4 +1,4 @@
-import type { Config, Db, Logger } from '@openlisten/core';
+import type { Db, EnvSource, InfraConfig, Logger } from '@openlisten/core';
 import type {
   LinearIssueRequest,
   LinearIssueResult,
@@ -25,7 +25,8 @@ export type CreateLinearIssueArgs = Args<typeof createLinearIssueInput>;
 
 export interface McpDeps {
   db: Db;
-  config: Config;
+  config: InfraConfig;
+  env: EnvSource;
   logger: Logger;
   createLinearIssue: (
     output: LinearOutputConfig,

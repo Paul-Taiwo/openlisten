@@ -1,6 +1,20 @@
 import { z } from 'zod';
 
 import {
+  WORKSPACE_PLAIN_KEYS,
+  SECRET_SETTINGS_KEYS,
+  PRICE_CONFIG_KEYS,
+  OPERATOR_CONFIG_KEYS,
+  DEFAULT_SPEND_LIMIT_USD,
+  BRIEF_LOOKBACK_DAYS_CEILING,
+  BRIEF_MAX_MENTIONS_CEILING,
+  DEFAULT_JEV_MODEL,
+  LLM_MAX_OUTPUT_TOKENS_CEILING,
+  LLM_MAX_OUTPUT_TOKENS_FLOOR,
+  SUGGEST_MAX_POSTS_CEILING,
+  SUGGEST_MAX_TERMS_CEILING,
+  SUGGEST_POST_CHARS_CEILING,
+  SUGGEST_POST_CHARS_FLOOR,
   INVITATION_ROLES,
   ACCOUNT_ADDRESS_MAX_LENGTH,
   ACCOUNT_EMAIL_MAX_LENGTH,
@@ -212,8 +226,8 @@ export const configSchema = z.object({
   LLM_MAX_OUTPUT_TOKENS: z.coerce
     .number()
     .int()
-    .min(256)
-    .max(64_000)
+    .min(LLM_MAX_OUTPUT_TOKENS_FLOOR)
+    .max(LLM_MAX_OUTPUT_TOKENS_CEILING)
     .default(8000),
   LLM_REQUEST_TIMEOUT_MS: z.coerce
     .number()
@@ -223,7 +237,7 @@ export const configSchema = z.object({
     .default(120_000),
   CLASSIFY_CONCURRENCY: z.coerce.number().int().min(1).max(20).default(2),
   TYPESAFE_API_KEY: optionalSourceCredential,
-  JEV_MODEL: z.string().trim().min(1).default('jev-1.13.0'),
+  JEV_MODEL: z.string().trim().min(1).default(DEFAULT_JEV_MODEL),
   JEV_PRICE_PER_MTOK: z.coerce.number().nonnegative().default(0.042),
   JEV_REQUEST_TIMEOUT_MS: z.coerce
     .number()
@@ -261,11 +275,36 @@ export const configSchema = z.object({
     .default(15),
   BRIEF_QUIET_DAY: z.enum(BRIEF_QUIET_DAY_MODES).default('send'),
   BRIEF_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
-  BRIEF_MAX_MENTIONS: z.coerce.number().int().min(1).max(500).default(100),
-  BRIEF_LOOKBACK_DAYS: z.coerce.number().int().min(1).max(30).default(7),
-  SUGGEST_MAX_POSTS: z.coerce.number().int().min(1).max(200).default(50),
-  SUGGEST_POST_CHARS: z.coerce.number().int().min(50).max(2000).default(500),
-  SUGGEST_MAX_TERMS: z.coerce.number().int().min(1).max(20).default(10),
+  BRIEF_MAX_MENTIONS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(BRIEF_MAX_MENTIONS_CEILING)
+    .default(100),
+  BRIEF_LOOKBACK_DAYS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(BRIEF_LOOKBACK_DAYS_CEILING)
+    .default(7),
+  SUGGEST_MAX_POSTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(SUGGEST_MAX_POSTS_CEILING)
+    .default(50),
+  SUGGEST_POST_CHARS: z.coerce
+    .number()
+    .int()
+    .min(SUGGEST_POST_CHARS_FLOOR)
+    .max(SUGGEST_POST_CHARS_CEILING)
+    .default(500),
+  SUGGEST_MAX_TERMS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(SUGGEST_MAX_TERMS_CEILING)
+    .default(10),
   SMTP_HOST: optionalSourceCredential,
   SMTP_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(587),
   SMTP_SECURE: z.stringbool().default(false),
@@ -393,6 +432,131 @@ export const configSchema = z.object({
     .positive()
     .default(24),
 });
+
+const operatorLimitFields = {
+  X_MONTHLY_CAP_MAX_USD: z.number().nonnegative(),
+  LLM_MONTHLY_BUDGET_MAX_USD: z.number().nonnegative(),
+  POLL_INTERVAL_FLOOR_MINUTES: z
+    .number()
+    .int()
+    .min(MIN_POLL_INTERVAL_MINUTES)
+    .max(MAX_POLL_INTERVAL_MINUTES),
+  BRIEF_MAX_MENTIONS_LIMIT: z
+    .number()
+    .int()
+    .min(1)
+    .max(BRIEF_MAX_MENTIONS_CEILING),
+  BRIEF_LOOKBACK_DAYS_LIMIT: z
+    .number()
+    .int()
+    .min(1)
+    .max(BRIEF_LOOKBACK_DAYS_CEILING),
+  SUGGEST_MAX_POSTS_LIMIT: z
+    .number()
+    .int()
+    .min(1)
+    .max(SUGGEST_MAX_POSTS_CEILING),
+  SUGGEST_POST_CHARS_LIMIT: z
+    .number()
+    .int()
+    .min(SUGGEST_POST_CHARS_FLOOR)
+    .max(SUGGEST_POST_CHARS_CEILING),
+  SUGGEST_MAX_TERMS_LIMIT: z
+    .number()
+    .int()
+    .min(1)
+    .max(SUGGEST_MAX_TERMS_CEILING),
+  X_PREVIEW_MAX_RESULTS_LIMIT: z
+    .number()
+    .int()
+    .min(X_MIN_PAGE_SIZE)
+    .max(X_MAX_PAGE_SIZE),
+  X_PREVIEW_SAMPLE_MINUTES_LIMIT: z
+    .number()
+    .int()
+    .min(1)
+    .max(X_RECENT_SEARCH_MINUTES),
+  LLM_MAX_OUTPUT_TOKENS_LIMIT: z
+    .number()
+    .int()
+    .min(LLM_MAX_OUTPUT_TOKENS_FLOOR)
+    .max(LLM_MAX_OUTPUT_TOKENS_CEILING),
+  JEV_MODELS: z.array(z.string().trim().min(1)).min(1),
+};
+
+export const operatorLimitChoicesSchema = z
+  .object(operatorLimitFields)
+  .partial()
+  .strict();
+
+export const operatorLimitsSchema = z
+  .object({
+    X_MONTHLY_CAP_MAX_USD: operatorLimitFields.X_MONTHLY_CAP_MAX_USD.default(
+      DEFAULT_SPEND_LIMIT_USD,
+    ),
+    LLM_MONTHLY_BUDGET_MAX_USD:
+      operatorLimitFields.LLM_MONTHLY_BUDGET_MAX_USD.default(
+        DEFAULT_SPEND_LIMIT_USD,
+      ),
+    POLL_INTERVAL_FLOOR_MINUTES:
+      operatorLimitFields.POLL_INTERVAL_FLOOR_MINUTES.default(
+        MIN_POLL_INTERVAL_MINUTES,
+      ),
+    BRIEF_MAX_MENTIONS_LIMIT:
+      operatorLimitFields.BRIEF_MAX_MENTIONS_LIMIT.default(
+        BRIEF_MAX_MENTIONS_CEILING,
+      ),
+    BRIEF_LOOKBACK_DAYS_LIMIT:
+      operatorLimitFields.BRIEF_LOOKBACK_DAYS_LIMIT.default(
+        BRIEF_LOOKBACK_DAYS_CEILING,
+      ),
+    SUGGEST_MAX_POSTS_LIMIT:
+      operatorLimitFields.SUGGEST_MAX_POSTS_LIMIT.default(
+        SUGGEST_MAX_POSTS_CEILING,
+      ),
+    SUGGEST_POST_CHARS_LIMIT:
+      operatorLimitFields.SUGGEST_POST_CHARS_LIMIT.default(
+        SUGGEST_POST_CHARS_CEILING,
+      ),
+    SUGGEST_MAX_TERMS_LIMIT:
+      operatorLimitFields.SUGGEST_MAX_TERMS_LIMIT.default(
+        SUGGEST_MAX_TERMS_CEILING,
+      ),
+    X_PREVIEW_MAX_RESULTS_LIMIT:
+      operatorLimitFields.X_PREVIEW_MAX_RESULTS_LIMIT.default(X_MAX_PAGE_SIZE),
+    X_PREVIEW_SAMPLE_MINUTES_LIMIT:
+      operatorLimitFields.X_PREVIEW_SAMPLE_MINUTES_LIMIT.default(
+        X_RECENT_SEARCH_MINUTES,
+      ),
+    LLM_MAX_OUTPUT_TOKENS_LIMIT:
+      operatorLimitFields.LLM_MAX_OUTPUT_TOKENS_LIMIT.default(
+        LLM_MAX_OUTPUT_TOKENS_CEILING,
+      ),
+    JEV_MODELS: operatorLimitFields.JEV_MODELS.default([DEFAULT_JEV_MODEL]),
+  })
+  .strict();
+
+export const operatorValuesSchema = z.partialRecord(
+  z.enum([...OPERATOR_CONFIG_KEYS, ...PRICE_CONFIG_KEYS]),
+  z.string(),
+);
+
+export const operatorSettingsSchema = z
+  .object({
+    values: operatorValuesSchema.default({}),
+    limits: operatorLimitChoicesSchema.default({}),
+  })
+  .strict();
+
+export const workspaceOptionsSchema = z.partialRecord(
+  z.enum([...WORKSPACE_PLAIN_KEYS, ...PRICE_CONFIG_KEYS]),
+  z.string(),
+);
+
+export const workspaceSecretsSchema = z.partialRecord(
+  z.enum(SECRET_SETTINGS_KEYS),
+  z.string(),
+);
 
 export const textSchema = z.string().trim().min(1);
 export const labelIdSchema = z

@@ -34,7 +34,14 @@ import { rebindWorkspace } from '../src/settings/rebindWorkspace.ts';
 import { workspaceState } from '../src/settings/workspaceState.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
-import type { Db, TestDatabase } from '../src/types.ts';
+import { testEnv } from '../src/testing/testEnv.ts';
+import { initializeSettings } from '../src/testing/initializeSettings.ts';
+import type {
+  Config,
+  Db,
+  EffectiveConfig,
+  TestDatabase,
+} from '../src/types.ts';
 
 const KEY = randomBytes(32).toString('base64');
 const WS = DEFAULT_WORKSPACE_ID;
@@ -42,6 +49,12 @@ const validRoute = (value: unknown) =>
   z.object({ kind: z.string() }).safeParse(value).success;
 const NOW = new Date('2026-10-14T12:00:00Z');
 const allow = { authorize: () => Promise.resolve(true) };
+const sealedNothing = () => sealSettings({}, KEY, WS);
+
+function okConfig(effective: EffectiveConfig): Config {
+  if (effective.status !== 'ok') throw new Error(effective.status);
+  return effective.config;
+}
 
 let testDb: TestDatabase;
 let db: Db;
@@ -51,7 +64,8 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
-  env = { ...process.env, DATABASE_URL: testDb.url, ENCRYPTION_KEY: KEY };
+  env = { ...testEnv(), DATABASE_URL: testDb.url, ENCRYPTION_KEY: KEY };
+  await initializeSettings(db, env);
 });
 
 beforeEach(async () => {
@@ -64,28 +78,34 @@ afterAll(async () => {
 });
 
 describe('settings', () => {
-  it('stores values encrypted and lays them over env', async () => {
+  it('seals secrets, keeps options plain, and lays both over operator settings', async () => {
     expect(
       await writeSettings(
         db,
         env,
         WS,
-        { set: { X_BEARER_TOKEN: 'secret-token' }, clear: [], revision: 0 },
+        {
+          set: { X_BEARER_TOKEN: 'secret-token', BRIEF_TIME: '07:30' },
+          clear: [],
+          revision: 0,
+        },
         NOW,
         allow,
       ),
     ).toBe('ok');
     const [row] = await db.select().from(workspaceSettings);
     expect(row?.value).not.toContain('secret-token');
+    expect(row?.options).toEqual({ BRIEF_TIME: '07:30' });
     expect(row?.revision).toBe(1);
     expect(await readSettings(db, KEY, WS)).toEqual({
       status: 'ok',
-      values: { X_BEARER_TOKEN: 'secret-token' },
+      secrets: { X_BEARER_TOKEN: 'secret-token' },
+      options: { BRIEF_TIME: '07:30' },
       revision: 1,
     });
-    const effective = await effectiveConfig(db, env, WS);
-    expect(effective.status).toBe('ok');
-    expect(effective.config.X_BEARER_TOKEN).toBe('secret-token');
+    const config = okConfig(await effectiveConfig(db, env, WS));
+    expect(config.X_BEARER_TOKEN).toBe('secret-token');
+    expect(config.BRIEF_TIME).toBe('07:30');
   });
 
   it('keeps untouched values, clears only on request, and refuses a stale revision', async () => {
@@ -121,8 +141,10 @@ describe('settings', () => {
         allow,
       ),
     ).toBe('ok');
-    expect(await readSettings(db, KEY, WS)).toMatchObject({
-      values: { GITHUB_TOKEN: 'gh' },
+    expect(await readSettings(db, KEY, WS)).toEqual({
+      status: 'ok',
+      secrets: { GITHUB_TOKEN: 'gh' },
+      options: {},
       revision: 2,
     });
     expect(await settingsRevision(db, WS)).toBe(2);
@@ -197,22 +219,38 @@ describe('settings', () => {
       revision: 1,
       updatedAt: NOW,
     });
-    const effective = await effectiveConfig(db, env, WS);
-    expect(effective.status).toBe('unreadable');
-    expect(effective.config.DATABASE_URL).toBe(testDb.url);
+    expect((await effectiveConfig(db, env, WS)).status).toBe('unreadable');
+    await db.update(workspaceSettings).set({
+      value: sealedNothing(),
+      options: { DATABASE_URL: 'postgres://attacker/db' },
+    });
+    expect((await effectiveConfig(db, env, WS)).status).toBe('unreadable');
   });
 
   it('names a stored value that fails validation, without its value', async () => {
     await db.insert(workspaceSettings).values({
       workspaceId: WS,
-      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY, WS),
+      value: sealedNothing(),
+      options: { OLLAMA_BASE_URL: 'file:///etc/passwd' },
       revision: 1,
       updatedAt: NOW,
     });
-    expect(await effectiveConfig(db, env, WS)).toMatchObject({
-      status: 'unreadable',
+    expect(await effectiveConfig(db, env, WS)).toEqual({
+      status: 'invalid',
+      revision: 1,
       problems: ['OLLAMA_BASE_URL'],
     });
+  });
+
+  it('treats a secret stored as a plain option as unreadable', async () => {
+    await db.insert(workspaceSettings).values({
+      workspaceId: WS,
+      value: sealedNothing(),
+      options: { GITHUB_TOKEN: 'gh' },
+      revision: 1,
+      updatedAt: NOW,
+    });
+    expect((await effectiveConfig(db, env, WS)).status).toBe('unreadable');
   });
 
   it('lets only one of two first saves win', async () => {
@@ -232,39 +270,30 @@ describe('settings', () => {
     expect(await settingsRevision(db, WS)).toBe(1);
   });
 
-  it('lets a valid stored value replace an invalid env value, and never saves an invalid result', async () => {
-    const brokenEnv = { ...env, LLM_PROVIDER: 'not-a-provider' };
+  it('ignores product keys in env once settings are imported', async () => {
+    const productEnv = {
+      ...env,
+      LLM_PROVIDER: 'not-a-provider',
+      BRIEF_TIME: '05:00',
+      GITHUB_TOKEN: 'from-env',
+    };
+    const config = okConfig(await effectiveConfig(db, productEnv, WS));
+    expect(config.LLM_PROVIDER).toBe(
+      okConfig(await effectiveConfig(db, env, WS)).LLM_PROVIDER,
+    );
+    expect(config.BRIEF_TIME).not.toBe('05:00');
+    expect(config.GITHUB_TOKEN).toBeUndefined();
+    expect((await classifySettings(db, productEnv, WS)).status).toBe('ok');
     expect(
       await writeSettings(
         db,
-        brokenEnv,
+        productEnv,
         WS,
-        { set: { LLM_PROVIDER: 'anthropic' }, clear: [], revision: 0 },
+        { set: { GITHUB_TOKEN: 'gh' }, clear: [], revision: 0 },
         NOW,
         allow,
       ),
     ).toBe('ok');
-    const fixed = await effectiveConfig(db, brokenEnv, WS);
-    expect(fixed.status).toBe('ok');
-    expect(fixed.config.LLM_PROVIDER).toBe('anthropic');
-    expect(
-      await writeSettings(
-        db,
-        brokenEnv,
-        WS,
-        { set: {}, clear: ['LLM_PROVIDER'], revision: 1 },
-        NOW,
-        allow,
-      ),
-    ).toBe('invalid');
-    expect((await effectiveConfig(db, brokenEnv, WS)).config.LLM_PROVIDER).toBe(
-      'anthropic',
-    );
-    await db.delete(workspaceSettings);
-    expect(await classifySettings(db, brokenEnv, WS)).toMatchObject({
-      status: 'env-invalid',
-      problems: ['LLM_PROVIDER'],
-    });
   });
 
   it('tells damaged saved settings apart from a missing or changed key', async () => {
@@ -275,7 +304,8 @@ describe('settings', () => {
     ).toBe('no-key');
     await db.insert(workspaceSettings).values({
       workspaceId: WS,
-      value: sealSettings({ OLLAMA_BASE_URL: 'file:///etc/passwd' }, KEY, WS),
+      value: sealedNothing(),
+      options: { OLLAMA_BASE_URL: 'file:///etc/passwd' },
       revision: 3,
       updatedAt: NOW,
     });
@@ -406,12 +436,12 @@ describe('settings', () => {
     ).toBe('ok');
     expect(await settingsRevision(db, WS)).toBe(1);
     expect(await readSettings(db, KEY, WS)).toMatchObject({
-      values: { GITHUB_TOKEN: 'gh' },
+      secrets: { GITHUB_TOKEN: 'gh' },
       revision: 1,
     });
   });
 
-  it('uses env alone when nothing is stored', async () => {
+  it('uses operator settings and defaults when nothing is stored', async () => {
     expect(await effectiveConfig(db, env, WS)).toMatchObject({
       status: 'ok',
       revision: 0,
@@ -479,7 +509,11 @@ describe('workspace binding and the legacy re-bind', () => {
       db,
       env,
       WS,
-      { set: { GITHUB_TOKEN: 'gh' }, clear: [], revision: 0 },
+      {
+        set: { GITHUB_TOKEN: 'gh', BRIEF_TIME: '07:30' },
+        clear: [],
+        revision: 0,
+      },
       NOW,
       allow,
     );
@@ -509,6 +543,7 @@ describe('workspace binding and the legacy re-bind', () => {
         workspaceSettingsContext(WS),
       ),
     ).toBe('{}');
+    expect((await storedRow())?.options).toEqual({});
   });
 
   it('reads a copied legacy row as unreadable until it is re-bound', async () => {
@@ -569,7 +604,8 @@ describe('workspace binding and the legacy re-bind', () => {
       });
       expect(await readSettings(db, KEY, WS)).toEqual({
         status: 'ok',
-        values: { GITHUB_TOKEN: 'gh', BLUESKY_HANDLE: 'me.bsky.social' },
+        secrets: { GITHUB_TOKEN: 'gh' },
+        options: { BLUESKY_HANDLE: 'me.bsky.social' },
         revision: 5,
       });
       expect(await rebindWorkspace(db, env, WS, validRoute)).toBe('ok');

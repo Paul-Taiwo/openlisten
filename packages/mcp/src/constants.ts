@@ -21,3 +21,9 @@ export const INTERNAL_ERROR_MESSAGE =
 export const HTTP_BAD_REQUEST = 400;
 export const HTTP_FORBIDDEN = 403;
 export const MCP_TOKEN_MIN_LENGTH = 32;
+export const IMPORT_REQUIRED_MESSAGE =
+  'Settings need an upgrade. Ask the instance operator to run pnpm settings:import.';
+export const SETTINGS_UNUSABLE_MESSAGE =
+  'This workspace’s saved settings can’t be used yet. Open Openlisten to check them.';
+export const OPERATOR_SETTINGS_MESSAGE =
+  'The instance settings can’t be used right now. Ask the instance operator to check them.';

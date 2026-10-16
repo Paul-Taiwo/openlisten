@@ -11,7 +11,7 @@ import { briefHistoryUrl } from '../../../lib/briefs/briefHistoryUrl.ts';
 import { briefOn } from '../../../lib/briefs/briefOn.ts';
 import { pageProject } from '../../../lib/projects/pageProject.ts';
 import { briefParamsSchema } from '../../../lib/schemas.ts';
-import { serverConfig } from '../../../lib/server/serverConfig.ts';
+import { projectSchedule } from '../../../lib/briefs/projectSchedule.ts';
 import { shellData } from '../../../lib/shell/shellData.ts';
 
 export const metadata: Metadata = { title: 'Daily brief' };
@@ -36,7 +36,7 @@ export default async function DailyBriefPage({
   const entry = await briefOn(current.id, date);
   if (entry === null) notFound();
   const shell = await shellData(page.scope, choice, new Date());
-  const config = serverConfig();
+  const schedule = await projectSchedule(page.scope.context, current.id);
   return (
     <AppShell shell={shell} title="Daily brief">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
@@ -53,12 +53,7 @@ export default async function DailyBriefPage({
             </Link>
           }
         />
-        <BriefView
-          entry={entry}
-          timeZone={config.BRIEF_TIMEZONE}
-          briefTime={config.BRIEF_TIME}
-          permalink={null}
-        />
+        <BriefView entry={entry} schedule={schedule} permalink={null} />
       </div>
     </AppShell>
   );

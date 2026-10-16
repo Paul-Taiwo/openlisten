@@ -10,6 +10,7 @@ import { EmptyState } from '../../components/EmptyState.tsx';
 import { AiTab } from '../../components/settings/AiTab.tsx';
 import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
+import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
 import { ConnectionsTab } from '../../components/settings/ConnectionsTab.tsx';
 import { EmailTab } from '../../components/settings/EmailTab.tsx';
 import { ProjectFacts } from '../../components/settings/ProjectFacts.tsx';
@@ -53,7 +54,7 @@ export default async function SettingsPage({
   const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
   const settings = await settingsPage(settingsCapability(section), requested);
   if (settings === null) return <NoWorkspace title="Settings" />;
-  const { shell, project, context } = settings;
+  const { shell, project, context, ready } = settings;
   const { workspace } = shell.identity;
   if (workspace === null) notFound();
   const can = {
@@ -123,17 +124,22 @@ export default async function SettingsPage({
                       <ProjectFacts project={project} />
                     )
                   ) : null}
-                  {section === 'sources' ? (
+                  {section === 'sources' || section === 'brief' ? (
+                    ready === null ? (
+                      <ConfigUnavailable upgrade={shell.upgrade} />
+                    ) : null
+                  ) : null}
+                  {section === 'sources' && ready !== null ? (
                     editable ? (
                       <SourcesTab
                         key={project.id}
                         projectId={project.id}
                         manageKeys={can.settings}
-                        data={await liveSourcesData(context, project)}
+                        data={await liveSourcesData(context, ready, project)}
                       />
                     ) : (
                       <SourcesFacts
-                        data={await memberSourcesData(context, project)}
+                        data={await memberSourcesData(context, ready, project)}
                       />
                     )
                   ) : null}
@@ -147,18 +153,18 @@ export default async function SettingsPage({
                       })}
                     />
                   ) : null}
-                  {section === 'brief' ? (
+                  {section === 'brief' && ready !== null ? (
                     editable ? (
                       <BriefTab
                         key={project.id}
                         projectId={project.id}
                         projectName={project.product.name}
                         emailLink={can.settings}
-                        data={await briefTabData(context, project.id)}
+                        data={await briefTabData(context, ready, project.id)}
                       />
                     ) : (
                       <BriefFacts
-                        data={await memberBrief(context, project.id)}
+                        data={await memberBrief(context, ready, project.id)}
                       />
                     )
                   ) : null}

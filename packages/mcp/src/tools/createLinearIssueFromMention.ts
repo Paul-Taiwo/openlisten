@@ -9,6 +9,7 @@ import type {
 } from '../types.ts';
 import { McpToolError } from './mcpToolError.ts';
 import { resolveProject } from './resolveProject.ts';
+import { workspaceConfig } from './workspaceConfig.ts';
 
 const { mentions, routes } = schema;
 
@@ -18,6 +19,7 @@ export async function createLinearIssueFromMention(
 ): Promise<LinearIssueToolResult> {
   const { db, config } = deps;
   const project = await resolveProject(db, args.project);
+  const settings = await workspaceConfig(deps, project.workspaceId);
   const [mention] = await db
     .select()
     .from(mentions)
@@ -96,7 +98,7 @@ export async function createLinearIssueFromMention(
       project: { id: project.id, name: project.name },
       mention: { ...mention, label, parentLabel, sentiment, relevance },
     },
-    { timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS, now: deps.now },
+    { timeoutMs: settings.OUTPUT_REQUEST_TIMEOUT_MS, now: deps.now },
   );
   return { issueUrl: issue.issueUrl, created: issue.created };
 }

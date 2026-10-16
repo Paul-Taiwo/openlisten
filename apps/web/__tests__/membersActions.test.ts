@@ -16,13 +16,15 @@ import {
   createPasswordHasher,
   createRedis,
   DEFAULT_WORKSPACE_ID,
-  loadConfig,
+  loadBootstrapConfig,
   runMigrations,
   schema,
   ACCOUNT_SESSION_MS,
 } from '@openlisten/core';
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { createTestDatabase } from '../../../packages/core/src/testing/createTestDatabase.ts';
+import { initializeSettings } from '../../../packages/core/src/testing/initializeSettings.ts';
+import { authorizedScope } from '../lib/auth/authorizedScope.ts';
 import { changeMembershipAction } from '../lib/members/changeMembershipAction.ts';
 import { acceptInvitationAction } from '../lib/members/acceptInvitationAction.ts';
 import { inspectInvitationAction } from '../lib/members/inspectInvitationAction.ts';
@@ -72,8 +74,8 @@ vi.mock('../lib/accounts/logAccountFailure.ts', () => ({
 vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
   tenancyEnabled: mockEnabled,
 }));
-const { users, memberships, sessions, invitations } = schema;
-const config = loadConfig();
+const { users, memberships, sessions, invitations, instanceSettings } = schema;
+const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:web-members:${randomUUID()}`;
 const password = 'invented-members-password';
@@ -111,6 +113,7 @@ beforeAll(async () => {
   database = await createTestDatabase();
   await runMigrations(database.url);
   db = createDb(database.url);
+  await initializeSettings(db);
   hash = await createPasswordHasher().hash(password);
   accounts = createAccounts({ db, redis, now: () => new Date(), namespace });
   service = createMembers({ db, redis, now: () => new Date(), namespace });
@@ -229,6 +232,49 @@ describe('membership server boundaries', () => {
     });
     expect((await db.select().from(invitations))[0]?.acceptedAt).toBeNull();
   });
+  it.each([
+    ['before the settings import', { envImportedAt: null }],
+    ['while operator settings are invalid', { value: '{"values":7}' }],
+  ])(
+    'refuses invite and Leave %s but still allows reads',
+    async (label, broken) => {
+      const [instance] = await db.select().from(instanceSettings);
+      if (instance === undefined) throw new Error('No instance settings');
+      const leave = () =>
+        changeMembershipAction({
+          kind: 'leave',
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          password,
+        });
+      const adminMemberships = async () =>
+        db
+          .select()
+          .from(memberships)
+          .innerJoin(users, eq(users.id, memberships.userId))
+          .where(eq(users.email, 'admin@example.test'));
+      await db.update(instanceSettings).set(broken);
+      try {
+        expect(await invite(), label).toEqual({ status: 'forbidden' });
+        expect(await db.select().from(invitations)).toHaveLength(0);
+        mockJar.set(SESSION_COOKIE, admin);
+        expect((await leave()).status, label).not.toBe('ok');
+        expect(await adminMemberships()).toHaveLength(1);
+        expect(
+          await authorizedScope(['read'], {
+            workspaceId: DEFAULT_WORKSPACE_ID,
+          }),
+        ).not.toBeNull();
+        expect(await accounts.resolve(admin)).not.toBeNull();
+      } finally {
+        await db.update(instanceSettings).set({
+          value: instance.value,
+          envImportedAt: instance.envImportedAt,
+        });
+      }
+      expect((await leave()).status).toBe('ok');
+      expect(await adminMemberships()).toHaveLength(0);
+    },
+  );
   it('keeps the rollout gate closed for invitations', async () => {
     mockEnabled.mockReturnValue(false);
     expect(await invite()).toEqual({ status: 'gate' });

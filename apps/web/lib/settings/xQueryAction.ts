@@ -37,7 +37,7 @@ export async function xQueryAction(
   if (project === undefined || !(await xPolling(serverDb(), project.id)))
     return { status: 'off' };
   const effective = await runtimeConfig(context);
-  if (effective.status === 'unreadable') return { status: 'off' };
+  if (effective.status !== 'ok') return { status: 'off' };
   const proposed = proposedProject(project, parsed.data);
   return xQuery(
     effective.config,

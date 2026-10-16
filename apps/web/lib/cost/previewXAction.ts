@@ -5,13 +5,13 @@ import {
   createBudgetGuard,
   projectCap,
   schema,
+  capRule,
 } from '@openlisten/core';
 import { createXAdapter, type XCostPreview } from '@openlisten/sources';
 import { and, eq } from 'drizzle-orm';
 
 import { actionScope } from '../auth/actionScope.ts';
 import { recheckScope } from '../auth/recheckScope.ts';
-import { envCap } from '../budget/envCap.ts';
 import {
   PREVIEWS_KEY,
   PREVIEWS_MAX,
@@ -52,8 +52,8 @@ export async function previewXAction(
   )
     return { status: 'invalid' };
   const effective = await runtimeConfig(context);
-  if (effective.status === 'unreadable') return { status: 'failed' };
-  const { config } = effective;
+  if (effective.status !== 'ok') return { status: 'failed' };
+  const { config, limits } = effective;
   const [saved] = await serverDb()
     .select()
     .from(projects)
@@ -69,7 +69,7 @@ export async function previewXAction(
   if (project.keywords.length === 0) return { status: 'invalid' };
   const input = await xPreviewInput(
     serverDb(),
-    config,
+    { config, limits },
     await serverPacks(),
     project,
   );
@@ -94,12 +94,17 @@ export async function previewXAction(
         redis: serverRedis(),
         projectId: project.id,
         provider: 'x',
-        capUsd: envCap('x', config),
+        cap: capRule('x', config, limits),
         warningPercent: config.BUDGET_WARNING_PERCENT,
         now,
       }),
     });
-    capUsd = await projectCap(serverDb(), project.id, 'x', envCap('x', config));
+    capUsd = await projectCap(
+      serverDb(),
+      project.id,
+      'x',
+      capRule('x', config, limits),
+    );
   } catch (error) {
     serverLogger().warn(
       { err: error, projectId: project.id },

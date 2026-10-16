@@ -14,7 +14,6 @@ export async function syncDraftSources(
   tx: DbTransaction,
   projectId: string,
   credentials: Config | null,
-  config: Config,
   chosen: ConnectionsForm['sources'],
 ): Promise<void> {
   const existing = await tx
@@ -57,10 +56,6 @@ export async function syncDraftSources(
         type: source.type,
         config: source.config,
         enabled: false,
-        pollIntervalMinutes:
-          source.type === 'x'
-            ? config.X_POLL_INTERVAL_MINUTES
-            : config.POLL_INTERVAL_MINUTES,
       })),
     );
 }

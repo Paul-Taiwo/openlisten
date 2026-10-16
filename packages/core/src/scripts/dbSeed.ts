@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import { budgetMonth } from '../budget/budgetMonth.ts';
 import { DEFAULT_WORKSPACE_ID, MINUTES_PER_DAY } from '../constants.ts';
 import { localDate } from '../dates/localDate.ts';
-import { loadConfig } from '../config/loadConfig.ts';
+import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { createDb } from '../db/createDb.ts';
 import {
   briefs,
@@ -226,7 +226,7 @@ const zuripayMentions: SeedMention[] = [
   },
 ];
 
-const config = loadConfig();
+const config = loadBootstrapConfig();
 const logger = createLogger({ name: 'db:seed' });
 const db = createDb(config.DATABASE_URL);
 const now = new Date();

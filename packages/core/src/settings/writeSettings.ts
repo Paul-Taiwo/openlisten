@@ -1,11 +1,14 @@
 import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
+import { operatorProblems } from '../config/operatorProblems.ts';
+import { resolveConfig } from '../config/resolveConfig.ts';
 import { SETTINGS_KEYS } from '../constants.ts';
 import { workspaceSettings } from '../db/schema.ts';
-import { configSchema } from '../schemas.ts';
+import { workspaceOptionsSchema } from '../schemas.ts';
 import type {
   Db,
+  EnvSource,
   SettingsChange,
   SettingsValues,
   SettingsWriteOutcome,
@@ -13,13 +16,15 @@ import type {
 } from '../types.ts';
 import { invalidSettings } from './invalidSettings.ts';
 import { lockSettings } from './lockSettings.ts';
-import { openSettings } from './openSettings.ts';
+import { openSecrets } from './openSecrets.ts';
+import { readOperatorSettings } from './readOperatorSettings.ts';
 import { sealSettings } from './sealSettings.ts';
+import { splitSettings } from './splitSettings.ts';
 import { stopXSources } from './stopXSources.ts';
 
 export async function writeSettings(
   db: Db,
-  env: NodeJS.ProcessEnv,
+  env: EnvSource,
   workspaceId: string,
   change: SettingsChange,
   now: Date,
@@ -29,6 +34,13 @@ export async function writeSettings(
   if (key === undefined) return 'no-key';
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
+    const operator = await readOperatorSettings(tx);
+    if (operator.status === 'pending') return 'import-required';
+    if (
+      operator.status === 'invalid' ||
+      operatorProblems(operator.settings).length > 0
+    )
+      return 'unreadable';
     const [row] = await tx
       .select()
       .from(workspaceSettings)
@@ -36,13 +48,17 @@ export async function writeSettings(
       .for('update');
     const revision = row?.revision ?? 0;
     if (revision !== change.revision) return 'conflict';
-    const current =
+    const secrets =
       row === undefined
         ? {}
         : row.legacyContext === null
-          ? openSettings(row.value, key, workspaceId)
+          ? openSecrets(row.value, key, workspaceId)
           : null;
-    if (current === null) return 'unreadable';
+    const options = workspaceOptionsSchema.safeParse(
+      row === undefined ? {} : row.options,
+    );
+    if (secrets === null || !options.success) return 'unreadable';
+    const current: SettingsValues = { ...options.data, ...secrets };
     const requested =
       Object.keys(change.set).length > 0 || change.clear.length > 0;
     if (requested && !(await steps.authorize(tx))) return 'password';
@@ -52,31 +68,49 @@ export async function writeSettings(
       ),
     );
     if (invalidSettings(merged).length > 0) return 'invalid';
-    const changed = SETTINGS_KEYS.some(
+    const split = splitSettings(merged);
+    if (split === null) return 'invalid';
+    const resolved = resolveConfig(
+      env,
+      operator.settings,
+      split.options,
+      split.secrets,
+    );
+    if (resolved.status === 'invalid') return 'invalid';
+    const changedKeys = SETTINGS_KEYS.filter(
       (name) => current[name] !== merged[name],
     );
-    const config = configSchema.safeParse({ ...env, ...merged });
-    if (!config.success) return 'invalid';
-    if (steps.apply !== undefined && !(await steps.apply(tx, config.data)))
+    if (resolved.exceeded.some((name) => changedKeys.some((k) => k === name)))
+      return 'limit';
+    if (
+      steps.apply !== undefined &&
+      !(await steps.apply(tx, resolved.config, resolved.limits))
+    )
       return 'failed';
     if (
       change.clear.includes('X_BEARER_TOKEN') ||
-      config.data.X_BEARER_TOKEN === undefined
+      resolved.config.X_BEARER_TOKEN === undefined
     )
       await stopXSources(tx, workspaceId);
-    if (!changed) return 'ok';
-    const value = sealSettings(merged, key, workspaceId);
+    if (changedKeys.length === 0) return 'ok';
+    const value = sealSettings(split.secrets, key, workspaceId);
     await tx
       .insert(workspaceSettings)
       .values({
         workspaceId,
         value,
+        options: split.options,
         revision: revision + 1,
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: workspaceSettings.workspaceId,
-        set: { value, revision: revision + 1, updatedAt: now },
+        set: {
+          value,
+          options: split.options,
+          revision: revision + 1,
+          updatedAt: now,
+        },
       });
     return 'ok';
   });

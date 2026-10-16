@@ -26,7 +26,7 @@ export async function syncLiveSources(
   tx: DbTransaction,
   project: Project,
   credentials: Config | null,
-  defaults: Config,
+  floor: number,
   packs: RegionPack[],
   choices: LiveSources,
 ): Promise<LiveSourcesOutcome> {
@@ -63,10 +63,15 @@ export async function syncLiveSources(
   for (const type of LISTEN_SOURCE_TYPES) {
     const row = single(type);
     const on = choices.listen[type];
+    const stored = row === undefined ? null : row.pollIntervalMinutes;
     const pollIntervalMinutes =
-      type === 'x'
-        ? choices.xPollIntervalMinutes
-        : (row?.pollIntervalMinutes ?? defaults.POLL_INTERVAL_MINUTES);
+      type === 'x' ? choices.xPollIntervalMinutes : stored;
+    if (
+      pollIntervalMinutes !== null &&
+      pollIntervalMinutes !== stored &&
+      pollIntervalMinutes < floor
+    )
+      return 'limit';
     if (row === undefined) {
       if (on)
         await tx.insert(sources).values({
@@ -96,7 +101,6 @@ export async function syncLiveSources(
           type: 'rss',
           config: { url },
           enabled: true,
-          pollIntervalMinutes: defaults.POLL_INTERVAL_MINUTES,
         });
       continue;
     }

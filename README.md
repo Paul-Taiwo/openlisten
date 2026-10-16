@@ -31,6 +31,40 @@ docker compose up      # starts app, worker, postgres and redis
 # open http://localhost:3000 and follow the setup wizard
 ```
 
+## Settings import
+
+`.env` holds infrastructure only: database, Redis, app URL, logging, MCP and
+`ENCRYPTION_KEY`. Everything else lives in the database and is managed in the
+app. Run this once on a new install, and once after upgrading:
+
+```bash
+pnpm settings:import --dry-run   # lists what it would store, writes nothing
+pnpm settings:import
+```
+
+On an upgraded install it reads the product keys still in `.env` once and
+stores them. Settings already stored win over `.env`. After that the keys in
+`.env` are ignored, so remove them. It refuses, naming the keys, if a value is
+invalid or above an operator limit, and changes nothing. Until it has run, the
+worker does not start and the app is read-only.
+
+To accept an old value above a default limit, choose the limit yourself in a
+JSON file and pass it. The import never raises a limit on its own:
+
+```bash
+echo '{"X_MONTHLY_CAP_MAX_USD": 200, "JEV_MODELS": ["jev-1.13.0"]}' > limits.json
+pnpm settings:import --dry-run --limits limits.json
+pnpm settings:import --limits limits.json
+```
+
+The file takes any of the operator limits: `X_MONTHLY_CAP_MAX_USD`,
+`LLM_MONTHLY_BUDGET_MAX_USD`, `POLL_INTERVAL_FLOOR_MINUTES`,
+`BRIEF_MAX_MENTIONS_LIMIT`, `BRIEF_LOOKBACK_DAYS_LIMIT`,
+`SUGGEST_MAX_POSTS_LIMIT`, `SUGGEST_POST_CHARS_LIMIT`,
+`SUGGEST_MAX_TERMS_LIMIT`, `X_PREVIEW_MAX_RESULTS_LIMIT`,
+`X_PREVIEW_SAMPLE_MINUTES_LIMIT`, `LLM_MAX_OUTPUT_TOKENS_LIMIT` and
+`JEV_MODELS`. A limit in the file replaces one already stored.
+
 ## First account and account recovery
 
 After applying the database migrations, run from the repository root:

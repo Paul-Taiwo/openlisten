@@ -7,6 +7,7 @@ import type {
   BRIEF_QUIET_DAY_MODES,
   CAPABILITIES,
   CORE_LABELS,
+  INFRA_CONFIG_KEYS,
   KEYWORD_GROUPS,
   MCP_SCOPES,
   WORKSPACE_ROLES,
@@ -26,10 +27,14 @@ import type {
   memberChangeSchema,
   briefScheduleSchema,
   configSchema,
+  operatorLimitsSchema,
+  operatorSettingsSchema,
   rawMentionSchema,
   regionPackSchema,
   routeMatchSchema,
   settingsValuesSchema,
+  workspaceOptionsSchema,
+  workspaceSecretsSchema,
 } from './schemas.ts';
 
 export type { Logger } from 'pino';
@@ -46,6 +51,8 @@ export type DeliveryStatus = (typeof DELIVERY_STATUSES)[number];
 
 export type RawMention = z.infer<typeof rawMentionSchema>;
 export type Config = z.infer<typeof configSchema>;
+export type InfraConfig = Pick<Config, (typeof INFRA_CONFIG_KEYS)[number]>;
+export type EnvSource = Record<string, string | undefined>;
 export type RegionPack = z.infer<typeof regionPackSchema>;
 
 export type Db = ReturnType<typeof createDb>;
@@ -90,12 +97,16 @@ export interface Spend {
   recorded: boolean;
 }
 
+export interface CapRule {
+  defaultUsd: number;
+  maxUsd: number;
+}
 export interface BudgetGuardOptions {
   db: Db;
   redis: Redis;
   projectId: string;
   provider: BudgetProvider;
-  capUsd: number;
+  cap: CapRule;
   warningPercent: number;
   now: () => Date;
   logger: Logger;
@@ -121,6 +132,20 @@ export interface HandleCheckResult {
   costUsd: number;
 }
 
+export interface HandleVerification {
+  db: Db;
+  redis: Redis;
+  env: EnvSource;
+  projectId: string;
+  packs: RegionPack[];
+  check: (
+    packs: RegionPack[],
+    options: HandleCheckOptions,
+  ) => Promise<HandleCheckResult>;
+  logger: Logger;
+  now: () => Date;
+}
+
 export interface TestDatabase {
   url: string;
   drop: () => Promise<void>;
@@ -129,7 +154,12 @@ export interface TestDatabase {
 export type SettingsKey = (typeof SETTINGS_KEYS)[number];
 export type SettingsValues = z.infer<typeof settingsValuesSchema>;
 export type StoredSettings =
-  | { status: 'ok'; values: SettingsValues; revision: number }
+  | {
+      status: 'ok';
+      secrets: WorkspaceSecrets;
+      options: WorkspaceOptions;
+      revision: number;
+    }
   | { status: 'none' | 'unreadable'; revision: number };
 export type WorkspaceRebind = 'ok' | 'no-key' | 'unreadable';
 export type RouteValidator = (value: unknown) => boolean;
@@ -144,12 +174,70 @@ export type WorkspaceState =
   | 'missing'
   | 'settings-unreadable'
   | 'routes-unreadable';
-export interface EffectiveConfig {
-  status: 'ok' | 'unreadable';
-  config: Config;
-  revision: number;
-  problems: string[];
+export type OperatorLimits = z.infer<typeof operatorLimitsSchema>;
+export type OperatorSettings = z.infer<typeof operatorSettingsSchema>;
+export type WorkspaceOptions = z.infer<typeof workspaceOptionsSchema>;
+export type WorkspaceSecrets = z.infer<typeof workspaceSecretsSchema>;
+export type ResolvedConfig =
+  | { status: 'ok'; config: Config; limits: OperatorLimits; exceeded: string[] }
+  | { status: 'invalid'; problems: string[] };
+export type OperatorState =
+  | { status: 'pending' }
+  | { status: 'invalid'; revision: number }
+  | { status: 'ok'; settings: OperatorSettings; revision: number };
+export type OperatorConfig =
+  | { status: 'ok'; config: Config; limits: OperatorLimits }
+  | { status: 'import-required' }
+  | { status: 'operator-invalid' };
+export type WorkspaceConfig = Extract<EffectiveConfig, { revision: number }>;
+export interface ImportPlan {
+  operator: string[];
+  limits: string[];
+  workspaces: PlannedKeys[];
 }
+export interface PlannedKeys {
+  id: string;
+  secrets: string[];
+  options: string[];
+}
+export interface ImportOptions {
+  dryRun: boolean;
+  now: Date;
+  limits: OperatorSettings['limits'];
+}
+export interface PlannedWorkspace {
+  id: string;
+  secrets: WorkspaceSecrets;
+  options: WorkspaceOptions;
+  revision: number;
+}
+export interface SplitSettings {
+  secrets: WorkspaceSecrets;
+  options: WorkspaceOptions;
+}
+export interface LimitedConfig {
+  config: Config;
+  limits: OperatorLimits;
+}
+export type ImportOutcome =
+  | { status: 'done' | 'planned'; plan: ImportPlan }
+  | { status: 'already' }
+  | {
+      status: 'refused';
+      reason: 'no-key' | 'unreadable' | 'invalid' | 'limits';
+      workspaceId: string | null;
+      keys: string[];
+    };
+export type EffectiveConfig =
+  | {
+      status: 'ok';
+      config: Config;
+      limits: OperatorLimits;
+      revision: number;
+    }
+  | { status: 'import-required' }
+  | { status: 'operator-invalid' }
+  | { status: 'unreadable' | 'invalid'; revision: number; problems: string[] };
 export interface SettingsChange {
   set: SettingsValues;
   clear: SettingsKey[];
@@ -160,6 +248,8 @@ export type SettingsWriteOutcome =
   | 'conflict'
   | 'unreadable'
   | 'invalid'
+  | 'limit'
+  | 'import-required'
   | 'password'
   | 'failed'
   | 'no-key';
@@ -167,10 +257,14 @@ export type SettingsWriteOutcome =
 export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 export interface SettingsWriteSteps {
   authorize: (tx: DbTransaction) => Promise<boolean>;
-  apply?: (tx: DbTransaction, config: Config) => Promise<boolean>;
+  apply?: (
+    tx: DbTransaction,
+    config: Config,
+    limits: OperatorLimits,
+  ) => Promise<boolean>;
 }
 export interface SettingsHealth {
-  status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'env-invalid';
+  status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'import-required';
   revision: number;
   problems: string[];
 }

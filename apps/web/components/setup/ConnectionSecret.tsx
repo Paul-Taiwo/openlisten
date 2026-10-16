@@ -16,7 +16,6 @@ export function ConnectionSecret({
       label={label}
       value={form.values[name] ?? ''}
       stored={form.data.stored.includes(name)}
-      fromEnv={form.data.fromEnv.includes(name)}
       cleared={form.cleared.includes(name)}
       disabled={form.locked}
       onChange={(value) => {

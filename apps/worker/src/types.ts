@@ -4,7 +4,6 @@ import type {
   CoreLabel,
   Db,
   DeliveryStatus,
-  EffectiveConfig,
   Logger,
   Project,
   RawMention,
@@ -12,6 +11,8 @@ import type {
   Route,
   Sentiment,
   Source,
+  OperatorLimits,
+  WorkspaceConfig,
 } from '@openlisten/core';
 import type {
   Classification,
@@ -74,6 +75,7 @@ export interface PollDeps {
   alertsQueue: Queue;
   pollers: Record<string, Poller>;
   config: Config;
+  limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -90,6 +92,7 @@ export interface ClassifyDeps {
   jev: JevSetup | null;
   packs: ClassifierPack[];
   config: Config;
+  limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -202,6 +205,7 @@ export interface SpikeDeps {
   outputs: OutputClient;
   packs: RegionPack[];
   config: Config;
+  limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -247,6 +251,7 @@ export interface SuggestDeps {
   redis: Redis;
   llm: LlmSetup | null;
   config: Config;
+  limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -260,6 +265,7 @@ export interface BriefDeps {
   outputs: OutputClient;
   llm: LlmSetup | null;
   config: Config;
+  limits: OperatorLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -308,6 +314,7 @@ export interface MatchedMention {
 
 export interface Runtime {
   config: Config;
+  limits: OperatorLimits;
   pollers: Record<string, Poller>;
   llm: LlmSetup | null;
   jev: JevSetup | null;
@@ -318,5 +325,5 @@ export interface Runtime {
 export interface LoadedSettings {
   workspaceId: string;
   locked: boolean;
-  loaded: EffectiveConfig;
+  loaded: WorkspaceConfig;
 }

@@ -1,4 +1,10 @@
-import { type Config, type Logger, type RegionPack } from '@openlisten/core';
+import {
+  type Config,
+  type Logger,
+  type RegionPack,
+  sourceInterval,
+  type OperatorLimits,
+} from '@openlisten/core';
 import {
   blueskyConfigSchema,
   createBlueskyAdapter,
@@ -21,6 +27,7 @@ import { searchInput } from './searchInput.ts';
 
 export function createPollers(
   config: Config,
+  limits: OperatorLimits,
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,
@@ -112,7 +119,12 @@ export function createPollers(
       const xConfig = xConfigFromEnv(config, {
         projectId: project.id,
         surgeMode: context.surgeActive,
-        pollIntervalMinutes: source.pollIntervalMinutes,
+        pollIntervalMinutes: sourceInterval(
+          source.type,
+          source.pollIntervalMinutes,
+          config,
+          limits,
+        ),
         ownHandle: project.xHandle ?? undefined,
       });
       return xConfig === null

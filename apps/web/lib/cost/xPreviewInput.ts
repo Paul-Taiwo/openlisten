@@ -3,19 +3,20 @@ import 'server-only';
 import {
   projectPacks,
   schema,
-  type Config,
   type Db,
   type Project,
   type RegionPack,
+  sourceInterval,
 } from '@openlisten/core';
 import { xConfigFromEnv, type XInput } from '@openlisten/sources';
 import { and, eq } from 'drizzle-orm';
+import type { ReadyConfig } from '../types.ts';
 
 const { sources } = schema;
 
 export async function xPreviewInput(
   db: Db,
-  config: Config,
+  { config, limits }: ReadyConfig,
   packs: RegionPack[],
   project: Project,
 ): Promise<XInput | null> {
@@ -27,7 +28,12 @@ export async function xPreviewInput(
   const xConfig = xConfigFromEnv(config, {
     projectId: project.id,
     ownHandle: project.xHandle ?? undefined,
-    pollIntervalMinutes: xSource.pollIntervalMinutes,
+    pollIntervalMinutes: sourceInterval(
+      'x',
+      xSource.pollIntervalMinutes,
+      config,
+      limits,
+    ),
   });
   if (xConfig === null) return null;
   return {

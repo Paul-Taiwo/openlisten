@@ -43,9 +43,7 @@ export function useConnectionsForm(
       keys.every(
         (key) =>
           !cleared.includes(key) &&
-          (data.stored.includes(key) ||
-            data.fromEnv.includes(key) ||
-            (values[key] ?? '') !== ''),
+          (data.stored.includes(key) || (values[key] ?? '') !== ''),
       ),
     runCheck: (kind) => {
       setChecks((current) => ({ ...current, [kind]: 'pending' }));

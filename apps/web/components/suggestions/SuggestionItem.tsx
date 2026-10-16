@@ -19,7 +19,7 @@ export function SuggestionItem({
   canDecide: boolean;
   card: SuggestionCard;
   xPolling: boolean;
-  worstCaseUsd: number;
+  worstCaseUsd: number | null;
 }) {
   return (
     <li className="flex gap-4 border-b bg-paper p-6 max-sm:flex-col max-sm:p-4 dark:bg-transparent">

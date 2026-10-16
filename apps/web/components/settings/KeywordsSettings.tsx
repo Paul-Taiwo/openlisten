@@ -30,7 +30,7 @@ export function KeywordsSettings({
   groups: readonly KeywordGroup[];
   termRules: TermRules;
   xPolling: boolean;
-  worstCaseUsd: number;
+  worstCaseUsd: number | null;
 }) {
   const router = useRouter();
   const [choices, setChoices] = useState(initial);
@@ -75,7 +75,7 @@ export function KeywordsSettings({
         groups={groups}
         termRules={termRules}
       />
-      {xPolling ? (
+      {xPolling && worstCaseUsd !== null ? (
         <XQueryPanel
           projectId={projectId}
           change={change}

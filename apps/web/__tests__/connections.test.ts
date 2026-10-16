@@ -12,7 +12,11 @@ import {
   schema,
   sealSettings,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -125,12 +129,11 @@ beforeAll(async () => {
   redis = createRedis(loadBootstrapConfig().REDIS_URL);
   mockServerDb.mockReturnValue(db);
   mockServerRedis.mockReturnValue(redis);
+  await initializeSettings(db, { ...testEnv(), ENCRYPTION_KEY: KEY });
 });
 
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
-  vi.stubEnv('X_BEARER_TOKEN', '');
-  vi.stubEnv('GITHUB_TOKEN', '');
   await db.delete(workspaceSettings);
   await db.delete(projects);
   await redis.del(
@@ -186,7 +189,8 @@ describe('saveConnectionsAction', () => {
     ).toBe('ok');
     expect(await readSettings(db, KEY, DEFAULT_WORKSPACE_ID)).toEqual({
       status: 'ok',
-      values: { GITHUB_TOKEN: 'gh-legacy', BLUESKY_HANDLE: 'me.bsky.social' },
+      secrets: { GITHUB_TOKEN: 'gh-legacy' },
+      options: { BLUESKY_HANDLE: 'me.bsky.social' },
       revision: 4,
     });
   });
@@ -337,7 +341,7 @@ describe('connectionsData status', () => {
     ]);
   });
 
-  it('adds sources for keys set in .env when there is no encryption key', async () => {
+  it('ignores credentials in env, so a keyless workspace adds only free sources', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
     vi.stubEnv('GITHUB_TOKEN', 'env-token');
     expect((await connectionsData(ownerContext, draftId)).status).toBe(
@@ -345,23 +349,22 @@ describe('connectionsData status', () => {
     );
     expect(await saveConnectionsAction(draftId, form())).toBe('ok');
     expect(await sourceTypes(draftId)).toEqual([
-      { type: 'github', enabled: false },
       { type: 'hn', enabled: false },
     ]);
     expect(await db.select().from(workspaceSettings)).toEqual([]);
   });
 
-  it('reports a bad .env value even without an encryption key', async () => {
-    vi.stubEnv('ENCRYPTION_KEY', '');
+  it('ignores a bad product value in env once settings are imported', async () => {
     vi.stubEnv('LLM_PROVIDER', 'not-a-provider');
-    expect(await connectionsData(ownerContext, draftId)).toMatchObject({
-      status: 'env-invalid',
-      problems: ['LLM_PROVIDER'],
-    });
+    expect((await connectionsData(ownerContext, draftId)).status).toBe('ok');
+    vi.stubEnv('ENCRYPTION_KEY', '');
+    expect((await connectionsData(ownerContext, draftId)).status).toBe(
+      'no-key',
+    );
     vi.stubEnv('LLM_PROVIDER', 'ollama');
   });
 
-  it('saves free-source choices while a .env value is bad, with or without a key, keeping keyed rows', async () => {
+  it('saves free-source choices while env holds a bad product value, with or without a key, keeping keyed rows', async () => {
     mockConfirmAdminPassword.mockResolvedValue(true);
     await saveConnectionsAction(
       draftId,
@@ -381,12 +384,11 @@ describe('connectionsData status', () => {
       { type: 'github', enabled: false },
       { type: 'lobsters', enabled: false },
     ]);
-    await db.delete(workspaceSettings);
     vi.stubEnv('ENCRYPTION_KEY', '');
     expect(
       await saveConnectionsAction(
         draftId,
-        form({ sources: { hn: true, lobsters: false, rss: [] } }),
+        form({ revision: 2, sources: { hn: true, lobsters: false, rss: [] } }),
       ),
     ).toBe('ok');
     expect(await sourceTypes(draftId)).toEqual([
@@ -440,11 +442,8 @@ describe('resetSettingsAction when saved values fail validation', () => {
   it('offers and performs the clear for a saved value that is no longer valid', async () => {
     await db.insert(workspaceSettings).values({
       workspaceId: DEFAULT_WORKSPACE_ID,
-      value: sealSettings(
-        { OLLAMA_BASE_URL: 'file:///etc/passwd' },
-        KEY,
-        DEFAULT_WORKSPACE_ID,
-      ),
+      value: sealSettings({}, KEY, DEFAULT_WORKSPACE_ID),
+      options: { OLLAMA_BASE_URL: 'file:///etc/passwd' },
       revision: 4,
       updatedAt: new Date(),
     });
@@ -596,10 +595,11 @@ describe('workspace state and recovery', () => {
     return rows.map((row) => row.id);
   }
 
-  async function storeSettings(value: string) {
+  async function storeSettings(value: string, options = {}) {
     await db.insert(workspaceSettings).values({
       workspaceId: DEFAULT_WORKSPACE_ID,
       value,
+      options,
       revision: 1,
       updatedAt: new Date(),
     });
@@ -607,13 +607,9 @@ describe('workspace state and recovery', () => {
 
   it('holds healthy settings with an unreadable route: no network, no writes, then Remove recovers it', async () => {
     vi.stubEnv('GITHUB_TOKEN', 'env-token');
-    await storeSettings(
-      sealSettings(
-        { BLUESKY_HANDLE: 'me.bsky.social' },
-        KEY,
-        DEFAULT_WORKSPACE_ID,
-      ),
-    );
+    await storeSettings(sealSettings({}, KEY, DEFAULT_WORKSPACE_ID), {
+      BLUESKY_HANDLE: 'me.bsky.social',
+    });
     const routeId = await unreadableRoute();
     const data = await connectionsData(ownerContext, draftId);
     expect(data).toMatchObject({ status: 'routes-unreadable', stored: [] });
@@ -708,11 +704,7 @@ describe('workspace state and recovery', () => {
 
   it('recovers damaged settings and a damaged route in two explicit steps', async () => {
     await storeSettings(
-      sealSettings(
-        { BLUESKY_HANDLE: 'me.bsky.social' },
-        OTHER_KEY,
-        DEFAULT_WORKSPACE_ID,
-      ),
+      sealSettings({ GITHUB_TOKEN: 'gh' }, OTHER_KEY, DEFAULT_WORKSPACE_ID),
     );
     const routeId = await unreadableRoute();
     expect((await connectionsData(ownerContext, draftId)).status).toBe(

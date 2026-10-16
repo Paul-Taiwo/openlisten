@@ -4,6 +4,7 @@ import {
   BudgetExceededError,
   createBudgetGuard,
   schema,
+  capRule,
 } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 import {
@@ -42,8 +43,8 @@ export async function generateSuggestionsAction(
   const draft = await setupDraft(context.workspaceId, projectId);
   if (draft === null) return { status: 'failed' };
   const effective = await runtimeConfig(context);
-  if (effective.status === 'unreadable') return { status: 'failed' };
-  const { config } = effective;
+  if (effective.status !== 'ok') return { status: 'failed' };
+  const { config, limits } = effective;
   const llm = resolveLlm(config);
   if (llm.status === 'disabled') return { status: 'no-ai' };
   if ((await keywordChoices(draft.id)).length >= KEYWORD_CHOICES_MAX)
@@ -67,7 +68,7 @@ export async function generateSuggestionsAction(
     redis: serverRedis(),
     projectId: draft.id,
     provider: 'llm',
-    capUsd: config.LLM_MONTHLY_BUDGET_USD,
+    cap: capRule('llm', config, limits),
     warningPercent: config.BUDGET_WARNING_PERCENT,
     now: () => new Date(),
   });

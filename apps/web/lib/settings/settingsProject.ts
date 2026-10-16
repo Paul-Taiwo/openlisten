@@ -3,16 +3,16 @@ import 'server-only';
 import { schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import { productForm } from '../setup/productForm.ts';
-import type { SettingsProject } from '../types.ts';
+import type { ReadyConfig, SettingsProject } from '../types.ts';
 import { xPolling } from './xPolling.ts';
 
 const { projects } = schema;
 
 export async function settingsProject(
+  ready: ReadyConfig | null,
   projectId: string,
 ): Promise<SettingsProject | null> {
   const [project] = await serverDb()
@@ -21,7 +21,6 @@ export async function settingsProject(
     .where(and(eq(projects.id, projectId), eq(projects.draft, false)));
   if (project === undefined) return null;
   const installed = await serverPacks();
-  const config = serverConfig();
   return {
     id: project.id,
     product: productForm(project),
@@ -40,6 +39,9 @@ export async function settingsProject(
     })),
     xPolling: await xPolling(serverDb(), project.id),
     previewWorstCaseUsd:
-      config.X_PREVIEW_MAX_RESULTS * config.X_PRICE_PER_POST_READ,
+      ready === null
+        ? null
+        : ready.config.X_PREVIEW_MAX_RESULTS *
+          ready.config.X_PRICE_PER_POST_READ,
   };
 }

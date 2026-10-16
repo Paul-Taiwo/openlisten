@@ -2,18 +2,18 @@ import { budgetMonth } from './budgetMonth.ts';
 import { budgetRow } from './budgetRow.ts';
 import { monthProjection } from './monthProjection.ts';
 import { projectCap } from './projectCap.ts';
-import type { BudgetProvider, Db, Spend } from '../types.ts';
+import type { BudgetProvider, Db, Spend, CapRule } from '../types.ts';
 
 export async function getSpend(
   db: Db,
   projectId: string,
   provider: BudgetProvider,
   now: Date,
-  defaultCapUsd: number,
+  rule: CapRule,
 ): Promise<Spend> {
   const [row, capUsd] = await Promise.all([
     budgetRow(db, projectId, provider, budgetMonth(now)),
-    projectCap(db, projectId, provider, defaultCapUsd),
+    projectCap(db, projectId, provider, rule),
   ]);
   if (row === undefined)
     return {

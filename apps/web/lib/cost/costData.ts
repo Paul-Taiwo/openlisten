@@ -1,25 +1,22 @@
 import 'server-only';
 
-import { projectCap, schema, type WorkspaceContext } from '@openlisten/core';
+import { projectCap, schema, capRule, sourceInterval } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
-import { envCap } from '../budget/envCap.ts';
 import { LOCAL_LLM_PROVIDER } from '../constants.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import type { CostData } from '../types.ts';
+import type { CostData, ReadyConfig } from '../types.ts';
 
 const { projects, sources } = schema;
 
 export async function costData(
-  context: WorkspaceContext,
+  { config, limits }: ReadyConfig,
   projectId: string,
 ): Promise<CostData> {
-  const { config } = await runtimeConfig(context);
   const db = serverDb();
   const [xCapUsd, llmBudgetUsd, [xSource], [caps]] = await Promise.all([
-    projectCap(db, projectId, 'x', envCap('x', config)),
-    projectCap(db, projectId, 'llm', envCap('llm', config)),
+    projectCap(db, projectId, 'x', capRule('x', config, limits)),
+    projectCap(db, projectId, 'llm', capRule('llm', config, limits)),
     db
       .select({ pollIntervalMinutes: sources.pollIntervalMinutes })
       .from(sources)
@@ -37,8 +34,14 @@ export async function costData(
     xCustom: (caps?.x ?? null) !== null,
     llmCustom: (caps?.llm ?? null) !== null,
     llmLocal: config.LLM_PROVIDER === LOCAL_LLM_PROVIDER,
-    pollIntervalMinutes:
-      xSource?.pollIntervalMinutes ?? config.X_POLL_INTERVAL_MINUTES,
+    pollIntervalMinutes: sourceInterval(
+      'x',
+      xSource === undefined ? null : xSource.pollIntervalMinutes,
+      config,
+      limits,
+    ),
+    pollIntervalOverride:
+      xSource === undefined ? null : xSource.pollIntervalMinutes,
     previewWorstCaseUsd:
       config.X_PREVIEW_MAX_RESULTS * config.X_PRICE_PER_POST_READ,
   };

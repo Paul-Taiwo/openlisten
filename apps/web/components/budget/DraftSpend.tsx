@@ -24,7 +24,7 @@ export function DraftSpend({
   );
   const status = budgetStatus(card, warningPercent);
   return (
-    <section className="mb-8 rounded-lg bg-paper p-4 wide:p-6 dark:border">
+    <section className="budget-card mb-8">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-lg leading-[1.4] font-semibold">
           Unfinished setup · {DRAFT_SPEND_NAMES[card.provider]}

@@ -1,3 +1,5 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   BudgetExceededError,
   DEFAULT_WORKSPACE_ID,
@@ -8,8 +10,16 @@ import {
   loadPacks,
   runMigrations,
   schema,
+  settingsRevision,
+  writeSettings,
+  type SettingsKey,
+  type SettingsValues,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -28,8 +38,10 @@ import {
   PREVIEWS_MAX,
 } from '../lib/constants.ts';
 import { capValue } from '../lib/cost/capValue.ts';
+import { costData } from '../lib/cost/costData.ts';
 import { previewXAction } from '../lib/cost/previewXAction.ts';
 import { readyPreview } from '../lib/cost/readyPreview.ts';
+import { readyConfig } from '../lib/server/readyConfig.ts';
 import { saveCostAction } from '../lib/cost/saveCostAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
@@ -83,6 +95,17 @@ const PREVIEW = {
   sampledAt: new Date().toISOString(),
 };
 const MEMORY_SECONDS = 24 * SECONDS_PER_HOUR;
+const KEY = randomBytes(32).toString('base64');
+const BASELINE: SettingsValues = {
+  X_BEARER_TOKEN: 'x-token',
+  X_MONTHLY_CAP_USD: '10',
+  LLM_MONTHLY_BUDGET_USD: '5',
+};
+const CHANGED: SettingsKey[] = [
+  'X_PRICE_PER_POST_READ',
+  'X_POLL_INTERVAL_MINUTES',
+  'X_QUERY_LANGUAGES',
+];
 
 const memoryKey = () => `${PREVIEW_MEMORY_KEY}:${draftId}`;
 
@@ -99,6 +122,28 @@ function form(overrides: Partial<CostForm> = {}): CostForm {
     password: null,
     ...overrides,
   };
+}
+
+async function store(set: SettingsValues, clear: SettingsKey[] = []) {
+  const outcome = await writeSettings(
+    db,
+    process.env,
+    DEFAULT_WORKSPACE_ID,
+    {
+      set,
+      clear,
+      revision: await settingsRevision(db, DEFAULT_WORKSPACE_ID),
+    },
+    new Date(),
+    { authorize: () => Promise.resolve(true) },
+  );
+  if (outcome !== 'ok') throw new Error(outcome);
+}
+
+async function ready() {
+  const config = await readyConfig(ownerContext);
+  if (config === null) throw new Error('settings are not ready');
+  return config;
 }
 
 async function caps() {
@@ -121,15 +166,15 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db, { ...testEnv(), ENCRYPTION_KEY: KEY });
   redis = createRedis(loadBootstrapConfig().REDIS_URL);
   mockServerDb.mockReturnValue(db);
   mockServerRedis.mockReturnValue(redis);
 });
 
 beforeEach(async () => {
-  vi.stubEnv('X_BEARER_TOKEN', 'x-token');
-  vi.stubEnv('X_MONTHLY_CAP_USD', '10');
-  vi.stubEnv('LLM_MONTHLY_BUDGET_USD', '5');
+  vi.stubEnv('ENCRYPTION_KEY', KEY);
+  await store(BASELINE, CHANGED);
   await db.delete(projects);
   mockConfirmAdminPassword.mockReset();
   mockPreview.mockReset();
@@ -232,6 +277,88 @@ describe('saveCostAction', () => {
       await saveCostAction(draftId, form({ pollIntervalMinutes: 45 })),
     ).toBe('ok');
   });
+
+  it('refuses a new interval below the operator floor before any write, but keeps an unchanged one', async () => {
+    const [before] = await db.select().from(schema.instanceSettings);
+    if (before === undefined) throw new Error('settings were not imported');
+    await db.update(schema.instanceSettings).set({
+      value: JSON.stringify({
+        values: {},
+        limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
+      }),
+    });
+    try {
+      expect(
+        await saveCostAction(
+          draftId,
+          form({ xCapUsd: 4, pollIntervalMinutes: 35 }),
+        ),
+      ).toBe('limit');
+      expect(await caps()).toEqual({ x: null, llm: null });
+      expect((await xSource())?.pollIntervalMinutes).toBe(30);
+      expect(
+        await saveCostAction(
+          draftId,
+          form({ xCapUsd: 4, pollIntervalMinutes: 30 }),
+        ),
+      ).toBe('ok');
+      expect(await caps()).toEqual({ x: 4, llm: null });
+      expect((await xSource())?.pollIntervalMinutes).toBe(30);
+    } finally {
+      await db.update(schema.instanceSettings).set({ value: before.value });
+    }
+  });
+
+  it('pins an explicit interval equal to the default, keeps it when the default changes, and resets on null', async () => {
+    await db
+      .update(sources)
+      .set({ pollIntervalMinutes: null })
+      .where(eq(sources.projectId, draftId));
+    expect(
+      await saveCostAction(draftId, form({ pollIntervalMinutes: 30 })),
+    ).toBe('ok');
+    expect((await xSource())?.pollIntervalMinutes).toBe(30);
+    await store({ X_POLL_INTERVAL_MINUTES: '60' });
+    expect((await costData(await ready(), draftId)).pollIntervalMinutes).toBe(
+      30,
+    );
+    expect(
+      await saveCostAction(draftId, form({ pollIntervalMinutes: null })),
+    ).toBe('ok');
+    expect((await xSource())?.pollIntervalMinutes).toBeNull();
+    expect((await costData(await ready(), draftId)).pollIntervalMinutes).toBe(
+      60,
+    );
+  });
+
+  it('keeps an inherited interval on an untouched save and a pin on a caps-only save', async () => {
+    await db
+      .update(sources)
+      .set({ pollIntervalMinutes: null })
+      .where(eq(sources.projectId, draftId));
+    const inherited = (await costData(await ready(), draftId))
+      .pollIntervalOverride;
+    expect(
+      await saveCostAction(
+        draftId,
+        form({ xCapUsd: 4, pollIntervalMinutes: inherited }),
+      ),
+    ).toBe('ok');
+    expect((await xSource())?.pollIntervalMinutes).toBeNull();
+    await db
+      .update(sources)
+      .set({ pollIntervalMinutes: 45 })
+      .where(eq(sources.projectId, draftId));
+    const pinned = (await costData(await ready(), draftId))
+      .pollIntervalOverride;
+    expect(
+      await saveCostAction(
+        draftId,
+        form({ xCapUsd: 3, pollIntervalMinutes: pinned }),
+      ),
+    ).toBe('ok');
+    expect((await xSource())?.pollIntervalMinutes).toBe(45);
+  });
 });
 
 describe('previewXAction', () => {
@@ -264,7 +391,7 @@ describe('previewXAction', () => {
       enabled: false,
       pollIntervalMinutes: 30,
     });
-    vi.stubEnv('X_BEARER_TOKEN', '');
+    await store({}, ['X_BEARER_TOKEN']);
     expect(await previewXAction(draftId, true, null)).toEqual({
       status: 'no-x',
     });
@@ -333,13 +460,13 @@ describe('the preview Ready remembers', () => {
 
   it('shows the last explicit preview of the saved draft without running one', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
-    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(1))).toEqual({
       status: 'none',
     });
     await previewXAction(draftId, true, null);
     mockPreview.mockClear();
     await redis.del(`${PREVIEWS_KEY}:${draftId}`);
-    expect(await readyPreview(ownerContext, draftId, later(60))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(60))).toEqual({
       status: 'fresh',
       sampledAt: PREVIEW.sampledAt,
       estimatedMonthlyCostUsd: 6.8,
@@ -355,7 +482,7 @@ describe('the preview Ready remembers', () => {
   it('reports an old sample as expired, keeping no amount, by its sample time', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
     await previewXAction(draftId, true, null);
-    expect(await readyPreview(ownerContext, draftId, later(901))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(901))).toEqual({
       status: 'expired',
       sampledAt: PREVIEW.sampledAt,
     });
@@ -396,13 +523,7 @@ describe('the preview Ready remembers', () => {
           .where(eq(sources.projectId, draftId));
       },
     ],
-    [
-      'the X token',
-      () => {
-        vi.stubEnv('X_BEARER_TOKEN', 'other-token');
-        return Promise.resolve();
-      },
-    ],
+    ['the X token', () => store({ X_BEARER_TOKEN: 'other-token' })],
     [
       'the region packs',
       async () => {
@@ -412,22 +533,16 @@ describe('the preview Ready remembers', () => {
           .where(eq(projects.id, draftId));
       },
     ],
-    [
-      'the X price',
-      () => {
-        vi.stubEnv('X_PRICE_PER_POST_READ', '0.01');
-        return Promise.resolve();
-      },
-    ],
+    ['the X price', () => store({ X_PRICE_PER_POST_READ: '0.01' })],
   ])(
     'says the preview is out of date after a change to %s',
     async (label, change) => {
-      vi.stubEnv('X_QUERY_LANGUAGES', 'en');
+      await store({ X_QUERY_LANGUAGES: 'en' });
       mockPreview.mockResolvedValue(PREVIEW);
       await previewXAction(draftId, true, null);
       await change();
       expect(
-        await readyPreview(ownerContext, draftId, later(60)),
+        await readyPreview(await ready(), draftId, later(60)),
         label,
       ).toEqual({
         status: 'changed',
@@ -443,19 +558,19 @@ describe('the preview Ready remembers', () => {
       .update(projects)
       .set({ xCapUsd: 3 })
       .where(eq(projects.id, draftId));
-    expect((await readyPreview(ownerContext, draftId, later(60))).status).toBe(
+    expect((await readyPreview(await ready(), draftId, later(60))).status).toBe(
       'fresh',
     );
   });
 
-  it('samples with the saved interval, not the env default', async () => {
-    vi.stubEnv('X_POLL_INTERVAL_MINUTES', '60');
+  it('samples with the saved interval, not the workspace default', async () => {
+    await store({ X_POLL_INTERVAL_MINUTES: '60' });
     mockPreview.mockResolvedValue(PREVIEW);
     await previewXAction(draftId, true, null);
     expect(mockPreview.mock.lastCall?.[0]).toMatchObject({
       config: { pollIntervalMinutes: 30 },
     });
-    expect((await readyPreview(ownerContext, draftId, later(60))).status).toBe(
+    expect((await readyPreview(await ready(), draftId, later(60))).status).toBe(
       'fresh',
     );
   });
@@ -494,7 +609,7 @@ describe('the preview Ready remembers', () => {
     mockPreview.mockClear();
     await redis.del(`${PREVIEWS_KEY}:${draftId}`);
     vi.spyOn(redis, 'get').mockRejectedValueOnce(new Error('redis down'));
-    expect(await readyPreview(ownerContext, draftId, later(60))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(60))).toEqual({
       status: 'none',
     });
     expect(mockPreview).not.toHaveBeenCalled();
@@ -503,11 +618,11 @@ describe('the preview Ready remembers', () => {
 
   it('treats a malformed record as no preview', async () => {
     await redis.set(memoryKey(), '{"fingerprint":1}', 'EX', 60);
-    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(1))).toEqual({
       status: 'none',
     });
     await redis.set(memoryKey(), 'not json', 'EX', 60);
-    expect(await readyPreview(ownerContext, draftId, later(1))).toEqual({
+    expect(await readyPreview(await ready(), draftId, later(1))).toEqual({
       status: 'none',
     });
   });

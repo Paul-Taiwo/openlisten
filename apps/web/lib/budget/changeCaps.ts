@@ -1,25 +1,25 @@
 import 'server-only';
 
-import { CAP_COLUMNS, schema } from '@openlisten/core';
+import { CAP_COLUMNS, schema, capRule } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
 import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { recheckScope } from '../auth/recheckScope.ts';
 import { BUDGET_PROVIDERS } from '../constants.ts';
-import { serverConfig } from '../server/serverConfig.ts';
 import type {
   ActionContext,
   CapChanges,
   CapEditOutcome,
   DbTransaction,
+  ReadyConfig,
 } from '../types.ts';
-import { envCap } from './envCap.ts';
 
 const { projects } = schema;
 
 export async function changeCaps(
   tx: DbTransaction,
   context: ActionContext,
+  { config, limits }: ReadyConfig,
   projectId: string,
   caps: CapChanges,
   password: string | null,
@@ -34,8 +34,23 @@ export async function changeCaps(
     (provider) => provider in caps && caps[provider] !== row[provider],
   );
   if (changed.length === 0) return 'ok';
+  const rules = {
+    x: capRule('x', config, limits),
+    llm: capRule('llm', config, limits),
+  };
+  if (
+    changed.some((provider) => {
+      const requested = caps[provider];
+      return (
+        requested !== undefined &&
+        requested !== null &&
+        requested > rules[provider].maxUsd
+      );
+    })
+  )
+    return 'limit';
   const raising = changed.some((provider) => {
-    const fallback = envCap(provider, serverConfig());
+    const fallback = rules[provider].defaultUsd;
     return (caps[provider] ?? fallback) > (row[provider] ?? fallback);
   });
   if (

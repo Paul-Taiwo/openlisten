@@ -17,7 +17,7 @@ import {
   TEST_PROJECT_NAME,
 } from '../constants.ts';
 import { optionalPasswordSchema, projectIdSchema } from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
+import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { reserveScopedLimit } from '../server/reserveScopedLimit.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../types.ts';
@@ -35,6 +35,8 @@ export async function testRouteAction(
   const typed = optionalPasswordSchema.safeParse(password);
   if (!id.success || !parsed.success || !typed.success) return 'invalid';
   if ((await settingsDb(context)).state !== 'ready') return 'unavailable';
+  const effective = await runtimeConfig(context);
+  if (effective.status !== 'ok') return 'unavailable';
   if (
     !fixedVendorDestination(parsed.data) &&
     (typed.data === null || !(await confirmAccountPassword(typed.data)))
@@ -50,7 +52,10 @@ export async function testRouteAction(
   )
     return 'busy';
   const now = () => new Date();
-  const options = { timeoutMs: serverConfig().OUTPUT_REQUEST_TIMEOUT_MS, now };
+  const options = {
+    timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
+    now,
+  };
   const config = parsed.data;
   try {
     if (config.kind === 'linear')

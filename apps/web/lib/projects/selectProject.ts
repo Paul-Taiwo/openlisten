@@ -2,7 +2,7 @@
 
 import { cookies } from 'next/headers';
 
-import { actionScope } from '../auth/actionScope.ts';
+import { authorizedScope } from '../auth/authorizedScope.ts';
 import {
   HOME_PATH,
   PROJECT_COOKIE,
@@ -12,7 +12,7 @@ import {
 } from '../constants.ts';
 
 export async function selectProject(projectId: string): Promise<boolean> {
-  const context = await actionScope(['read'], { projectId });
+  const context = await authorizedScope(['read'], { projectId });
   if (context === null) return false;
   const jar = await cookies();
   const options = { httpOnly: true, sameSite: 'lax' as const, path: HOME_PATH };

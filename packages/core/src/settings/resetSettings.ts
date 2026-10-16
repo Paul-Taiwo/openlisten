@@ -26,11 +26,12 @@ export async function resetSettings(
       return 'conflict';
     await tx
       .insert(workspaceSettings)
-      .values({ workspaceId, value, revision: 1, updatedAt: now })
+      .values({ workspaceId, value, options: {}, revision: 1, updatedAt: now })
       .onConflictDoUpdate({
         target: workspaceSettings.workspaceId,
         set: {
           value,
+          options: {},
           revision: sql`${workspaceSettings.revision} + 1`,
           updatedAt: now,
           legacyContext: null,

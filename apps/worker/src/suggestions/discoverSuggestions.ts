@@ -2,6 +2,7 @@ import {
   createBudgetGuard,
   schema,
   SUGGEST_INTERVAL_DAYS,
+  capRule,
 } from '@openlisten/core';
 import {
   discoverKeywords,
@@ -85,7 +86,7 @@ export async function discoverSuggestions(
       redis: deps.redis,
       projectId,
       provider: 'llm',
-      capUsd: config.LLM_MONTHLY_BUDGET_USD,
+      cap: capRule('llm', config, deps.limits),
       warningPercent: config.BUDGET_WARNING_PERCENT,
       now,
     }).reserve(worstCase);

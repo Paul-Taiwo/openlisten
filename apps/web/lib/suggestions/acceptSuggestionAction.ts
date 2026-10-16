@@ -60,7 +60,7 @@ export async function acceptSuggestionAction(
     const proposed = proposedProject(locked, { kind: 'term', term: term.data });
     if (activeTerms(proposed).size > KEYWORD_CHOICES_MAX) return 'full';
     if (await xPolling(tx, project.data)) {
-      if (effective.status === 'unreadable') return 'failed';
+      if (effective.status !== 'ok') return 'failed';
       if (
         xQuery(effective.config, proposed, projectPacks(installed, proposed))
           .status === 'invalid'

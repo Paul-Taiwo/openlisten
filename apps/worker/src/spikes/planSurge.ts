@@ -1,3 +1,4 @@
+import type { CapRule } from '@openlisten/core';
 import { getSpend, schema, type Config, type Db } from '@openlisten/core';
 import { and, eq, gt, inArray } from 'drizzle-orm';
 
@@ -10,6 +11,7 @@ export async function planSurge(
   db: Db,
   projectId: string,
   settings: SpikeSettings,
+  cap: CapRule,
   config: Config,
   now: Date,
 ): Promise<SurgePlan> {
@@ -42,13 +44,7 @@ export async function planSurge(
     windowRuns.reduce((total, run) => total + run.costUsd, 0) /
     (settings.windowMinutes / MINUTES_PER_HOUR);
   const projectedCostUsd = hourlyUsd * settings.surgeHours;
-  const spend = await getSpend(
-    db,
-    projectId,
-    'x',
-    now,
-    config.X_MONTHLY_CAP_USD,
-  );
+  const spend = await getSpend(db, projectId, 'x', now, cap);
   const remainingBudgetUsd = Math.max(0, spend.capUsd - spend.spentUsd);
   let fitted = settings.surgeHours;
   if (remainingBudgetUsd === 0) fitted = 0;

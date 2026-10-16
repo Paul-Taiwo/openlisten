@@ -4,7 +4,8 @@ import {
   getSpend,
   monthProjection,
   schema,
-  type WorkspaceContext,
+  capRule,
+  sourceInterval,
 } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
@@ -13,20 +14,17 @@ import {
   LOCAL_LLM_PROVIDER,
   PERCENT_FULL,
 } from '../constants.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
-import type { BudgetData } from '../types.ts';
-import { envCap } from './envCap.ts';
+import type { BudgetData, ReadyConfig } from '../types.ts';
 
 const { projects, sources } = schema;
 
 export async function budgetData(
-  context: WorkspaceContext,
+  { config, limits }: ReadyConfig,
   projectId: string,
   now: Date,
 ): Promise<BudgetData> {
   const db = serverDb();
-  const { config } = await runtimeConfig(context);
   const [spends, xSources, [caps]] = await Promise.all([
     Promise.all(
       BUDGET_PROVIDERS.map(async (provider) => ({
@@ -36,7 +34,7 @@ export async function budgetData(
           projectId,
           provider,
           now,
-          envCap(provider, config),
+          capRule(provider, config, limits),
         ),
       })),
     ),
@@ -64,7 +62,7 @@ export async function budgetData(
       provider,
       spentUsd,
       capUsd,
-      envCapUsd: envCap(provider, config),
+      defaultCapUsd: capRule(provider, config, limits).defaultUsd,
       custom: (caps?.[provider] ?? null) !== null,
       projectedUsd: spend.projectedUsd,
       warning:
@@ -85,7 +83,7 @@ export async function budgetData(
   const intervals = xSources.map((source) =>
     source.surgeUntil !== null && source.surgeUntil > now
       ? config.X_SURGE_POLL_INTERVAL_MINUTES
-      : source.pollIntervalMinutes,
+      : sourceInterval('x', source.pollIntervalMinutes, config, limits),
   );
   return {
     cards,

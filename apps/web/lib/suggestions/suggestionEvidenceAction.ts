@@ -3,7 +3,7 @@
 import { schema } from '@openlisten/core';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 
-import { actionScope } from '../auth/actionScope.ts';
+import { authorizedScope } from '../auth/authorizedScope.ts';
 import { EVIDENCE_EXCERPT_CHARS } from '../constants.ts';
 import { feedUrl } from '../feed/feedUrl.ts';
 import { projectIdSchema, suggestionIdSchema } from '../schemas.ts';
@@ -16,7 +16,7 @@ export async function suggestionEvidenceAction(
   projectId: string,
   suggestionId: string,
 ): Promise<EvidenceOutcome> {
-  const context = await actionScope(['read'], { projectId });
+  const context = await authorizedScope(['read'], { projectId });
   if (context === null) return { status: 'missing' };
   const project = projectIdSchema.safeParse(projectId);
   const suggestion = suggestionIdSchema.safeParse(suggestionId);

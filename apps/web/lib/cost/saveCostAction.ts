@@ -4,6 +4,7 @@ import { schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
 import { actionScope } from '../auth/actionScope.ts';
+import { readyConfig } from '../server/readyConfig.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { changeCaps } from '../budget/changeCaps.ts';
 import { costFormSchema, projectIdSchema } from '../schemas.ts';
@@ -21,6 +22,8 @@ export async function saveCostAction(
     projectId,
   });
   if (context === null) return 'invalid';
+  const ready = await readyConfig(context);
+  if (ready === null) return 'invalid';
   const id = projectIdSchema.safeParse(projectId);
   const parsed = costFormSchema.safeParse(form);
   if (!id.success || !parsed.success) return 'invalid';
@@ -28,18 +31,27 @@ export async function saveCostAction(
   return serverDb().transaction(async (tx) => {
     if ((await lockProject(tx, context, id.data, true)) === null)
       return 'finished';
+    const xSource = and(eq(sources.projectId, id.data), eq(sources.type, 'x'));
+    const [stored] = await tx
+      .select({ pollIntervalMinutes: sources.pollIntervalMinutes })
+      .from(sources)
+      .where(xSource);
+    if (
+      pollIntervalMinutes !== null &&
+      pollIntervalMinutes !== stored?.pollIntervalMinutes &&
+      pollIntervalMinutes < ready.limits.POLL_INTERVAL_FLOOR_MINUTES
+    )
+      return 'limit';
     const caps = await changeCaps(
       tx,
       context,
+      ready,
       id.data,
       { x: xCapUsd, llm: llmBudgetUsd },
       password,
     );
     if (caps !== 'ok') return caps;
-    await tx
-      .update(sources)
-      .set({ pollIntervalMinutes })
-      .where(and(eq(sources.projectId, id.data), eq(sources.type, 'x')));
+    await tx.update(sources).set({ pollIntervalMinutes }).where(xSource);
     return 'ok';
   });
 }

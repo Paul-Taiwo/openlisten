@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   effectiveConfig,
-  loadBootstrapConfig,
   UNREADABLE_SETTINGS,
   type EffectiveConfig,
   type WorkspaceContext,
@@ -17,7 +16,6 @@ export async function runtimeConfig(
   if (scope.state !== 'ready')
     return {
       status: 'unreadable',
-      config: loadBootstrapConfig(process.env),
       revision: 0,
       problems: [UNREADABLE_SETTINGS],
     };

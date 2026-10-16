@@ -35,17 +35,17 @@ export async function connectionsData(
       .where(eq(sources.projectId, projectId)),
   ]);
   const saved =
-    stored.status === 'ok' && state === 'ready' ? stored.values : {};
-  const fromEnv = CONNECTION_KEYS.filter(
-    (name) => (process.env[name] ?? '') !== '',
-  );
+    stored.status === 'ok' && state === 'ready'
+      ? { ...stored.options, ...stored.secrets }
+      : {};
   const effective = await runtimeConfig(context);
   const values: Partial<Record<ConnectionKey, string>> = {};
-  for (const name of CONNECTION_KEYS) {
-    if (isSecret(name)) continue;
-    const value = effective.config[name];
-    if (value !== undefined) values[name] = String(value);
-  }
+  if (effective.status === 'ok')
+    for (const name of CONNECTION_KEYS) {
+      if (isSecret(name)) continue;
+      const value = effective.config[name];
+      if (value !== undefined) values[name] = String(value);
+    }
   const health = await classifySettings(db, process.env, workspaceId);
   return {
     projectId,
@@ -54,7 +54,6 @@ export async function connectionsData(
     routeRepairs: await routeRepairs(scope),
     revision: stored.revision,
     stored: CONNECTION_KEYS.filter((name) => saved[name] !== undefined),
-    fromEnv,
     secrets: CONNECTION_KEYS.filter(isSecret),
     values,
     sources: {

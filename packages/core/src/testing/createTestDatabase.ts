@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import postgres from 'postgres';
 
-import { loadConfig } from '../config/loadConfig.ts';
+import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import type { TestDatabase } from '../types.ts';
 
 export async function createTestDatabase(): Promise<TestDatabase> {
-  const { DATABASE_URL } = loadConfig();
+  const { DATABASE_URL } = loadBootstrapConfig();
   const name = `openlisten_test_${randomUUID().replaceAll('-', '')}`;
   const admin = postgres(DATABASE_URL, { max: 1 });
   await admin.unsafe(`create database ${name}`);

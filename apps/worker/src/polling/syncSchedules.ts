@@ -1,4 +1,10 @@
-import { schema, type Config, type Db } from '@openlisten/core';
+import {
+  schema,
+  type Config,
+  type Db,
+  sourceInterval,
+  type OperatorLimits,
+} from '@openlisten/core';
 import type { Queue } from 'bullmq';
 import { and, eq } from 'drizzle-orm';
 
@@ -8,11 +14,13 @@ export async function syncSchedules(
   db: Db,
   queue: Queue,
   config: Config,
+  limits: OperatorLimits,
   now: Date,
 ): Promise<number> {
   const enabled = await db
     .select({
       id: schema.sources.id,
+      type: schema.sources.type,
       surgeUntil: schema.sources.surgeUntil,
       pollIntervalMinutes: schema.sources.pollIntervalMinutes,
     })
@@ -31,7 +39,12 @@ export async function syncSchedules(
     const minutes =
       source.surgeUntil !== null && source.surgeUntil > now
         ? config.X_SURGE_POLL_INTERVAL_MINUTES
-        : source.pollIntervalMinutes;
+        : sourceInterval(
+            source.type,
+            source.pollIntervalMinutes,
+            config,
+            limits,
+          );
     await queue.upsertJobScheduler(
       id,
       { every: minutes * MS_PER_MINUTE },

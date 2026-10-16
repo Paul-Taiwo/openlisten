@@ -32,7 +32,7 @@ export function BudgetCardView({
   const name = BUDGET_NAMES[card.provider];
   const status = budgetStatus(card, warningPercent);
   return (
-    <section className="rounded-lg bg-paper p-4 wide:p-6 dark:border">
+    <section className="budget-card">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg leading-[1.4] font-semibold">{name}</h2>
         <span
@@ -81,7 +81,7 @@ export function BudgetCardView({
             projectId={projectId}
             provider={card.provider}
             capUsd={card.capUsd}
-            envCapUsd={card.envCapUsd}
+            defaultCapUsd={card.defaultCapUsd}
             custom={card.custom}
             spentUsd={card.spentUsd}
           />

@@ -8,13 +8,18 @@ import {
   DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
-  loadConfig,
+  loadBootstrapConfig,
   runMigrations,
   schema,
+  writeSettings,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { addRoute, type LinearOutputConfig } from '@openlisten/outputs';
 import {
   afterAll,
@@ -25,6 +30,7 @@ import {
   it,
   vi,
 } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { MCP_PATH, UNTRUSTED_NOTE } from '../src/constants.ts';
@@ -35,11 +41,8 @@ import type { McpDeps } from '../src/types.ts';
 const key = randomBytes(32).toString('base64');
 const token = randomBytes(32).toString('hex');
 const now = new Date('2026-10-14T23:30:00Z');
-const config = loadConfig({
-  ...process.env,
-  ENCRYPTION_KEY: key,
-  BRIEF_TIMEZONE: 'Africa/Lagos',
-});
+const env = { ...testEnv(), ENCRYPTION_KEY: key };
+const config = loadBootstrapConfig(env);
 const mockCreateLinearIssue = vi.fn<McpDeps['createLinearIssue']>();
 let testDb: TestDatabase;
 let db: Db;
@@ -48,6 +51,15 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db, env);
+  await writeSettings(
+    db,
+    env,
+    DEFAULT_WORKSPACE_ID,
+    { set: { BRIEF_TIMEZONE: 'Africa/Lagos' }, clear: [], revision: 1 },
+    now,
+    { authorize: () => Promise.resolve(true) },
+  );
 });
 
 afterAll(async () => {
@@ -64,19 +76,21 @@ beforeEach(async () => {
   });
 });
 
-function deps(): McpDeps {
+function deps(overrides: Partial<McpDeps> = {}): McpDeps {
   return {
     db,
     config,
+    env,
     logger: createLogger({ name: 'test', level: 'silent' }),
     createLinearIssue: mockCreateLinearIssue,
     now: () => now,
+    ...overrides,
   };
 }
 
-async function connect() {
+async function connect(overrides: Partial<McpDeps> = {}) {
   const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
-  await createMcpServer(deps()).connect(serverSide);
+  await createMcpServer(deps(overrides)).connect(serverSide);
   const client = new Client({ name: 'test', version: '0.0.0' });
   await client.connect(clientSide);
   return client;
@@ -87,8 +101,12 @@ const textResult = z.object({
   content: z.array(z.object({ type: z.literal('text'), text: z.string() })),
 });
 
-async function call(name: string, args: Record<string, unknown>) {
-  const client = await connect();
+async function call(
+  name: string,
+  args: Record<string, unknown>,
+  overrides: Partial<McpDeps> = {},
+) {
+  const client = await connect(overrides);
   const result = textResult.parse(
     await client.callTool({ name, arguments: args }),
   );
@@ -285,6 +303,75 @@ describe('get_brief', () => {
     ).toMatchObject({
       found: false,
     });
+  });
+});
+
+describe('before the settings import', () => {
+  it('still reads a dated brief but refuses writes and undated briefs', async () => {
+    const fresh = await createTestDatabase();
+    await runMigrations(fresh.url);
+    const freshDb = createDb(fresh.url);
+    try {
+      const [row] = await freshDb
+        .insert(schema.projects)
+        .values({
+          workspaceId: DEFAULT_WORKSPACE_ID,
+          name: 'Zuripay',
+          description: 'payments app',
+        })
+        .returning({ id: schema.projects.id });
+      if (row === undefined) throw new Error('no project');
+      const [mention] = await freshDb
+        .insert(schema.mentions)
+        .values({
+          projectId: row.id,
+          sourceType: 'hn',
+          externalId: 'pre-import',
+          url: 'https://news.ycombinator.com/item?id=1',
+          text: 'Invented post',
+          createdAt: now,
+          contentHash: 'pre-import',
+        })
+        .returning({ id: schema.mentions.id });
+      if (mention === undefined) throw new Error('no mention');
+      const options = { db: freshDb };
+      expect(
+        (await call('get_brief', { date: '2026-10-13' }, options)).json(),
+      ).toMatchObject({ found: false });
+      const undated = await call('get_brief', {}, options);
+      expect(undated.isError).toBe(true);
+      expect(undated.text).toContain('pnpm settings:import');
+      const handled = await call('mark_handled', { id: mention.id }, options);
+      expect(handled.isError).toBe(true);
+      const [stored] = await freshDb
+        .select({ handled: schema.mentions.handled })
+        .from(schema.mentions);
+      expect(stored?.handled).toBe(false);
+    } finally {
+      await freshDb.$client.end();
+      await fresh.drop();
+    }
+  });
+});
+
+describe('with invalid operator settings', () => {
+  it('refuses mark_handled and leaves the mention unhandled', async () => {
+    const zuripay = await project();
+    const id = await zuripay.mention({});
+    const [instance] = await db.select().from(schema.instanceSettings);
+    if (instance === undefined) throw new Error('instance settings missing');
+    await db.update(schema.instanceSettings).set({ value: '{"values":7}' });
+    try {
+      const result = await call('mark_handled', { id, project: 'Zuripay' });
+      expect(result.isError).toBe(true);
+      const [stored] = await db
+        .select({ handled: schema.mentions.handled })
+        .from(schema.mentions)
+        .where(eq(schema.mentions.id, id));
+      expect(stored?.handled).toBe(false);
+    } finally {
+      await db.update(schema.instanceSettings).set({ value: instance.value });
+    }
   });
 });
 

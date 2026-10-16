@@ -1,4 +1,4 @@
-import { createBudgetGuard, schema } from '@openlisten/core';
+import { createBudgetGuard, schema, capRule } from '@openlisten/core';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 
 import { dispatchAlerts } from '../dispatch/dispatchAlerts.ts';
@@ -61,7 +61,7 @@ export async function classifyJob(
         logger: deps.logger,
         projectId: project.id,
         provider: 'llm',
-        capUsd: config.LLM_MONTHLY_BUDGET_USD,
+        cap: capRule('llm', config, deps.limits),
         warningPercent: config.BUDGET_WARNING_PERCENT,
         now,
       }),

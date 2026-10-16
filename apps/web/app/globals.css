@@ -107,6 +107,19 @@
   .field-help {
     @apply mt-1 text-xs text-muted-foreground;
   }
+  .budget-card {
+    @apply rounded-lg bg-paper p-4 wide:p-6 dark:border;
+  }
+  .spend-table {
+    @apply overflow-hidden rounded-md border bg-paper;
+  }
+  .spend-head {
+    @apply px-4 py-3 font-medium max-sm:px-3;
+  }
+  .spend-cell {
+    @apply border-t p-4 max-sm:p-3;
+  }
+
   .settings-section {
     @apply border-t py-6;
   }

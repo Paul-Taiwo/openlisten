@@ -5,18 +5,18 @@ import { briefDay } from '../../lib/briefs/briefDay.ts';
 import { labelName } from '../../lib/feed/labelName.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { plural } from '../../lib/format/plural.ts';
+import type { BriefSchedule } from '@openlisten/core';
+
 import type { BriefEntry } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 
 export function BriefView({
   entry,
-  timeZone,
-  briefTime,
+  schedule,
   permalink,
 }: {
   entry: BriefEntry;
-  timeZone: string;
-  briefTime: string;
+  schedule: BriefSchedule | null;
   permalink: string | null;
 }) {
   const { brief } = entry;
@@ -46,7 +46,8 @@ export function BriefView({
         </div>
       </div>
       <p className="mt-2.5 mb-[27px] text-xs text-muted-foreground">
-        Previous 24 hours · {timeZone} ·{' '}
+        Previous 24 hours ·{' '}
+        {schedule === null ? null : `${schedule.timezone} · `}
         {plural(brief.mentionsSeen, 'mention', 'mentions')} seen
         {brief.quiet ? null : ` · ${String(brief.relevantCount)} relevant`}
       </p>
@@ -59,8 +60,10 @@ export function BriefView({
             No new relevant mentions were ready for this brief.
           </p>
           <p className="text-muted-foreground">
-            Your sources are still listening. Briefs are written daily at{' '}
-            {briefTime} {timeZone}.
+            Your sources are still listening.
+            {schedule === null
+              ? null
+              : ` Briefs are written daily at ${schedule.time} ${schedule.timezone}.`}
           </p>
           <Link
             href={feedUrl({ project: brief.project.id })}

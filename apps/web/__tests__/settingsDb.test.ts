@@ -9,7 +9,11 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -60,6 +64,7 @@ beforeAll(async () => {
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
   mockServerDb.mockReturnValue(db);
+  await initializeSettings(db, { ...testEnv(), ENCRYPTION_KEY: KEY });
 });
 
 beforeEach(async () => {
@@ -120,7 +125,8 @@ describe('settings access on a web-first start', () => {
       runtimeConfig(contextFor(DEFAULT_WORKSPACE_ID)),
       runtimeConfig(contextFor(DEFAULT_WORKSPACE_ID)),
     ]);
-    expect(first.status).toBe('ok');
+    if (first.status !== 'ok' || second.status !== 'ok')
+      throw new Error(`${first.status} ${second.status}`);
     expect(first.config.GITHUB_TOKEN).toBe('gh-legacy');
     expect(second.config.GITHUB_TOKEN).toBe('gh-legacy');
     expect((await storedValue())?.startsWith('v2.')).toBe(true);

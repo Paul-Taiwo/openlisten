@@ -1,11 +1,11 @@
-import { createDb, createLogger, loadConfig } from '@openlisten/core';
+import { createDb, createLogger, loadBootstrapConfig } from '@openlisten/core';
 import { createLinearIssue } from '@openlisten/outputs';
 
 import { MCP_PATH, MCP_TOKEN_MIN_LENGTH } from './constants.ts';
 import { mcpTokenSchema } from './schemas.ts';
 import { createHttpServer } from './http/createHttpServer.ts';
 
-const config = loadConfig();
+const config = loadBootstrapConfig();
 const logger = createLogger({
   name: 'mcp',
   level: config.LOG_LEVEL,
@@ -23,6 +23,7 @@ createHttpServer(
   {
     db,
     config,
+    env: process.env,
     logger,
     createLinearIssue,
     now: () => new Date(),

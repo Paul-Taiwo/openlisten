@@ -6,13 +6,12 @@ import {
   createLogger,
   loadPacks,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import {
@@ -29,7 +28,10 @@ import { findProjects } from '../src/projects/findProjects.ts';
 import { warnUnavailablePacks } from '../src/packs/warnUnavailablePacks.ts';
 import { syncSchedules } from '../src/polling/syncSchedules.ts';
 
-const config = loadConfig();
+const { config, limits } = testConfig({
+  POLL_INTERVAL_MINUTES: '20',
+  X_POLL_INTERVAL_MINUTES: '45',
+});
 const redis = createRedis(config.REDIS_URL);
 const now = new Date('2026-10-13T12:00:00Z');
 let testDb: TestDatabase;
@@ -97,7 +99,7 @@ describe('syncSchedules', () => {
       .values({ projectId: draft.id, type: 'hn', pollIntervalMinutes: 30 })
       .returning();
     if (!source) throw new Error('no source');
-    await syncSchedules(db, queue, config, now);
+    await syncSchedules(db, queue, config, limits, now);
     const keys = (await queue.getJobSchedulers()).map((s) => s.key);
     expect(keys).not.toContain(`source:${source.id}`);
     expect(await findProjects(db, 'draft')).toEqual([]);
@@ -133,8 +135,8 @@ describe('syncSchedules', () => {
       .returning();
     if (!normal || !surging || !disabled) throw new Error('no sources');
 
-    await syncSchedules(db, queue, config, now);
-    await syncSchedules(db, queue, config, now);
+    await syncSchedules(db, queue, config, limits, now);
+    await syncSchedules(db, queue, config, limits, now);
     const schedulers = await queue.getJobSchedulers();
     expect(schedulers.map((s) => s.key).sort()).toEqual(
       [`source:${normal.id}`, `source:${surging.id}`].sort(),
@@ -150,9 +152,39 @@ describe('syncSchedules', () => {
       .update(schema.sources)
       .set({ enabled: false })
       .where(eq(schema.sources.id, normal.id));
-    await syncSchedules(db, queue, config, now);
+    await syncSchedules(db, queue, config, limits, now);
     expect((await queue.getJobSchedulers()).map((s) => s.key)).toEqual([
       `source:${surging.id}`,
     ]);
+  });
+
+  it('uses the workspace default for sources without their own interval and never polls below the floor', async () => {
+    const [project] = await db
+      .insert(schema.projects)
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'defaults',
+        description: 'd',
+      })
+      .returning();
+    if (!project) throw new Error('no project');
+    const [hn, x, fast] = await db
+      .insert(schema.sources)
+      .values([
+        { projectId: project.id, type: 'hn', pollIntervalMinutes: null },
+        { projectId: project.id, type: 'x', pollIntervalMinutes: null },
+        { projectId: project.id, type: 'rss', pollIntervalMinutes: 1 },
+      ])
+      .returning();
+    if (!hn || !x || !fast) throw new Error('no sources');
+    await syncSchedules(db, queue, config, limits, now);
+    const every = new Map(
+      (await queue.getJobSchedulers()).map((s) => [s.key, s.every]),
+    );
+    expect(every.get(`source:${hn.id}`)).toBe(20 * 60_000);
+    expect(every.get(`source:${x.id}`)).toBe(45 * 60_000);
+    expect(every.get(`source:${fast.id}`)).toBe(
+      limits.POLL_INTERVAL_FLOOR_MINUTES * 60_000,
+    );
   });
 });

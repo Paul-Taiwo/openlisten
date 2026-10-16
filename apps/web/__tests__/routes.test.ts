@@ -16,7 +16,10 @@ import {
   outputConfigSchema,
   type OutputConfig,
 } from '@openlisten/outputs';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -80,7 +83,7 @@ vi.mock('@openlisten/outputs', async (importOriginal) => ({
   sendDigest: mockSendDigest,
 }));
 
-const { projects, routes, workspaces } = schema;
+const { instanceSettings, projects, routes, workspaces } = schema;
 const SLACK = {
   kind: 'slack' as const,
   webhookUrl: 'https://hooks.slack.com/services/test',
@@ -113,6 +116,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db);
   redis = createRedis(loadBootstrapConfig().REDIS_URL);
   mockServerDb.mockReturnValue(db);
   mockServerRedis.mockReturnValue(redis);
@@ -472,6 +476,19 @@ describe('saveRouteAction on a live project', () => {
 });
 
 describe('testRouteAction', () => {
+  it('sends nothing before the settings import', async () => {
+    const [instance] = await db.select().from(instanceSettings);
+    await db.update(instanceSettings).set({ envImportedAt: null });
+    try {
+      expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
+      expect(mockSendDigest).not.toHaveBeenCalled();
+    } finally {
+      await db
+        .update(instanceSettings)
+        .set({ envImportedAt: instance?.envImportedAt ?? null });
+    }
+  });
+
   it('sends only the fixed test text, once per window', async () => {
     mockSendDigest.mockResolvedValue(undefined);
     expect(await testRouteAction(draftId, SLACK, null)).toBe('ok');

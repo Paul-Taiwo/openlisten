@@ -53,24 +53,27 @@ export function Sidebar({ shell }: { shell: ShellData }) {
 }
 
 function ProjectSpend({ shell }: { shell: ShellData }) {
+  const { spend } = shell;
   return (
     <>
-      <div className="border-b pb-6">
-        <div className="flex items-center justify-between gap-3 text-xs">
-          <span>X spend this month</span>
-          <b className="font-mono font-normal">
-            {formatUsd(shell.spentUsd)} / {formatUsd(shell.capUsd)}
-          </b>
+      {spend === null ? null : (
+        <div className="border-b pb-6">
+          <div className="flex items-center justify-between gap-3 text-xs">
+            <span>X spend this month</span>
+            <b className="font-mono font-normal">
+              {formatUsd(spend.spentUsd)} / {formatUsd(spend.capUsd)}
+            </b>
+          </div>
+          <div className="mt-3 h-0.5 rounded-xs bg-line">
+            <span
+              className="block h-full bg-muted-foreground"
+              style={{
+                width: `${String(spendPercent(spend.spentUsd, spend.capUsd))}%`,
+              }}
+            />
+          </div>
         </div>
-        <div className="mt-3 h-0.5 rounded-xs bg-line">
-          <span
-            className="block h-full bg-muted-foreground"
-            style={{
-              width: `${String(spendPercent(shell.spentUsd, shell.capUsd))}%`,
-            }}
-          />
-        </div>
-      </div>
+      )}
       <span className="text-xs text-muted-foreground">
         {shell.sourceCount === 0 ? (
           'No sources are on'

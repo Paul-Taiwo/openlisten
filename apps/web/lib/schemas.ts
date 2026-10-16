@@ -175,7 +175,8 @@ export const liveSourcesSchema = z.object({
   xPollIntervalMinutes: z
     .int()
     .min(MIN_POLL_INTERVAL_MINUTES)
-    .max(MAX_POLL_INTERVAL_MINUTES),
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .nullable(),
   xConsent: z.boolean(),
 });
 
@@ -199,7 +200,8 @@ export const costFormSchema = z.object({
   pollIntervalMinutes: z
     .int()
     .min(MIN_POLL_INTERVAL_MINUTES)
-    .max(MAX_POLL_INTERVAL_MINUTES),
+    .max(MAX_POLL_INTERVAL_MINUTES)
+    .nullable(),
   password: optionalPasswordSchema,
 });
 

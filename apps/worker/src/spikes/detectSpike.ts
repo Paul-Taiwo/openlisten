@@ -1,4 +1,4 @@
-import { projectPacks, schema, type Project } from '@openlisten/core';
+import { projectPacks, schema, type Project, capRule } from '@openlisten/core';
 import type { SpikeAlert } from '@openlisten/outputs';
 import { and, desc, eq, inArray, ne } from 'drizzle-orm';
 
@@ -38,6 +38,7 @@ export async function detectSpike(
       deps.db,
       project.id,
       settings,
+      capRule('x', deps.config, deps.limits),
       deps.config,
       now,
     );

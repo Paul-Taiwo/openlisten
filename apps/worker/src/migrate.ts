@@ -1,3 +1,3 @@
-import { loadConfig, runMigrations } from '@openlisten/core';
+import { loadBootstrapConfig, runMigrations } from '@openlisten/core';
 
-await runMigrations(loadConfig().DATABASE_URL);
+await runMigrations(loadBootstrapConfig().DATABASE_URL);

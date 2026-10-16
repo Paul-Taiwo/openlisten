@@ -5,13 +5,16 @@ import {
   createDb,
   createLogger,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import { Queue } from 'bullmq';
 import { asc, eq } from 'drizzle-orm';
@@ -23,12 +26,10 @@ import { dispatchSuggestions } from '../src/suggestions/dispatchSuggestions.ts';
 import type { SuggestDeps } from '../src/types.ts';
 
 const now = new Date('2026-10-14T07:00:00Z');
-const config = loadConfig({
-  ...process.env,
-  ENCRYPTION_KEY: randomBytes(32).toString('base64'),
-  LLM_MONTHLY_BUDGET_USD: '5',
-  BRIEF_MIN_RELEVANCE: '50',
-});
+const { config, limits } = testConfig(
+  { LLM_MONTHLY_BUDGET_USD: '5', BRIEF_MIN_RELEVANCE: '50' },
+  { ...testEnv(), ENCRYPTION_KEY: randomBytes(32).toString('base64') },
+);
 const redis = createRedis(config.REDIS_URL);
 const usage = { inputTokens: 1000, outputTokens: 500 };
 let testDb: TestDatabase;
@@ -66,6 +67,7 @@ function deps(overrides: Partial<SuggestDeps> = {}): SuggestDeps {
     redis,
     llm: null,
     config,
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
     ...overrides,

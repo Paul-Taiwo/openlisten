@@ -6,6 +6,7 @@ import {
   createBudgetGuard,
   rawMentionSchema,
   schema,
+  capRule,
 } from '@openlisten/core';
 import { UnrecoverableError } from 'bullmq';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -97,7 +98,7 @@ export async function pollSource(
         redis,
         projectId: project.id,
         provider: 'x',
-        capUsd: config.X_MONTHLY_CAP_USD,
+        cap: capRule('x', config, deps.limits),
         warningPercent: config.BUDGET_WARNING_PERCENT,
         now,
       }),

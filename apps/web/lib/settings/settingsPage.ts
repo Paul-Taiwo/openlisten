@@ -4,6 +4,7 @@ import type { Capability } from '@openlisten/core';
 import { notFound } from 'next/navigation';
 
 import { pageProject } from '../projects/pageProject.ts';
+import { readyConfig } from '../server/readyConfig.ts';
 import { shellData } from '../shell/shellData.ts';
 import type { SettingsPage } from '../types.ts';
 import { settingsProject } from './settingsProject.ts';
@@ -17,8 +18,9 @@ export async function settingsPage(
   const { choice } = page;
   const { context } = page.scope;
   const shell = await shellData(page.scope, choice, new Date());
-  if (choice.current === null) return { shell, project: null, context };
-  const project = await settingsProject(choice.current.id);
+  const ready = await readyConfig(context);
+  if (choice.current === null) return { shell, project: null, context, ready };
+  const project = await settingsProject(ready, choice.current.id);
   if (project === null) notFound();
-  return { shell, project, context };
+  return { shell, project, context, ready };
 }

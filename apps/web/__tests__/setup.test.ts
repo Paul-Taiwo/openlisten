@@ -4,11 +4,16 @@ import {
   DEFAULT_WORKSPACE_ID,
   createDb,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
+  writeSettings,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import { eq } from 'drizzle-orm';
 import {
@@ -66,6 +71,7 @@ vi.mock('../lib/server/runtimeConfig.ts', () => ({
     Promise.resolve({
       status: mockSettingsStatus(),
       config: mockServerConfig(),
+      limits: testConfig().limits,
       revision: 0,
     }),
 }));
@@ -85,7 +91,7 @@ vi.mock('../lib/server/serverLogger.ts', () => ({
 }));
 
 const { budgets, keywordSuggestions, projects } = schema;
-const config = loadConfig();
+const { config } = testConfig();
 const redis = createRedis(config.REDIS_URL);
 const PRODUCT = {
   name: 'Zuripay',
@@ -132,6 +138,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db);
   mockServerDb.mockReturnValue(db);
   mockServerRedis.mockReturnValue(redis);
 });
@@ -550,10 +557,28 @@ describe('startListeningAction', () => {
         kept: true,
       })),
     );
-    vi.stubEnv('X_BEARER_TOKEN', 'token');
+    const key = randomBytes(32).toString('base64');
+    vi.stubEnv('ENCRYPTION_KEY', key);
+    mockServerConfig.mockReturnValue({ ...config, ENCRYPTION_KEY: key });
+    const allow = { authorize: () => Promise.resolve(true) };
+    await writeSettings(
+      db,
+      { ...testEnv(), ENCRYPTION_KEY: key },
+      DEFAULT_WORKSPACE_ID,
+      { set: { X_BEARER_TOKEN: 'token' }, clear: [], revision: 0 },
+      new Date(),
+      allow,
+    );
     expect(await startListeningAction(id, true)).toBe('x-query');
     expect((await project(id))?.draft).toBe(true);
-    vi.stubEnv('X_BEARER_TOKEN', '');
+    await writeSettings(
+      db,
+      { ...testEnv(), ENCRYPTION_KEY: key },
+      DEFAULT_WORKSPACE_ID,
+      { set: {}, clear: ['X_BEARER_TOKEN'], revision: 1 },
+      new Date(),
+      allow,
+    );
     expect(await startListeningAction(id, true)).toBe('x-unavailable');
     expect((await project(id))?.draft).toBe(true);
     expect(await startListeningAction(id, false)).toBe('ok');

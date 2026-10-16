@@ -5,14 +5,17 @@ import {
   budgetMonth,
   createDb,
   createLogger,
-  loadConfig,
   loadPacks,
   runMigrations,
   schema,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import {
   addRoute,
   spikeAlertSchema,
@@ -29,19 +32,20 @@ const key = randomBytes(32).toString('base64');
 const now = new Date('2026-10-14T12:00:00Z');
 const minutesAgo = (minutes: number) =>
   new Date(now.getTime() - minutes * MS_PER_MINUTE);
-const config = loadConfig({
-  ...process.env,
-  ENCRYPTION_KEY: key,
-  SPIKE_WINDOW_MINUTES: '60',
-  SPIKE_MIN_MENTIONS: '5',
-  SPIKE_MIN_AUTHORS: '3',
-  SPIKE_BASELINE_MULTIPLIER: '3',
-  SPIKE_BASELINE_DAYS: '1',
-  SPIKE_CEO_TAG_WEIGHT: '3',
-  SPIKE_SURGE_HOURS: '3',
-  X_MONTHLY_CAP_USD: '10',
-  X_SURGE_POLL_INTERVAL_MINUTES: '5',
-});
+const { config, limits } = testConfig(
+  {
+    SPIKE_WINDOW_MINUTES: '60',
+    SPIKE_MIN_MENTIONS: '5',
+    SPIKE_MIN_AUTHORS: '3',
+    SPIKE_BASELINE_MULTIPLIER: '3',
+    SPIKE_BASELINE_DAYS: '1',
+    SPIKE_CEO_TAG_WEIGHT: '3',
+    SPIKE_SURGE_HOURS: '3',
+    X_MONTHLY_CAP_USD: '10',
+    X_SURGE_POLL_INTERVAL_MINUTES: '5',
+  },
+  { ...testEnv(), ENCRYPTION_KEY: key },
+);
 let testDb: TestDatabase;
 let db: Db;
 
@@ -80,6 +84,7 @@ function deps(outputs: OutputClient): SpikeDeps {
     outputs,
     packs: [],
     config,
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
   };

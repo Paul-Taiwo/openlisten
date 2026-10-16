@@ -80,9 +80,7 @@ function ConnectionsForm({
           />
           {form.cleared.includes('X_BEARER_TOKEN') ? (
             <p role="status" className="text-xs text-(--warning)">
-              {data.fromEnv.includes('X_BEARER_TOKEN')
-                ? 'Use .env token; X will need to be enabled again on each project.'
-                : 'Removing the saved X token turns X off on every project.'}
+              Removing the saved X token turns X off on every project.
             </p>
           ) : null}
         </CredentialCard>

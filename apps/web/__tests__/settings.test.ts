@@ -6,7 +6,7 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testEnv } from '@openlisten/core/testing';
 import { asc, eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -96,9 +96,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockConfig.mockReturnValue(
-    loadConfig({ ...process.env, X_BEARER_TOKEN: '' }),
-  );
+  mockConfig.mockReturnValue(loadConfig({ ...testEnv(), X_BEARER_TOKEN: '' }));
   await db.delete(projects);
   const [project] = await db
     .insert(projects)
@@ -291,7 +289,7 @@ describe('saveProjectAction for keywords', () => {
 
   it('refuses a change X would reject while X polls, writing nothing', async () => {
     mockConfig.mockReturnValue(
-      loadConfig({ ...process.env, X_BEARER_TOKEN: 'x-token' }),
+      loadConfig({ ...testEnv(), X_BEARER_TOKEN: 'x-token' }),
     );
     await db
       .update(projects)

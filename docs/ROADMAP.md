@@ -83,19 +83,19 @@ Status: `[ ]` todo, `[x]` done.
 
 Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent before commit.
 
-### [ ] M1. Tenancy schema and upgrade
+### [x] M1. Tenancy schema and upgrade
 
 **Owner:** Claude; Codex reviews.
 **Prompt:** Add workspaces, users, memberships, sessions, invitations, MCP tokens, account tokens (bootstrap and reset), security events, workspace and instance settings, and `projects.workspace_id`, following docs/TENANCY.md. Generated expansion migration, the one permitted custom data-only backfill (default workspace, project attachment, settings ciphertext copy with provenance), then the generated contract migration. Re-bind the settings ciphertext to its workspace in TypeScript before serving. Bind routes to purpose, workspace and id. One draft per workspace. Upgrade gate for consumers.
 **Acceptance:** the M1 done criteria in docs/TENANCY.md.
 
-### [ ] M2. Accounts and sessions
+### [x] M2. Accounts and sessions
 
 **Owner:** Codex; Claude reviews.
 **Prompt:** Operator bootstrap token, login, logout, logout everywhere, database sessions, password change and reset, step-up with the acting user's password, membership authorization primitives and the role policy table. Retire `SESSION_SECRET`, the Redis session version and `ADMIN_PASSWORD` login (local purpose-bound token for legacy claim).
 **Acceptance:** the M2 done criteria in docs/TENANCY.md.
 
-### [ ] M3. Workspace scoping
+### [x] M3. Workspace scoping
 
 **Owner:** Claude; Codex reviews.
 **Prompt:** Resolve the actor and workspace on the server for every page, action, route handler and export. Workspace and project switchers. Read-only and forbidden states from the role matrix. Workspace-safe Redis keys, crypto contexts and outboxes.

@@ -7,13 +7,16 @@ import {
   createDb,
   createPasswordHasher,
   createRedis,
-  loadConfig,
+  loadBootstrapConfig,
   lockSettings,
   runMigrations,
   schema,
   type DbTransaction,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+} from '@openlisten/core/testing';
 import {
   TransactionRollbackError,
   and,
@@ -139,7 +142,7 @@ vi.mock('../lib/server/serverLogger.ts', () => ({
 const APP_URL = 'https://openlisten.test';
 const LOCK_WAIT_POLLS = 200;
 const LOCK_WAIT_POLL_MS = 10;
-const config = loadConfig();
+const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:workspace-isolation:${randomUUID()}`;
 const password = 'invented-isolation-password';
@@ -153,6 +156,7 @@ const {
   sources,
   users,
   workspaceSettings,
+  instanceSettings,
 } = schema;
 const PRODUCT = {
   name: 'Zuripay',
@@ -518,6 +522,7 @@ beforeAll(async () => {
     .returning({ id: schema.workspaces.id });
   if (empty === undefined) throw new Error('workspace missing');
   emptyWorkspace = empty.id;
+  await initializeSettings(db);
   const roles: [string, string, 'owner' | 'admin' | 'member'][] = [
     ['owner@example.test', DEFAULT_WORKSPACE_ID, 'owner'],
     ['admin@example.test', DEFAULT_WORKSPACE_ID, 'admin'],
@@ -769,8 +774,42 @@ describe('who may act', () => {
   });
 });
 
+describe('invalid operator settings', () => {
+  it('refuses triage and project writes but keeps sign-in and reads', async () => {
+    const [instance] = await db.select().from(instanceSettings);
+    if (instance === undefined) throw new Error('instance settings missing');
+    await signInAs('owner@example.test');
+    const before = await snapshot(DEFAULT_WORKSPACE_ID);
+    await db.update(instanceSettings).set({ value: '{"values":7}' });
+    try {
+      expect(
+        await markHandledAction(ids.ownProject, ids.ownMention, true),
+      ).toEqual({ ok: false });
+      expect(
+        await relabelAction(ids.ownProject, ids.ownMention, 'bug'),
+      ).toEqual({ ok: false });
+      expect(
+        await saveProjectAction(ids.ownProject, {
+          kind: 'product',
+          product: { ...PRODUCT, name: 'Renamed' },
+        }),
+      ).toBe('invalid');
+      expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
+      expect((await pageScope('read'))?.workspace.id).toBe(
+        DEFAULT_WORKSPACE_ID,
+      );
+      expect(await selectProject(ids.ownProject)).toBe(true);
+    } finally {
+      await db.update(instanceSettings).set({ value: instance.value });
+    }
+  });
+});
+
 describe('switching workspace', () => {
   it('keeps a member in A from acting on A, and lets them act on B after switching', async () => {
+    const key = randomBytes(32).toString('base64');
+    vi.stubEnv('ENCRYPTION_KEY', key);
+    mockConfig.mockReturnValue({ ...config, APP_URL, ENCRYPTION_KEY: key });
     await signInAs('mixed@example.test');
     jar.set(PROJECT_COOKIE, ids.ownProject);
     expect(await selectWorkspace(otherWorkspace)).toBe(true);

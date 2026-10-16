@@ -1,10 +1,10 @@
 import 'server-only';
 
-import { loadBootstrapConfig, type Config } from '@openlisten/core';
+import { loadBootstrapConfig, type InfraConfig } from '@openlisten/core';
 
-let config: Config | undefined;
+let config: InfraConfig | undefined;
 
-export function serverConfig(): Config {
+export function serverConfig(): InfraConfig {
   config ??= loadBootstrapConfig();
   return config;
 }

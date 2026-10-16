@@ -8,7 +8,7 @@ export function BriefFacts({ data }: { data: MemberBrief }) {
       <h2 className="settings-heading">Daily brief</h2>
       <ReadFacts
         rows={[
-          ['Schedule', data.useDefault ? 'The .env schedule' : 'Custom'],
+          ['Schedule', data.useDefault ? 'Workspace default' : 'Custom'],
           ['Send at', `${data.schedule.time} · ${data.schedule.timezone}`],
           ['Quiet days', QUIET_DAY_FACTS[data.schedule.quietDay]],
         ]}

@@ -8,8 +8,13 @@ import {
   readSettings,
   runMigrations,
   schema,
+  writeSettings,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { asc, eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -71,7 +76,7 @@ function choices(overrides: Partial<LiveSources> = {}): LiveSources {
       lobsters: false,
     },
     rss: [],
-    xPollIntervalMinutes: 30,
+    xPollIntervalMinutes: null,
     xConsent: false,
     ...overrides,
   };
@@ -124,12 +129,11 @@ beforeAll(async () => {
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
   mockServerDb.mockReturnValue(db);
+  await initializeSettings(db, { ...testEnv(), ENCRYPTION_KEY: KEY });
 });
 
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
-  vi.stubEnv('X_BEARER_TOKEN', '');
-  vi.stubEnv('GITHUB_TOKEN', '');
   await db.delete(workspaceSettings);
   await db.delete(projects);
   mockConfirmAdminPassword.mockReset();
@@ -249,6 +253,125 @@ describe('saveSettingsTabAction sources', () => {
     ]);
   });
 
+  it('refuses an X interval below the operator floor, with or without a key change', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const [before] = await db.select().from(schema.instanceSettings);
+    if (before === undefined) throw new Error('settings were not imported');
+    await db.update(schema.instanceSettings).set({
+      value: JSON.stringify({
+        values: {},
+        limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
+      }),
+    });
+    try {
+      const xOn = choices({
+        listen: { ...choices().listen, x: true },
+        xConsent: true,
+        xPollIntervalMinutes: 35,
+      });
+      expect(await save({ sources: xOn })).toBe('limit');
+      expect(
+        await save({
+          set: { GITHUB_TOKEN: 'gh-token' },
+          password: 'right',
+          sources: xOn,
+        }),
+      ).toBe('limit');
+      expect(await rows()).toEqual([]);
+    } finally {
+      await db.update(schema.instanceSettings).set({ value: before.value });
+    }
+  });
+
+  it('pins an explicit X interval equal to the default, keeps it through default changes and unrelated saves, and resets on null', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const listen = { ...choices().listen, x: true };
+    expect(
+      await save({
+        sources: choices({ listen, xConsent: true, xPollIntervalMinutes: 30 }),
+      }),
+    ).toBe('ok');
+    const xRow = async () =>
+      (await rows()).find((row) => row.type === 'x')?.pollIntervalMinutes;
+    expect(await xRow()).toBe(30);
+    expect(
+      await writeSettings(
+        db,
+        testEnv({ ENCRYPTION_KEY: KEY }),
+        DEFAULT_WORKSPACE_ID,
+        {
+          set: { X_POLL_INTERVAL_MINUTES: '60' },
+          clear: [],
+          revision: await revision(),
+        },
+        new Date(),
+        { authorize: () => Promise.resolve(true) },
+      ),
+    ).toBe('ok');
+    expect(await xRow()).toBe(30);
+    expect(
+      await save({
+        sources: choices({
+          listen: { ...listen, hn: true },
+          xPollIntervalMinutes: 30,
+        }),
+      }),
+    ).toBe('ok');
+    expect(await xRow()).toBe(30);
+    expect(
+      await save({ sources: choices({ listen, xPollIntervalMinutes: null }) }),
+    ).toBe('ok');
+    expect(await xRow()).toBeNull();
+    expect(
+      await save({
+        sources: choices({
+          listen: { ...listen, hn: true },
+          xPollIntervalMinutes: null,
+        }),
+      }),
+    ).toBe('ok');
+    expect(await xRow()).toBeNull();
+  });
+
+  it('keeps an unchanged X interval below a raised floor', async () => {
+    expect(
+      await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
+    ).toBe('ok');
+    const listen = { ...choices().listen, x: true };
+    expect(
+      await save({
+        sources: choices({ listen, xConsent: true, xPollIntervalMinutes: 30 }),
+      }),
+    ).toBe('ok');
+    const [before] = await db.select().from(schema.instanceSettings);
+    if (before === undefined) throw new Error('settings were not imported');
+    await db.update(schema.instanceSettings).set({
+      value: JSON.stringify({
+        values: {},
+        limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
+      }),
+    });
+    try {
+      expect(
+        await save({
+          sources: choices({
+            listen: { ...listen, hn: true },
+            xPollIntervalMinutes: 30,
+          }),
+        }),
+      ).toBe('ok');
+      expect(
+        (await rows()).find((row) => row.type === 'x')?.pollIntervalMinutes,
+      ).toBe(30);
+    } finally {
+      await db.update(schema.instanceSettings).set({ value: before.value });
+    }
+  });
+
   it('writes neither keys nor sources when the password is wrong', async () => {
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(
@@ -269,7 +392,9 @@ describe('split Connections, Sources, Brief and Email saves', () => {
 
   async function stored() {
     const settings = await readSettings(db, KEY, DEFAULT_WORKSPACE_ID);
-    return settings.status === 'ok' ? settings.values : {};
+    return settings.status === 'ok'
+      ? { ...settings.options, ...settings.secrets }
+      : {};
   }
 
   it('turns a source on only through an explicit Sources save after its key is saved', async () => {
@@ -433,7 +558,7 @@ describe('brief schedule', () => {
     return row;
   }
 
-  it('saves a custom schedule with the session, and clears it back to .env', async () => {
+  it('saves a custom schedule with the session, and clears it back to the workspace default', async () => {
     expect(await save({ sources: null, brief: custom })).toBe('ok');
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     expect(await schedule()).toEqual({

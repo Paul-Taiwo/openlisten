@@ -5,13 +5,16 @@ import {
   createDb,
   createLogger,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import {
   addRoute,
@@ -41,17 +44,18 @@ const SECOND_RUN_WAIT_MS = 1000;
 const now = new Date('2026-10-14T07:00:00Z');
 const hoursAgo = (hours: number) =>
   new Date(now.getTime() - hours * MS_PER_HOUR);
-const config = loadConfig({
-  ...process.env,
-  ENCRYPTION_KEY: key,
-  LLM_MONTHLY_BUDGET_USD: '5',
-  BRIEF_MIN_RELEVANCE: '50',
-  BRIEF_TIME: '07:00',
-  BRIEF_TIMEZONE: 'UTC',
-  SMTP_HOST: 'smtp.example.com',
-  BRIEF_FROM: 'brief@example.com',
-  BRIEF_TO: 'team@example.com',
-});
+const { config, limits } = testConfig(
+  {
+    LLM_MONTHLY_BUDGET_USD: '5',
+    BRIEF_MIN_RELEVANCE: '50',
+    BRIEF_TIME: '07:00',
+    BRIEF_TIMEZONE: 'UTC',
+    SMTP_HOST: 'smtp.example.com',
+    BRIEF_FROM: 'brief@example.com',
+    BRIEF_TO: 'team@example.com',
+  },
+  { ...testEnv(), ENCRYPTION_KEY: key },
+);
 const redis = createRedis(config.REDIS_URL);
 const usage = { inputTokens: 1000, outputTokens: 500 };
 let testDb: TestDatabase;
@@ -123,6 +127,7 @@ function deps(
     outputs,
     llm: null,
     config,
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => now,
     ...overrides,

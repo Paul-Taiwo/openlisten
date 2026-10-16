@@ -17,7 +17,7 @@ export function BriefList({
   projectId: string;
   entries: BriefEntry[];
   selected: string;
-  briefTime: string;
+  briefTime: string | null;
 }) {
   return (
     <nav
@@ -38,8 +38,8 @@ export function BriefList({
                     entry.brief.relevantCount,
                     'relevant mention',
                     'relevant mentions',
-                  )}{' '}
-              · {briefTime}
+                  )}
+              {briefTime === null ? null : ` · ${briefTime}`}
             </span>
           </>
         );

@@ -10,12 +10,12 @@ import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { briefHistory } from '../../lib/briefs/briefHistory.ts';
 import { briefOn } from '../../lib/briefs/briefOn.ts';
+import { projectSchedule } from '../../lib/briefs/projectSchedule.ts';
 import { briefPermalink } from '../../lib/briefs/briefPermalink.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { pageProject } from '../../lib/projects/pageProject.ts';
 import { briefParamsSchema } from '../../lib/schemas.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
-import { serverConfig } from '../../lib/server/serverConfig.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 
 export const metadata: Metadata = { title: 'Briefs' };
@@ -30,8 +30,11 @@ export default async function BriefsPage({
   if (page === null) return <NoWorkspace title="Briefs" />;
   const { choice } = page;
   const shell = await shellData(page.scope, choice, new Date());
-  const config = serverConfig();
   const { current } = choice;
+  const schedule =
+    current === null
+      ? null
+      : await projectSchedule(page.scope.context, current.id);
   const entries = current === null ? [] : await briefHistory(current.id);
   const listed = entries.find((entry) => entry.date === date);
   const older =
@@ -64,7 +67,11 @@ export default async function BriefsPage({
         {current === null || selected === undefined ? (
           <EmptyState
             title="The first brief is still ahead"
-            body={`It will be prepared at ${config.BRIEF_TIME} ${config.BRIEF_TIMEZONE}. You can keep reviewing the live feed.`}
+            body={
+              schedule === null
+                ? 'You can keep reviewing the live feed.'
+                : `It will be prepared at ${schedule.time} ${schedule.timezone}. You can keep reviewing the live feed.`
+            }
             action={
               <Link href={feedUrl({})} className="font-medium text-brand">
                 Go to mentions
@@ -77,12 +84,11 @@ export default async function BriefsPage({
               projectId={current.id}
               entries={history}
               selected={selected.date}
-              briefTime={config.BRIEF_TIME}
+              briefTime={schedule === null ? null : schedule.time}
             />
             <BriefView
               entry={selected}
-              timeZone={config.BRIEF_TIMEZONE}
-              briefTime={config.BRIEF_TIME}
+              schedule={schedule}
               permalink={briefPermalink(current.id, selected.date)}
             />
           </div>

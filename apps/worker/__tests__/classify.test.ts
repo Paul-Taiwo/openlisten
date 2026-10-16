@@ -2,20 +2,20 @@ import { randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_WORKSPACE_ID,
+  capRule,
   loadPacks,
   contentHash,
   createDb,
   createLogger,
   createRedis,
   getSpend,
-  loadConfig,
   runMigrations,
   schema,
   type CoreLabel,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import {
   createOpenAiProvider,
   LlmRejectedError,
@@ -41,7 +41,7 @@ import { classifyJob } from '../src/classify/classifyJob.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import type { ClassifyDeps } from '../src/types.ts';
 
-const config = loadConfig({ ...process.env, LLM_MONTHLY_BUDGET_USD: '5' });
+const { config, limits } = testConfig({ LLM_MONTHLY_BUDGET_USD: '5' });
 const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
@@ -138,6 +138,7 @@ async function setup(provider: LlmProvider, capUsd = '5') {
     jev: null,
     packs: [],
     config: { ...config, LLM_MONTHLY_BUDGET_USD: Number(capUsd) },
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
     now: () => new Date(),
   };
@@ -223,7 +224,7 @@ describe('classifyJob', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeCloseTo(0.007, 6);
@@ -283,7 +284,7 @@ describe('classifyJob', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeGreaterThan(0);
@@ -378,6 +379,7 @@ async function duplicatePoll(
         classifyQueue,
         alertsQueue,
         config,
+        limits,
         logger: deps.logger,
         pollers: {
           fake: () =>
@@ -514,7 +516,7 @@ describe('classifyJob alongside polling', () => {
             project.id,
             'llm',
             new Date(),
-            config.LLM_MONTHLY_BUDGET_USD,
+            capRule('llm', config, limits),
           )
         ).spentUsd,
       ).toBe(0);
@@ -544,7 +546,7 @@ describe('classifyJob alongside polling', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeGreaterThan(0);
@@ -650,7 +652,7 @@ describe('classifyJob with Jev', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeCloseTo(0.007 + 2 * 0.000042, 6);
@@ -683,7 +685,7 @@ describe('classifyJob with Jev', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeCloseTo(0.000042, 9);
@@ -717,7 +719,7 @@ describe('classifyJob with Jev', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBe(0);
@@ -759,7 +761,7 @@ describe('classifyJob with Jev', () => {
           project.id,
           'llm',
           new Date(),
-          config.LLM_MONTHLY_BUDGET_USD,
+          capRule('llm', config, limits),
         )
       ).spentUsd,
     ).toBeGreaterThan(0.000042);

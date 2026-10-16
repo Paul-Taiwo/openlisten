@@ -41,7 +41,7 @@ export function CostStep({
   const [llmBudget, setLlmBudget] = useState(String(data.llmBudgetUsd));
   const [xEdited, setXEdited] = useState(false);
   const [llmEdited, setLlmEdited] = useState(false);
-  const [interval, setPollInterval] = useState(data.pollIntervalMinutes);
+  const [interval, setPollInterval] = useState(data.pollIntervalOverride);
   const [password, setPassword] = useState('');
   const [consent, setConsent] = useState(false);
   const [preview, setPreview] = useState<PreviewOutcome | null>(null);
@@ -115,7 +115,7 @@ export function CostStep({
             </Label>
             <select
               id="cost-interval"
-              value={interval}
+              value={interval ?? data.pollIntervalMinutes}
               disabled={!data.xReady}
               onChange={(event) => {
                 setPollInterval(Number(event.target.value));

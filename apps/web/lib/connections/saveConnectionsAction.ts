@@ -12,7 +12,6 @@ import { actionScope } from '../auth/actionScope.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
 import { currentState } from '../server/currentState.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { ConnectionsForm, SaveConnectionsOutcome } from '../types.ts';
@@ -39,7 +38,7 @@ export async function saveConnectionsAction(
       ? { status: 'locked' as const }
       : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
-  if (health.status === 'ok' || (health.status === 'env-invalid' && changing)) {
+  if (health.status === 'ok') {
     const refused = { password: false };
     const outcome = await writeSettings(
       db,
@@ -62,7 +61,7 @@ export async function saveConnectionsAction(
             refused.password = true;
             return false;
           }
-          await syncDraftSources(tx, id.data, config, config, sources);
+          await syncDraftSources(tx, id.data, config, sources);
           return true;
         },
       },
@@ -73,21 +72,16 @@ export async function saveConnectionsAction(
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== state) return 'unreadable';
+    const effective = await effectiveConfig(tx, process.env, workspaceId);
     const credentials =
-      health.status === 'no-key'
-        ? (await effectiveConfig(tx, process.env, workspaceId)).config
+      health.status === 'no-key' && effective.status === 'ok'
+        ? effective.config
         : null;
     if ((await lockProject(tx, context, id.data, true)) === null)
       return 'failed';
     if ((await addsFeeds(tx, id.data, sources.rss)) && !(await confirm(tx)))
       return 'password';
-    await syncDraftSources(
-      tx,
-      id.data,
-      credentials,
-      credentials ?? serverConfig(),
-      sources,
-    );
+    await syncDraftSources(tx, id.data, credentials, sources);
     return 'ok';
   });
 }

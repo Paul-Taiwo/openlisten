@@ -5,14 +5,17 @@ import {
   createDb,
   createLogger,
   encryptSecret,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type RouteMatch,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import {
   addRoute as addStoredRoute,
   OutputRejectedError,
@@ -34,7 +37,7 @@ import { alertsJob } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
 
 const key = randomBytes(32).toString('base64');
-const config = loadConfig({ ...process.env, ENCRYPTION_KEY: key });
+const { config } = testConfig({}, { ...testEnv(), ENCRYPTION_KEY: key });
 let testDb: TestDatabase;
 let db: Db;
 

@@ -23,7 +23,7 @@ export function AcceptSuggestionDialog({
   projectId: string;
   card: SuggestionCard;
   xPolling: boolean;
-  worstCaseUsd: number;
+  worstCaseUsd: number | null;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -54,7 +54,7 @@ export function AcceptSuggestionDialog({
         Add this term to future searches for this project. The cap still
         applies.
       </p>
-      {xPolling ? (
+      {xPolling && worstCaseUsd !== null ? (
         <XQueryPanel
           projectId={projectId}
           change={change}

@@ -5,13 +5,16 @@ import { AutoRefresh } from '../../components/AutoRefresh.tsx';
 import { BudgetAlert } from '../../components/budget/BudgetAlert.tsx';
 import { BudgetCardView } from '../../components/budget/BudgetCardView.tsx';
 import { DraftSpend } from '../../components/budget/DraftSpend.tsx';
+import { RecordedSpendView } from '../../components/budget/RecordedSpendView.tsx';
 import { SettingsPausedNotice } from '../../components/budget/SettingsPausedNotice.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { PageHeading } from '../../components/PageHeading.tsx';
+import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
 import { ScopeNote } from '../../components/settings/ScopeNote.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { budgetData } from '../../lib/budget/budgetData.ts';
+import { recordedSpend } from '../../lib/budget/recordedSpend.ts';
 import {
   BUDGET_REFRESH_MS,
   CAPS_READ_ONLY,
@@ -23,7 +26,7 @@ import { formatDate } from '../../lib/format/formatDate.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { pageProject } from '../../lib/projects/pageProject.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
-import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { readyConfig } from '../../lib/server/readyConfig.ts';
 import { serverDb } from '../../lib/server/serverDb.ts';
 import { settingsDb } from '../../lib/server/settingsDb.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
@@ -44,8 +47,11 @@ export default async function BudgetPage({
   const { context } = page.scope;
   const shell = await shellData(page.scope, choice, now);
   const { current } = choice;
+  const ready = await readyConfig(context);
   const data =
-    current === null ? null : await budgetData(context, current.id, now);
+    current === null || ready === null
+      ? null
+      : await budgetData(ready, current.id, now);
   const draftId = await firstDraftId(serverDb(), context.workspaceId);
   const scope = await settingsDb(context);
   const health = await classifySettings(
@@ -57,11 +63,11 @@ export default async function BudgetPage({
     scope.state !== 'ready' ||
     health.status === 'damaged' ||
     health.status === 'locked' ||
-    health.status === 'env-invalid';
+    health.status === 'import-required';
   const draftCards =
-    draftId === null
+    draftId === null || ready === null
       ? []
-      : (await budgetData(context, draftId, now)).cards.filter(
+      : (await budgetData(ready, draftId, now)).cards.filter(
           (card) => card.provider === 'llm' || card.spentUsd > 0,
         );
   const empty = data === null ? true : !data.recorded;
@@ -83,14 +89,20 @@ export default async function BudgetPage({
         {canEdit || data === null ? null : (
           <ScopeNote id={CAPS_REASON_ID}>{CAPS_READ_ONLY}</ScopeNote>
         )}
-        {draftCards.map((card) => (
-          <DraftSpend
-            key={card.provider}
-            card={card}
-            warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
-          />
-        ))}
-        {current === null || data === null || empty ? (
+        {ready === null
+          ? null
+          : draftCards.map((card) => (
+              <DraftSpend
+                key={card.provider}
+                card={card}
+                warningPercent={ready.config.BUDGET_WARNING_PERCENT}
+              />
+            ))}
+        {ready === null && current !== null ? (
+          <RecordedSpendView data={await recordedSpend(current.id, now)} />
+        ) : ready === null ? (
+          <ConfigUnavailable upgrade={shell.upgrade} />
+        ) : current === null || data === null || empty ? (
           <EmptyState
             title="No paid requests recorded yet"
             body="Your caps are set. This page fills in after the first X or hosted LLM request."
@@ -110,7 +122,7 @@ export default async function BudgetPage({
                   card={card}
                   now={now}
                   resetsOn={nextMonthStart(now)}
-                  warningPercent={serverConfig().BUDGET_WARNING_PERCENT}
+                  warningPercent={ready.config.BUDGET_WARNING_PERCENT}
                   canEdit={canEdit}
                 />
               ))}
@@ -123,7 +135,7 @@ export default async function BudgetPage({
                 Current month, including surge requests
               </p>
             </div>
-            <div className="overflow-hidden rounded-md border bg-paper">
+            <div className="spend-table">
               <table className="w-full table-fixed text-left">
                 <thead className="bg-fill text-xs text-muted-foreground">
                   <tr>
@@ -157,10 +169,10 @@ export default async function BudgetPage({
                         <td className="border-t p-4 font-bold break-words max-sm:p-3">
                           {row.query.replaceAll('-', NON_BREAKING_HYPHEN)}
                         </td>
-                        <td className="border-t p-4 max-sm:p-3">
+                        <td className="spend-cell">
                           {formatCents(row.spentUsd)}
                         </td>
-                        <td className="border-t p-4 max-sm:p-3">
+                        <td className="spend-cell">
                           {formatCents(row.projectedUsd)}
                         </td>
                         <td className="border-t p-4 max-sm:hidden">

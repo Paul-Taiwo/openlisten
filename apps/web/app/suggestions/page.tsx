@@ -11,6 +11,7 @@ import { Button } from '../../components/ui/button.tsx';
 import { NO_PROJECT_MEMBER, SETUP_PATH } from '../../lib/constants.ts';
 import { pageProject } from '../../lib/projects/pageProject.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
+import { readyConfig } from '../../lib/server/readyConfig.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
 import { suggestionsData } from '../../lib/suggestions/suggestionsData.ts';
 
@@ -58,7 +59,11 @@ export default async function SuggestionsPage({
             key={current.id}
             projectId={current.id}
             canDecide={canManage && roleAllows(role, 'spend')}
-            data={await suggestionsData(page.scope.context, current.id, now)}
+            data={await suggestionsData(
+              await readyConfig(page.scope.context),
+              current.id,
+              now,
+            )}
           />
         )}
       </div>

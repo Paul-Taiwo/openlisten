@@ -9,6 +9,7 @@ import {
 } from '@openlisten/core';
 import { validRouteOutput } from '@openlisten/outputs';
 
+import { IMPORT_REQUIRED, OPERATOR_SETTINGS_INVALID } from '../constants.ts';
 import type { LoadedSettings } from '../types.ts';
 
 export async function loadSettings(
@@ -27,9 +28,9 @@ export async function loadSettings(
   );
   if (state !== 'ready' && state !== 'locked')
     throw new Error(`Workspace ${workspaceId} is not ready: ${state}`);
-  return {
-    workspaceId,
-    locked: state === 'locked',
-    loaded: await effectiveConfig(db, env, workspaceId),
-  };
+  const loaded = await effectiveConfig(db, env, workspaceId);
+  if (loaded.status === 'import-required') throw new Error(IMPORT_REQUIRED);
+  if (loaded.status === 'operator-invalid')
+    throw new Error(OPERATOR_SETTINGS_INVALID);
+  return { workspaceId, locked: state === 'locked', loaded };
 }

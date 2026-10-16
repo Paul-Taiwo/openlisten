@@ -1,18 +1,17 @@
 import 'server-only';
 
-import { schema, type WorkspaceContext } from '@openlisten/core';
+import { schema } from '@openlisten/core';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { budgetData } from '../budget/budgetData.ts';
-import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { xPolling } from '../settings/xPolling.ts';
-import type { SuggestionsData } from '../types.ts';
+import type { ReadyConfig, SuggestionsData } from '../types.ts';
 
 const { keywordSuggestions, mentions } = schema;
 
 export async function suggestionsData(
-  context: WorkspaceContext,
+  ready: ReadyConfig | null,
   projectId: string,
   now: Date,
 ): Promise<SuggestionsData> {
@@ -40,9 +39,12 @@ export async function suggestionsData(
           .where(
             and(eq(mentions.projectId, projectId), inArray(mentions.id, ids)),
           );
-  const budget = await budgetData(context, projectId, now);
-  const x = budget.cards.find((card) => card.provider === 'x');
-  const config = serverConfig();
+  const x =
+    ready === null
+      ? undefined
+      : (await budgetData(ready, projectId, now)).cards.find(
+          (card) => card.provider === 'x',
+        );
   return {
     cards: rows.map((row) => {
       const cited = found.filter((mention) =>
@@ -63,6 +65,9 @@ export async function suggestionsData(
         : { projectedUsd: x.projectedUsd, capUsd: x.capUsd },
     xPolling: await xPolling(serverDb(), projectId),
     previewWorstCaseUsd:
-      config.X_PREVIEW_MAX_RESULTS * config.X_PRICE_PER_POST_READ,
+      ready === null
+        ? null
+        : ready.config.X_PREVIEW_MAX_RESULTS *
+          ready.config.X_PRICE_PER_POST_READ,
   };
 }

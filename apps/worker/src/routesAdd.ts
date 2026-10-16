@@ -1,13 +1,14 @@
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 
-import { createDb, createLogger, loadConfig } from '@openlisten/core';
+import { createDb, createLogger, loadBootstrapConfig } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { z } from 'zod';
 
 import { BRIEF_SWITCH } from './constants.ts';
 import { findProjects } from './projects/findProjects.ts';
 import { projectWorkspace } from './projects/projectWorkspace.ts';
+import { operatorSettingsRefusal } from './settings/operatorSettingsRefusal.ts';
 
 const logger = createLogger({ name: 'routes:add' });
 const { values } = parseArgs({
@@ -23,7 +24,7 @@ if (!z.enum(BRIEF_SWITCH).safeParse(values.briefs).success) {
   logger.fatal('Pass --briefs on or --briefs off');
   process.exit(1);
 }
-const config = loadConfig();
+const config = loadBootstrapConfig();
 const key = config.ENCRYPTION_KEY;
 if (key === undefined) {
   logger.fatal('Set ENCRYPTION_KEY before adding routes');
@@ -43,6 +44,12 @@ try {
 }
 
 const db = createDb(config.DATABASE_URL);
+const refusal = await operatorSettingsRefusal(db, process.env);
+if (refusal !== null) {
+  logger.fatal(refusal);
+  await db.$client.end();
+  process.exit(1);
+}
 const matches = await findProjects(db, values.project);
 const [project] = matches;
 if (project === undefined || matches.length > 1) {

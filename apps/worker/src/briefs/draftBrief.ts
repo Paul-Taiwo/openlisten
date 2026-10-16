@@ -2,6 +2,7 @@ import {
   BudgetExceededError,
   createBudgetGuard,
   type Project,
+  capRule,
 } from '@openlisten/core';
 import {
   estimateBriefInputBytes,
@@ -45,7 +46,7 @@ export async function draftBrief(
     redis: deps.redis,
     projectId: project.id,
     provider: 'llm',
-    capUsd: config.LLM_MONTHLY_BUDGET_USD,
+    cap: capRule('llm', config, deps.limits),
     warningPercent: config.BUDGET_WARNING_PERCENT,
     now,
   });

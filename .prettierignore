@@ -4,3 +4,5 @@ next-env.d.ts
 .remember/
 packages/core/drizzle/
 apps/web/components/ui/
+
+design/redesign-calm/

@@ -26,8 +26,15 @@ const microsDown = (usd: number) => {
 const usdText = (micros: number) => (micros / MICROS_PER_USD).toFixed(6);
 
 export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
-  const { db, redis, projectId, provider, capUsd, warningPercent, logger } =
-    options;
+  const {
+    db,
+    redis,
+    projectId,
+    provider,
+    cap: rule,
+    warningPercent,
+    logger,
+  } = options;
   const { now } = options;
 
   const status = (
@@ -47,7 +54,7 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
       const worstMicros = microsUp(worstCaseUsd);
       const month = budgetMonth(now());
       const key = counterKey(projectId, provider, month);
-      const cap = await projectCap(db, projectId, provider, capUsd);
+      const cap = await projectCap(db, projectId, provider, rule);
       await db
         .insert(budgets)
         .values({ projectId, provider, month, capUsd: cap })
@@ -113,7 +120,7 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
             );
           return status(
             row.spentUsd,
-            await projectCap(db, projectId, provider, capUsd),
+            await projectCap(db, projectId, provider, rule),
             overrunMicros / MICROS_PER_USD,
           );
         },

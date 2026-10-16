@@ -25,14 +25,12 @@ export function ConnectionsNotices({
         </p>
       </div>
     );
-  if (data.status === 'env-invalid')
+  if (data.status === 'import-required')
     return (
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
-        <b className="font-medium">Some .env settings aren’t valid</b>
+        <b className="font-medium">Settings need an upgrade</b>
         <p className="mt-1 text-muted-foreground">
-          Check {data.problems.join(', ')} in .env and restart, or save a
-          working value here. Polling, classification and alerts are paused
-          until then.
+          Saving is paused until it’s finished.
         </p>
       </div>
     );
@@ -62,8 +60,7 @@ export function ConnectionsNotices({
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
         <b className="font-medium">Keys can’t be saved here yet</b>
         <p className="mt-1 text-muted-foreground">
-          Set ENCRYPTION_KEY in .env and restart. Until then, Openlisten uses
-          the keys in .env.{free}
+          Set ENCRYPTION_KEY in .env and restart to save keys.{free}
         </p>
       </div>
     );

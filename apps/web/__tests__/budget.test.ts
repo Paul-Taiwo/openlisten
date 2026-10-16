@@ -5,7 +5,7 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -26,13 +26,13 @@ const {
   mockConfirmAdminPassword,
   mockProjectChoice,
   mockActionScope,
-  mockServerConfig,
+  mockReady,
   mockServerDb,
 } = vi.hoisted(() => ({
   mockConfirmAdminPassword: vi.fn(),
   mockProjectChoice: vi.fn(),
   mockActionScope: vi.fn(),
-  mockServerConfig: vi.fn<() => unknown>(),
+  mockReady: vi.fn<() => ReturnType<typeof testConfig>>(),
   mockServerDb: vi.fn(),
 }));
 
@@ -45,24 +45,20 @@ vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));
-vi.mock('../lib/server/runtimeConfig.ts', () => ({
-  runtimeConfig: () =>
-    Promise.resolve({ status: 'ok', config: mockServerConfig(), revision: 0 }),
-}));
-vi.mock('../lib/server/serverConfig.ts', () => ({
-  serverConfig: mockServerConfig,
+vi.mock('../lib/server/readyConfig.ts', () => ({
+  readyConfig: () => Promise.resolve(mockReady()),
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 
 const { budgets, projects, sources } = schema;
 const NOW = new Date('2026-10-14T12:00:00Z');
-const CONFIG = {
-  X_MONTHLY_CAP_USD: 10,
-  LLM_MONTHLY_BUDGET_USD: 5,
-  BUDGET_WARNING_PERCENT: 80,
+const READY = testConfig({
+  X_MONTHLY_CAP_USD: '10',
+  LLM_MONTHLY_BUDGET_USD: '5',
+  BUDGET_WARNING_PERCENT: '80',
   LLM_PROVIDER: 'openai',
-  X_SURGE_POLL_INTERVAL_MINUTES: 5,
-};
+  X_SURGE_POLL_INTERVAL_MINUTES: '5',
+});
 
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -105,7 +101,7 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   mockActionScope.mockResolvedValue(ownerContext);
-  mockServerConfig.mockReturnValue(CONFIG);
+  mockReady.mockReturnValue(READY);
   await db.delete(budgets);
   await db.update(sources).set({ surgeUntil: null });
   await db.update(projects).set({ xCapUsd: null, llmBudgetUsd: null });
@@ -123,12 +119,12 @@ afterAll(async () => {
 
 describe('budgetData', () => {
   it('shows nothing recorded before the first paid request', async () => {
-    const data = await budgetData(ownerContext, projectId, NOW);
+    const data = await budgetData(READY, projectId, NOW);
     expect(data.recorded).toBe(false);
     expect(data.cards.map((card) => card.capUsd)).toEqual([10, 5]);
   });
 
-  it('reports spend, the current env cap and per-query spend from getSpend', async () => {
+  it('reports spend, the current workspace cap and per-query spend from getSpend', async () => {
     await db.insert(budgets).values({
       projectId,
       provider: 'x',
@@ -137,7 +133,7 @@ describe('budgetData', () => {
       spentUsd: 8.5,
       perQuery: { 'small query': 1.5, 'big query': 7 },
     });
-    const data = await budgetData(ownerContext, projectId, NOW);
+    const data = await budgetData(READY, projectId, NOW);
     expect(data.recorded).toBe(true);
     expect(data.cards[0]).toMatchObject({
       provider: 'x',
@@ -153,21 +149,21 @@ describe('budgetData', () => {
   });
 
   it('uses only enabled X sources for the poll interval, and surge when it is on', async () => {
-    expect(
-      (await budgetData(ownerContext, projectId, NOW)).pollIntervalMinutes,
-    ).toBe(30);
+    expect((await budgetData(READY, projectId, NOW)).pollIntervalMinutes).toBe(
+      30,
+    );
     await db
       .update(sources)
       .set({ surgeUntil: new Date(NOW.getTime() + 3_600_000) })
       .where(eq(sources.enabled, true));
-    expect(
-      (await budgetData(ownerContext, projectId, NOW)).pollIntervalMinutes,
-    ).toBe(5);
+    expect((await budgetData(READY, projectId, NOW)).pollIntervalMinutes).toBe(
+      5,
+    );
   });
 
   it('marks the LLM card as local when Ollama is the provider', async () => {
-    mockServerConfig.mockReturnValue({ ...CONFIG, LLM_PROVIDER: 'ollama' });
-    const data = await budgetData(ownerContext, projectId, NOW);
+    const local = testConfig({ LLM_PROVIDER: 'ollama' });
+    const data = await budgetData(local, projectId, NOW);
     expect(data.cards.map((card) => card.local)).toEqual([false, true]);
   });
 });
@@ -192,13 +188,11 @@ describe('editCapAction', () => {
     expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 4, llm: null });
     expect(await xRow()).toMatchObject({ spentUsd: 3.25 });
-    expect(
-      (await budgetData(ownerContext, projectId, NOW)).cards[0]?.capUsd,
-    ).toBe(4);
+    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(4);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
-  it('raises a cap above the env default only with the admin password', async () => {
+  it('raises a cap above the workspace default only with the admin password', async () => {
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(await editCapAction(projectId, 'x', 25, null)).toBe('password');
     expect(await editCapAction(projectId, 'x', 25, 'wrong')).toBe('password');
@@ -215,7 +209,7 @@ describe('editCapAction', () => {
     expect((await caps())?.x).toBe(4);
   });
 
-  it('goes back to the env default, asking for the password only when that raises the cap', async () => {
+  it('goes back to the workspace default, asking for the password only when that raises the cap', async () => {
     expect(await editCapAction(projectId, 'x', 12, null)).toBe('password');
     mockConfirmAdminPassword.mockResolvedValue(true);
     expect(await editCapAction(projectId, 'x', 12, 'right')).toBe('ok');
@@ -228,12 +222,23 @@ describe('editCapAction', () => {
     expect((await caps())?.x).toBe(4);
   });
 
-  it('pins a cap typed equal to the env default', async () => {
+  it('pins a cap typed equal to the workspace default', async () => {
     expect(await editCapAction(projectId, 'x', 10, null)).toBe('ok');
     expect((await caps())?.x).toBe(10);
-    expect(
-      (await budgetData(ownerContext, projectId, NOW)).cards[0]?.custom,
-    ).toBe(true);
+    expect((await budgetData(READY, projectId, NOW)).cards[0]?.custom).toBe(
+      true,
+    );
+  });
+
+  it('refuses a cap above the operator maximum and writes nothing', async () => {
+    mockReady.mockReturnValue({
+      ...READY,
+      limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 20 },
+    });
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await editCapAction(projectId, 'x', 25, 'right')).toBe('limit');
+    expect(await caps()).toEqual({ x: null, llm: null });
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
   it('refuses a negative or oversized amount', async () => {

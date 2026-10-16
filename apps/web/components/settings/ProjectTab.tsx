@@ -93,7 +93,9 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
             {...field('xHandle')}
           />
         </div>
-        {project.xPolling && form.xHandle !== project.product.xHandle ? (
+        {project.xPolling &&
+        project.previewWorstCaseUsd !== null &&
+        form.xHandle !== project.product.xHandle ? (
           <XQueryPanel
             projectId={project.id}
             change={change}

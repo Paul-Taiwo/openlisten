@@ -23,7 +23,9 @@ import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
+import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testEnv } from '../src/testing/testEnv.ts';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -36,6 +38,7 @@ beforeAll(async () => {
   database = await createTestDatabase();
   await runMigrations(database.url);
   db = createDb(database.url);
+  await initializeSettings(db);
   accounts = createAccounts({ db, redis, now, namespace });
 });
 beforeEach(async () => {
@@ -426,7 +429,7 @@ describe('account lifecycle', () => {
         await writeSettings(
           limitedDb,
           {
-            ...process.env,
+            ...testEnv(),
             ENCRYPTION_KEY: randomBytes(32).toString('base64'),
           },
           DEFAULT_WORKSPACE_ID,

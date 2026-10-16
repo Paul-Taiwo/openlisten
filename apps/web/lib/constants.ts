@@ -1,4 +1,9 @@
-import type { Capability, KeywordGroup, SettingsKey } from '@openlisten/core';
+import type {
+  Capability,
+  KeywordGroup,
+  SettingsKey,
+  WorkspaceState,
+} from '@openlisten/core';
 
 import type { RouteDraft, RoutesBlocked } from './types.ts';
 
@@ -258,9 +263,9 @@ export const MEMBER_NOTICES = {
     title: 'Saved keys are locked',
     body: 'Polling, classification and alerts are paused. Only a workspace admin can fix this.',
   },
-  'env-invalid': {
-    title: 'Some settings aren’t valid',
-    body: 'Polling, classification and alerts are paused. Only a workspace admin can fix this.',
+  'import-required': {
+    title: 'Settings need an upgrade',
+    body: 'Polling, classification and alerts are paused until it’s finished.',
   },
   'routes-unreadable': {
     title: 'A saved route can’t be read',
@@ -271,6 +276,14 @@ export const MEMBER_NOTICES = {
     body: 'Polling, classification and alerts are stopped. Ask whoever runs this Openlisten instance to resume it.',
   },
 } as const;
+export const SETTINGS_UPGRADE_OPERATOR =
+  'Finish the settings upgrade. Run pnpm settings:import on the server.';
+export const SETTINGS_UPGRADE_MEMBER =
+  'Settings need an upgrade. Ask the instance operator to finish it.';
+export const CONFIG_UNAVAILABLE_TITLE = 'Not available right now';
+export const SETTINGS_UNREADABLE = 'Saved settings can’t be read right now.';
+export const SPEND_CAPS_UNAVAILABLE =
+  'The cap and projection show once settings can be read.';
 export const CAPS_REASON_ID = 'caps-reason';
 export const CAPS_READ_ONLY = 'Only workspace admins can change caps.';
 export const SUGGESTIONS_REASON_ID = 'suggestions-reason';
@@ -341,6 +354,8 @@ export const CONNECTION_PROBLEMS = {
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   unreadable: 'Not saved. Clear the saved keys first.',
   failed: 'Not saved. Try again.',
+  limit: 'Not saved. A value is outside the limit the instance allows.',
+  'import-required': 'Not saved. Settings need an upgrade first.',
 } as const;
 export const CONNECTION_TESTS_KEY = 'web:connection-tests';
 export const CONNECTION_TESTS_MAX = 10;
@@ -409,11 +424,16 @@ export const PREVIEW_PROBLEMS = {
   invalid: 'Choose at least one keyword before running a preview.',
   busy: 'You’ve run the preview several times in the last hour. Try again later.',
 } as const;
+export const OUTSIDE_LIMIT =
+  'Not saved. A value is outside the limit the instance allows.';
+export const CAP_ABOVE_LIMIT =
+  'Not saved. That cap is above the most this instance allows per project.';
 export const COST_PROBLEMS = {
   finished: 'Not saved. This setup has already been finished.',
   password: `Not saved. Raising a cap needs your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   invalid: 'Not saved. Enter amounts of $0 or more.',
   failed: 'Not saved. Try again.',
+  limit: OUTSIDE_LIMIT,
 } as const;
 export const DRAFT_SPEND_NAMES = { x: 'X spend', llm: 'AI spend' } as const;
 export const PREVIEWS_KEY = 'web:x-previews';
@@ -568,3 +588,9 @@ export const MEMBERSHIP_PROBLEMS = {
   'already-member': 'This account already belongs to the workspace.',
   failed: 'The change was not saved. Check the connection and try again.',
 } as const;
+export const CONFIG_READABLE_STATES: readonly WorkspaceState[] = [
+  'ready',
+  'routes-unreadable',
+];
+export const ENV_KEYS_UNUSED =
+  'Product settings in .env are not used at runtime. Run pnpm settings:import before removing legacy settings.';

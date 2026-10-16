@@ -3,12 +3,12 @@ import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_WORKSPACE_ID,
   type Config,
+  type OperatorLimits,
   createDb,
-  loadConfig,
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -27,18 +27,27 @@ import { suggestionEvidenceAction } from '../lib/suggestions/suggestionEvidenceA
 import { suggestionsData } from '../lib/suggestions/suggestionsData.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 
-const { mockConfig, mockServerDb } = vi.hoisted(() => ({
+const { mockConfig, mockLimits, mockServerDb } = vi.hoisted(() => ({
   mockConfig: vi.fn<() => Config>(),
+  mockLimits: vi.fn<() => OperatorLimits>(),
   mockServerDb: vi.fn(),
 }));
 
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/authorizedScope.ts', async () => ({
+  authorizedScope: (await import('./fakes/actionScope.ts')).actionScope,
+}));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/server/runtimeConfig.ts', () => ({
   runtimeConfig: () =>
-    Promise.resolve({ status: 'ok', config: mockConfig(), revision: 0 }),
+    Promise.resolve({
+      status: 'ok',
+      config: mockConfig(),
+      limits: mockLimits(),
+      revision: 0,
+    }),
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
@@ -123,9 +132,9 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockConfig.mockReturnValue(
-    loadConfig({ ...process.env, X_BEARER_TOKEN: '' }),
-  );
+  const { config, limits } = testConfig();
+  mockConfig.mockReturnValue(config);
+  mockLimits.mockReturnValue(limits);
   await db.delete(projects);
   projectId = await newProject();
 });
@@ -186,7 +195,7 @@ describe('acceptSuggestionAction', () => {
 
   it('refuses a term X would reject while X polls, writing nothing', async () => {
     mockConfig.mockReturnValue(
-      loadConfig({ ...process.env, X_BEARER_TOKEN: 'x-token' }),
+      testConfig({ X_BEARER_TOKEN: 'x-token' }).config,
     );
     await db.insert(sources).values({
       projectId,
@@ -264,7 +273,7 @@ describe('suggestionsData and the nav count', () => {
     await suggest('legacy');
     await suggest('gone', { status: 'dismissed' });
     await suggest('theirs', {}, otherId);
-    const data = await suggestionsData(ownerContext, projectId, NOW);
+    const data = await suggestionsData(testConfig(), projectId, NOW);
     expect(data.cards.map((card) => [card.term, card.evidenceCount])).toEqual([
       ['newer', 1],
       ['older', 0],
@@ -283,7 +292,11 @@ describe('suggestionsData and the nav count', () => {
     const shell = await shellData(
       {
         actor: { userId: ownerContext.principal.userId, operator: true },
-        workspace: null,
+        workspace: {
+          id: ownerContext.workspaceId,
+          name: 'Default workspace',
+          role: ownerContext.role,
+        },
         workspaces: [],
       },
       {

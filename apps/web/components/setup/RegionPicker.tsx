@@ -17,8 +17,8 @@ export function RegionPicker({
   if (packs.length === 0)
     return (
       <p className="text-muted-foreground">
-        No region packs are turned on. Add a pack code to REGION_PACKS in .env
-        and restart.
+        No region packs are turned on for this instance. Ask the instance
+        operator to turn one on.
       </p>
     );
   return packs.map((pack) => (

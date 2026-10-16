@@ -78,8 +78,8 @@ function BriefForm({
             }}
             className={CHECKBOX_CLASS}
           />
-          Use the .env schedule ({data.defaults.time} · {data.defaults.timezone}{' '}
-          · {QUIET_DAY_NAMES[data.defaults.quietDay]})
+          Use the workspace default ({data.defaults.time} ·{' '}
+          {data.defaults.timezone} · {QUIET_DAY_NAMES[data.defaults.quietDay]})
         </label>
         {useDefault ? null : (
           <>

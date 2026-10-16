@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  readOperatorSettings,
   rebindWorkspace,
   workspaceState,
   type WorkspaceContext,
@@ -17,24 +18,29 @@ export async function settingsDb(
 ): Promise<SettingsScope> {
   const { workspaceId } = context;
   const db = serverDb();
-  globalThis.openlistenClients ??= {};
-  const rebinds = (globalThis.openlistenClients.rebinds ??= new Map<
-    string,
-    Promise<void>
-  >());
-  const pending =
-    rebinds.get(workspaceId) ??
-    rebindWorkspace(db, process.env, workspaceId, validRouteOutput).then(
-      (outcome) => {
-        serverLogger().info({ workspaceId, outcome }, 'Stored secrets checked');
-      },
-      (error: unknown) => {
-        rebinds.delete(workspaceId);
-        throw error;
-      },
-    );
-  rebinds.set(workspaceId, pending);
-  await pending;
+  if ((await readOperatorSettings(db)).status !== 'pending') {
+    globalThis.openlistenClients ??= {};
+    const rebinds = (globalThis.openlistenClients.rebinds ??= new Map<
+      string,
+      Promise<void>
+    >());
+    const pending =
+      rebinds.get(workspaceId) ??
+      rebindWorkspace(db, process.env, workspaceId, validRouteOutput).then(
+        (outcome) => {
+          serverLogger().info(
+            { workspaceId, outcome },
+            'Stored secrets checked',
+          );
+        },
+        (error: unknown) => {
+          rebinds.delete(workspaceId);
+          throw error;
+        },
+      );
+    rebinds.set(workspaceId, pending);
+    await pending;
+  }
   return {
     db,
     workspaceId,

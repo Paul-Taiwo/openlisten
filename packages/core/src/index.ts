@@ -85,6 +85,15 @@ export { lockSettings } from './settings/lockSettings.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
+export { readOperatorSettings } from './settings/readOperatorSettings.ts';
+export { importSettings } from './settings/importSettings.ts';
+export { splitSettings } from './settings/splitSettings.ts';
+export { resolveConfig } from './config/resolveConfig.ts';
+export { limitViolations } from './config/limitViolations.ts';
+export { sourceInterval } from './config/sourceInterval.ts';
+export { leftoverEnvKeys } from './config/leftoverEnvKeys.ts';
+export { capRule } from './budget/capRule.ts';
+export { operatorConfig } from './settings/operatorConfig.ts';
 export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
@@ -105,6 +114,7 @@ export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,
   configSchema,
+  operatorLimitsSchema,
   regionPackSchema,
   routeMatchSchema,
   xHandleSchema,
@@ -114,6 +124,10 @@ export { packCodes } from './packs/packCodes.ts';
 export { projectPacks } from './packs/projectPacks.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
+  CapRule,
+  OperatorConfig,
+  OperatorLimits,
+  WorkspaceConfig,
   MemberChangeResult,
   MembersData,
   InvitationInspection,
@@ -133,6 +147,8 @@ export type {
   BudgetReservation,
   BudgetStatus,
   Config,
+  InfraConfig,
+  EnvSource,
   CoreLabel,
   Db,
   DeliveryStatus,

@@ -5,10 +5,12 @@ import {
   createQueues,
   createRedis,
   effectiveConfig,
+  leftoverEnvKeys,
   loadBootstrapConfig,
   rebuildBudgetCounters,
   runMigrations,
   settingsRevision,
+  operatorConfig,
 } from '@openlisten/core';
 import {
   createLinearIssue,
@@ -23,12 +25,15 @@ import { z } from 'zod';
 import { alertsJob } from './alerts/alertsJob.ts';
 import { classifyJob } from './classify/classifyJob.ts';
 import {
+  ENV_KEYS_IGNORED,
+  IMPORT_REQUIRED,
   MS_PER_MINUTE,
   MS_PER_SECOND,
+  OPERATOR_SETTINGS_INVALID,
   SPIKE_CHECK_JOB,
   SPIKE_CHECK_SCHEDULER_ID,
-  SYNC_SCHEDULER_ID,
   SUGGEST_DISPATCH_JOB,
+  SYNC_SCHEDULER_ID,
 } from './constants.ts';
 import { scheduleBriefChecks } from './briefs/scheduleBriefChecks.ts';
 import { discoverSuggestions } from './suggestions/discoverSuggestions.ts';
@@ -50,7 +55,7 @@ import {
 import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
 
-const config = (() => {
+const bootstrap = (() => {
   try {
     return loadBootstrapConfig();
   } catch (error) {
@@ -60,20 +65,32 @@ const config = (() => {
 })();
 const logger = createLogger({
   name: 'worker',
-  level: config.LOG_LEVEL,
-  format: config.LOG_FORMAT,
+  level: bootstrap.LOG_LEVEL,
+  format: bootstrap.LOG_FORMAT,
 });
+await runMigrations(bootstrap.DATABASE_URL);
+logger.info('Migrations applied');
+
+const now = () => new Date();
+const redis = createRedis(bootstrap.REDIS_URL);
+const db = createDb(bootstrap.DATABASE_URL);
+const instance = await operatorConfig(db, process.env);
+if (instance.status !== 'ok') {
+  logger.fatal(
+    instance.status === 'import-required'
+      ? IMPORT_REQUIRED
+      : OPERATOR_SETTINGS_INVALID,
+  );
+  process.exit(1);
+}
+const { config } = instance;
+const ignored = leftoverEnvKeys(process.env);
+if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
 const packs = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
   logger.fatal({ err: error }, String(error));
   process.exit(1);
 });
 logger.info({ packs: packs.map((pack) => pack.id) }, 'Region packs loaded');
-await runMigrations(config.DATABASE_URL);
-logger.info('Migrations applied');
-
-const now = () => new Date();
-const redis = createRedis(config.REDIS_URL);
-const db = createDb(config.DATABASE_URL);
 const rebuilt = await rebuildBudgetCounters(db, redis, now());
 logger.info({ rebuilt }, 'Budget counters rebuilt');
 
@@ -96,7 +113,10 @@ const { workspaceId, locked, loaded } = await loadSettings(
 });
 let { revision } = loaded;
 let paused = true;
-let runtime = buildRuntime(loaded.config, logger, packs, now);
+let runtime =
+  loaded.status === 'ok'
+    ? buildRuntime(loaded.config, loaded.limits, logger, packs, now)
+    : buildRuntime(config, instance.limits, logger, packs, now);
 let refreshing: Promise<void> | null = null;
 const started = new Set<Worker>();
 const pollLogger = logger.child({ module: 'poll' });
@@ -115,9 +135,9 @@ const pollWorker = new Worker(
   async (job) => {
     if (job.name === 'sync') {
       await refreshRuntime();
-      const { config: current } = runtime;
+      const { config: current, limits } = runtime;
       return Promise.all([
-        syncSchedules(db, pollQueue, current, now()),
+        syncSchedules(db, pollQueue, current, limits, now()),
         dispatchClassify(db, queues.classify, current, now),
         dispatchAlerts(db, queues.alerts, current, now),
         warnUnavailablePacks(db, packs, logger),
@@ -132,6 +152,7 @@ const pollWorker = new Worker(
         alertsQueue: queues.alerts,
         pollers: runtime.pollers,
         config: runtime.config,
+        limits: runtime.limits,
         logger: pollLogger,
         now,
       },
@@ -150,7 +171,7 @@ pollWorker.on('error', (error) => {
 const classifyWorker = new Worker(
   queues.classify.name,
   async (job) => {
-    const { config: current, llm, jev } = runtime;
+    const { config: current, limits, llm, jev } = runtime;
     return classifyJob(
       {
         db,
@@ -160,6 +181,7 @@ const classifyWorker = new Worker(
         jev,
         packs,
         config: current,
+        limits,
         logger: classifyLogger,
         now,
       },
@@ -183,13 +205,14 @@ classifyWorker.on('error', (error) => {
 const alertsWorker = new Worker(
   queues.alerts.name,
   async (job) => {
-    const { config: current } = runtime;
+    const { config: current, limits } = runtime;
     return job.name === SPIKE_CHECK_JOB
       ? checkSpikes({
           db,
           outputs,
           packs,
           config: current,
+          limits,
           logger: alertsLogger.child({ check: 'spikes' }),
           now,
         })
@@ -227,13 +250,14 @@ logger.info(
 const briefsWorker = new Worker(
   queues.briefs.name,
   async () => {
-    const { config: current, llm } = runtime;
+    const { config: current, limits, llm } = runtime;
     return sendDailyBriefs({
       db,
       redis,
       outputs,
       llm,
       config: current,
+      limits,
       logger: logger.child({ module: 'briefs' }),
       now,
     });
@@ -257,13 +281,14 @@ const suggestionsWorker = new Worker(
   async (job) => {
     if (job.name === SUGGEST_DISPATCH_JOB)
       return dispatchSuggestions(db, queues.suggestions, runtime.config, now);
-    const { config: current, llm } = runtime;
+    const { config: current, limits, llm } = runtime;
     return discoverSuggestions(
       {
         db,
         redis,
         llm,
         config: current,
+        limits,
         logger: logger.child({ module: 'suggestions' }),
         now,
       },
@@ -344,17 +369,29 @@ async function reloadRuntime(): Promise<void> {
     if (!paused && (await settingsRevision(db, workspaceId)) === revision)
       return;
     const next = await effectiveConfig(db, process.env, workspaceId);
+    if (
+      next.status === 'import-required' ||
+      next.status === 'operator-invalid'
+    ) {
+      if (!paused)
+        await applyState(runtime, true, [
+          next.status === 'import-required'
+            ? IMPORT_REQUIRED
+            : OPERATOR_SETTINGS_INVALID,
+        ]);
+      return;
+    }
     const changed = next.revision !== revision || paused;
     ({ revision } = next);
-    if (next.status === 'unreadable') {
+    if (next.status !== 'ok') {
       if (!paused) await applyState(runtime, true, next.problems);
       return;
     }
     if (changed)
       await applyState(
-        buildRuntime(next.config, logger, packs, now),
+        buildRuntime(next.config, next.limits, logger, packs, now),
         false,
-        next.problems,
+        [],
       );
   } catch (error) {
     logger.error({ err: error }, 'Settings refresh failed');
@@ -371,11 +408,21 @@ async function refreshRuntime(): Promise<void> {
 
 await applyState(
   runtime,
-  locked || loaded.status === 'unreadable',
-  locked ? ['ENCRYPTION_KEY is missing for saved secrets'] : loaded.problems,
+  locked || loaded.status !== 'ok',
+  locked
+    ? ['ENCRYPTION_KEY is missing for saved secrets']
+    : loaded.status === 'ok'
+      ? []
+      : loaded.problems,
 );
 await warnUnavailablePacks(db, packs, logger);
-const scheduled = await syncSchedules(db, pollQueue, runtime.config, now());
+const scheduled = await syncSchedules(
+  db,
+  pollQueue,
+  runtime.config,
+  runtime.limits,
+  now(),
+);
 await pollQueue.upsertJobScheduler(
   SYNC_SCHEDULER_ID,
   { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },

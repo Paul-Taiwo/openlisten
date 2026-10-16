@@ -3,7 +3,7 @@ import { parseArgs } from 'node:util';
 import {
   createDb,
   createLogger,
-  loadConfig,
+  loadBootstrapConfig,
   schema,
   xHandleSchema,
 } from '@openlisten/core';
@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { findProjects } from './projects/findProjects.ts';
+import { operatorSettingsRefusal } from './settings/operatorSettingsRefusal.ts';
 
 const logger = createLogger({ name: 'project:founders' });
 const { values } = parseArgs({
@@ -34,7 +35,13 @@ if (!handles.success) {
   process.exit(1);
 }
 
-const db = createDb(loadConfig().DATABASE_URL);
+const db = createDb(loadBootstrapConfig().DATABASE_URL);
+const refusal = await operatorSettingsRefusal(db, process.env);
+if (refusal !== null) {
+  logger.fatal(refusal);
+  await db.$client.end();
+  process.exit(1);
+}
 const matches = await findProjects(db, values.project);
 const [project] = matches;
 if (project === undefined || matches.length > 1) {

@@ -30,6 +30,7 @@ import {
 import { readSettings } from '../src/settings/readSettings.ts';
 import { rebindWorkspace } from '../src/settings/rebindWorkspace.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testEnv } from '../src/testing/testEnv.ts';
 import type { TestDatabase } from '../src/types.ts';
 
 const KEY = randomBytes(32).toString('base64');
@@ -148,6 +149,7 @@ describe('tenancy upgrade', () => {
         {
           workspaceId: DEFAULT_WORKSPACE_ID,
           value: legacy.settingsValue,
+          options: {},
           revision: 7,
           updatedAt: LEGACY_AT,
           legacyContext: LEGACY_SETTINGS_PROVENANCE,
@@ -158,13 +160,14 @@ describe('tenancy upgrade', () => {
         .from(settings)
         .where(eq(settings.id, 'instance'));
       expect(original?.value).toBe(legacy.settingsValue);
-      const env = { ...process.env, ENCRYPTION_KEY: KEY };
+      const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
       expect(
         await rebindWorkspace(db, env, DEFAULT_WORKSPACE_ID, () => true),
       ).toBe('ok');
       expect(await readSettings(db, KEY, DEFAULT_WORKSPACE_ID)).toEqual({
         status: 'ok',
-        values: { GITHUB_TOKEN: 'gh-legacy' },
+        secrets: { GITHUB_TOKEN: 'gh-legacy' },
+        options: {},
         revision: 7,
       });
       const [route] = await db.select().from(routes);

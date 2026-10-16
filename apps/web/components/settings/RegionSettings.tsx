@@ -26,7 +26,7 @@ export function RegionSettings({
   packs: PackOption[];
   chosen: string[];
   xPolling: boolean;
-  worstCaseUsd: number;
+  worstCaseUsd: number | null;
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState(chosen);
@@ -74,7 +74,7 @@ export function RegionSettings({
         Leave the pack off for global labels only. No guessed locations or
         geographic filtering.
       </p>
-      {xPolling ? (
+      {xPolling && worstCaseUsd !== null ? (
         <XQueryPanel
           projectId={projectId}
           change={change}

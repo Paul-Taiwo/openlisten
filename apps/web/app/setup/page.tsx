@@ -2,6 +2,7 @@ import { KEYWORD_GROUPS } from '@openlisten/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
+import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
 import { ConnectionsStep } from '../../components/setup/ConnectionsStep.tsx';
 import { CostStep } from '../../components/setup/CostStep.tsx';
 import { KeywordsStep } from '../../components/setup/KeywordsStep.tsx';
@@ -18,13 +19,14 @@ import { readyPreview } from '../../lib/cost/readyPreview.ts';
 import { routesData } from '../../lib/routes/routesData.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
 import { setupParamsSchema } from '../../lib/schemas.ts';
-import { serverConfig } from '../../lib/server/serverConfig.ts';
+import { readyConfig } from '../../lib/server/readyConfig.ts';
 import { serverDb } from '../../lib/server/serverDb.ts';
 import { serverPacks } from '../../lib/server/serverPacks.ts';
 import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { keywordChoices } from '../../lib/setup/keywordChoices.ts';
 import { setupDraft } from '../../lib/setup/setupDraft.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
+import { settingsUpgrade } from '../../lib/shell/settingsUpgrade.ts';
 import { termRules } from '../../lib/setup/termRules.ts';
 
 export const metadata: Metadata = { title: 'Setup' };
@@ -53,10 +55,12 @@ export default async function SetupPage({
   const packs = await serverPacks();
   const connections =
     step === 'connections' ? await connectionsData(context, draft.id) : null;
-  const config = serverConfig();
+  const ready = await readyConfig(context);
+  const needsConfig = step === 'cost' || step === 'ready';
   const readyRoutes =
     step === 'ready' ? await routesData(context, draft) : null;
-  const readyCost = step === 'ready' ? await costData(context, draft.id) : null;
+  const readyCost =
+    step === 'ready' && ready !== null ? await costData(ready, draft.id) : null;
   return (
     <SetupFrame step={step} draftId={draft.id}>
       {step === 'product' ? (
@@ -90,8 +94,13 @@ export default async function SetupPage({
           returnTo={from ?? 'cost'}
         />
       )}
-      {step === 'cost' ? (
-        <CostStep draftId={draft.id} data={await costData(context, draft.id)} />
+      {needsConfig && ready === null ? (
+        <ConfigUnavailable
+          upgrade={await settingsUpgrade(scope.actor.operator)}
+        />
+      ) : null}
+      {step === 'cost' && ready !== null ? (
+        <CostStep draftId={draft.id} data={await costData(ready, draft.id)} />
       ) : null}
       {step === 'routes' ? (
         <RoutesStep
@@ -99,7 +108,7 @@ export default async function SetupPage({
           data={await routesData(context, draft)}
         />
       ) : null}
-      {readyRoutes === null || readyCost === null ? null : (
+      {ready === null || readyRoutes === null || readyCost === null ? null : (
         <ReadyStep
           draft={draft}
           packNames={packs
@@ -108,12 +117,12 @@ export default async function SetupPage({
           cost={readyCost}
           preview={
             readyCost.xReady
-              ? await readyPreview(context, draft.id, new Date())
+              ? await readyPreview(ready, draft.id, new Date())
               : null
           }
           routes={readyRoutes.routes}
           routeLabels={readyRoutes.labels}
-          briefSchedule={`${config.BRIEF_TIME} · ${config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[config.BRIEF_QUIET_DAY]}`}
+          briefSchedule={`${ready.config.BRIEF_TIME} · ${ready.config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[ready.config.BRIEF_QUIET_DAY]}`}
         />
       )}
     </SetupFrame>

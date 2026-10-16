@@ -11,10 +11,15 @@ import {
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { IMPORT_REQUIRED } from '../src/constants.ts';
 import { loadSettings } from '../src/settings/loadSettings.ts';
 
 const KEY = randomBytes(32).toString('base64');
@@ -26,6 +31,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db);
 });
 
 afterAll(async () => {
@@ -34,7 +40,7 @@ afterAll(async () => {
 });
 
 describe('loadSettings', () => {
-  const env = { ...process.env, ENCRYPTION_KEY: KEY };
+  const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
   const OTHER = '00000000-0000-4000-8000-0000000000aa';
 
   beforeEach(async () => {
@@ -62,8 +68,23 @@ describe('loadSettings', () => {
     );
     const { workspaceId, loaded } = await loadSettings(db, env, logger);
     expect(workspaceId).toBe(DEFAULT_WORKSPACE_ID);
-    expect(loaded).toMatchObject({ status: 'ok', revision: 3 });
+    if (loaded.status !== 'ok') throw new Error(loaded.status);
+    expect(loaded.revision).toBe(3);
     expect(loaded.config.GITHUB_TOKEN).toBe('gh-legacy');
+  });
+
+  it('refuses to start before the settings import', async () => {
+    const fresh = await createTestDatabase();
+    await runMigrations(fresh.url);
+    const freshDb = createDb(fresh.url);
+    try {
+      await expect(loadSettings(freshDb, env, logger)).rejects.toThrow(
+        IMPORT_REQUIRED,
+      );
+    } finally {
+      await freshDb.$client.end();
+      await fresh.drop();
+    }
   });
 
   it('refuses to start with a second workspace, a suspended one or unreadable secrets', async () => {
@@ -105,7 +126,7 @@ describe('loadSettings', () => {
       });
       const keyless = await loadSettings(
         db,
-        { ...process.env, ENCRYPTION_KEY: '' },
+        { ...testEnv(), ENCRYPTION_KEY: '' },
         logger,
       );
       expect(keyless.locked).toBe(true);

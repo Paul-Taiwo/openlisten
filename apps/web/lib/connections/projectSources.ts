@@ -1,15 +1,15 @@
 import 'server-only';
 
-import { schema, type WorkspaceContext } from '@openlisten/core';
+import { schema, sourceInterval } from '@openlisten/core';
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
 import { FREE_SOURCES } from '../constants.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type {
   ListenSourceType,
   ProjectSources,
+  ReadyConfig,
   SettingsProject,
 } from '../types.ts';
 import { credentialedSources } from './credentialedSources.ts';
@@ -17,17 +17,15 @@ import { credentialedSources } from './credentialedSources.ts';
 const { sources } = schema;
 
 export async function projectSources(
-  context: WorkspaceContext,
+  { config, limits }: ReadyConfig,
   project: SettingsProject,
 ): Promise<ProjectSources> {
-  const [rows, effective] = await Promise.all([
-    serverDb().select().from(sources).where(eq(sources.projectId, project.id)),
-    runtimeConfig(context),
-  ]);
+  const rows = await serverDb()
+    .select()
+    .from(sources)
+    .where(eq(sources.projectId, project.id));
   const credentialed = new Set(
-    effective.status === 'unreadable'
-      ? []
-      : credentialedSources(effective.config).map((source) => source.type),
+    credentialedSources(config).map((source) => source.type),
   );
   const row = (type: string) => rows.find((source) => source.type === type);
   const flags = (
@@ -53,7 +51,12 @@ export async function projectSources(
         url: rssSourceConfigSchema.parse(source.config).url,
         on: source.enabled,
       })),
-    xPollIntervalMinutes:
-      row('x')?.pollIntervalMinutes ?? effective.config.X_POLL_INTERVAL_MINUTES,
+    xPollIntervalMinutes: sourceInterval(
+      'x',
+      row('x')?.pollIntervalMinutes ?? null,
+      config,
+      limits,
+    ),
+    xPollIntervalOverride: row('x')?.pollIntervalMinutes ?? null,
   };
 }

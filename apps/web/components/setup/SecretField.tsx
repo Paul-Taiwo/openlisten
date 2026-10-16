@@ -7,7 +7,6 @@ export function SecretField({
   label,
   value,
   stored,
-  fromEnv,
   cleared,
   disabled,
   onChange,
@@ -17,15 +16,12 @@ export function SecretField({
   label: string;
   value: string;
   stored: boolean;
-  fromEnv: boolean;
   cleared: boolean;
   disabled: boolean;
   onChange: (value: string) => void;
   onClear: (cleared: boolean) => void;
 }) {
-  let placeholder = '';
-  if (stored && !cleared) placeholder = 'Saved. Type to replace it.';
-  else if (fromEnv) placeholder = 'Set in .env. Type to save a different one.';
+  const placeholder = stored && !cleared ? 'Saved. Type to replace it.' : '';
   return (
     <div className="grid gap-1">
       <SetupField
