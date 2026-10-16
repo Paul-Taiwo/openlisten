@@ -1,3 +1,6 @@
+import type { Socket } from 'node:net';
+
+import type { OutboundResolver, OutboundScope } from '@openlisten/core';
 import type { z } from 'zod';
 
 import type {
@@ -103,7 +106,18 @@ export interface EmailTransport {
   sendMail: (message: BriefEmailMessage) => Promise<unknown>;
   close: () => void;
 }
+export interface SmtpNetwork {
+  scope: OutboundScope;
+  loadPolicy: () => Promise<unknown>;
+  resolve?: OutboundResolver;
+  ca?: string;
+}
+export interface OpenedSmtp {
+  socket?: Socket;
+  closed: boolean;
+}
 export interface EmailOptions {
   timeoutMs: number;
+  network: SmtpNetwork;
   transport?: EmailTransport;
 }

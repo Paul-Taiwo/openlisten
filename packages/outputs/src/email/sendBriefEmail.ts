@@ -13,7 +13,8 @@ export async function sendBriefEmail(
   options: EmailOptions,
 ): Promise<void> {
   const transport =
-    options.transport ?? createEmailTransport(smtp, options.timeoutMs);
+    options.transport ??
+    createEmailTransport(smtp, options.timeoutMs, options.network);
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const result = await Promise.race([

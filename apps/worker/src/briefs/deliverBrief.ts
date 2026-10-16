@@ -1,4 +1,4 @@
-import { schema } from '@openlisten/core';
+import { noExceptionsPolicy, schema } from '@openlisten/core';
 import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -50,9 +50,16 @@ export async function deliverBrief(
       return {
         destination,
         send:
-          smtp === null
+          smtp === null || workspaceId === null
             ? null
-            : () => deps.outputs.sendBriefEmail(smtp, brief, options),
+            : () =>
+                deps.outputs.sendBriefEmail(smtp, brief, {
+                  ...options,
+                  network: {
+                    scope: { kind: 'workspace', workspaceId },
+                    loadPolicy: noExceptionsPolicy,
+                  },
+                }),
       };
     }
     const route = reachable.get(destination);

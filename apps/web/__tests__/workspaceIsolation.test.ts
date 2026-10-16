@@ -70,6 +70,7 @@ import {
   THEME_COOKIE,
   WORKSPACE_COOKIE,
 } from '../lib/constants.ts';
+import type * as Constants from '../lib/constants.ts';
 
 const {
   jar,
@@ -93,6 +94,13 @@ const {
   mockSuggest: vi.fn(),
 }));
 
+const { routeTestsKey } = vi.hoisted(() => ({
+  routeTestsKey: `web:route-tests:test:${globalThis.crypto.randomUUID()}`,
+}));
+vi.mock('../lib/constants.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof Constants>()),
+  ROUTE_TESTS_KEY: routeTestsKey,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: () =>
@@ -598,6 +606,8 @@ afterEach(() => {
 afterAll(async () => {
   const keys = await redis.keys(`${namespace}:*`);
   if (keys.length > 0) await redis.del(...keys);
+  const owned = await redis.keys(`${routeTestsKey}*`);
+  if (owned.length > 0) await redis.del(...owned);
   await redis.quit();
   await db.$client.end();
   await testDb.drop();

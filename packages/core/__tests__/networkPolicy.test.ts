@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { classifyAddress } from '../src/network/classifyAddress.ts';
 import { decideOutbound } from '../src/network/decideOutbound.ts';
+import { smtpTlsMode } from '../src/network/smtpTlsMode.ts';
 import { policySnapshotSchema } from '../src/schemas.ts';
 import type { OutboundException, OutboundScope } from '../src/types.ts';
 
@@ -205,5 +206,45 @@ describe('exception ranges in a policy snapshot', () => {
     expect(snapshot('10.0.0.0/7')).toBe(false);
     expect(snapshot('10.0.1.0/24')).toBe(false);
     expect(snapshot('169.254.0.0/16', '169.254.169.254')).toBe(false);
+  });
+});
+
+describe('smtpTlsMode', () => {
+  const scope: OutboundScope = {
+    kind: 'workspace',
+    workspaceId: '00000000-0000-4000-8000-000000000002',
+  };
+  const relay = (port: number) => ({
+    scheme: 'smtp' as const,
+    host: 'relay.test',
+    port,
+    address: '10.0.0.9',
+  });
+
+  it('maps the standard ports without an exception', () => {
+    expect(smtpTlsMode(scope, 465, [], relay(465))).toBe('implicit');
+    expect(smtpTlsMode(scope, 587, [], relay(587))).toBe('starttls');
+    expect(smtpTlsMode(scope, 25, [], relay(25))).toBe('starttls');
+  });
+
+  it('takes another port only from a matching exception that names its mode', () => {
+    const named: OutboundException = {
+      scope,
+      ...relay(2525),
+      smtpTls: 'starttls',
+    };
+    expect(smtpTlsMode(scope, 2525, [named], relay(2525))).toBe('starttls');
+    expect(smtpTlsMode(scope, 2525, [], relay(2525))).toBeNull();
+    expect(
+      smtpTlsMode(
+        {
+          kind: 'workspace',
+          workspaceId: '00000000-0000-4000-8000-000000000003',
+        },
+        2525,
+        [named],
+        relay(2525),
+      ),
+    ).toBeNull();
   });
 });

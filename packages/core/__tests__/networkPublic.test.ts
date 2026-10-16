@@ -68,6 +68,13 @@ const resolve: OutboundResolver = (host) =>
   Promise.resolve(answers.get(host) ?? []);
 const listening = z.object({ port: z.number() });
 const counts = { opened: 0, closed: 0, requests: 0 };
+const received: {
+  host: string;
+  path: string;
+  authorization: string | undefined;
+  apiKey: string | string[] | undefined;
+  agent: string | undefined;
+}[] = [];
 let httpServer: Server;
 let tlsServer: Server;
 let httpPort: number;
@@ -76,6 +83,13 @@ let generation = 0;
 
 function handler(request: IncomingMessage, response: ServerResponse) {
   counts.requests += 1;
+  received.push({
+    host: request.headers.host ?? '',
+    path: request.url ?? '',
+    authorization: request.headers.authorization,
+    apiKey: request.headers['x-api-key'],
+    agent: request.headers['user-agent'],
+  });
   const http = `http://public.test:${String(httpPort)}`;
   const redirects: Record<string, string> = {
     '/same-origin': '/',
@@ -246,6 +260,36 @@ describe('public destinations through the real policy, pool and redirect code', 
     });
     const responses = await Promise.all([send(url), send(url), send(url)]);
     expect(responses.map((response) => response.status)).toEqual([OK, OK, OK]);
+  });
+
+  it('forwards only safe headers when a public read redirects to another origin', async () => {
+    const send = policy(workspace(), 'public-read');
+    const headers = {
+      authorization: 'Bearer invented-token',
+      'x-api-key': 'invented-key',
+      'user-agent': 'openlisten-test',
+    };
+    received.length = 0;
+    await send(`http://public.test:${String(httpPort)}/cross-origin`, {
+      headers,
+    });
+    const crossed = received.find((entry) =>
+      entry.host.startsWith('second.test'),
+    );
+    expect(crossed).toMatchObject({
+      authorization: undefined,
+      apiKey: undefined,
+      agent: 'openlisten-test',
+    });
+    received.length = 0;
+    await send(`http://public.test:${String(httpPort)}/same-origin`, {
+      headers,
+    });
+    const stayed = received.find((entry) => entry.path === '/');
+    expect(stayed).toMatchObject({
+      authorization: 'Bearer invented-token',
+      apiKey: 'invented-key',
+    });
   });
 
   it('loads the policy afresh for every redirect hop', async () => {

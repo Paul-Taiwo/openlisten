@@ -48,6 +48,7 @@ import { testRouteAction } from '../lib/routes/testRouteAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import type { RoutesSave } from '../lib/types.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
+import type * as Constants from '../lib/constants.ts';
 
 const {
   mockCheckLinearTeam,
@@ -63,6 +64,13 @@ const {
   mockServerRedis: vi.fn(),
 }));
 
+const { routeTestsKey } = vi.hoisted(() => ({
+  routeTestsKey: `web:route-tests:test:${globalThis.crypto.randomUUID()}`,
+}));
+vi.mock('../lib/constants.ts', async (importOriginal) => ({
+  ...(await importOriginal<typeof Constants>()),
+  ROUTE_TESTS_KEY: routeTestsKey,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
@@ -147,10 +155,8 @@ beforeEach(async () => {
 
 afterAll(async () => {
   vi.unstubAllEnvs();
-  await redis.del(
-    ROUTE_TESTS_KEY,
-    `${ROUTE_TESTS_KEY}:workspace:${ownerContext.workspaceId}`,
-  );
+  const owned = await redis.keys(`${routeTestsKey}*`);
+  if (owned.length > 0) await redis.del(...owned);
   await redis.quit();
   await db.$client.end();
   await testDb.drop();

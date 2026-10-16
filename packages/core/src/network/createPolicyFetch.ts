@@ -1,6 +1,7 @@
 import {
   Agent,
   fetch,
+  Headers,
   Request,
   type RequestInfo,
   type RequestInit,
@@ -20,8 +21,8 @@ import {
   REDIRECT_STATUSES,
   OUTBOUND_EXCEPTION_CONNECTIONS,
   OUTBOUND_EXCEPTION_KEEP_ALIVE_MS,
+  OUTBOUND_CROSS_ORIGIN_HEADERS,
 } from '../constants.ts';
-import { policySnapshotSchema } from '../schemas.ts';
 import type {
   OutboundScope,
   PolicyFetchOptions,
@@ -29,9 +30,9 @@ import type {
 } from '../types.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { guardedConnector } from './guardedConnector.ts';
+import { loadPolicySnapshot } from './loadPolicySnapshot.ts';
 import { OutboundRefusedError } from './outboundRefusedError.ts';
 import { outboundTarget } from './outboundTarget.ts';
-import { sameScope } from './sameScope.ts';
 
 const publicAgents = new Map<string, Agent>();
 
@@ -70,6 +71,15 @@ function readMethod(method: string): boolean {
   return OUTBOUND_READ_METHODS.some((read) => read === method);
 }
 
+function crossOriginHeaders(headers: Headers): Headers {
+  const safe = new Headers();
+  for (const name of OUTBOUND_CROSS_ORIGIN_HEADERS) {
+    const value = headers.get(name);
+    if (value !== null) safe.set(name, value);
+  }
+  return safe;
+}
+
 export function createPolicyFetch(
   options: PolicyFetchOptions,
 ): (input: RequestInfo, init?: RequestInit) => Promise<Response> {
@@ -78,24 +88,7 @@ export function createPolicyFetch(
   const key = scopeKey(scope);
   const lease: { generation?: number; initial?: Promise<PolicySnapshot> } = {};
   const latched = { refused: false };
-  const load = async (): Promise<PolicySnapshot> => {
-    const raw = await Promise.resolve()
-      .then(() => options.loadPolicy())
-      .catch(() => {
-        throw new OutboundRefusedError(
-          'the network policy could not be loaded',
-        );
-      });
-    const parsed = policySnapshotSchema.safeParse(raw);
-    if (
-      !parsed.success ||
-      !parsed.data.exceptions.every((exception) =>
-        sameScope(exception.scope, scope),
-      )
-    )
-      throw new OutboundRefusedError('the network policy is not valid');
-    return parsed.data;
-  };
+  const load = () => loadPolicySnapshot(scope, options.loadPolicy);
   const changed = () => new OutboundRefusedError('the network policy changed');
   const retire = (generation: number) => {
     closeAgents(
@@ -250,7 +243,10 @@ export function createPolicyFetch(
       if (refusal !== null) throw new OutboundRefusedError(refusal);
       request = new Request(next, {
         method: request.method,
-        headers: request.headers,
+        headers:
+          next.origin === from.origin
+            ? request.headers
+            : crossOriginHeaders(request.headers),
       });
     }
   };

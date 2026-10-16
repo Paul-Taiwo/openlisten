@@ -1,4 +1,3 @@
-import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 import { buildConnector } from 'undici';
@@ -12,9 +11,7 @@ import { classifyAddress } from './classifyAddress.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { OutboundRefusedError } from './outboundRefusedError.ts';
 import { outboundTarget } from './outboundTarget.ts';
-
-const systemResolver: OutboundResolver = (host) =>
-  lookup(host, { all: true, verbatim: true });
+import { systemResolver } from './systemResolver.ts';
 
 export function guardedConnector(
   scope: OutboundScope,

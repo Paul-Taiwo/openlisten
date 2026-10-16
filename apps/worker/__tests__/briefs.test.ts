@@ -5,6 +5,7 @@ import {
   createDb,
   createLogger,
   createRedis,
+  noExceptionsPolicy,
   runMigrations,
   schema,
   type Db,
@@ -21,12 +22,14 @@ import {
   briefSchema,
   OutputRejectedError,
   type Brief,
+  type EmailOptions,
 } from '@openlisten/outputs';
 import { Queue } from 'bullmq';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { briefPeriod } from '../src/briefs/briefPeriod.ts';
+import { deliverBrief } from '../src/briefs/deliverBrief.ts';
 import { dueBrief } from '../src/briefs/dueBrief.ts';
 import { scheduleBriefChecks } from '../src/briefs/scheduleBriefChecks.ts';
 import { scheduledInstant } from '../src/briefs/scheduledInstant.ts';
@@ -80,6 +83,7 @@ interface Sent {
 
 function fakeOutputs(fail?: (destination: string) => Error | undefined) {
   const sent: Sent[] = [];
+  const emails: EmailOptions[] = [];
   const record = (destination: string, brief: Brief) => {
     const error = fail?.(destination);
     if (error !== undefined) return Promise.reject(error);
@@ -91,9 +95,12 @@ function fakeOutputs(fail?: (destination: string) => Error | undefined) {
     createLinearIssue: () => Promise.reject(new Error('unexpected issue')),
     sendSpikeAlert: () => Promise.reject(new Error('unexpected spike')),
     sendBrief: (output, brief) => record(output.kind, brief),
-    sendBriefEmail: (smtp, brief) => record(EMAIL_DESTINATION, brief),
+    sendBriefEmail: (smtp, brief, options) => {
+      emails.push(options);
+      return record(EMAIL_DESTINATION, brief);
+    },
   };
-  return { outputs, sent };
+  return { outputs, sent, emails };
 }
 
 function fakeLlm(answer: (request: LlmRequest<unknown>) => unknown) {
@@ -204,7 +211,7 @@ describe('daily brief', () => {
         },
       ],
     }));
-    const { outputs, sent } = fakeOutputs();
+    const { outputs, sent, emails } = fakeOutputs();
     await addRoute(db, key, {
       projectId: project.id,
       match: {},
@@ -235,7 +242,25 @@ describe('daily brief', () => {
       'email',
       'slack',
     ]);
-    const brief = briefSchema.parse((await storedBrief(project.id))?.data);
+    expect(emails).toHaveLength(1);
+    expect(emails[0]?.network.scope).toEqual({
+      kind: 'workspace',
+      workspaceId: project.workspaceId,
+    });
+    expect(emails[0]?.network.loadPolicy).toBe(noExceptionsPolicy);
+    const row = await storedBrief(project.id);
+    if (row === undefined) throw new Error('brief not stored');
+    const brief = briefSchema.parse(row.data);
+    const missing = fakeOutputs();
+    expect(
+      await deliverBrief(
+        deps(missing.outputs, { llm }),
+        row.id,
+        { ...brief, project: { ...brief.project, id: randomUUID() } },
+        [EMAIL_DESTINATION],
+      ),
+    ).toMatchObject({ sent: 0 });
+    expect(missing.emails).toHaveLength(0);
     expect(brief).toMatchObject({
       date: '2026-10-14',
       mentionsSeen: 6,

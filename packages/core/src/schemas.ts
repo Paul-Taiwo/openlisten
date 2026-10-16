@@ -63,6 +63,8 @@ import {
   X_MIN_PAGE_SIZE,
   X_PREVIEW_MEMORY_MAX_HOURS,
   X_RECENT_SEARCH_MINUTES,
+  DEFAULT_OUTBOUND_PORTS,
+  SMTP_TLS_MODES,
 } from './constants.ts';
 import { exceptionRange } from './network/exceptionRange.ts';
 import { timeZones } from './dates/timeZones.ts';
@@ -873,8 +875,20 @@ export const policySnapshotSchema = z
           port: z.number().int().min(1).max(MAX_TCP_PORT),
           address: z.union([z.ipv4(), z.ipv6()]),
           cidr: z.string().min(1).optional(),
+          smtpTls: z.enum(SMTP_TLS_MODES).optional(),
         })
         .strict()
+        .refine(
+          ({ scheme, port, smtpTls }) =>
+            scheme === 'smtp' &&
+            !DEFAULT_OUTBOUND_PORTS.smtp.some((known) => known === port)
+              ? smtpTls !== undefined
+              : smtpTls === undefined,
+          {
+            path: ['smtpTls'],
+            error: 'is required for, and only for, a non-default SMTP port',
+          },
+        )
         .refine(
           ({ cidr, address }) =>
             cidr === undefined || exceptionRange(cidr, address),

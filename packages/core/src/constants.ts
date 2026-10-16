@@ -448,16 +448,24 @@ export const IPV6_6TO4_OFFSET = 2;
 export const IPV4_BYTES = 4;
 export const IPV4_VERSION = 4;
 export const CIDR_PARTS = 2;
+export const OUTBOUND_CROSS_ORIGIN_HEADERS = [
+  'accept',
+  'accept-language',
+  'user-agent',
+] as const;
 export const IPV4_PREFIX_BITS = 32;
 export const IPV6_PREFIX_BITS = 128;
 export const OUTBOUND_EXCEPTION_KEEP_ALIVE_MS = 0;
 export const OUTBOUND_EXCEPTION_CONNECTIONS = 1;
 export const HTTP_PORT = 80;
 export const HTTPS_PORT = 443;
+export const SMTP_RELAY_PORT = 25;
+export const SMTP_IMPLICIT_TLS_PORT = 465;
+export const SMTP_SUBMISSION_PORT = 587;
 export const DEFAULT_OUTBOUND_PORTS = {
   http: [HTTP_PORT],
   https: [HTTPS_PORT],
-  smtp: [25, 465, 587],
+  smtp: [SMTP_RELAY_PORT, SMTP_IMPLICIT_TLS_PORT, SMTP_SUBMISSION_PORT],
 } as const;
 export const OUTBOUND_MAX_REDIRECTS = 3;
 export const REDIRECT_STATUSES = [301, 302, 303, 307, 308] as const;
@@ -473,4 +481,5 @@ export const OUTBOUND_PURPOSES = [
 ] as const;
 export const OUTBOUND_READ_METHODS = ['GET', 'HEAD'] as const;
 export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
+export const SMTP_TLS_MODES = ['implicit', 'starttls'] as const;
 export const BYTE_MASK = 0xff;

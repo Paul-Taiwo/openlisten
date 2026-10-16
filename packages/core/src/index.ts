@@ -103,6 +103,9 @@ export { classifyAddress } from './network/classifyAddress.ts';
 export { decideOutbound } from './network/decideOutbound.ts';
 export { createPolicyFetch } from './network/createPolicyFetch.ts';
 export { OutboundRefusedError } from './network/outboundRefusedError.ts';
+export { smtpTlsMode } from './network/smtpTlsMode.ts';
+export { openSmtpSocket } from './network/openSmtpSocket.ts';
+export { noExceptionsPolicy } from './network/noExceptionsPolicy.ts';
 export { resetSettings } from './settings/resetSettings.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
@@ -149,6 +152,9 @@ export type {
   AddressClass,
   OutboundScope,
   OutboundException,
+  SmtpSocket,
+  SmtpSocketOptions,
+  SmtpTlsMode,
   OutboundTarget,
   OutboundDecision,
   OutboundResolver,

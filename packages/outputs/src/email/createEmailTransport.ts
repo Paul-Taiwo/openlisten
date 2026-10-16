@@ -1,22 +1,38 @@
-import { Socket } from 'node:net';
-
+import { openSmtpSocket } from '@openlisten/core';
 import { createTransport } from 'nodemailer';
 
-import type { EmailTransport, SmtpConfig } from '../types.ts';
+import type {
+  EmailTransport,
+  OpenedSmtp,
+  SmtpConfig,
+  SmtpNetwork,
+} from '../types.ts';
 import { emailFailure } from './emailFailure.ts';
 
 export function createEmailTransport(
   smtp: SmtpConfig,
   timeoutMs: number,
+  network: SmtpNetwork,
 ): EmailTransport {
-  let socket: Socket | undefined;
-  let closed = false;
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(timeoutMs),
+  ]);
+  const opened: OpenedSmtp = { closed: false };
   try {
     const transport = createTransport({
       host: smtp.host,
       port: smtp.port,
-      secure: smtp.secure,
-      requireTLS: smtp.user !== undefined && !smtp.secure,
+      secure: false,
+      requireTLS: true,
+      ignoreTLS: false,
+      opportunisticTLS: false,
+      tls: {
+        rejectUnauthorized: true,
+        servername: smtp.host,
+        ...(network.ca === undefined ? {} : { ca: network.ca }),
+      },
       auth:
         smtp.user === undefined
           ? undefined
@@ -27,29 +43,44 @@ export function createEmailTransport(
       dnsTimeout: timeoutMs,
       disableFileAccess: true,
       disableUrlAccess: true,
-      getSocket: (options, callback) => {
-        if (closed) {
+      getSocket: (...[, callback]) => {
+        if (opened.closed || signal.aborted) {
           callback(new Error('Email transport is closed'), false);
           return;
         }
-        const connection = new Socket();
-        socket = connection;
-        const failed = (error: Error) => {
-          callback(error, false);
-        };
-        connection.once('error', failed);
-        connection.once('connect', () => {
-          connection.removeListener('error', failed);
-          callback(null, { connection });
-        });
-        connection.connect(smtp.port, smtp.host);
+        openSmtpSocket({
+          scope: network.scope,
+          loadPolicy: network.loadPolicy,
+          host: smtp.host,
+          port: smtp.port,
+          signal,
+          resolve: network.resolve,
+        }).then(
+          ({ socket, tls }) => {
+            if (opened.closed || signal.aborted) {
+              socket.destroy();
+              callback(new Error('Email transport is closed'), false);
+              return;
+            }
+            opened.socket = socket;
+            callback(null, {
+              connection: socket,
+              secure: tls === 'implicit',
+              requireTLS: tls === 'starttls',
+            });
+          },
+          (error: unknown) => {
+            callback(emailFailure(error), false);
+          },
+        );
       },
     });
     return {
       sendMail: (message) => transport.sendMail(message),
       close: () => {
-        closed = true;
-        socket?.destroy();
+        opened.closed = true;
+        controller.abort();
+        opened.socket?.destroy();
         transport.close();
       },
     };

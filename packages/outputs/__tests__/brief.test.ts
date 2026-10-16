@@ -24,6 +24,7 @@ import type {
   BriefEmailMessage,
   DigestOutputConfig,
   SmtpConfig,
+  SmtpNetwork,
   EmailTransport,
 } from '../src/types.ts';
 import {
@@ -43,6 +44,7 @@ const socketMock = vi.hoisted(() => ({
   destroy: vi.fn(),
   once: vi.fn<(event: string, listener: (error?: Error) => void) => unknown>(),
   removeListener: vi.fn(),
+  setTimeout: vi.fn(),
 }));
 vi.mock('node:net', async (importOriginal) => ({
   ...(await importOriginal<typeof import('node:net')>()),
@@ -51,6 +53,7 @@ vi.mock('node:net', async (importOriginal) => ({
     readonly destroy = socketMock.destroy;
     readonly once = socketMock.once;
     readonly removeListener = socketMock.removeListener;
+    readonly setTimeout = socketMock.setTimeout;
   },
 }));
 
@@ -77,6 +80,15 @@ const smtp: SmtpConfig = {
   to: ['admin@example.com'],
 };
 const timeoutMs = MILLISECONDS_PER_SECOND;
+const SETTLE_TICKS = 20;
+const network: SmtpNetwork = {
+  scope: {
+    kind: 'workspace',
+    workspaceId: '00000000-0000-4000-8000-0000000000bb',
+  },
+  loadPolicy: () => Promise.resolve({ generation: 1, exceptions: [] }),
+  resolve: () => Promise.resolve([{ address: '1.1.1.1', family: 4 }]),
+};
 const slackBody = z.object({
   blocks: z.array(z.object({ text: z.object({ text: z.string() }) })),
 });
@@ -329,13 +341,13 @@ describe('SMTP brief', () => {
           password: auth ? smtp.password : undefined,
         },
         brief(),
-        { timeoutMs },
+        { timeoutMs, network },
       );
       expect(nodemailerMock.createTransport).toHaveBeenLastCalledWith(
         expect.objectContaining({
           host: smtp.host,
           port: smtp.port,
-          secure: smtp.secure,
+          secure: false,
           connectionTimeout: timeoutMs,
           socketTimeout: timeoutMs,
           greetingTimeout: timeoutMs,
@@ -343,9 +355,12 @@ describe('SMTP brief', () => {
           disableFileAccess: true,
           disableUrlAccess: true,
           auth: auth ? { user: smtp.user, pass: smtp.password } : undefined,
-          requireTLS: auth,
+          requireTLS: true,
         }),
       );
+      expect(
+        nodemailerMock.createTransport.mock.calls.at(-1)?.[0].tls,
+      ).toMatchObject({ rejectUnauthorized: true, servername: smtp.host });
       expect(fake.sendMail).toHaveBeenCalledOnce();
       expect(fake.close).toHaveBeenCalledOnce();
     },
@@ -355,7 +370,7 @@ describe('SMTP brief', () => {
       throw new Error('private-password private-user');
     });
     await expect(
-      sendBriefEmail(smtp, brief(), { timeoutMs }),
+      sendBriefEmail(smtp, brief(), { timeoutMs, network }),
     ).rejects.not.toThrow('private-password');
   });
   it('uses briefText and escapes HTML fields and normalised links', async () => {
@@ -373,7 +388,7 @@ describe('SMTP brief', () => {
       { label: '<label>', summary: '<group>', mentions: [mention] },
     ];
     const fake = transport();
-    await sendBriefEmail(smtp, input, { transport: fake, timeoutMs });
+    await sendBriefEmail(smtp, input, { transport: fake, timeoutMs, network });
     const message = fake.sendMail.mock.calls[0]?.[0];
     if (message === undefined) throw new Error('no email');
     expect(message.text).toBe(briefText(input));
@@ -405,6 +420,7 @@ describe('SMTP brief', () => {
     const result = sendBriefEmail(smtp, brief(), {
       transport: fake,
       timeoutMs,
+      network,
     });
     await expect(result).rejects.toBeInstanceOf(OutputRejectedError);
     await expect(result).rejects.toMatchObject({ cause: null });
@@ -426,6 +442,7 @@ describe('SMTP brief', () => {
       const result = sendBriefEmail(smtp, brief(), {
         transport: fake,
         timeoutMs,
+        network,
       });
       await expect(result).rejects.not.toBeInstanceOf(OutputRejectedError);
       await expect(result).rejects.not.toThrow('private-password');
@@ -437,7 +454,7 @@ describe('SMTP brief', () => {
     const fake = transport();
     fake.sendMail.mockResolvedValue({ rejected: ['private@example.com'] });
     await expect(
-      sendBriefEmail(smtp, brief(), { transport: fake, timeoutMs }),
+      sendBriefEmail(smtp, brief(), { transport: fake, timeoutMs, network }),
     ).rejects.toBeInstanceOf(OutputRejectedError);
     expect(fake.close).toHaveBeenCalledOnce();
   });
@@ -447,10 +464,12 @@ describe('SMTP brief', () => {
       socketMock.destroy.mockClear();
       socketMock.once.mockClear();
       const fake = transport();
-      fake.sendMail.mockImplementation(() => {
+      fake.sendMail.mockImplementation(async () => {
         const options = nodemailerMock.createTransport.mock.calls.at(-1)?.[0];
         if (options?.getSocket === undefined) throw new Error('no socket hook');
         options.getSocket({}, vi.fn());
+        for (let tick = 0; tick < SETTLE_TICKS; tick += 1)
+          await Promise.resolve();
         const connectListener = socketMock.once.mock.calls.find(
           ([event]) => event === 'connect',
         );
@@ -460,7 +479,7 @@ describe('SMTP brief', () => {
         return new Promise(() => undefined);
       });
       nodemailerMock.createTransport.mockReturnValue(fake);
-      const result = sendBriefEmail(smtp, brief(), { timeoutMs });
+      const result = sendBriefEmail(smtp, brief(), { timeoutMs, network });
       const assertion =
         expect(result).rejects.not.toBeInstanceOf(OutputRejectedError);
       await vi.advanceTimersByTimeAsync(timeoutMs);
@@ -486,6 +505,7 @@ describe('SMTP brief', () => {
       const result = sendBriefEmail(smtp, brief(), {
         transport: fake,
         timeoutMs,
+        network,
       });
       const assertion =
         expect(result).rejects.not.toBeInstanceOf(OutputRejectedError);

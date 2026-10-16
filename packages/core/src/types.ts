@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net';
 import type { Redis } from 'ioredis';
 import type { DestinationStream, Logger } from 'pino';
 import type { z } from 'zod';
@@ -23,6 +24,7 @@ import type {
   SENTIMENTS,
   SETTINGS_KEYS,
   ADDRESS_CLASSES,
+  SMTP_TLS_MODES,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
@@ -416,6 +418,20 @@ export interface OutboundException {
   port: number;
   address: string;
   cidr?: string;
+  smtpTls?: SmtpTlsMode;
+}
+export type SmtpTlsMode = (typeof SMTP_TLS_MODES)[number];
+export interface SmtpSocketOptions {
+  scope: OutboundScope;
+  loadPolicy: () => Promise<unknown>;
+  host: string;
+  port: number;
+  signal: AbortSignal;
+  resolve?: OutboundResolver;
+}
+export interface SmtpSocket {
+  socket: Socket;
+  tls: SmtpTlsMode;
 }
 export interface OutboundTarget {
   scheme: OutboundScheme;
