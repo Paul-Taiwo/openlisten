@@ -11,12 +11,12 @@ import type { AccountActionState } from '../../lib/types.ts';
 import { serverAccounts } from '../../lib/server/serverAccounts.ts';
 
 export async function logoutEverywhere(): Promise<AccountActionState> {
-  await requireActor();
   const refused = {
     error: 'Could not sign out of every browser. Try again.',
     completed: false,
   };
   if (!(await actionOrigin())) return refused;
+  await requireActor();
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (

@@ -575,3 +575,7 @@
 - `pnpm db:migrate` (root) and `pnpm migrate` (apps/worker) read the infrastructure keys from `<repo>/.env`, resolved from the entry module, or from `--infra-env <path>`. Exported values win, including blank ones. Only a missing file falls back to the environment; any other read error refuses. Product keys are never loaded and `process.env` is never written. Flags are checked before config, and output carries names and codes only. Rejected: passing `--env-file` to Node (it reads the whole file and cannot be tested without Paul's `.env`; the flag name also collides with Node's own), and changing only the root script.
 - The other entry points that load no env, and local dev orchestration, are H4. No combined root `dev` script.
 - Tests spawn the real commands with a temp file, the egress guard and a test-only guard that refuses any read of the repository `.env`, in owned process groups.
+
+## Account actions check Origin first (Codex, 16 Oct 2026)
+
+- `changePassword` and `logoutEverywhere` check Origin before reading the actor, so a forged request gets the existing refusal state, signed in or not. `logout` keeps `Promise<void>` and throws on a refused Origin, because its plain form callers have no refusal state. Rejected: a silent no-op, and moving its three callers to `useActionState` for a request that only fails on a forged or misconfigured Origin.

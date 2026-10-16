@@ -182,6 +182,26 @@ describe('database-backed web authentication', () => {
     expect((await login({ error: null }, form)).error).not.toBeNull();
     await expect(logout()).rejects.toThrow('origin');
     expect(await accounts.resolve(token)).not.toBeNull();
+    expect(jar.get(SESSION_COOKIE)).toBe(token);
+  });
+
+  it('refuses a password change and signing out everywhere from another origin before reading the session', async () => {
+    const state = { error: null, completed: false };
+    const form = new FormData();
+    form.set('currentPassword', password);
+    form.set('password', 'invented-new-password');
+    requestHeaders.set('origin', 'https://attacker.test');
+    expect((await changePassword(state, form)).completed).toBe(false);
+    expect((await logoutEverywhere()).completed).toBe(false);
+    expect(mockRedirect).not.toHaveBeenCalled();
+    requestHeaders.set('origin', 'https://openlisten.test');
+    const token = await signIn();
+    requestHeaders.set('origin', 'https://attacker.test');
+    expect((await changePassword(state, form)).completed).toBe(false);
+    expect((await logoutEverywhere()).completed).toBe(false);
+    expect(await accounts.resolve(token)).not.toBeNull();
+    expect(jar.get(SESSION_COOKIE)).toBe(token);
+    expect(await stepUpProof(password)).not.toBeNull();
   });
 
   it('refuses claim and reset from another origin, and password changes revoke the browser', async () => {

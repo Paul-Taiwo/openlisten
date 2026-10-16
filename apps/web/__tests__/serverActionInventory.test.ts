@@ -112,7 +112,8 @@ const INVENTORY: Record<string, ActionEntry> = {
     kind: 'account',
     guards: ['actionOrigin'],
     parse: 'no arguments',
-    origin: 'actionOrigin',
+    origin:
+      'actionOrigin; it throws on a refused Origin, because its plain form callers have no refusal state',
   },
   'lib/instance/saveInstanceAction.ts': {
     action: 'saveInstanceAction',

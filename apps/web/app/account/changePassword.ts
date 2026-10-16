@@ -14,13 +14,13 @@ export async function changePassword(
   previous: AccountActionState,
   form: FormData,
 ): Promise<AccountActionState> {
-  await requireActor();
   const refused = {
     error:
       'The password was not changed. Check your current password and try again.',
     completed: false,
   };
   if (!(await actionOrigin())) return refused;
+  await requireActor();
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (token === undefined) return refused;
