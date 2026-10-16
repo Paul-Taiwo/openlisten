@@ -289,3 +289,21 @@
 .member-row-actions [data-slot='button'] {
   @apply px-2.5 text-xs;
 }
+
+@layer components {
+  .network-alert {
+    @apply mb-[22px] grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-3 rounded-lg bg-fill px-3.5 py-3 text-ink outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:[&>button]:col-start-2 max-sm:[&>button]:justify-self-start;
+  }
+}
+
+.network-frozen:disabled :is(input, select) {
+  @apply bg-fill text-ink opacity-100 [-webkit-text-fill-color:var(--ink)];
+}
+
+.network-form input[aria-invalid='true'] ~ .field-help {
+  @apply text-danger;
+}
+
+.network-action[data-slot='button'] {
+  @apply h-8 max-sm:h-11;
+}

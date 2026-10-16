@@ -21,8 +21,14 @@ export {
   memberChangeSchema,
   memberRoleSchema,
   acceptInvitationSchema,
+  networkExceptionApprovalSchema,
 } from './schemas.ts';
 export {
+  DEFAULT_OUTBOUND_PORTS,
+  MAX_TCP_PORT,
+  NETWORK_EXCEPTION_LABEL_MAX,
+  OUTBOUND_SCHEMES,
+  SMTP_TLS_MODES,
   INVITATION_TTL_DAYS,
   ACCOUNT_EMAIL_MAX_LENGTH,
   ACCOUNT_TOKEN_LENGTH,
@@ -164,6 +170,7 @@ export type {
   SmtpSocket,
   SmtpSocketOptions,
   SmtpTlsMode,
+  OutboundScheme,
   OutboundTarget,
   OutboundDecision,
   OutboundResolver,

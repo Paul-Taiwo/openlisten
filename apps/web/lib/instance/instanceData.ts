@@ -1,6 +1,11 @@
 import 'server-only';
 
 import {
+  DEFAULT_OUTBOUND_PORTS,
+  MAX_TCP_PORT,
+  NETWORK_EXCEPTION_LABEL_MAX,
+  OUTBOUND_SCHEMES,
+  SMTP_TLS_MODES,
   loadPacks,
   operatorConfig,
   operatorLimitChoicesSchema,
@@ -9,7 +14,7 @@ import {
   readOperatorSettings,
   schema,
 } from '@openlisten/core';
-import { count, eq } from 'drizzle-orm';
+import { asc, count, eq } from 'drizzle-orm';
 
 import {
   INSTANCE_ADVANCED_GROUPS,
@@ -19,8 +24,9 @@ import {
 import { serverDb } from '../server/serverDb.ts';
 import type { CountRow, InstanceData, InstanceSection } from '../types.ts';
 import { instanceFields } from './instanceFields.ts';
+import { rangeSize } from './rangeSize.ts';
 
-const { memberships, projects, workspaces } = schema;
+const { memberships, networkExceptions, projects, workspaces } = schema;
 
 function bounds(key: (typeof INSTANCE_LIMIT_FIELDS)[number]['key']): string {
   const { minValue, maxValue } = operatorLimitChoicesSchema.shape[key].unwrap();
@@ -57,6 +63,55 @@ export async function instanceData(
         members: total(members, id),
         projects: total(owned, id),
       })),
+    };
+  }
+  if (section === 'network') {
+    const [scopes, rows] = await Promise.all([
+      db
+        .select({
+          id: workspaces.id,
+          name: workspaces.name,
+          status: workspaces.status,
+          revision: workspaces.networkPolicyRevision,
+        })
+        .from(workspaces)
+        .orderBy(asc(workspaces.name)),
+      db
+        .select({
+          id: networkExceptions.id,
+          revision: workspaces.networkPolicyRevision,
+          workspaceId: workspaces.id,
+          workspaceName: workspaces.name,
+          label: networkExceptions.label,
+          scheme: networkExceptions.scheme,
+          host: networkExceptions.host,
+          port: networkExceptions.port,
+          address: networkExceptions.address,
+          cidr: networkExceptions.cidr,
+          smtpTls: networkExceptions.smtpTls,
+        })
+        .from(networkExceptions)
+        .innerJoin(workspaces, eq(workspaces.id, networkExceptions.workspaceId))
+        .where(eq(networkExceptions.scope, 'workspace'))
+        .orderBy(asc(workspaces.name), asc(networkExceptions.label)),
+    ]);
+    return {
+      section,
+      workspaces: scopes.map(({ id, name, status, revision }) => ({
+        id,
+        name,
+        revision,
+        active: status === 'active',
+      })),
+      exceptions: rows.map((row) => ({
+        ...row,
+        addresses: row.cidr === null ? null : rangeSize(row.cidr),
+      })),
+      schemes: OUTBOUND_SCHEMES,
+      smtpTlsModes: SMTP_TLS_MODES,
+      smtpStandardPorts: DEFAULT_OUTBOUND_PORTS.smtp,
+      labelMax: NETWORK_EXCEPTION_LABEL_MAX,
+      portMax: MAX_TCP_PORT,
     };
   }
   const [state, effective] = await Promise.all([

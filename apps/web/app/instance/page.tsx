@@ -6,6 +6,7 @@ import { InstanceBar } from '../../components/instance/InstanceBar.tsx';
 import { InstanceNav } from '../../components/instance/InstanceNav.tsx';
 import { InstanceValuesForm } from '../../components/instance/InstanceValuesForm.tsx';
 import { LimitsForm } from '../../components/instance/LimitsForm.tsx';
+import { NetworkExceptions } from '../../components/instance/NetworkExceptions.tsx';
 import { PacksForm } from '../../components/instance/PacksForm.tsx';
 import { SystemEmailForm } from '../../components/instance/SystemEmailForm.tsx';
 import { WorkspacesTable } from '../../components/instance/WorkspacesTable.tsx';
@@ -90,6 +91,8 @@ export default async function InstancePage({
                 revision={data.revision}
                 email={data.email}
               />
+            ) : data.section === 'network' ? (
+              <NetworkExceptions data={data} />
             ) : data.section === 'packs' ? (
               <PacksForm
                 key={data.revision}

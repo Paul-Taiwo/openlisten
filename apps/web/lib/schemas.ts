@@ -1,6 +1,8 @@
 import {
   briefScheduleSchema,
   KEYWORD_GROUPS,
+  OUTBOUND_SCHEMES,
+  SMTP_TLS_MODES,
   MAX_POLL_INTERVAL_MINUTES,
   routeMatchSchema,
   MIN_POLL_INTERVAL_MINUTES,
@@ -38,6 +40,7 @@ import {
   SEARCH_MAX_LENGTH,
   SOURCE_TYPES,
   THEMES,
+  NETWORK_RISKS,
 } from './constants.ts';
 import { usableTerm } from './setup/usableTerm.ts';
 
@@ -310,3 +313,49 @@ export const instanceParamsSchema = z.object({
 });
 
 export const acknowledgementSchema = z.boolean();
+
+const networkText = z.string().max(INSTANCE_FIELD_MAX_LENGTH);
+
+export const networkFormSchema = z
+  .object({
+    workspaceId: networkText,
+    revision: z.int().nonnegative(),
+    label: networkText,
+    scheme: networkText,
+    host: networkText,
+    port: networkText,
+    address: networkText,
+    cidr: networkText,
+    smtpTls: networkText,
+  })
+  .strict();
+
+export const networkProposalSchema = z
+  .object({
+    workspaceId: z.uuid(),
+    revision: z.int().nonnegative(),
+    label: z.string(),
+    scheme: z.enum(OUTBOUND_SCHEMES),
+    host: z.string(),
+    port: z.int(),
+    address: z.string(),
+    cidr: z.string().nullable(),
+    smtpTls: z.enum(SMTP_TLS_MODES).nullable(),
+  })
+  .strict();
+
+export const networkAcknowledgementSchema = z
+  .object({
+    proposal: networkProposalSchema,
+    risks: z.array(z.enum(NETWORK_RISKS)),
+  })
+  .strict()
+  .nullable();
+
+export const networkRemovalSchema = z
+  .object({
+    workspaceId: z.uuid(),
+    revision: z.int().nonnegative(),
+    id: z.uuid(),
+  })
+  .strict();

@@ -20,6 +20,8 @@ import type {
   StepUpProof,
   OperatorChange,
   OutboundRefusalOutcome,
+  OutboundScheme,
+  SmtpTlsMode,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -28,6 +30,8 @@ import type {
   DEFAULTS_KEYS,
   INSTANCE_SECTIONS,
   LISTEN_SOURCE_TYPES,
+  NETWORK_FORM_KEYS,
+  NETWORK_RISKS,
   SETTINGS_SECTION_IDS,
   SOURCE_TYPES,
   UI_ICON_NAMES,
@@ -35,6 +39,9 @@ import type {
 import type {
   connectionCheckSchema,
   instanceFormSchema,
+  networkAcknowledgementSchema,
+  networkFormSchema,
+  networkProposalSchema,
   connectionsFormSchema,
   costFormSchema,
   routeChangeSchema,
@@ -756,7 +763,81 @@ export type InstanceData =
       revision: number;
       fields: InstanceField[];
       jevModels: InstanceField;
+    }
+  | ({ section: 'network' } & NetworkData);
+
+export interface NetworkData {
+  workspaces: NetworkWorkspace[];
+  exceptions: NetworkExceptionRow[];
+  schemes: readonly OutboundScheme[];
+  smtpTlsModes: readonly SmtpTlsMode[];
+  smtpStandardPorts: readonly number[];
+  labelMax: number;
+  portMax: number;
+}
+export type NetworkFieldLimits = Pick<NetworkData, 'labelMax' | 'portMax'>;
+
+export type NetworkRisk = (typeof NETWORK_RISKS)[number];
+export type NetworkFormKey = (typeof NETWORK_FORM_KEYS)[number];
+export type NetworkForm = z.infer<typeof networkFormSchema>;
+export type NetworkProposal = z.infer<typeof networkProposalSchema>;
+export type NetworkAcknowledgement = z.infer<
+  typeof networkAcknowledgementSchema
+>;
+export interface NetworkConfirmation {
+  proposal: NetworkProposal;
+  risks: NetworkRisk[];
+  addresses: string | null;
+}
+export type NetworkOutcome =
+  | { status: 'ok' }
+  | ({ status: 'confirm' } & NetworkConfirmation)
+  | { status: 'invalid'; keys: NetworkFormKey[] }
+  | {
+      status:
+        | 'password'
+        | 'conflict'
+        | 'exists'
+        | 'missing'
+        | 'suspended'
+        | 'forbidden'
+        | 'failed';
     };
+export type NetworkProposalResult =
+  { proposal: NetworkProposal } | { keys: NetworkFormKey[] };
+export interface NetworkWorkspace {
+  id: string;
+  name: string;
+  revision: number;
+  active: boolean;
+}
+export type NetworkDraft = Omit<NetworkForm, 'revision'>;
+export interface NetworkExceptionRow {
+  id: string;
+  revision: number;
+  workspaceId: string;
+  workspaceName: string;
+  label: string;
+  scheme: OutboundScheme;
+  host: string;
+  port: number;
+  address: string;
+  cidr: string | null;
+  smtpTls: SmtpTlsMode | null;
+  addresses: string | null;
+}
+export interface NetworkApprovalState {
+  outcome: NetworkOutcome | null;
+  confirmation: NetworkConfirmation | null;
+  pending: boolean;
+}
+export type NetworkApprovalEvent =
+  | { type: 'submit' }
+  | { type: 'result'; outcome: NetworkOutcome }
+  | { type: 'back' }
+  | { type: 'refreshed' };
+export type NetworkView =
+  { kind: 'list' } | { kind: 'approve' } | { kind: 'remove'; id: string };
 
 export type InstanceImpact =
   { kind: 'limits'; counts: LimitImpact } | { kind: 'packs'; projects: number };

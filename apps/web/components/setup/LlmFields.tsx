@@ -1,6 +1,10 @@
 import { cn } from 'cn';
 
-import { LLM_PROVIDER_OPTIONS, SELECT_CLASS } from '../../lib/constants.ts';
+import {
+  LLM_PROVIDER_OPTIONS,
+  OLLAMA_ADDRESS_HELP,
+  SELECT_CLASS,
+} from '../../lib/constants.ts';
 import { priceHelp } from '../../lib/connections/priceHelp.ts';
 import type { ConnectionsFormState } from '../../lib/types.ts';
 import { Label } from '../ui/label.tsx';
@@ -62,6 +66,7 @@ export function LlmFields({
           form={form}
           name="OLLAMA_BASE_URL"
           label="Ollama base URL"
+          help={OLLAMA_ADDRESS_HELP}
         />
       ) : (
         <div className={cn('grid gap-4', columns)}>

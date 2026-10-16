@@ -3,6 +3,7 @@ import type {
   KeywordGroup,
   OutboundRefusalOutcome,
   SettingsKey,
+  SmtpTlsMode,
   WorkspaceState,
 } from '@openlisten/core';
 
@@ -192,7 +193,7 @@ export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
 export const HANDLE_PREFIX = '@';
 export const OUTBOUND_REFUSALS = {
   'refused-address':
-    'The network policy blocks this address. Ask the operator to review it. The screen to allow addresses isn’t available yet.',
+    'The network policy blocks this address. Ask the operator to review it.',
   'refused-unresolved':
     'This address couldn’t be found. Check the host name and try again.',
   'refused-redirect':
@@ -835,6 +836,7 @@ export const INSTANCE_PATH = '/instance';
 export const INSTANCE_SECTIONS = [
   'workspaces',
   'system-email',
+  'network',
   'packs',
   'prices',
   'limits',
@@ -843,6 +845,7 @@ export const INSTANCE_SECTIONS = [
 export const INSTANCE_SECTION_NAMES = {
   workspaces: 'Workspaces',
   'system-email': 'System email',
+  network: 'Network exceptions',
   packs: 'Region packs',
   prices: 'Prices',
   limits: 'Limits',
@@ -1194,6 +1197,8 @@ export const INSTANCE_SECTION_LEADS = {
     'Workspaces on this instance. Listing one gives you no access to its posts or keys.',
   'system-email':
     'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
+  network:
+    'Workspaces can reach public addresses on standard ports. Add an exception for a private service or a different port.',
   packs: 'Region packs that projects on this instance can choose.',
   prices:
     'Defaults for budget estimates. Workspaces can enter what they actually pay, including zero. Clear a field to use the built-in default.',
@@ -1208,3 +1213,122 @@ export const SYSTEM_EMAIL_FIELDS = [
   { name: 'user', label: 'Username', type: 'text' },
   { name: 'from', label: 'From', type: 'email' },
 ] as const;
+export const NETWORK_RISKS = ['range', 'cleartext'] as const;
+export const NETWORK_FORM_KEYS = [
+  'workspaceId',
+  'label',
+  'scheme',
+  'host',
+  'port',
+  'address',
+  'cidr',
+  'smtpTls',
+] as const;
+export const NETWORK_COPY = {
+  formTitle: 'Approve an address',
+  formLead:
+    'Approving doesn’t look up or contact the address. Cloud metadata, link-local, multicast and reserved addresses can never be approved.',
+  start: 'Approve an address',
+  submit: 'Approve address',
+  submitting: 'Approving…',
+  back: 'Go back',
+  cancel: 'Cancel',
+  reload: 'Reload',
+  range: 'Allow a private range',
+  removeTitle: 'Remove an approved address',
+  remove: 'Remove address',
+  removing: 'Removing…',
+  emptyTitle: 'No approved addresses',
+  emptyBody:
+    'Workspaces can reach public addresses on standard ports only. Approve an address when a workspace runs a local service, like Ollama.',
+  footnote:
+    'Cloud metadata, link-local, multicast and reserved addresses can never be approved. Approving and removing need your password.',
+  unencrypted: 'Not encrypted',
+  approvePassword: 'Needed to approve an address.',
+  removePassword: 'Needed to remove an approved address.',
+  cleartext:
+    'Requests aren’t encrypted, so anyone on that network can read them.',
+  closing:
+    'Redirects are never followed. After approval, this applies from the next request.',
+  removeBody:
+    'requests that rely on this approval will be blocked. Requests already running may finish.',
+  approved: 'Address approved.',
+  removed: 'Address removed.',
+  notApproved: 'Not approved',
+  notRemoved: 'Not removed',
+  noRedirects: 'no redirects',
+  removeConflict:
+    'This list changed somewhere else. Reload, then remove again.',
+  passwordWait: `After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  chooseWorkspace: 'Choose a workspace',
+  password: 'Your password',
+  removeRow: 'Remove',
+  smtpHintBefore: 'Email on a port other than',
+  smtpHintAfter: 'needs its encryption named here.',
+} as const;
+export const NETWORK_FIELDS = {
+  workspaceId: {
+    label: 'Workspace',
+    help: undefined,
+    error: 'Choose a workspace.',
+  },
+  label: {
+    label: 'Service name',
+    help: 'Shown in this list.',
+  },
+  scheme: {
+    label: 'Protocol',
+    help: undefined,
+    error: 'Choose http, https or smtp.',
+  },
+  host: {
+    label: 'Host',
+    help: 'A host name or IP address. No path or port.',
+    error:
+      'Use a host name or IP address only, with no path, port or wildcard.',
+  },
+  port: {
+    label: 'Port',
+    help: undefined,
+  },
+  address: {
+    label: 'Address',
+    help: 'The IP address the host must resolve to.',
+    error:
+      'Use a private IP address, or a public one on another port. For an IP host, it must be the same IP. Cloud metadata, link-local, multicast and reserved addresses can never be approved.',
+  },
+  cidr: {
+    label: 'Range',
+    help: 'Like 10.0.0.0/24. It must include the address.',
+    error: 'Use a private range that includes the address.',
+  },
+  smtpTls: {
+    label: 'Email encryption',
+    help: undefined,
+    error: 'Choose the encryption this port uses.',
+  },
+} as const;
+export const NETWORK_SMTP_TLS_LABELS = {
+  starttls: 'STARTTLS',
+  implicit: 'Implicit TLS',
+} as const satisfies Record<SmtpTlsMode, string>;
+export const NETWORK_PROBLEMS = {
+  password: 'Your password didn’t match. Try again.',
+  conflict: 'This list changed somewhere else. Reload, then approve again.',
+  exists:
+    'This workspace already has an approval for this address with different details. Remove that one first.',
+  missing:
+    'This workspace or approval no longer exists. Reload to see the current list.',
+  suspended:
+    'This workspace is suspended, so no address can be approved for it.',
+  forbidden: 'Only the instance operator can change these.',
+  invalid: 'Some details couldn’t be checked. Review the form and try again.',
+  failed: 'Something went wrong. Try again.',
+} as const;
+export const OLLAMA_ADDRESS_HELP =
+  'A local or private address works only after the instance operator approves it. Some addresses, like cloud metadata, can never be approved.';
+export const IPV4_BITS = 32;
+export const IPV6_BITS = 128;
+export const NETWORK_APPROVE_ID = 'network-approve';
+export const NETWORK_LIST_ID = 'network-list';
+export const NETWORK_REMOVE_PREFIX = 'network-remove-';
