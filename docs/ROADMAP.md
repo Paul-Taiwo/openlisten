@@ -114,11 +114,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Acceptance:** the M5a done criteria in docs/TENANCY.md.
 **Done in:** `13d285a` (settings layers and import), `5b540c1` (settings screens), `baeb13f` (step-up hardening), `f900510` (cap snapshot under ordered locks). An existing install still has to run `pnpm db:migrate` and `pnpm settings:import` itself.
 
-### [ ] M5b. Outbound network policy
+### [x] M5b. Outbound network policy
 
 **Owner:** Claude; Codex reviews.
-**Prompt:** One shared outbound boundary for every request, SMTP and SDK transport: public destinations only for tenants, DNS-rebinding-safe, bounded redirects, operator-approved narrow exceptions.
+**Prompt:** One shared outbound boundary for every request, SMTP and SDK transport: public destinations by default, DNS-rebinding-safe, bounded redirects, operator-approved narrow exceptions.
 **Acceptance:** the M5b done criteria in docs/TENANCY.md.
+**Done (16 Oct 2026):** code complete in `34c1289`, `e393902`, `f8efad1`, `eb1e310`, `bbc8f31` and `139baf4`. This does not migrate or import any existing install's database.
 
 ### [ ] M6. Per-workspace worker
 
