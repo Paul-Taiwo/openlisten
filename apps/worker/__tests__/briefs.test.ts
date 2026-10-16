@@ -9,6 +9,8 @@ import {
   runMigrations,
   schema,
   type Db,
+  type OutboundFetch,
+  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -81,8 +83,20 @@ interface Sent {
   brief: Brief;
 }
 
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
+
 function fakeOutputs(fail?: (destination: string) => Error | undefined) {
   const sent: Sent[] = [];
+  const fetches: OutboundFetch[] = [];
   const emails: EmailOptions[] = [];
   const record = (destination: string, brief: Brief) => {
     const error = fail?.(destination);
@@ -94,13 +108,16 @@ function fakeOutputs(fail?: (destination: string) => Error | undefined) {
     sendDigest: () => Promise.reject(new Error('unexpected digest')),
     createLinearIssue: () => Promise.reject(new Error('unexpected issue')),
     sendSpikeAlert: () => Promise.reject(new Error('unexpected spike')),
-    sendBrief: (output, brief) => record(output.kind, brief),
+    sendBrief: (output, brief, options) => {
+      fetches.push(options.fetch);
+      return record(output.kind, brief);
+    },
     sendBriefEmail: (smtp, brief, options) => {
       emails.push(options);
       return record(EMAIL_DESTINATION, brief);
     },
   };
-  return { outputs, sent, emails };
+  return { outputs, sent, emails, fetches };
 }
 
 function fakeLlm(answer: (request: LlmRequest<unknown>) => unknown) {
@@ -211,7 +228,7 @@ describe('daily brief', () => {
         },
       ],
     }));
-    const { outputs, sent, emails } = fakeOutputs();
+    const { outputs, sent, emails, fetches } = fakeOutputs();
     await addRoute(db, key, {
       projectId: project.id,
       match: {},
@@ -248,6 +265,13 @@ describe('daily brief', () => {
       workspaceId: project.workspaceId,
     });
     expect(emails[0]?.network.loadPolicy).toBe(noExceptionsPolicy);
+    const built = mockWorkspaceFetch.mock.calls.flatMap(
+      ([workspaceId, purpose], index) =>
+        mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
+          ? [`${workspaceId}:${purpose}`]
+          : [],
+    );
+    expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:delivery`]);
     const row = await storedBrief(project.id);
     if (row === undefined) throw new Error('brief not stored');
     const brief = briefSchema.parse(row.data);

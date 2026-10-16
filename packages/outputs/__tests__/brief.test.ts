@@ -73,7 +73,6 @@ const webhook: DigestOutputConfig = {
 const smtp: SmtpConfig = {
   host: 'smtp.example.com',
   port: 587,
-  secure: false,
   user: 'private-user',
   password: 'private-password',
   from: 'listen@example.com',

@@ -4,6 +4,7 @@ import {
   MAX_TCP_PORT,
   OUTBOUND_SCHEMES,
   WORKSPACE_PLAIN_KEYS,
+  RETIRED_SETTINGS_KEYS,
   SECRET_SETTINGS_KEYS,
   PRICE_CONFIG_KEYS,
   OPERATOR_CONFIG_KEYS,
@@ -312,7 +313,6 @@ export const configSchema = z.object({
     .default(10),
   SMTP_HOST: optionalSourceCredential,
   SMTP_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(587),
-  SMTP_SECURE: z.stringbool().default(false),
   SMTP_USER: optionalSourceCredential,
   SMTP_PASSWORD: optionalSourceCredential,
   BRIEF_FROM: z.preprocess(
@@ -563,9 +563,23 @@ export const operatorSettingsSchema = z
   })
   .strict();
 
-export const workspaceOptionsSchema = z.partialRecord(
-  z.enum([...WORKSPACE_PLAIN_KEYS, ...PRICE_CONFIG_KEYS]),
-  z.string(),
+const retiredSettingsKeySchema = z.enum(RETIRED_SETTINGS_KEYS);
+
+const withoutRetiredKeys = z
+  .record(z.string(), z.unknown())
+  .transform((values) =>
+    Object.fromEntries(
+      Object.entries(values).filter(
+        ([name]) => !retiredSettingsKeySchema.safeParse(name).success,
+      ),
+    ),
+  );
+
+export const workspaceOptionsSchema = withoutRetiredKeys.pipe(
+  z.partialRecord(
+    z.enum([...WORKSPACE_PLAIN_KEYS, ...PRICE_CONFIG_KEYS]),
+    z.string(),
+  ),
 );
 
 export const workspaceSecretsSchema = z.partialRecord(
@@ -713,9 +727,8 @@ export const boundSecretSchema = z.tuple([
   z.base64(),
 ]);
 
-export const settingsValuesSchema = z.partialRecord(
-  z.enum(SETTINGS_KEYS),
-  z.string(),
+export const settingsValuesSchema = withoutRetiredKeys.pipe(
+  z.partialRecord(z.enum(SETTINGS_KEYS), z.string()),
 );
 
 const scryptParameter = z

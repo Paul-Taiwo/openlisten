@@ -98,6 +98,7 @@ export async function alertsJob(
         route,
         output,
         project,
+        workspaceId: live.workspaceId,
         mentions: matching.filter((mention) => !settled.has(mention.id)),
         now,
       });

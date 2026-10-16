@@ -39,7 +39,11 @@ export function guardedConnector(
     if (isIP(host) !== 0) {
       if (admits(host, options.protocol, options.port, host))
         connect(options, callback);
-      else callback(new OutboundRefusedError(`${host} is not allowed`), null);
+      else
+        callback(
+          new OutboundRefusedError('address', `${host} is not allowed`),
+          null,
+        );
       return;
     }
     resolve(host).then(
@@ -51,7 +55,10 @@ export function guardedConnector(
           admits(host, options.protocol, options.port, address),
         );
         if (refused || pinned === undefined) {
-          callback(new OutboundRefusedError(`${host} is not allowed`), null);
+          callback(
+            new OutboundRefusedError('address', `${host} is not allowed`),
+            null,
+          );
           return;
         }
         connect(
@@ -62,6 +69,7 @@ export function guardedConnector(
       (error: unknown) => {
         callback(
           new OutboundRefusedError(
+            'unresolved',
             `${host} could not be resolved: ${String(error)}`,
           ),
           null,

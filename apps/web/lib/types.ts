@@ -19,6 +19,7 @@ import type {
   WorkspaceState,
   StepUpProof,
   OperatorChange,
+  OutboundRefusalOutcome,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -261,7 +262,7 @@ export interface SetupDraft {
 
 export type SuggestOutcome =
   | { status: 'ok'; suggestions: KeywordChoice[] }
-  | { status: 'no-ai' | 'failed' | 'budget' | 'full' };
+  | { status: 'no-ai' | 'failed' | 'budget' | 'full' | OutboundRefusalOutcome };
 
 export type SaveProductResult =
   { status: 'ok'; projectId: string } | { status: 'invalid' | 'full' };
@@ -532,7 +533,13 @@ export type SaveConnectionsOutcome =
   | 'import-required';
 
 export type CheckOutcome =
-  'ok' | 'failed' | 'missing' | 'invalid' | 'busy' | 'password';
+  | 'ok'
+  | 'failed'
+  | 'missing'
+  | 'invalid'
+  | 'busy'
+  | 'password'
+  | OutboundRefusalOutcome;
 
 export type ResetSettingsOutcome =
   'ok' | 'password' | 'no-key' | 'not-needed' | 'conflict';
@@ -588,7 +595,15 @@ export type ReadyPreview =
 
 export type PreviewOutcome =
   | PreviewEstimateView
-  | { status: 'no-x' | 'budget' | 'busy' | 'failed' | 'invalid' };
+  | {
+      status:
+        | 'no-x'
+        | 'budget'
+        | 'busy'
+        | 'failed'
+        | 'invalid'
+        | OutboundRefusalOutcome;
+    };
 
 export type CapChanges = Partial<Record<BudgetProvider, number | null>>;
 
@@ -635,7 +650,13 @@ export type RoutesSaveOutcome =
   'ok' | 'password' | 'invalid' | 'no-key' | 'failed' | 'finished';
 
 export type RouteTestOutcome =
-  'ok' | 'failed' | 'invalid' | 'busy' | 'password' | 'unavailable';
+  | 'ok'
+  | 'failed'
+  | 'invalid'
+  | 'busy'
+  | 'password'
+  | 'unavailable'
+  | OutboundRefusalOutcome;
 
 export interface RouteDraft {
   kind: OutputConfig['kind'];

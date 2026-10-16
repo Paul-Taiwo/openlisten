@@ -1,6 +1,7 @@
 import type {
   Capability,
   KeywordGroup,
+  OutboundRefusalOutcome,
   SettingsKey,
   WorkspaceState,
 } from '@openlisten/core';
@@ -189,6 +190,19 @@ export const SUGGEST_QUERY_KEY = 'keywords';
 export const PRODUCT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
 export const HANDLE_PREFIX = '@';
+export const OUTBOUND_REFUSALS = {
+  'refused-address':
+    'The network policy blocks this address. Ask the operator to review it. The screen to allow addresses isn’t available yet.',
+  'refused-unresolved':
+    'This address couldn’t be found. Check the host name and try again.',
+  'refused-redirect':
+    'This address redirects somewhere else, and redirects aren’t followed. Check the address.',
+  'refused-insecure':
+    'This address doesn’t use https, so keys aren’t sent to it. Use an https address.',
+  'refused-policy':
+    'The network policy couldn’t be checked. Try again in a moment. If it keeps happening, ask the operator.',
+  'refused-cancelled': 'The connection was cancelled. Try again.',
+} as const satisfies Record<OutboundRefusalOutcome, string>;
 export const SUGGEST_NOTICES = {
   'no-ai': {
     title: 'No AI provider configured',
@@ -201,6 +215,30 @@ export const SUGGEST_NOTICES = {
   full: {
     title: 'The keyword list is full',
     body: `Setup keeps up to ${String(KEYWORD_CHOICES_MAX)} keywords. Untick the ones you don’t need.`,
+  },
+  'refused-address': {
+    title: 'The AI provider’s address is blocked',
+    body: OUTBOUND_REFUSALS['refused-address'],
+  },
+  'refused-unresolved': {
+    title: 'The AI provider’s address couldn’t be found',
+    body: OUTBOUND_REFUSALS['refused-unresolved'],
+  },
+  'refused-redirect': {
+    title: 'The AI provider’s address redirects somewhere else',
+    body: OUTBOUND_REFUSALS['refused-redirect'],
+  },
+  'refused-insecure': {
+    title: 'The AI provider’s address doesn’t use https',
+    body: OUTBOUND_REFUSALS['refused-insecure'],
+  },
+  'refused-policy': {
+    title: 'The network policy couldn’t be checked',
+    body: OUTBOUND_REFUSALS['refused-policy'],
+  },
+  'refused-cancelled': {
+    title: 'The request was cancelled',
+    body: OUTBOUND_REFUSALS['refused-cancelled'],
   },
   budget: {
     title: 'This month’s LLM budget is used up',
@@ -533,6 +571,7 @@ export const CHECK_RESULTS = {
   invalid: 'One of the values isn’t valid.',
   busy: 'Too many tests. Wait a minute and try again.',
   password: 'Enter your password to test a self-hosted address.',
+  ...OUTBOUND_REFUSALS,
 } as const;
 export const CONNECTION_PROBLEMS = {
   conflict:
@@ -619,6 +658,7 @@ export const PREVIEW_PROBLEMS = {
     'The preview didn’t run. Check the X token in Connections and try again.',
   invalid: 'Choose at least one keyword before running a preview.',
   busy: 'You’ve run the preview several times in the last hour. Try again later.',
+  ...OUTBOUND_REFUSALS,
 } as const;
 export const OUTSIDE_LIMIT =
   'Not saved. A value is outside the limit the instance allows.';
@@ -676,6 +716,7 @@ export const ROUTE_TEST_RESULTS = {
   busy: 'Wait a few seconds between tests.',
   password: 'Enter your password to test this address.',
   unavailable: 'Routes can’t be tested right now.',
+  ...OUTBOUND_REFUSALS,
 } as const;
 export const DEFAULT_MIN_RELEVANCE = 70;
 export const EMPTY_ROUTE: RouteDraft = {

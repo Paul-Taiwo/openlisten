@@ -13,6 +13,8 @@ import {
   schema,
   writeSettings,
   type Db,
+  type OutboundFetch,
+  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -44,6 +46,15 @@ const now = new Date('2026-10-14T23:30:00Z');
 const env = { ...testEnv(), ENCRYPTION_KEY: key };
 const config = loadBootstrapConfig(env);
 const mockCreateLinearIssue = vi.fn<McpDeps['createLinearIssue']>();
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 let testDb: TestDatabase;
 let db: Db;
 
@@ -514,6 +525,13 @@ describe('create_linear_issue_from_mention', () => {
     const [firstCall] = mockCreateLinearIssue.mock.calls;
     if (firstCall === undefined) throw new Error('no Linear call');
     expect(firstCall[1].mention.id).toBe(mention);
+    const built = mockWorkspaceFetch.mock.calls.flatMap(
+      ([workspaceId, purpose], index) =>
+        mockWorkspaceFetch.mock.results[index]?.value === firstCall[2].fetch
+          ? [`${workspaceId}:${purpose}`]
+          : [],
+    );
+    expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:credentialed`]);
   });
 
   it('refuses without a Linear route or for an unclassified mention', async () => {

@@ -13,15 +13,19 @@ import { OutboundRefusedError } from './outboundRefusedError.ts';
 import { smtpTlsMode } from './smtpTlsMode.ts';
 import { systemResolver } from './systemResolver.ts';
 
-function cancelled(): OutboundRefusedError {
-  return new OutboundRefusedError('the email connection was cancelled');
+function cancelled(dispatched: boolean): OutboundRefusedError {
+  return new OutboundRefusedError(
+    'cancelled',
+    'the email connection was cancelled',
+    dispatched,
+  );
 }
 
 function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(cancelled());
+  if (signal.aborted) return Promise.reject(cancelled(false));
   return new Promise((done, fail) => {
     const abort = () => {
-      fail(cancelled());
+      fail(cancelled(false));
     };
     signal.addEventListener('abort', abort, { once: true });
     work.then(
@@ -33,8 +37,12 @@ function untilAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
         signal.removeEventListener('abort', abort);
         fail(
           error instanceof OutboundRefusedError
-            ? error
-            : new OutboundRefusedError('the email connection failed'),
+            ? new OutboundRefusedError(error.kind, error.reason, false)
+            : new OutboundRefusedError(
+                'policy',
+                'the email connection failed',
+                false,
+              ),
         );
       },
     );
@@ -46,7 +54,7 @@ function connect(
   port: number,
   signal: AbortSignal,
 ): Promise<Socket> {
-  if (signal.aborted) return Promise.reject(cancelled());
+  if (signal.aborted) return Promise.reject(cancelled(false));
   return new Promise((done, fail) => {
     const socket = new Socket();
     const failed = (error: Error) => {
@@ -55,7 +63,7 @@ function connect(
       fail(error);
     };
     const abort = () => {
-      failed(cancelled());
+      failed(cancelled(true));
     };
     signal.addEventListener('abort', abort, { once: true });
     socket.once('error', failed);
@@ -82,13 +90,17 @@ export async function openSmtpSocket(
     version === 0
       ? await untilAborted(
           (options.resolve ?? systemResolver)(host).catch(() => {
-            throw new OutboundRefusedError(`${host} could not be resolved`);
+            throw new OutboundRefusedError(
+              'unresolved',
+              `${host} could not be resolved`,
+              false,
+            );
           }),
           signal,
         )
       : [{ address: host, family: version }];
   if (answers.some(({ address }) => classifyAddress(address) === 'refused'))
-    throw new OutboundRefusedError(`${host} is not allowed`);
+    throw new OutboundRefusedError('address', `${host} is not allowed`, false);
   const target = (address: string): OutboundTarget => ({
     scheme: 'smtp',
     host,
@@ -100,7 +112,7 @@ export async function openSmtpSocket(
       decideOutbound(options.scope, exceptions, target(address)).allowed,
   );
   if (pinned === undefined)
-    throw new OutboundRefusedError(`${host} is not allowed`);
+    throw new OutboundRefusedError('address', `${host} is not allowed`, false);
   const tls = smtpTlsMode(
     options.scope,
     options.port,
@@ -109,7 +121,9 @@ export async function openSmtpSocket(
   );
   if (tls === null)
     throw new OutboundRefusedError(
+      'address',
       `port ${String(options.port)} needs an exception that names its TLS mode`,
+      false,
     );
   return {
     socket: await connect(pinned.address, options.port, signal),

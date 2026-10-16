@@ -4,6 +4,7 @@ import type {
   RegionPack,
   OperatorLimits,
 } from '@openlisten/core';
+import { workspaceFetch } from '@openlisten/core';
 import { resolveJev, resolveLlm } from '@openlisten/llm';
 
 import { createPollers } from '../polling/createPollers.ts';
@@ -15,13 +16,15 @@ export function buildRuntime(
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,
+  workspaceId: string,
 ): Runtime {
-  const llm = resolveLlm(config);
-  const jev = resolveJev(config);
+  const credentialed = workspaceFetch(workspaceId, 'credentialed');
+  const llm = resolveLlm(config, credentialed);
+  const jev = resolveJev(config, credentialed);
   return {
     config,
     limits,
-    pollers: createPollers(config, limits, logger, packs, now),
+    pollers: createPollers(config, limits, logger, packs, now, workspaceId),
     llm: llm.status === 'ready' ? llm.setup : null,
     jev: jev.status === 'ready' ? jev.setup : null,
     llmStatus: llm.status === 'ready' ? 'ready' : llm.reason,

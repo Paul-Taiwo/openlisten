@@ -5,6 +5,9 @@ import {
   createBudgetGuard,
   schema,
   capRule,
+  refusalOutcome,
+  refusedBeforeDispatch,
+  workspaceFetch,
 } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 import {
@@ -45,7 +48,10 @@ export async function generateSuggestionsAction(
   const effective = await runtimeConfig(context);
   if (effective.status !== 'ok') return { status: 'failed' };
   const { config, limits } = effective;
-  const llm = resolveLlm(config);
+  const llm = resolveLlm(
+    config,
+    workspaceFetch(context.workspaceId, 'credentialed'),
+  );
   if (llm.status === 'disabled') return { status: 'no-ai' };
   if ((await keywordChoices(draft.id)).length >= KEYWORD_CHOICES_MAX)
     return { status: 'full' };
@@ -78,7 +84,8 @@ export async function generateSuggestionsAction(
     try {
       result = await suggestKeywords(setup.provider, input);
     } catch (error) {
-      if (error instanceof LlmRejectedError) await reservation.release();
+      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+        await reservation.release();
       else await reservation.settle(worstCase, SUGGEST_QUERY_KEY);
       throw error;
     }
@@ -122,8 +129,7 @@ export async function generateSuggestionsAction(
       { err: error, projectId: draft.id },
       'Keyword suggestions unavailable',
     );
-    return {
-      status: error instanceof BudgetExceededError ? 'budget' : 'failed',
-    };
+    if (error instanceof BudgetExceededError) return { status: 'budget' };
+    return { status: refusalOutcome(error) ?? 'failed' };
   }
 }

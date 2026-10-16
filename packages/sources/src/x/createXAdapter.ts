@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   BudgetExceededError,
+  refusedBeforeDispatch,
   X_RECENT_SEARCH_MINUTES,
   type BudgetGuard,
   type RawMention,
@@ -45,7 +46,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
 > & {
   preview(input: XInput): Promise<XCostPreview>;
 } {
-  const fetch = options.fetch ?? globalThis.fetch;
+  const { fetch } = options;
   const { now } = options;
   const previews = new Map<string, Promise<XCostPreview>>();
   const request = async (
@@ -67,6 +68,12 @@ export function createXAdapter(options: XOptions): SourceAdapter<
         },
       );
     } catch (cause) {
+      if (refusedBeforeDispatch(cause)) {
+        await reservation.release();
+        throw new XRequestError('X request was refused before sending', {
+          cause,
+        });
+      }
       await reservation.settle(worstCase, queryKey);
       throw new XRequestError(
         'X request failed; worst-case spend recorded',

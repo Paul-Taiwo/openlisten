@@ -267,7 +267,6 @@ export const WORKSPACE_CONFIG_KEYS = [
   'SUGGEST_MAX_TERMS',
   'SMTP_HOST',
   'SMTP_PORT',
-  'SMTP_SECURE',
   'SMTP_USER',
   'SMTP_PASSWORD',
   'BRIEF_FROM',
@@ -304,6 +303,9 @@ export const SECRET_SETTINGS_KEYS = [
   'TYPESAFE_API_KEY',
   'SMTP_PASSWORD',
 ] as const;
+export const RETIRED_SETTINGS_KEYS = ['SMTP_SECURE'] as const;
+export const RETIRED_ENV_NOTICE =
+  'Retired settings in .env are ignored and can be removed. Brief email TLS now follows the SMTP port.';
 export const SETTINGS_KEYS = [
   ...WORKSPACE_CONFIG_KEYS,
   ...PRICE_CONFIG_KEYS,
@@ -468,6 +470,7 @@ export const DEFAULT_OUTBOUND_PORTS = {
   smtp: [SMTP_RELAY_PORT, SMTP_IMPLICIT_TLS_PORT, SMTP_SUBMISSION_PORT],
 } as const;
 export const OUTBOUND_MAX_REDIRECTS = 3;
+export const OUTBOUND_BODY_CHUNK_BYTES = 65_536;
 export const REDIRECT_STATUSES = [301, 302, 303, 307, 308] as const;
 export const OUTBOUND_MAX_DISPATCHERS = 256;
 export const OUTBOUND_MAX_ORIGINS_PER_AGENT = 64;
@@ -480,6 +483,14 @@ export const OUTBOUND_PURPOSES = [
   'delivery',
 ] as const;
 export const OUTBOUND_READ_METHODS = ['GET', 'HEAD'] as const;
+export const OUTBOUND_REFUSAL_KINDS = [
+  'address',
+  'unresolved',
+  'redirect',
+  'insecure',
+  'policy',
+  'cancelled',
+] as const;
 export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
 export const SMTP_TLS_MODES = ['implicit', 'starttls'] as const;
 export const BYTE_MASK = 0xff;

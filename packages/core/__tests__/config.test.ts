@@ -169,7 +169,6 @@ describe('loadConfig', () => {
     ).toMatchObject({
       BRIEF_TIMEZONE: 'Africa/Lagos',
       BRIEF_TIME: '08:00',
-      SMTP_SECURE: false,
     });
   });
 

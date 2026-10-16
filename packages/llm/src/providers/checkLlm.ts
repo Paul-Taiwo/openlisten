@@ -1,34 +1,40 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Config } from '@openlisten/core';
+import {
+  refusalOutcome,
+  type Config,
+  type OutboundFetch,
+} from '@openlisten/core';
 import OpenAI from 'openai';
 
 import {
+  ANTHROPIC_API_URL,
   DEFAULT_ANTHROPIC_MODEL,
   LLM_CHECK_TIMEOUT_MS,
   OLLAMA_PLACEHOLDER_KEY,
+  OPENAI_API_URL,
 } from '../constants.ts';
 import type { LlmCheck } from '../types.ts';
 import { resolveLlm } from './resolveLlm.ts';
 
 export async function checkLlm(
   config: Config,
-  fetcher?: typeof fetch,
+  fetcher: OutboundFetch,
 ): Promise<LlmCheck> {
-  const resolved = resolveLlm(config);
+  const resolved = resolveLlm(config, fetcher);
   if (resolved.status === 'disabled')
     return { status: 'missing', reason: resolved.reason };
-  const send = fetcher ?? fetch;
   const common = {
     timeout: LLM_CHECK_TIMEOUT_MS,
     maxRetries: 0,
     fetch: (input: string | URL | Request, init?: RequestInit) =>
-      send(input, { ...init, redirect: 'error' }),
+      fetcher(input, { ...init, redirect: 'error' }),
   };
   const request =
     config.LLM_PROVIDER === 'anthropic'
       ? new Anthropic({
           ...common,
           apiKey: config.ANTHROPIC_API_KEY,
+          baseURL: ANTHROPIC_API_URL,
         }).models.retrieve(config.LLM_MODEL ?? DEFAULT_ANTHROPIC_MODEL)
       : new OpenAI({
           ...common,
@@ -39,10 +45,12 @@ export async function checkLlm(
           baseURL:
             config.LLM_PROVIDER === 'ollama'
               ? config.OLLAMA_BASE_URL
-              : undefined,
+              : OPENAI_API_URL,
         }).models.retrieve(resolved.setup.provider.model);
   return request.then(
     () => ({ status: 'ok' }),
-    () => ({ status: 'failed' }),
+    (error: unknown) => ({
+      status: refusalOutcome(error) ?? 'failed',
+    }),
   );
 }

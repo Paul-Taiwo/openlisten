@@ -1,4 +1,4 @@
-import { BudgetExceededError } from '@openlisten/core';
+import { BudgetExceededError, refusedBeforeDispatch } from '@openlisten/core';
 import {
   estimateSummaryInputBytes,
   LlmRejectedError,
@@ -44,7 +44,8 @@ export async function summarizeRelevant(
       await saveSummaries(context, result.summaries);
       return result.summaries.size;
     } catch (error) {
-      if (error instanceof LlmRejectedError) await reservation.release();
+      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+        await reservation.release();
       else await reservation.settle(worstCase, SUMMARY_QUERY_KEY);
       throw error;
     }

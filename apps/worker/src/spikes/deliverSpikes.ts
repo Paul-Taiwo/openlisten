@@ -1,4 +1,4 @@
-import { schema } from '@openlisten/core';
+import { schema, workspaceFetch } from '@openlisten/core';
 import { readRouteOutput, spikeAlertSchema } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -76,6 +76,7 @@ export async function deliverSpikes(
       try {
         await deps.outputs.sendSpikeAlert(output, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
+          fetch: workspaceFetch(workspaceId, 'delivery'),
           now: deps.now,
         });
       } catch (error) {

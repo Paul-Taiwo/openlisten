@@ -1,5 +1,6 @@
 'use server';
 
+import { workspaceFetch } from '@openlisten/core';
 import { checkLlm } from '@openlisten/llm';
 import { checkBluesky, checkGitHub, checkReddit } from '@openlisten/sources';
 
@@ -58,8 +59,9 @@ export async function testConnectionAction(
       : !(await gate.holds(db, ['manage-settings']))
   )
     return 'invalid';
-  if (check.data === 'ai') return (await checkLlm(config)).status;
-  if (check.data === 'github') return checkGitHub(config);
-  if (check.data === 'bluesky') return checkBluesky(config);
-  return checkReddit(config);
+  const fetcher = workspaceFetch(context.workspaceId, 'credentialed');
+  if (check.data === 'ai') return (await checkLlm(config, fetcher)).status;
+  if (check.data === 'github') return checkGitHub(config, fetcher);
+  if (check.data === 'bluesky') return checkBluesky(config, fetcher);
+  return checkReddit(config, fetcher);
 }

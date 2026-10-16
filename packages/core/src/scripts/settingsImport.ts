@@ -6,6 +6,8 @@ import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { operatorSettingsSchema } from '../schemas.ts';
 import { leftoverEnvKeys } from '../config/leftoverEnvKeys.ts';
+import { retiredEnvKeys } from '../config/retiredEnvKeys.ts';
+import { RETIRED_ENV_NOTICE } from '../constants.ts';
 import { importSettings } from '../settings/importSettings.ts';
 import { parseJson } from '../settings/parseJson.ts';
 
@@ -34,6 +36,8 @@ if (!limits.success) {
   );
   process.exit(1);
 }
+const retired = retiredEnvKeys(process.env);
+if (retired.length > 0) logger.warn({ keys: retired }, RETIRED_ENV_NOTICE);
 const db = createDb(config.DATABASE_URL);
 try {
   const outcome = await importSettings(db, process.env, {

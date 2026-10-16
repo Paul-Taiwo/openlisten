@@ -25,6 +25,7 @@ import type {
   SETTINGS_KEYS,
   ADDRESS_CLASSES,
   SMTP_TLS_MODES,
+  OUTBOUND_REFUSAL_KINDS,
 } from './constants.ts';
 import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
@@ -131,7 +132,7 @@ export interface HandleCheckOptions {
   pricePerUserRead: number;
   timeoutMs: number;
   budget: BudgetGuard;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
 }
 
 export interface HandleCheckResult {
@@ -156,6 +157,11 @@ export interface HandleVerification {
 export interface TestDatabase {
   url: string;
   drop: () => Promise<void>;
+}
+
+export interface DeniedPolicyFetch {
+  fetch: OutboundFetch;
+  resolved: string[];
 }
 
 export type SettingsKey = (typeof SETTINGS_KEYS)[number];
@@ -448,6 +454,9 @@ export interface ResolvedAddress {
 export type OutboundResolver = (host: string) => Promise<ResolvedAddress[]>;
 export type OutboundPurpose = (typeof OUTBOUND_PURPOSES)[number];
 export type PolicySnapshot = z.infer<typeof policySnapshotSchema>;
+export type OutboundFetch = typeof globalThis.fetch;
+export type OutboundRefusalKind = (typeof OUTBOUND_REFUSAL_KINDS)[number];
+export type OutboundRefusalOutcome = `refused-${OutboundRefusalKind}`;
 export interface PolicyFetchOptions {
   scope: OutboundScope;
   loadPolicy: () => Promise<unknown>;

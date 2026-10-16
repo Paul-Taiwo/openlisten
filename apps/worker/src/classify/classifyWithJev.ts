@@ -1,6 +1,7 @@
 import {
   BudgetExceededError,
   projectPacks,
+  refusedBeforeDispatch,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -92,7 +93,10 @@ export async function classifyWithJev(
     const mention = group[index];
     if (mention === undefined) return;
     failed.push(mention.id);
-    if (!(outcome.reason instanceof LlmRejectedError)) {
+    if (
+      !(outcome.reason instanceof LlmRejectedError) &&
+      !refusedBeforeDispatch(outcome.reason)
+    ) {
       spent += worstFor(mention);
     }
   });

@@ -1,4 +1,4 @@
-import { loadConfig } from '@openlisten/core';
+import { loadConfig, workspaceFetch } from '@openlisten/core';
 import { describe, expect, it } from 'vitest';
 
 import { checkBluesky } from '../src/checks/checkBluesky.ts';
@@ -76,5 +76,17 @@ describe('connection checks', () => {
       Promise.reject(new Error('offline'))) as typeof fetch;
     const config = loadConfig({ ...base, GITHUB_TOKEN: 'gh-token' });
     expect(await checkGitHub(config, failing)).toBe('failed');
+  });
+
+  it('reports a private service refused by the workspace policy', async () => {
+    const config = loadConfig({
+      ...base,
+      BLUESKY_HANDLE: 'invented.example',
+      BLUESKY_APP_PASSWORD: 'invented-password',
+      BLUESKY_SERVICE_URL: 'https://localhost:8443',
+    });
+    expect(
+      await checkBluesky(config, workspaceFetch('workspace-a', 'credentialed')),
+    ).toBe('refused-address');
   });
 });

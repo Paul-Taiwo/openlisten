@@ -21,6 +21,18 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
+const EGRESS_SETUP = fileURLToPath(
+  new URL(
+    '../../../packages/core/__tests__/egress/egressSetup.ts',
+    import.meta.url,
+  ),
+);
+const CHILD_GUARD_PROBE = fileURLToPath(
+  new URL(
+    '../../../packages/core/__tests__/egress/childGuardProbe.ts',
+    import.meta.url,
+  ),
+);
 const ROUTE = JSON.stringify({
   kind: 'webhook',
   url: 'https://hooks.example.com/openlisten',
@@ -29,7 +41,7 @@ const ROUTE = JSON.stringify({
 const cleanups: (() => Promise<void>)[] = [];
 
 function run(script: string, args: string[], env: EnvSource, stdin = '') {
-  const child = spawn(tsx, [script, ...args], {
+  const child = spawn(tsx, ['--import', EGRESS_SETUP, script, ...args], {
     cwd: workerDir,
     env: { PATH: process.env.PATH, ...env },
   });
@@ -101,6 +113,15 @@ afterEach(async () => {
 });
 
 describe('operator CLIs', () => {
+  it('run children with the test egress guard loaded first', async () => {
+    const { code, output } = await run(CHILD_GUARD_PROBE, [], testEnv());
+    expect(code).toBe(0);
+    expect(JSON.parse(output)).toEqual({
+      installed: true,
+      connect: 'guardedConnect',
+    });
+  });
+
   it('write nothing before the settings import', async () => {
     const { db, env, projectId } = await database();
     for (const { code, output } of await attempt(env, projectId)) {

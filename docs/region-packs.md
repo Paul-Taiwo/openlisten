@@ -83,7 +83,7 @@ Handles are deduplicated case-insensitively across packs, sent to the official
 responses settle actual returned users; omitted/suspended usernames cause a
 nonzero exit. An exhausted cap prevents the next request. Network/ambiguous or
 malformed success responses settle the worst case; readable HTTP failures with
-no users release the hold. Redirects are rejected and error messages omit API
+no users, or a policy refusal proven to have sent nothing, release the hold. Redirects are rejected and error messages omit API
 bodies and credentials. Spend is recorded under `packs:check-handles` in that
 project's X budget. Scheduled checks require the same BYO key and project budget;
 never provide credentials to untrusted pull requests.

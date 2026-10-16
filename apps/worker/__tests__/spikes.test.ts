@@ -9,6 +9,8 @@ import {
   runMigrations,
   schema,
   type Db,
+  type OutboundFetch,
+  type OutboundPurpose,
   type TestDatabase,
 } from '@openlisten/core';
 import {
@@ -22,7 +24,7 @@ import {
   type SpikeAlert,
 } from '@openlisten/outputs';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MS_PER_HOUR, MS_PER_MINUTE } from '../src/constants.ts';
 import { checkSpikes } from '../src/spikes/checkSpikes.ts';
@@ -60,13 +62,26 @@ afterAll(async () => {
   await testDb.drop();
 });
 
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
+
 function fakeOutputs(fail?: () => Error | undefined) {
   const alerts: SpikeAlert[] = [];
+  const fetches: OutboundFetch[] = [];
   const outputs: OutputClient = {
     sendDigest: () => Promise.resolve(),
     createLinearIssue: () =>
       Promise.resolve({ created: true, issueUrl: 'https://linear.app/x' }),
-    sendSpikeAlert: (output, alert) => {
+    sendSpikeAlert: (output, alert, options) => {
+      fetches.push(options.fetch);
       const error = fail?.();
       if (error !== undefined) return Promise.reject(error);
       alerts.push(alert);
@@ -75,7 +90,7 @@ function fakeOutputs(fail?: () => Error | undefined) {
     sendBrief: () => Promise.reject(new Error('unexpected brief')),
     sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
   };
-  return { outputs, alerts };
+  return { outputs, alerts, fetches };
 }
 
 function deps(outputs: OutputClient): SpikeDeps {
@@ -201,13 +216,20 @@ describe('spike detection', () => {
       match: {},
       output: { kind: 'linear', apiKey: 'k', teamId: 't' },
     });
-    const { outputs, alerts } = fakeOutputs();
+    const { outputs, alerts, fetches } = fakeOutputs();
     expect(await checkSpikes(deps(outputs))).toEqual({
       detected: 1,
       sent: 1,
       failed: 0,
     });
     expect(alerts).toHaveLength(1);
+    const built = mockWorkspaceFetch.mock.calls.flatMap(
+      ([workspaceId, purpose], index) =>
+        mockWorkspaceFetch.mock.results[index]?.value === fetches[0]
+          ? [`${workspaceId}:${purpose}`]
+          : [],
+    );
+    expect(built).toEqual([`${DEFAULT_WORKSPACE_ID}:delivery`]);
     expect(alerts[0]).toMatchObject({
       mentions: 6,
       labelCounts: [

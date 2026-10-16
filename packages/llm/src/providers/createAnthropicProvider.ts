@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 
-import { SAME_PRICE_FALLBACK_MODELS } from '../constants.ts';
+import { ANTHROPIC_API_URL, SAME_PRICE_FALLBACK_MODELS } from '../constants.ts';
 import { isDefinitiveRejection } from './isDefinitiveRejection.ts';
 import { LlmRejectedError } from './llmRejectedError.ts';
 import { parseOutput } from './parseOutput.ts';
@@ -11,14 +11,13 @@ export function createAnthropicProvider(
   options: AnthropicOptions,
 ): LlmProvider {
   const { model } = options;
-  const client =
-    options.client ??
-    new Anthropic({
-      apiKey: options.apiKey,
-      timeout: options.timeoutMs,
-      maxRetries: 0,
-      fetch: options.fetch,
-    });
+  const client = new Anthropic({
+    apiKey: options.apiKey,
+    timeout: options.timeoutMs,
+    maxRetries: 0,
+    fetch: options.fetch,
+    baseURL: ANTHROPIC_API_URL,
+  });
   const fallbackEnabled = SAME_PRICE_FALLBACK_MODELS.has(model);
   const fallback = fallbackEnabled
     ? {

@@ -7,6 +7,8 @@ import {
   runMigrations,
   schema,
   writeSettings,
+  type OutboundFetch,
+  type OutboundPurpose,
 } from '@openlisten/core';
 import {
   createTestDatabase,
@@ -14,6 +16,7 @@ import {
   testConfig,
   testEnv,
 } from '@openlisten/core/testing';
+import type * as Llm from '@openlisten/llm';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import { eq } from 'drizzle-orm';
 import {
@@ -34,6 +37,7 @@ import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { saveRegionAction } from '../lib/setup/saveRegionAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
+import { countingServer } from './fakes/countingServer.ts';
 
 const {
   mockResolveLlm,
@@ -52,6 +56,15 @@ const {
 }));
 
 vi.mock('server-only', () => ({}));
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 vi.mock('@openlisten/llm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/llm')>()),
   resolveLlm: mockResolveLlm,
@@ -330,9 +343,19 @@ describe('saveKeywordsAction', () => {
 describe('generateSuggestionsAction', () => {
   it('reports no AI when no provider is set up', async () => {
     mockResolveLlm.mockReturnValue({ status: 'disabled', reason: 'none' });
+    mockWorkspaceFetch.mockClear();
     expect(await generateSuggestionsAction(await newDraft())).toEqual({
       status: 'no-ai',
     });
+    const built = mockWorkspaceFetch.mock.calls.findIndex(
+      ([workspaceId, purpose]) =>
+        workspaceId === DEFAULT_WORKSPACE_ID && purpose === 'credentialed',
+    );
+    expect(built).toBeGreaterThanOrEqual(0);
+    expect(mockResolveLlm).toHaveBeenLastCalledWith(
+      expect.anything(),
+      mockWorkspaceFetch.mock.results[built]?.value,
+    );
   });
 
   it('stores suggestions in reply order, drops non-handles and charges the budget', async () => {
@@ -479,6 +502,27 @@ describe('generateSuggestionsAction', () => {
     mockResolveLlm.mockReturnValue(provider({ suggestions: [] }, calls));
     expect(await generateSuggestionsAction(id)).toEqual({ status: 'budget' });
     expect(calls).toHaveLength(0);
+  });
+
+  it('reports a policy refusal for a local provider without connecting', async () => {
+    const server = await countingServer();
+    try {
+      const { resolveLlm } =
+        await vi.importActual<typeof Llm>('@openlisten/llm');
+      mockResolveLlm.mockImplementation(resolveLlm);
+      mockServerConfig.mockReturnValue({
+        ...config,
+        LLM_PROVIDER: 'ollama',
+        LLM_MODEL: 'invented-model',
+        OLLAMA_BASE_URL: `http://127.0.0.1:${String(server.port)}/v1`,
+      });
+      expect(await generateSuggestionsAction(await newDraft())).toEqual({
+        status: 'refused-address',
+      });
+      expect(server.hits.count).toBe(0);
+    } finally {
+      await server.close();
+    }
   });
 });
 

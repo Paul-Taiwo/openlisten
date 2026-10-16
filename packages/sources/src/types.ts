@@ -3,6 +3,8 @@ import type {
   RegionPack,
   BudgetGuard,
   Logger,
+  OutboundFetch,
+  OutboundRefusalOutcome,
 } from '@openlisten/core';
 import type { DomUtils } from 'htmlparser2';
 import type { z } from 'zod';
@@ -60,7 +62,7 @@ export type BlueskyConfig = z.infer<typeof blueskyConfigSchema>;
 export type BlueskySession = z.infer<typeof blueskySessionSchema>;
 export type RedditConfig = z.infer<typeof redditConfigSchema>;
 export interface RedditOptions {
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
   now: () => Date;
   wait?: (milliseconds: number) => Promise<void>;
   logger?: Logger;
@@ -105,8 +107,9 @@ export interface XPreviewCache {
 }
 export type XCostPreview = z.infer<typeof xPreviewSchema>;
 export interface XOptions {
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
   now: () => Date;
   cache?: XPreviewCache;
 }
-export type ConnectionCheck = 'ok' | 'failed' | 'missing';
+export type ConnectionCheck =
+  'ok' | 'failed' | 'missing' | OutboundRefusalOutcome;

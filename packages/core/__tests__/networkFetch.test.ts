@@ -8,7 +8,7 @@ import {
 } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import { createPolicyFetch } from '../src/network/createPolicyFetch.ts';
@@ -355,5 +355,159 @@ describe('the authoritative policy loader', () => {
     expect(state.loads).toBe(1);
     expect((await send(url)).status).toBe(OK);
     expect(state.loads).toBe(2);
+  });
+});
+
+describe('the Response returned through the policy fetch', () => {
+  const NO_CONTENT = 204;
+  const NOT_FOUND = 404;
+  const BROKEN = 500;
+  const CREATED = 201;
+  const FIRST_CHUNK = 'first';
+  const events = { streamClosed: 0, hangReceived: 0, hangClosed: 0 };
+  let bodyServer: Server;
+  let bodyPort: number;
+  const status = /^\/status\/(\d+)$/;
+
+  function bodyHandler(request: IncomingMessage, response: ServerResponse) {
+    const code = status.exec(request.url ?? '')?.[1];
+    if (code !== undefined) {
+      response.writeHead(Number(code), `reason ${code}`, { 'x-probe': code });
+      response.end(Number(code) === NO_CONTENT ? undefined : `body ${code}`);
+      return;
+    }
+    if (request.url === '/stream') {
+      response.on('close', () => {
+        events.streamClosed += 1;
+      });
+      response.writeHead(OK);
+      response.write(FIRST_CHUNK);
+      return;
+    }
+    request.on('close', () => {
+      events.hangClosed += 1;
+    });
+    events.hangReceived += 1;
+  }
+
+  function local(purpose?: OutboundPurpose) {
+    const scope = workspace();
+    return policy(scope, [exceptionFor(scope, LOOPBACK, bodyPort)], purpose);
+  }
+
+  function url(path: string): string {
+    return `http://${LOOPBACK}:${String(bodyPort)}${path}`;
+  }
+
+  beforeAll(async () => {
+    bodyServer = createServer(bodyHandler);
+    await new Promise<void>((done) => bodyServer.listen(0, LOOPBACK, done));
+    bodyPort = listening.parse(bodyServer.address()).port;
+  });
+
+  afterAll(async () => {
+    bodyServer.closeAllConnections();
+    await new Promise((done) => bodyServer.close(done));
+  });
+
+  it.each([OK, CREATED, NOT_FOUND, BROKEN])(
+    'keeps status %i, its reason, headers and body',
+    async (code) => {
+      const response = await local()(url(`/status/${String(code)}`));
+      expect(response.status).toBe(code);
+      expect(response.ok).toBe(code < BROKEN && code !== NOT_FOUND);
+      expect(response.statusText).toBe(`reason ${String(code)}`);
+      expect(response.headers.get('x-probe')).toBe(String(code));
+      expect(await response.text()).toBe(`body ${String(code)}`);
+    },
+  );
+
+  it('keeps a null body for 204 and HEAD responses', async () => {
+    const send = local();
+    expect((await send(url(`/status/${String(NO_CONTENT)}`))).body).toBeNull();
+    expect(
+      (await send(url(`/status/${String(OK)}`), { method: 'HEAD' })).body,
+    ).toBeNull();
+  });
+
+  it('streams the body before it ends and cancels the upstream on cancel', async () => {
+    const response = await local()(url('/stream'));
+    const { body } = response;
+    expect(body).not.toBeNull();
+    const reader = body?.getReader();
+    const chunk = await reader?.read();
+    expect(chunk?.value).toEqual(new TextEncoder().encode(FIRST_CHUNK));
+    await reader?.cancel();
+    await vi.waitFor(() => {
+      expect(events.streamClosed).toBeGreaterThan(0);
+    });
+  });
+
+  it('propagates an abort before headers and during the body', async () => {
+    const early = new AbortController();
+    const pending = local()(url('/hang'), { signal: early.signal });
+    await vi.waitFor(() => {
+      expect(events.hangReceived).toBe(1);
+    });
+    early.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => {
+      expect(events.hangClosed).toBe(1);
+    });
+
+    const late = new AbortController();
+    const response = await local()(url('/stream'), { signal: late.signal });
+    const reader = response.body?.getReader();
+    await reader?.read();
+    late.abort();
+    await expect(reader?.read()).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('refusal kinds', () => {
+  it.each([
+    {
+      name: 'a private literal',
+      kind: 'address',
+      run: () => policy(workspace(), [])(`http://${LOOPBACK}:1/`),
+    },
+    {
+      name: 'a name that does not resolve',
+      kind: 'unresolved',
+      run: () =>
+        createPolicyFetch({
+          scope: workspace(),
+          loadPolicy: () => Promise.resolve({ generation: 1, exceptions: [] }),
+          resolve: () => Promise.reject(new Error('no answer')),
+        })('https://missing.test/'),
+    },
+    {
+      name: 'credentials over plain http',
+      kind: 'insecure',
+      run: () => policy(workspace(), [])('http://public.test/'),
+    },
+    {
+      name: 'a credentialed redirect',
+      kind: 'redirect',
+      run: () => {
+        answers.set('hop.test', at(LOOPBACK));
+        const scope = workspace();
+        return policy(scope, [exceptionFor(scope, 'hop.test', httpPort)])(
+          `http://hop.test:${String(httpPort)}/same-origin`,
+        );
+      },
+    },
+    {
+      name: 'a policy that cannot load',
+      kind: 'policy',
+      run: () =>
+        createPolicyFetch({
+          scope: workspace(),
+          loadPolicy: () => Promise.reject(new Error('down')),
+          resolve,
+        })('https://public.test/'),
+    },
+  ])('tags $name as $kind', async ({ kind, run }) => {
+    await expect(run()).rejects.toMatchObject({ kind });
   });
 });

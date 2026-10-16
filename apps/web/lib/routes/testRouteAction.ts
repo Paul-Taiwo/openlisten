@@ -1,5 +1,6 @@
 'use server';
 
+import { refusalOutcome, workspaceFetch } from '@openlisten/core';
 import {
   checkLinearTeam,
   outputConfigSchema,
@@ -60,11 +61,15 @@ export async function testRouteAction(
   )
     return 'unavailable';
   const now = () => new Date();
+  const config = parsed.data;
   const options = {
     timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
+    fetch: workspaceFetch(
+      context.workspaceId,
+      config.kind === 'linear' ? 'credentialed' : 'delivery',
+    ),
     now,
   };
-  const config = parsed.data;
   try {
     if (config.kind === 'linear')
       return (await checkLinearTeam(config, options)) ? 'ok' : 'failed';
@@ -91,7 +96,7 @@ export async function testRouteAction(
       options,
     );
     return 'ok';
-  } catch {
-    return 'failed';
+  } catch (error) {
+    return refusalOutcome(error) ?? 'failed';
   }
 }

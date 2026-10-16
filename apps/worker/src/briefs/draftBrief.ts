@@ -3,6 +3,7 @@ import {
   createBudgetGuard,
   type Project,
   capRule,
+  refusedBeforeDispatch,
 } from '@openlisten/core';
 import {
   estimateBriefInputBytes,
@@ -60,7 +61,8 @@ export async function draftBrief(
       );
       return result.draft;
     } catch (error) {
-      if (error instanceof LlmRejectedError) await reservation.release();
+      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+        await reservation.release();
       else await reservation.settle(worstCase, BRIEF_QUERY_KEY);
       throw error;
     }

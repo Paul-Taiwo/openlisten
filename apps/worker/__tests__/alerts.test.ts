@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 
 import {
   DEFAULT_WORKSPACE_ID,
@@ -8,6 +9,8 @@ import {
   runMigrations,
   schema,
   type Db,
+  type OutboundFetch,
+  type OutboundPurpose,
   type RouteMatch,
   type TestDatabase,
 } from '@openlisten/core';
@@ -19,8 +22,14 @@ import {
 import {
   addRoute as addStoredRoute,
   OutputRejectedError,
+  createLinearIssue,
+  sendBriefEmail,
+  sendBrief,
+  sendDigest,
+  sendSpikeAlert,
   type AlertMention,
   type OutputConfig,
+  type OutputOptions,
 } from '@openlisten/outputs';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -35,6 +44,17 @@ import {
 
 import { alertsJob } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
+
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 
 const key = randomBytes(32).toString('base64');
 const { config } = testConfig({}, { ...testEnv(), ENCRYPTION_KEY: key });
@@ -359,5 +379,91 @@ describe('alertsJob', () => {
     expect(await deliveriesFor(routeId)).toMatchObject([
       { status: 'sent', attempts: 1 },
     ]);
+  });
+
+  it('hands digests a delivery transport and Linear a credentialed one for the project workspace', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({ label: 'bug', parentLabel: 'bug' });
+    await addRoute({}, slack);
+    await addRoute({}, linear);
+    const given = new Map<string, OutputOptions['fetch']>();
+    const { outputs } = fakeOutputs();
+    mockWorkspaceFetch.mockClear();
+    await alertsJob(
+      deps({
+        ...outputs,
+        sendDigest: (output, digest, options) => {
+          given.set(output.kind, options.fetch);
+          return outputs.sendDigest(output, digest, options);
+        },
+        createLinearIssue: (output, request, options) => {
+          given.set(output.kind, options.fetch);
+          return outputs.createLinearIssue(output, request, options);
+        },
+      }),
+      { projectId: project.id, mentionIds: [mention] },
+    );
+    const built = new Map(
+      mockWorkspaceFetch.mock.calls.map(([workspaceId, purpose], index) => [
+        mockWorkspaceFetch.mock.results[index]?.value,
+        `${workspaceId}:${purpose}`,
+      ]),
+    );
+    expect(built.get(given.get('slack'))).toBe(
+      `${DEFAULT_WORKSPACE_ID}:delivery`,
+    );
+    expect(built.get(given.get('linear'))).toBe(
+      `${DEFAULT_WORKSPACE_ID}:credentialed`,
+    );
+  });
+
+  it('refuses a private webhook through the real policy without connecting', async () => {
+    const server = createServer();
+    const hits = { count: 0 };
+    server.on('connection', (socket) => {
+      hits.count += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === 'string')
+      throw new Error('no port');
+    try {
+      const { project, insert, addRoute } = await setup();
+      const mention = await insert({});
+      const routeId = await addRoute(
+        {},
+        {
+          kind: 'webhook',
+          url: `http://localhost:${String(address.port)}/hook`,
+          secret: 'invented-secret-'.repeat(3),
+        },
+      );
+      await expect(
+        alertsJob(
+          deps({
+            sendDigest,
+            createLinearIssue,
+            sendSpikeAlert,
+            sendBrief,
+            sendBriefEmail,
+          }),
+          { projectId: project.id, mentionIds: [mention] },
+        ),
+      ).rejects.toThrow('Alert delivery failed');
+      expect(await deliveriesFor(routeId)).toMatchObject([
+        {
+          status: 'retrying',
+          lastError: expect.stringContaining(
+            'Outbound request refused',
+          ) as string,
+        },
+      ]);
+      expect(hits.count).toBe(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

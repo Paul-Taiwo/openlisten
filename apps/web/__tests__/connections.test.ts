@@ -11,7 +11,10 @@ import {
   runMigrations,
   schema,
   sealSettings,
+  type OutboundFetch,
+  type OutboundPurpose,
 } from '@openlisten/core';
+import type * as Llm from '@openlisten/llm';
 import {
   createTestDatabase,
   initializeSettings,
@@ -42,6 +45,7 @@ import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import type { ConnectionsForm } from '../lib/types.ts';
+import { countingServer } from './fakes/countingServer.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 
 const {
@@ -81,6 +85,15 @@ vi.mock('../lib/server/serverRedis.ts', () => ({
 vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
 }));
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 vi.mock('@openlisten/llm', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/llm')>()),
   checkLlm: mockCheckLlm,
@@ -519,6 +532,52 @@ describe('testConnectionAction for Ollama', () => {
     mockConfirmAdminPassword.mockResolvedValue(true);
     expect(await testConnectionAction(draftId, 'ai', form, 'right')).toBe('ok');
   });
+
+  it.each([
+    [
+      'a local Ollama',
+      (port: number) => `http://127.0.0.1:${String(port)}/v1`,
+      'refused-address',
+    ],
+    [
+      'a plain http Ollama',
+      () => 'http://ollama.invented/v1',
+      'refused-insecure',
+    ],
+  ])(
+    'refuses %s through the workspace credentialed policy without connecting',
+    async (name, baseUrl, outcome) => {
+      const server = await countingServer();
+      try {
+        const { checkLlm } =
+          await vi.importActual<typeof Llm>('@openlisten/llm');
+        mockCheckLlm.mockImplementation(checkLlm);
+        mockConfirmAdminPassword.mockResolvedValue(true);
+        mockWorkspaceFetch.mockClear();
+        expect(
+          await testConnectionAction(
+            draftId,
+            'ai',
+            {
+              set: {
+                LLM_PROVIDER: 'ollama',
+                LLM_MODEL: 'invented-model',
+                OLLAMA_BASE_URL: baseUrl(server.port),
+              },
+              clear: [],
+            },
+            'right',
+          ),
+        ).toBe(outcome);
+        expect(mockWorkspaceFetch.mock.calls).toEqual([
+          [ownerContext.workspaceId, 'credentialed'],
+        ]);
+        expect(server.hits.count).toBe(0);
+      } finally {
+        await server.close();
+      }
+    },
+  );
 });
 
 describe('connectionsChange', () => {

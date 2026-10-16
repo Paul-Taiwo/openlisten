@@ -1,6 +1,10 @@
 import type { Socket } from 'node:net';
 
-import type { OutboundResolver, OutboundScope } from '@openlisten/core';
+import type {
+  OutboundFetch,
+  OutboundResolver,
+  OutboundScope,
+} from '@openlisten/core';
 import type { z } from 'zod';
 
 import type {
@@ -39,7 +43,7 @@ export interface LinearIssueResult {
 }
 export interface OutputOptions {
   timeoutMs: number;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
   now: () => Date;
 }
 export interface SlackBlock {
@@ -87,7 +91,6 @@ export type Brief = z.infer<typeof briefSchema>;
 export interface SmtpConfig {
   host: string;
   port: number;
-  secure: boolean;
   user: string | undefined;
   password: string | undefined;
   from: string;

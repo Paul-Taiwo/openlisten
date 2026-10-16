@@ -17,6 +17,8 @@ import {
   workspaceSettings,
   workspaces,
 } from '../src/db/schema.ts';
+import { retiredEnvKeys } from '../src/config/retiredEnvKeys.ts';
+import { settingsValuesSchema } from '../src/schemas.ts';
 import { effectiveConfig } from '../src/settings/effectiveConfig.ts';
 import { importSettings } from '../src/settings/importSettings.ts';
 import { operatorConfig } from '../src/settings/operatorConfig.ts';
@@ -100,7 +102,7 @@ describe('importSettings', () => {
     expect(config.LLM_MONTHLY_BUDGET_USD).toBe(5);
   });
 
-  it('imports present env keys once, keeps zero and false, and omits a blank that means unset', async () => {
+  it('imports present env keys once, keeps zero, skips retired keys and omits a blank that means unset', async () => {
     const { db, env } = await freshDb();
     const productEnv = {
       ...env,
@@ -122,13 +124,11 @@ describe('importSettings', () => {
       secrets: { GITHUB_TOKEN: 'invented-token' },
       options: {
         BRIEF_TIME: '06:45',
-        SMTP_SECURE: 'false',
         BRIEF_MIN_RELEVANCE: '0',
       },
       revision: 1,
     });
     const config = okConfig(await effectiveConfig(db, productEnv, WS));
-    expect(config.SMTP_SECURE).toBe(false);
     expect(config.BRIEF_MIN_RELEVANCE).toBe(0);
     expect(config.X_PRICE_PER_POST_READ).toBe(0);
     const [before] = await db.select().from(instanceSettings);
@@ -169,13 +169,13 @@ describe('importSettings', () => {
     expect(
       await importSettings(
         db,
-        { ...env, SMTP_SECURE: '' },
+        { ...env, SMTP_PORT: '' },
         { dryRun: false, now: NOW, limits: {} },
       ),
     ).toMatchObject({
       status: 'refused',
       reason: 'invalid',
-      keys: ['SMTP_SECURE'],
+      keys: ['SMTP_PORT'],
     });
     expect(await marker(db)).toBeNull();
     expect(await db.select().from(workspaceSettings)).toEqual([]);
@@ -533,5 +533,88 @@ describe('importSettings with stored operator data', () => {
     expect(okConfig(await effectiveConfig(db, env, WS)).X_MONTHLY_CAP_USD).toBe(
       150,
     );
+  });
+});
+
+describe('retired settings', () => {
+  async function legacyRow(options: Record<string, string>) {
+    const { db, env } = await freshDb();
+    await importSettings(
+      db,
+      { ...env, BRIEF_TIME: '06:45' },
+      { dryRun: false, now: NOW, limits: {} },
+    );
+    await db
+      .update(workspaceSettings)
+      .set({ options: { BRIEF_TIME: '06:45', ...options } })
+      .where(eq(workspaceSettings.workspaceId, WS));
+    const stored = async () => {
+      const [row] = await db
+        .select({
+          options: workspaceSettings.options,
+          revision: workspaceSettings.revision,
+        })
+        .from(workspaceSettings)
+        .where(eq(workspaceSettings.workspaceId, WS));
+      return row;
+    };
+    return { db, env, stored };
+  }
+
+  it('reads a stored SMTP_SECURE without touching the row and drops it on the next save', async () => {
+    const { db, env, stored } = await legacyRow({ SMTP_SECURE: 'true' });
+    const before = await stored();
+    expect(await readSettings(db, KEY, WS)).toMatchObject({
+      status: 'ok',
+      options: { BRIEF_TIME: '06:45' },
+    });
+    expect(okConfig(await effectiveConfig(db, env, WS)).BRIEF_TIME).toBe(
+      '06:45',
+    );
+    expect(await stored()).toEqual(before);
+    expect(
+      await writeSettings(
+        db,
+        env,
+        WS,
+        { set: { BRIEF_TIME: '07:00' }, clear: [], revision: 0 },
+        NOW,
+        allow,
+      ),
+    ).toBe('conflict');
+    expect(await stored()).toEqual(before);
+    expect(
+      await writeSettings(
+        db,
+        env,
+        WS,
+        { set: { BRIEF_TIME: '07:00' }, clear: [], revision: 1 },
+        NOW,
+        allow,
+      ),
+    ).toBe('ok');
+    expect((await stored())?.options).toEqual({ BRIEF_TIME: '07:00' });
+  });
+
+  it('still refuses any other unknown stored key, unchanged', async () => {
+    const { db, stored } = await legacyRow({ RETIRED_LOOKALIKE: 'true' });
+    const before = await stored();
+    expect((await readSettings(db, KEY, WS)).status).toBe('unreadable');
+    expect(await stored()).toEqual(before);
+  });
+
+  it('drops SMTP_SECURE from sealed and legacy values but rejects other unknown keys', () => {
+    expect(
+      settingsValuesSchema.parse({ SMTP_SECURE: 'false', GITHUB_TOKEN: 't' }),
+    ).toEqual({ GITHUB_TOKEN: 't' });
+    expect(
+      settingsValuesSchema.safeParse({ RETIRED_LOOKALIKE: 'false' }).success,
+    ).toBe(false);
+  });
+
+  it('names a retired env key without its value', () => {
+    expect(retiredEnvKeys({ SMTP_SECURE: 'true', SMTP_PORT: '465' })).toEqual([
+      'SMTP_SECURE',
+    ]);
   });
 });

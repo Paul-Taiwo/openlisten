@@ -3,10 +3,10 @@ import type {
   CoreLabel,
   KeywordGroup,
   LlmEffort,
+  OutboundFetch,
+  OutboundRefusalOutcome,
   Sentiment,
 } from '@openlisten/core';
-import type Anthropic from '@anthropic-ai/sdk';
-import type OpenAI from 'openai';
 import type { z } from 'zod';
 
 export interface LlmUsage {
@@ -37,8 +37,7 @@ export interface AnthropicOptions {
   effort: LlmEffort;
   maxTokens: number;
   timeoutMs: number;
-  client?: Anthropic;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
 }
 
 export interface OpenAiOptions {
@@ -47,9 +46,8 @@ export interface OpenAiOptions {
   maxTokens: number;
   timeoutMs: number;
   apiKey?: string;
-  baseURL?: string;
-  client?: OpenAI;
-  fetch?: typeof globalThis.fetch;
+  baseURL: string;
+  fetch: OutboundFetch;
 }
 
 export interface ClassifierPack {
@@ -94,7 +92,7 @@ export interface JevOptions {
   model: string;
   timeoutMs: number;
   minLabelConfidence: number;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
 }
 
 export interface JevInput {
@@ -193,4 +191,5 @@ export type JevConfig = Pick<
 >;
 
 export type LlmCheck =
-  { status: 'ok' | 'failed' } | { status: 'missing'; reason: string };
+  | { status: 'ok' | 'failed' | OutboundRefusalOutcome }
+  | { status: 'missing'; reason: string };

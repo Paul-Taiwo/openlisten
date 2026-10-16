@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { X_MAX_USERS_PER_LOOKUP } from '../constants.ts';
+import { refusedBeforeDispatch } from '../network/refusedBeforeDispatch.ts';
 import { handleLookupResponseSchema } from '../schemas.ts';
 import type {
   HandleCheckOptions,
@@ -21,7 +22,7 @@ export async function checkPackHandles(
       ),
     ),
   ].sort();
-  const fetch = options.fetch ?? globalThis.fetch;
+  const { fetch } = options;
   const missing: string[] = [];
   let costUsd = 0;
   for (let index = 0; index < handles.length; index += X_MAX_USERS_PER_LOOKUP) {
@@ -39,6 +40,12 @@ export async function checkPackHandles(
         signal: AbortSignal.timeout(options.timeoutMs),
       });
     } catch (cause) {
+      if (refusedBeforeDispatch(cause)) {
+        await reservation.release();
+        throw new Error('X handle lookup was refused before sending', {
+          cause,
+        });
+      }
       await reservation.settle(worstCase, queryKey);
       throw new Error('X handle lookup failed; worst-case spend recorded', {
         cause,

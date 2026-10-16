@@ -1,16 +1,9 @@
-import {
-  Agent,
-  fetch,
-  Headers,
-  Request,
-  type RequestInfo,
-  type RequestInit,
-  type Response,
-} from 'undici';
+import { Agent, fetch, Headers, Request, type Response } from 'undici';
 
 import { isIP } from 'node:net';
 
 import {
+  OUTBOUND_BODY_CHUNK_BYTES,
   OUTBOUND_CONNECTIONS_PER_ORIGIN,
   OUTBOUND_KEEP_ALIVE_MAX_MS,
   OUTBOUND_KEEP_ALIVE_MS,
@@ -27,6 +20,7 @@ import type {
   OutboundScope,
   PolicyFetchOptions,
   PolicySnapshot,
+  OutboundFetch,
 } from '../types.ts';
 import { decideOutbound } from './decideOutbound.ts';
 import { guardedConnector } from './guardedConnector.ts';
@@ -67,6 +61,32 @@ function refusalCause(error: unknown): unknown {
     : error;
 }
 
+function provenance(error: unknown, sent: boolean): unknown {
+  if (!(error instanceof OutboundRefusedError)) return error;
+  return sent
+    ? new OutboundRefusedError(error.kind, error.reason, true, { cause: error })
+    : new OutboundRefusedError(error.kind, error.reason, false);
+}
+
+function globalBody(
+  body: Response['body'],
+): globalThis.ReadableStream<Uint8Array> | null {
+  if (body === null) return null;
+  const reader = body.getReader({ mode: 'byob' });
+  return new globalThis.ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const chunk = await reader.read(
+        new Uint8Array(OUTBOUND_BODY_CHUNK_BYTES),
+      );
+      if (chunk.done) controller.close();
+      else controller.enqueue(chunk.value);
+    },
+    cancel(reason: unknown) {
+      return reader.cancel(reason);
+    },
+  });
+}
+
 function readMethod(method: string): boolean {
   return OUTBOUND_READ_METHODS.some((read) => read === method);
 }
@@ -80,16 +100,15 @@ function crossOriginHeaders(headers: Headers): Headers {
   return safe;
 }
 
-export function createPolicyFetch(
-  options: PolicyFetchOptions,
-): (input: RequestInfo, init?: RequestInit) => Promise<Response> {
+export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
   const { scope } = options;
   const purpose = options.purpose ?? 'credentialed';
   const key = scopeKey(scope);
   const lease: { generation?: number; initial?: Promise<PolicySnapshot> } = {};
   const latched = { refused: false };
   const load = () => loadPolicySnapshot(scope, options.loadPolicy);
-  const changed = () => new OutboundRefusedError('the network policy changed');
+  const changed = () =>
+    new OutboundRefusedError('policy', 'the network policy changed');
   const retire = (generation: number) => {
     closeAgents(
       (name) =>
@@ -164,7 +183,10 @@ export function createPolicyFetch(
     const { exceptions } = snapshot;
     const url = new URL(request.url);
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
-      throw new OutboundRefusedError(`${url.protocol} is not allowed`);
+      throw new OutboundRefusedError(
+        'insecure',
+        `${url.protocol} is not allowed`,
+      );
     const exception = isException(url, snapshot);
     const host = url.hostname.replace(/^\[|\]$/g, '');
     if (isIP(host) !== 0) {
@@ -173,10 +195,12 @@ export function createPolicyFetch(
         exceptions,
         outboundTarget(url.protocol, host, url.port, host),
       );
-      if (!decision.allowed) throw new OutboundRefusedError(decision.reason);
+      if (!decision.allowed)
+        throw new OutboundRefusedError('address', decision.reason);
     }
     if (url.protocol === 'http:' && !exception && purpose === 'credentialed')
       throw new OutboundRefusedError(
+        'insecure',
         'credentials are never sent over plain http',
       );
     const dispatcher = exception
@@ -205,8 +229,7 @@ export function createPolicyFetch(
       if (exception) void dispatcher.close();
     }
   };
-  return async (input, init) => {
-    const first = new Request(input, init);
+  const policyFetch = async (first: Request): Promise<Response> => {
     const signal =
       options.timeoutMs === undefined
         ? first.signal
@@ -217,7 +240,12 @@ export function createPolicyFetch(
     const mode = first.redirect;
     let request = first;
     for (let hop = 0; ; hop += 1) {
-      const { response, exception, snapshot } = await send(request, signal);
+      const { response, exception, snapshot } = await send(
+        request,
+        signal,
+      ).catch((error: unknown) => {
+        throw provenance(error, hop > 0);
+      });
       const location = response.headers.get('location');
       const redirected =
         REDIRECT_STATUSES.some((status) => status === response.status) &&
@@ -240,7 +268,7 @@ export function createPolicyFetch(
                   : exception || isException(next, snapshot)
                     ? 'redirects never involve an operator exception'
                     : null;
-      if (refusal !== null) throw new OutboundRefusedError(refusal);
+      if (refusal !== null) throw new OutboundRefusedError('redirect', refusal);
       request = new Request(next, {
         method: request.method,
         headers:
@@ -249,5 +277,22 @@ export function createPolicyFetch(
             : crossOriginHeaders(request.headers),
       });
     }
+  };
+  return async (input, init) => {
+    const source = new globalThis.Request(input, init);
+    const response = await policyFetch(
+      new Request(source.url, {
+        method: source.method,
+        headers: [...source.headers],
+        body: source.body === null ? null : await source.arrayBuffer(),
+        signal: source.signal,
+        redirect: source.redirect,
+      }),
+    );
+    return new globalThis.Response(globalBody(response.body), {
+      status: response.status,
+      statusText: response.statusText,
+      headers: [...response.headers],
+    });
   };
 }

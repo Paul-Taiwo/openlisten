@@ -1,3 +1,5 @@
+import { workspaceFetch } from '@openlisten/core';
+
 import type { RouteDelivery, RouteOutcome } from '../types.ts';
 import { deliveryFailure } from './deliveryFailure.ts';
 import { recordDelivery } from './recordDelivery.ts';
@@ -5,7 +7,7 @@ import { recordDelivery } from './recordDelivery.ts';
 export async function deliverRoute(
   delivery: RouteDelivery,
 ): Promise<RouteOutcome> {
-  const { deps, tx, route, output, project, now } = delivery;
+  const { deps, tx, route, output, project, now, workspaceId } = delivery;
   const options = { timeoutMs: deps.config.OUTPUT_REQUEST_TIMEOUT_MS, now };
   const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
   if (delivery.mentions.length === 0) return outcome;
@@ -51,7 +53,7 @@ export async function deliverRoute(
         ({ issueUrl } = await deps.outputs.createLinearIssue(
           output,
           { project, mention },
-          options,
+          { ...options, fetch: workspaceFetch(workspaceId, 'credentialed') },
         ));
       } catch (error) {
         await fail([mention.id], error);
@@ -67,7 +69,7 @@ export async function deliverRoute(
     await deps.outputs.sendDigest(
       output,
       { project, mentions: delivery.mentions },
-      options,
+      { ...options, fetch: workspaceFetch(workspaceId, 'delivery') },
     );
   } catch (error) {
     await fail(ids, error);

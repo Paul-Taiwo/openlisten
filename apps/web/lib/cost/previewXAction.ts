@@ -6,6 +6,8 @@ import {
   projectCap,
   schema,
   capRule,
+  refusalOutcome,
+  workspaceFetch,
 } from '@openlisten/core';
 import { createXAdapter, type XCostPreview } from '@openlisten/sources';
 import { and, eq } from 'drizzle-orm';
@@ -86,7 +88,11 @@ export async function previewXAction(
   let preview: XCostPreview;
   let capUsd: number;
   try {
-    preview = await createXAdapter({ cache: serverRedis(), now }).preview({
+    preview = await createXAdapter({
+      cache: serverRedis(),
+      now,
+      fetch: workspaceFetch(context.workspaceId, 'credentialed'),
+    }).preview({
       ...input,
       budget: createBudgetGuard({
         logger: serverLogger(),
@@ -110,9 +116,8 @@ export async function previewXAction(
       { err: error, projectId: project.id },
       'X cost preview did not run',
     );
-    return {
-      status: error instanceof BudgetExceededError ? 'budget' : 'failed',
-    };
+    if (error instanceof BudgetExceededError) return { status: 'budget' };
+    return { status: refusalOutcome(error) ?? 'failed' };
   }
   if (!(await recheckScope(serverDb(), context))) return { status: 'invalid' };
   if (proposal.data === null && saved.draft)

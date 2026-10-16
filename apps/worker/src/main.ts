@@ -6,6 +6,8 @@ import {
   createRedis,
   effectiveConfig,
   leftoverEnvKeys,
+  RETIRED_ENV_NOTICE,
+  retiredEnvKeys,
   loadBootstrapConfig,
   rebuildBudgetCounters,
   runMigrations,
@@ -86,6 +88,8 @@ if (instance.status !== 'ok') {
 const { config } = instance;
 const ignored = leftoverEnvKeys(process.env);
 if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
+const retired = retiredEnvKeys(process.env);
+if (retired.length > 0) logger.warn({ keys: retired }, RETIRED_ENV_NOTICE);
 const packs = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
   logger.fatal({ err: error }, String(error));
   process.exit(1);
@@ -115,8 +119,15 @@ let { revision } = loaded;
 let paused = true;
 let runtime =
   loaded.status === 'ok'
-    ? buildRuntime(loaded.config, loaded.limits, logger, packs, now)
-    : buildRuntime(config, instance.limits, logger, packs, now);
+    ? buildRuntime(
+        loaded.config,
+        loaded.limits,
+        logger,
+        packs,
+        now,
+        workspaceId,
+      )
+    : buildRuntime(config, instance.limits, logger, packs, now, workspaceId);
 let refreshing: Promise<void> | null = null;
 const started = new Set<Worker>();
 const pollLogger = logger.child({ module: 'poll' });
@@ -389,7 +400,7 @@ async function reloadRuntime(): Promise<void> {
     }
     if (changed)
       await applyState(
-        buildRuntime(next.config, next.limits, logger, packs, now),
+        buildRuntime(next.config, next.limits, logger, packs, now, workspaceId),
         false,
         [],
       );

@@ -193,7 +193,6 @@ function smtp(port: number, host = HOST): SmtpConfig {
   return {
     host,
     port,
-    secure: false,
     user: 'invented-user',
     password: 'invented-password',
     from: message.from,

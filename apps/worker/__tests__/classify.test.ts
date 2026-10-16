@@ -46,6 +46,7 @@ const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
 let alertsQueue: Queue;
+const OPENAI_TEST_URL = 'https://openai.test/v1';
 const usage = { inputTokens: 1000, outputTokens: 500 };
 
 beforeAll(async () => {
@@ -494,6 +495,7 @@ describe('classifyJob alongside polling', () => {
         maxTokens: 8000,
         timeoutMs: 1000,
         apiKey: 'fake',
+        baseURL: OPENAI_TEST_URL,
         fetch: () =>
           Promise.resolve(
             new Response(JSON.stringify({ error: { message: 'no' } }), {
@@ -530,6 +532,7 @@ describe('classifyJob alongside polling', () => {
       maxTokens: 8000,
       timeoutMs: 1000,
       apiKey: 'fake',
+      baseURL: OPENAI_TEST_URL,
       fetch: () => Promise.reject(new Error('timed out')),
     });
     const { project, original, deps } = await setup(provider);

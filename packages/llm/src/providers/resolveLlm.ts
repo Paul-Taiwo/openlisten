@@ -1,14 +1,15 @@
-import type { Config } from '@openlisten/core';
+import type { Config, OutboundFetch } from '@openlisten/core';
 
-import { DEFAULT_ANTHROPIC_MODEL } from '../constants.ts';
+import { DEFAULT_ANTHROPIC_MODEL, OPENAI_API_URL } from '../constants.ts';
 import { createAnthropicProvider } from './createAnthropicProvider.ts';
 import { createOpenAiProvider } from './createOpenAiProvider.ts';
 import type { ResolvedLlm } from '../types.ts';
 
-export function resolveLlm(config: Config): ResolvedLlm {
+export function resolveLlm(config: Config, fetch: OutboundFetch): ResolvedLlm {
   const common = {
     maxTokens: config.LLM_MAX_OUTPUT_TOKENS,
     timeoutMs: config.LLM_REQUEST_TIMEOUT_MS,
+    fetch,
   };
   const paidPrices =
     config.LLM_PRICE_INPUT_PER_MTOK === undefined ||
@@ -56,6 +57,7 @@ export function resolveLlm(config: Config): ResolvedLlm {
           provider: createOpenAiProvider({
             ...common,
             kind: 'openai',
+            baseURL: OPENAI_API_URL,
             apiKey: config.OPENAI_API_KEY,
             model: config.LLM_MODEL,
           }),

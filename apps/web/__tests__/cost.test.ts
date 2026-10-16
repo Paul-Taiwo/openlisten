@@ -8,10 +8,13 @@ import {
   createRedis,
   loadBootstrapConfig,
   loadPacks,
+  OutboundRefusedError,
   runMigrations,
   schema,
   settingsRevision,
   writeSettings,
+  type OutboundFetch,
+  type OutboundPurpose,
   type SettingsKey,
   type SettingsValues,
 } from '@openlisten/core';
@@ -53,13 +56,19 @@ import {
   untilWaitingOnLock,
 } from './fakes/settingsLock.ts';
 
-const { mockConfirmAdminPassword, mockPreview, mockServerDb, mockServerRedis } =
-  vi.hoisted(() => ({
-    mockConfirmAdminPassword: vi.fn(),
-    mockPreview: vi.fn(),
-    mockServerDb: vi.fn(),
-    mockServerRedis: vi.fn(),
-  }));
+const {
+  mockConfirmAdminPassword,
+  mockCreateXAdapter,
+  mockPreview,
+  mockServerDb,
+  mockServerRedis,
+} = vi.hoisted(() => ({
+  mockConfirmAdminPassword: vi.fn(),
+  mockCreateXAdapter: vi.fn(),
+  mockPreview: vi.fn(),
+  mockServerDb: vi.fn(),
+  mockServerRedis: vi.fn(),
+}));
 
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
@@ -87,9 +96,18 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
 vi.mock('../lib/server/serverLogger.ts', () => ({
   serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
 }));
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 vi.mock('@openlisten/sources', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/sources')>()),
-  createXAdapter: () => ({ preview: mockPreview }),
+  createXAdapter: mockCreateXAdapter,
 }));
 
 const { projects, sources } = schema;
@@ -176,6 +194,7 @@ beforeAll(async () => {
   redis = createRedis(loadBootstrapConfig().REDIS_URL);
   mockServerDb.mockReturnValue(db);
   mockServerRedis.mockReturnValue(redis);
+  mockCreateXAdapter.mockReturnValue({ preview: mockPreview });
 });
 
 beforeEach(async () => {
@@ -406,6 +425,7 @@ describe('saveCostAction', () => {
 describe('previewXAction', () => {
   it('runs only with consent and returns the estimate fields', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
+    mockWorkspaceFetch.mockClear();
     expect(await previewXAction(draftId, false, null)).toEqual({
       status: 'invalid',
     });
@@ -420,6 +440,43 @@ describe('previewXAction', () => {
     expect(mockPreview).toHaveBeenCalledWith(
       expect.objectContaining({ keywords: ['Zuripay'], cursor: null }),
     );
+    const built = mockWorkspaceFetch.mock.calls.findIndex(
+      ([workspaceId, purpose]) =>
+        workspaceId === DEFAULT_WORKSPACE_ID && purpose === 'credentialed',
+    );
+    expect(built).toBeGreaterThanOrEqual(0);
+    const fetch: unknown = mockWorkspaceFetch.mock.results[built]?.value;
+    expect(mockCreateXAdapter).toHaveBeenLastCalledWith(
+      expect.objectContaining({ fetch }),
+    );
+  });
+
+  it.each([
+    [
+      'an address refusal',
+      new TypeError('fetch failed', {
+        cause: new OutboundRefusedError('address', 'invented refusal'),
+      }),
+      'refused-address',
+    ],
+    [
+      'a lookup failure',
+      new TypeError('fetch failed', {
+        cause: new OutboundRefusedError('unresolved', 'invented lookup'),
+      }),
+      'refused-unresolved',
+    ],
+    [
+      'an unavailable policy',
+      new TypeError('fetch failed', {
+        cause: new OutboundRefusedError('policy', 'invented policy'),
+      }),
+      'refused-policy',
+    ],
+    ['a provider failure', new Error('invented provider failure'), 'failed'],
+  ])('keeps %s apart from budget refusals', async (name, error, status) => {
+    mockPreview.mockRejectedValue(error);
+    expect(await previewXAction(draftId, true, null)).toEqual({ status });
   });
 
   it('refuses without an X source or token', async () => {

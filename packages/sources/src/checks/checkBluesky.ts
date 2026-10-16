@@ -1,20 +1,24 @@
-import { SOURCE_USER_AGENT, type Config } from '@openlisten/core';
+import {
+  SOURCE_USER_AGENT,
+  type Config,
+  type OutboundFetch,
+} from '@openlisten/core';
 
 import { BLUESKY_SESSION_PATH } from '../constants.ts';
 import type { ConnectionCheck } from '../types.ts';
+import { connectionOutcome } from './connectionOutcome.ts';
 
 export async function checkBluesky(
   config: Config,
-  fetcher: typeof fetch = fetch,
+  fetcher: OutboundFetch,
 ): Promise<ConnectionCheck> {
   if (
     config.BLUESKY_HANDLE === undefined ||
     config.BLUESKY_APP_PASSWORD === undefined
   )
     return 'missing';
-  const response = await fetcher(
-    new URL(BLUESKY_SESSION_PATH, config.BLUESKY_SERVICE_URL),
-    {
+  return connectionOutcome(
+    fetcher(new URL(BLUESKY_SESSION_PATH, config.BLUESKY_SERVICE_URL), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -26,7 +30,6 @@ export async function checkBluesky(
       }),
       signal: AbortSignal.timeout(config.BLUESKY_REQUEST_TIMEOUT_MS),
       redirect: 'error',
-    },
-  ).catch(() => null);
-  return response?.ok === true ? 'ok' : 'failed';
+    }),
+  );
 }

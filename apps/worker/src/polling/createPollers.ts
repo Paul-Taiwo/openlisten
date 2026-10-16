@@ -4,6 +4,7 @@ import {
   type RegionPack,
   sourceInterval,
   type OperatorLimits,
+  workspaceFetch,
 } from '@openlisten/core';
 import {
   blueskyConfigSchema,
@@ -31,17 +32,21 @@ export function createPollers(
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,
+  workspaceId: string,
 ): Record<string, Poller> {
-  const hn = createHackerNewsAdapter(fetch, now);
-  const github = createGitHubAdapter(fetch, now);
-  const bluesky = createBlueskyAdapter(fetch, now);
-  const rss = createRssAdapter(fetch, now);
-  const lobsters = createLobstersAdapter();
+  const publicRead = workspaceFetch(workspaceId, 'public-read');
+  const credentialed = workspaceFetch(workspaceId, 'credentialed');
+  const hn = createHackerNewsAdapter(publicRead, now);
+  const github = createGitHubAdapter(credentialed, now);
+  const bluesky = createBlueskyAdapter(credentialed, now);
+  const rss = createRssAdapter(publicRead, now);
+  const lobsters = createLobstersAdapter(publicRead);
   const reddit = createRedditAdapter({
     logger: logger.child({ source: 'reddit' }),
     now,
+    fetch: credentialed,
   });
-  const x = createXAdapter({ now });
+  const x = createXAdapter({ now, fetch: credentialed });
 
   return {
     hn: (context) =>

@@ -46,7 +46,7 @@ A failure before any progress is made propagates. Ambiguously billed requests
 may need retrying, but successfully returned pages are retained.
 Timeouts, malformed success bodies and ambiguous error bodies conservatively
 record the reserved worst case. Readable HTTP errors without posts release the
-reservation. Partial success responses with readable posts and unavailable
+reservation, and so does a network policy refusal proven to have sent nothing. Partial success responses with readable posts and unavailable
 expanded authors settle the actual post count and retain those mentions with a
 null author. Request errors retain their original cause for diagnosis. Spend
 uses an optional stable `queryKey`, otherwise the query text itself, so the budget page can show which query spent what.

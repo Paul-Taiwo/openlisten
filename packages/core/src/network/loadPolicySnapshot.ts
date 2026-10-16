@@ -10,7 +10,10 @@ export async function loadPolicySnapshot(
   const raw = await Promise.resolve()
     .then(() => loadPolicy())
     .catch(() => {
-      throw new OutboundRefusedError('the network policy could not be loaded');
+      throw new OutboundRefusedError(
+        'policy',
+        'the network policy could not be loaded',
+      );
     });
   const parsed = policySnapshotSchema.safeParse(raw);
   if (
@@ -19,6 +22,6 @@ export async function loadPolicySnapshot(
       sameScope(exception.scope, scope),
     )
   )
-    throw new OutboundRefusedError('the network policy is not valid');
+    throw new OutboundRefusedError('policy', 'the network policy is not valid');
   return parsed.data;
 }

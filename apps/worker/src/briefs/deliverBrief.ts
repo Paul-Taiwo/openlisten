@@ -1,4 +1,4 @@
-import { noExceptionsPolicy, schema } from '@openlisten/core';
+import { noExceptionsPolicy, schema, workspaceFetch } from '@openlisten/core';
 import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -70,9 +70,13 @@ export async function deliverBrief(
     return {
       destination,
       send:
-        output === null || output.kind === 'linear'
+        output === null || output.kind === 'linear' || workspaceId === null
           ? null
-          : () => deps.outputs.sendBrief(output, brief, options),
+          : () =>
+              deps.outputs.sendBrief(output, brief, {
+                ...options,
+                fetch: workspaceFetch(workspaceId, 'delivery'),
+              }),
     };
   });
 

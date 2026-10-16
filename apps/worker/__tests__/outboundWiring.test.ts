@@ -1,0 +1,194 @@
+import { createServer } from 'node:http';
+
+import {
+  createLogger,
+  refusalOutcome,
+  type Config,
+  type OutboundFetch,
+  type OutboundPurpose,
+  type Project,
+  type Source,
+} from '@openlisten/core';
+import { testConfig } from '@openlisten/core/testing';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
+import { z } from 'zod';
+
+import { createPollers } from '../src/polling/createPollers.ts';
+import { buildRuntime } from '../src/runtime/buildRuntime.ts';
+
+const { mockWorkspaceFetch, used } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+  used: new Array<string>(),
+}));
+
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation((workspaceId, purpose) => {
+    const real = actual.workspaceFetch(workspaceId, purpose);
+    return (input, init) => {
+      used.push(purpose);
+      return real(input, init);
+    };
+  });
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
+
+const WORKSPACE = 'workspace-under-test';
+const server = createServer();
+const hits = { count: 0 };
+server.on('connection', (socket) => {
+  hits.count += 1;
+  socket.destroy();
+});
+let port = 0;
+
+beforeAll(async () => {
+  await new Promise<void>((resolve) => {
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === 'string')
+    throw new Error('no port');
+  ({ port } = address);
+});
+
+afterAll(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+beforeEach(() => {
+  used.length = 0;
+  hits.count = 0;
+  mockWorkspaceFetch.mockClear();
+});
+
+const source: Source = {
+  id: 's',
+  projectId: 'p',
+  type: 'rss',
+  config: {},
+  cursor: null,
+  pollIntervalMinutes: 30,
+  surgeUntil: null,
+  enabled: true,
+  pollGeneration: 0,
+};
+const project: Project = {
+  id: 'p',
+  workspaceId: WORKSPACE,
+  name: 'p',
+  website: null,
+  description: 'd',
+  xHandle: null,
+  packs: [],
+  keywords: ['x'],
+  negativeKeywords: [],
+  founderHandles: [],
+  draft: false,
+  xCapUsd: null,
+  llmBudgetUsd: null,
+  briefTime: null,
+  briefTimezone: null,
+  briefQuietDay: null,
+  suggestedAt: null,
+};
+const budget = {
+  reserve: () => Promise.reject(new Error('not used')),
+};
+const silent = createLogger({ name: 'test', level: 'silent' });
+
+function pollers(
+  values: Record<string, string> = {},
+  operator: Partial<Config> = {},
+) {
+  const { config, limits } = testConfig(values);
+  return createPollers(
+    { ...config, ...operator },
+    limits,
+    silent,
+    [],
+    () => new Date(),
+    WORKSPACE,
+  );
+}
+
+describe('worker outbound wiring', () => {
+  it('scopes poller transports to the workspace, public reads apart from credentialed ones', () => {
+    pollers();
+    expect(mockWorkspaceFetch.mock.calls).toEqual([
+      [WORKSPACE, 'public-read'],
+      [WORKSPACE, 'credentialed'],
+    ]);
+  });
+
+  it('refuses a private RSS feed through the public-read policy without connecting', async () => {
+    const poll = pollers().rss?.({
+      source: {
+        ...source,
+        config: { url: `http://localhost:${String(port)}/feed` },
+      },
+      project,
+      budget,
+      surgeActive: false,
+    });
+    const error: unknown = await poll?.catch((reason: unknown) => reason);
+    expect(refusalOutcome(error)).toBe('refused-address');
+    expect(used).toEqual(['public-read']);
+    expect(hits.count).toBe(0);
+  });
+
+  it('refuses a private Bluesky service through the credentialed policy without connecting', async () => {
+    const poll = pollers(
+      {
+        BLUESKY_HANDLE: 'invented.example',
+        BLUESKY_APP_PASSWORD: 'invented-password',
+      },
+      { BLUESKY_SERVICE_URL: `https://localhost:${String(port)}` },
+    ).bluesky?.({
+      source: { ...source, type: 'bluesky' },
+      project,
+      budget,
+      surgeActive: false,
+    });
+    const error: unknown = await poll?.catch((reason: unknown) => reason);
+    expect(refusalOutcome(error)).toBe('refused-address');
+    expect(used).toEqual(['credentialed']);
+    expect(hits.count).toBe(0);
+  });
+
+  it('gives the LLM a credentialed workspace transport that refuses a local Ollama', async () => {
+    const { config, limits } = testConfig({
+      LLM_MODEL: 'invented-model',
+      OLLAMA_BASE_URL: `http://127.0.0.1:${String(port)}/v1`,
+    });
+    const runtime = buildRuntime(
+      config,
+      limits,
+      silent,
+      [],
+      () => new Date(),
+      WORKSPACE,
+    );
+    expect(mockWorkspaceFetch).toHaveBeenCalledWith(WORKSPACE, 'credentialed');
+    const error: unknown = await runtime.llm?.provider
+      .complete({
+        system: 's',
+        prompt: 'p',
+        schema: z.object({}),
+        schemaName: 'out',
+      })
+      .catch((reason: unknown) => reason);
+    expect(refusalOutcome(error)).toBe('refused-address');
+    expect(used).toEqual(['credentialed']);
+    expect(hits.count).toBe(0);
+  });
+});

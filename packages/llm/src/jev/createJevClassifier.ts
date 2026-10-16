@@ -1,7 +1,7 @@
 import { CORE_LABELS, RELEVANCE_MAX } from '@openlisten/core';
 import { APIError, TypeSafeClient } from '@typesafe-ai/sdk';
 
-import { JEV_RELEVANCE_LEVELS } from '../constants.ts';
+import { JEV_RELEVANCE_LEVELS, TYPESAFE_API_URL } from '../constants.ts';
 import { isDefinitiveRejection } from '../providers/isDefinitiveRejection.ts';
 import { LlmRejectedError } from '../providers/llmRejectedError.ts';
 import { jevResponseSchema } from '../schemas.ts';
@@ -19,6 +19,7 @@ export function createJevClassifier(options: JevOptions): JevClassifier {
     retry: { maxRetries: 0 },
     logLevel: 'warn',
     fetch: options.fetch,
+    baseURL: TYPESAFE_API_URL,
   });
 
   return {

@@ -1,4 +1,4 @@
-import { schema, workspaceState } from '@openlisten/core';
+import { schema, workspaceFetch, workspaceState } from '@openlisten/core';
 import { readRouteOutput, validRouteOutput } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
@@ -98,7 +98,11 @@ export async function createLinearIssueFromMention(
       project: { id: project.id, name: project.name },
       mention: { ...mention, label, parentLabel, sentiment, relevance },
     },
-    { timeoutMs: settings.OUTPUT_REQUEST_TIMEOUT_MS, now: deps.now },
+    {
+      timeoutMs: settings.OUTPUT_REQUEST_TIMEOUT_MS,
+      fetch: workspaceFetch(project.workspaceId, 'credentialed'),
+      now: deps.now,
+    },
   );
   return { issueUrl: issue.issueUrl, created: issue.created };
 }

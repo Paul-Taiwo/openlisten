@@ -16,7 +16,7 @@ function later(a: Date | null, b: Date): Date {
 }
 
 export function createLobstersAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
 ): SourceAdapter<LobstersConfig> {
   return {
     type: 'lobsters',

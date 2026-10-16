@@ -3,6 +3,9 @@ import type { CoreLabel, KeywordGroup } from '@openlisten/core';
 export const DEFAULT_ANTHROPIC_MODEL = 'claude-sonnet-5-5';
 export const SAME_PRICE_FALLBACK_MODELS = new Set(['claude-sonnet-5-5']);
 export const OLLAMA_PLACEHOLDER_KEY = 'ollama';
+export const ANTHROPIC_API_URL = 'https://api.anthropic.com';
+export const OPENAI_API_URL = 'https://api.openai.com/v1';
+export const TYPESAFE_API_URL = 'https://api.typesafe.ai';
 export const REQUEST_TIMEOUT_STATUS = 408;
 export const CORE_LABEL_MEANINGS: Record<CoreLabel, string> = {
   bug: 'Something is broken or erroring',

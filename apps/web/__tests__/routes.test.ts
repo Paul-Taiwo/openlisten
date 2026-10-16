@@ -10,6 +10,8 @@ import {
   loadBootstrapConfig,
   runMigrations,
   schema,
+  type OutboundFetch,
+  type OutboundPurpose,
 } from '@openlisten/core';
 import {
   addRoute,
@@ -47,6 +49,7 @@ import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/testRouteAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import type { RoutesSave } from '../lib/types.ts';
+import { countingServer } from './fakes/countingServer.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 import type * as Constants from '../lib/constants.ts';
 
@@ -87,6 +90,15 @@ vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 vi.mock('../lib/server/serverRedis.ts', () => ({
   serverRedis: mockServerRedis,
 }));
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch:
+    vi.fn<(workspaceId: string, purpose: OutboundPurpose) => OutboundFetch>(),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
 vi.mock('@openlisten/outputs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/outputs')>()),
   checkLinearTeam: mockCheckLinearTeam,
@@ -551,6 +563,31 @@ describe('testRouteAction for addresses the admin typed', () => {
     );
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     expect(mockSendDigest).not.toHaveBeenCalled();
+  });
+
+  it('sends a typed webhook through the workspace delivery policy, which refuses a private one unsent', async () => {
+    const server = await countingServer();
+    try {
+      const outputs = await vi.importActual<
+        typeof import('@openlisten/outputs')
+      >('@openlisten/outputs');
+      mockSendDigest.mockImplementation(outputs.sendDigest);
+      mockConfirmAdminPassword.mockResolvedValue(true);
+      mockWorkspaceFetch.mockClear();
+      expect(
+        await testRouteAction(
+          draftId,
+          { ...webhook, url: `http://localhost:${String(server.port)}/hook` },
+          'right',
+        ),
+      ).toBe('refused-address');
+      expect(mockWorkspaceFetch.mock.calls).toEqual([
+        [ownerContext.workspaceId, 'delivery'],
+      ]);
+      expect(server.hits.count).toBe(0);
+    } finally {
+      await server.close();
+    }
   });
 
   it('allows an internal webhook with the password', async () => {

@@ -12,7 +12,6 @@ export function smtpConfig(config: Config): SmtpConfig | null {
   return {
     host: config.SMTP_HOST,
     port: config.SMTP_PORT,
-    secure: config.SMTP_SECURE,
     user: config.SMTP_USER,
     password: config.SMTP_PASSWORD,
     from: config.BRIEF_FROM,

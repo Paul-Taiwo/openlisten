@@ -3,6 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { capRule } from '../budget/capRule.ts';
 import { createBudgetGuard } from '../budget/createBudgetGuard.ts';
 import { projects } from '../db/schema.ts';
+import { workspaceFetch } from '../network/workspaceFetch.ts';
 import { effectiveConfig } from '../settings/effectiveConfig.ts';
 import type { HandleCheckResult, HandleVerification } from '../types.ts';
 
@@ -48,5 +49,6 @@ export async function verifyProjectHandles({
     bearerToken: config.X_BEARER_TOKEN,
     pricePerUserRead: config.X_PRICE_PER_USER_READ,
     timeoutMs: config.X_REQUEST_TIMEOUT_MS,
+    fetch: workspaceFetch(project.workspaceId, 'credentialed'),
   });
 }

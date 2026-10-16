@@ -1,6 +1,7 @@
 import {
   BudgetExceededError,
   projectPacks,
+  refusedBeforeDispatch,
   type BudgetReservation,
 } from '@openlisten/core';
 import {
@@ -77,7 +78,7 @@ export async function classifyWithLlm(
       (error.usage === null
         ? error.completedAttempts * attemptWorstCase
         : llmCostUsd(llm, error.usage)) +
-      (error.definitive ? 0 : attemptWorstCase);
+      (error.definitive || refusedBeforeDispatch(error) ? 0 : attemptWorstCase);
     if (spent === 0) await reservation.release();
     else await reservation.settle(spent, BUDGET_QUERY_KEY);
     throw error;

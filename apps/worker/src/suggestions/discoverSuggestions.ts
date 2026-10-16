@@ -3,6 +3,7 @@ import {
   schema,
   SUGGEST_INTERVAL_DAYS,
   capRule,
+  refusedBeforeDispatch,
 } from '@openlisten/core';
 import {
   discoverKeywords,
@@ -92,7 +93,8 @@ export async function discoverSuggestions(
     }).reserve(worstCase);
     const result = await discoverKeywords(llm.provider, input).catch(
       async (error: unknown) => {
-        if (error instanceof LlmRejectedError) await reservation.release();
+        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+          await reservation.release();
         else await reservation.settle(worstCase, SUGGEST_QUERY_KEY);
         throw error;
       },

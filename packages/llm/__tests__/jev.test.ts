@@ -162,13 +162,14 @@ describe('Jev classifier', () => {
 });
 
 describe('resolveJev', () => {
+  const refuseFetch = () => Promise.reject(new Error('no network in tests'));
   const base = {
     DATABASE_URL: 'postgres://u:p@localhost:5432/db',
     REDIS_URL: 'redis://localhost:6379',
   };
 
   it('stays off without a TypeSafe key', () => {
-    expect(resolveJev(loadConfig(base))).toEqual({
+    expect(resolveJev(loadConfig(base), refuseFetch)).toEqual({
       status: 'disabled',
       reason: 'TYPESAFE_API_KEY is not set',
     });
@@ -176,7 +177,7 @@ describe('resolveJev', () => {
 
   it('pins the configured model and price', () => {
     expect(
-      resolveJev(loadConfig({ ...base, TYPESAFE_API_KEY: 'k' })),
+      resolveJev(loadConfig({ ...base, TYPESAFE_API_KEY: 'k' }), refuseFetch),
     ).toMatchObject({
       status: 'ready',
       setup: {

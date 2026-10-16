@@ -77,9 +77,9 @@ describe('createPollers', () => {
     'leaves %s off without its credentials',
     (type) => {
       expect(
-        createPollers(config, limits, silent, [], () => new Date())[type]?.(
-          context,
-        ),
+        createPollers(config, limits, silent, [], () => new Date(), 'w')[
+          type
+        ]?.(context),
       ).toBeNull();
     },
   );
@@ -87,7 +87,7 @@ describe('createPollers', () => {
   it('registers every source type', () => {
     expect(
       Object.keys(
-        createPollers(config, limits, silent, [], () => new Date()),
+        createPollers(config, limits, silent, [], () => new Date(), 'w'),
       ).sort(),
     ).toEqual(['bluesky', 'github', 'hn', 'lobsters', 'reddit', 'rss', 'x']);
   });

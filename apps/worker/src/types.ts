@@ -174,6 +174,7 @@ export interface RouteDelivery {
   output: OutputConfig;
   project: AlertProject;
   mentions: AlertMention[];
+  workspaceId: string;
   now: () => Date;
 }
 

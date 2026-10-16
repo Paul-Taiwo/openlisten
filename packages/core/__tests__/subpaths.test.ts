@@ -5,12 +5,24 @@ describe('public subpaths', () => {
   it.each([
     [
       '@openlisten/core/config',
-      ['leftoverEnvKeys', 'loadBootstrapConfig', 'loadConfig'],
+      [
+        'RETIRED_ENV_NOTICE',
+        'leftoverEnvKeys',
+        'loadBootstrapConfig',
+        'loadConfig',
+        'retiredEnvKeys',
+      ],
     ],
     ['@openlisten/core/logger', ['createLogger']],
     [
       '@openlisten/core/testing',
-      ['createTestDatabase', 'initializeSettings', 'testConfig', 'testEnv'],
+      [
+        'createTestDatabase',
+        'deniedPolicyFetch',
+        'initializeSettings',
+        'testConfig',
+        'testEnv',
+      ],
     ],
     [
       '@openlisten/core/packs',

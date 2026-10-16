@@ -19,9 +19,21 @@ import { describe, expect, it } from 'vitest';
 const allow = { authorize: () => Promise.resolve(true) };
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
+const EGRESS_SETUP = fileURLToPath(
+  new URL(
+    '../../../packages/core/__tests__/egress/egressSetup.ts',
+    import.meta.url,
+  ),
+);
+const CHILD_GUARD_PROBE = fileURLToPath(
+  new URL(
+    '../../../packages/core/__tests__/egress/childGuardProbe.ts',
+    import.meta.url,
+  ),
+);
 
-const startWorker = (env: NodeJS.ProcessEnv) => {
-  const child = spawn(tsx, ['src/main.ts'], {
+const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
+  const child = spawn(tsx, ['--import', EGRESS_SETUP, script], {
     cwd: workerDir,
     env: { PATH: process.env.PATH, ...env },
   });
@@ -48,6 +60,16 @@ async function importedDatabase(env: EnvSource) {
 }
 
 describe('worker startup', () => {
+  it('boots children with the test egress guard loaded first', async () => {
+    const { exited, output: read } = startWorker(testEnv(), CHILD_GUARD_PROBE);
+    expect(await exited).toBe(0);
+    const output = read();
+    expect(JSON.parse(output)).toEqual({
+      installed: true,
+      connect: 'guardedConnect',
+    });
+  });
+
   it('exits with a clear error when DATABASE_URL is missing', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
     const { exited, output } = startWorker({ REDIS_URL });
