@@ -167,6 +167,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Design recovery for a settle that fails after the paid request (crash, Postgres or Redis failure). Keep the conservative reservation while spend is uncertain. Never subtract a reservation just because a row is missing or a settle threw, since the request may already have been billed. Establish the accounting invariant and the recovery design, with durable evidence of completed usage, before writing code.
 **Acceptance:** failure-injection tests prove no lost spend, no double settlement and no cap bypass.
 
+### [ ] H3. Root `pnpm db:migrate` loads the infrastructure env
+
+**Prompt:** The root `pnpm db:migrate` runs the worker's `tsx src/migrate.ts` from `apps/worker` without loading the root `.env`. With the database and Redis URLs only in the root `.env` and nothing exported, it refuses with "DATABASE_URL is missing, REDIS_URL is missing". Load the infrastructure env once, from an explicit root-relative path, and validate it through the existing bootstrap schema. Exported variables, such as a disposable copy's database URL, still win. Never print values, never start the worker, and never auto-load product secrets into tests or bypass the settings import. Schedule before T12's operator docs are complete.
+**Acceptance:** tests run the root and the package command against invented, disposable endpoints and a missing-env refusal, with no real migration.
+
 ## After v1 (backlog)
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
