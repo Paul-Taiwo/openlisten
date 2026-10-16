@@ -218,8 +218,11 @@ export async function pollSource(
       return count;
     });
 
-    const queued = await dispatchClassify(db, deps.classifyQueue, config, now);
-    await dispatchAlerts(db, deps.alertsQueue, config, now);
+    const workspaces = [project.workspaceId];
+    const queued = deps.classifierReady
+      ? await dispatchClassify(db, deps.classifyQueue, config, now, workspaces)
+      : 0;
+    await dispatchAlerts(db, deps.alertsQueue, config, now, workspaces);
     return {
       status: 'polled',
       fetched: result.mentions.length,

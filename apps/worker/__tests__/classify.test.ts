@@ -144,6 +144,7 @@ async function setup(provider: LlmProvider, capUsd = '5') {
   const original = await insert(randomUUID(), null);
   const copy = await insert(randomUUID(), original);
   const deps: ClassifyDeps = {
+    workspaceId: DEFAULT_WORKSPACE_ID,
     db,
     redis,
     alertsQueue,
@@ -393,6 +394,7 @@ async function duplicatePoll(
         alertsQueue,
         config,
         limits,
+        classifierReady: true,
         logger: deps.logger,
         pollers: {
           fake: () =>

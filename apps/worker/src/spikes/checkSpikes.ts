@@ -1,20 +1,32 @@
 import { projectPacks, schema } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import type { SpikeCheckOutcome, SpikeDeps } from '../types.ts';
+import type { SpikeCheckOutcome, SpikeScan } from '../types.ts';
 import { deliverSpikes } from './deliverSpikes.ts';
 import { detectSpike } from './detectSpike.ts';
 import { spikeSettings } from './spikeSettings.ts';
 
-export async function checkSpikes(deps: SpikeDeps): Promise<SpikeCheckOutcome> {
-  const now = deps.now();
+export async function checkSpikes(scan: SpikeScan): Promise<SpikeCheckOutcome> {
+  const now = scan.now();
   const outcome: SpikeCheckOutcome = { detected: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;
-  for (const project of await deps.db
+  for (const project of await scan.db
     .select()
     .from(schema.projects)
     .where(eq(schema.projects.draft, false))) {
     try {
+      const admission = await scan.runtimeFor(project.id);
+      if (admission.kind !== 'run') continue;
+      const { runtime } = admission;
+      const deps = {
+        db: scan.db,
+        outputs: scan.outputs,
+        logger: scan.logger,
+        now: scan.now,
+        packs: runtime.packs,
+        config: runtime.config,
+        limits: runtime.limits,
+      };
       const settings = spikeSettings(
         projectPacks(deps.packs, project),
         deps.config,
@@ -26,7 +38,7 @@ export async function checkSpikes(deps: SpikeDeps): Promise<SpikeCheckOutcome> {
       outcome.failed += delivered.failed;
       retry ??= delivered.retry;
     } catch (error) {
-      deps.logger.error(
+      scan.logger.error(
         { err: error, projectId: project.id },
         'Spike check failed for this project; other projects continue',
       );

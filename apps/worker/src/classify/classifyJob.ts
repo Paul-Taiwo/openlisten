@@ -126,7 +126,9 @@ export async function classifyJob(
     }
   }
 
-  const alerted = await dispatchAlerts(db, deps.alertsQueue, config, now);
+  const alerted = await dispatchAlerts(db, deps.alertsQueue, config, now, [
+    deps.workspaceId,
+  ]);
   if (failure !== null) throw failure;
   return { classified, unclassified, alerted };
 }

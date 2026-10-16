@@ -100,6 +100,7 @@ async function setup(poller: Poller) {
     classifyQueue,
     alertsQueue,
     pollers: { fake: poller },
+    classifierReady: true,
     config,
     limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
@@ -476,7 +477,9 @@ describe('pollSource under failure and concurrency', () => {
       sourceId: source.id,
       contentHash: 'earlier-unrelated-content',
     });
-    await dispatchClassify(db, classifyQueue, config, () => new Date());
+    await dispatchClassify(db, classifyQueue, config, () => new Date(), [
+      DEFAULT_WORKSPACE_ID,
+    ]);
     const ids = (await queuedFor(project.id)).flatMap((job) => job.mentionIds);
     expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(3);

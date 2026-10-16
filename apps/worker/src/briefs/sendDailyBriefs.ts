@@ -2,8 +2,8 @@ import { briefSchedule, localDate, schema } from '@openlisten/core';
 import { briefSchema } from '@openlisten/outputs';
 import { and, eq, gte } from 'drizzle-orm';
 
-import { MS_PER_DAY } from '../constants.ts';
-import type { BriefDeps, BriefRunOutcome } from '../types.ts';
+import { BRIEF_WORKSPACE_FAILED_LOG, MS_PER_DAY } from '../constants.ts';
+import type { BriefRunOutcome, BriefScan } from '../types.ts';
 import { briefPeriod } from './briefPeriod.ts';
 import { deliverBrief } from './deliverBrief.ts';
 import { ensureBrief } from './ensureBrief.ts';
@@ -12,15 +12,38 @@ import { dueBrief } from './dueBrief.ts';
 const { briefs, projects } = schema;
 
 export async function sendDailyBriefs(
-  deps: BriefDeps,
+  scan: BriefScan,
 ): Promise<BriefRunOutcome> {
-  const { now, config } = deps;
+  const { now } = scan;
   const outcome: BriefRunOutcome = { built: 0, sent: 0, failed: 0 };
   let retry: Error | null = null;
-  for (const project of await deps.db
+  for (const project of await scan.db
     .select()
     .from(projects)
     .where(eq(projects.draft, false))) {
+    const admission = await scan
+      .runtimeFor(project.id)
+      .catch((error: unknown) => {
+        scan.logger.error(
+          { err: error, projectId: project.id },
+          BRIEF_WORKSPACE_FAILED_LOG,
+        );
+        retry ??= new Error('Brief workspace unavailable', { cause: error });
+        return null;
+      });
+    if (admission?.kind !== 'run') continue;
+    const { runtime } = admission;
+    const deps = {
+      db: scan.db,
+      redis: scan.redis,
+      outputs: scan.outputs,
+      logger: scan.logger,
+      now,
+      llm: runtime.llm,
+      config: runtime.config,
+      limits: runtime.limits,
+    };
+    const { config } = runtime;
     const schedule = briefSchedule(project, config);
     const current = now();
     const due = dueBrief(schedule, current, config.BRIEF_TICK_MINUTES);

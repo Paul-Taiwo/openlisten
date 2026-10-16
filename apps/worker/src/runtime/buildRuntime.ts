@@ -25,7 +25,9 @@ export function buildRuntime(
   const llm = resolveLlm(config, credentialed);
   const jev = resolveJev(config, credentialed);
   return {
+    workspaceId,
     networkRevision,
+    packs,
     config,
     limits,
     pollers: createPollers(db, config, limits, logger, packs, now, workspaceId),

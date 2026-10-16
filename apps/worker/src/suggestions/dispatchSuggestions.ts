@@ -1,6 +1,6 @@
 import { schema, type Config, type Db } from '@openlisten/core';
 import type { Queue } from 'bullmq';
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
 
 import { ISO_DATE_LENGTH, SUGGEST_DISCOVER_JOB } from '../constants.ts';
 import { suggestionDue } from './suggestionDue.ts';
@@ -12,14 +12,21 @@ export async function dispatchSuggestions(
   queue: Queue,
   config: Config,
   now: () => Date,
+  workspaces: string[],
 ): Promise<number> {
+  if (workspaces.length === 0) return 0;
   const current = now();
   const day = current.toISOString().slice(0, ISO_DATE_LENGTH);
   const due = (
     await db
       .select({ id: projects.id, suggestedAt: projects.suggestedAt })
       .from(projects)
-      .where(eq(projects.draft, false))
+      .where(
+        and(
+          eq(projects.draft, false),
+          inArray(projects.workspaceId, workspaces),
+        ),
+      )
   ).filter((project) => suggestionDue(project.suggestedAt, current));
   for (const project of due)
     await queue.add(

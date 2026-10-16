@@ -27,11 +27,16 @@ import {
 import { findProjects } from '../src/projects/findProjects.ts';
 import { warnUnavailablePacks } from '../src/packs/warnUnavailablePacks.ts';
 import { syncSchedules } from '../src/polling/syncSchedules.ts';
+import { admitted } from './fakes/admitted.ts';
 
+const silent = createLogger({ name: 'test', level: 'silent' });
 const { config, limits } = testConfig({
   POLL_INTERVAL_MINUTES: '20',
   X_POLL_INTERVAL_MINUTES: '45',
 });
+const registry = {
+  forWorkspace: () => Promise.resolve(admitted({ config, limits })),
+};
 const redis = createRedis(config.REDIS_URL);
 const now = new Date('2026-10-13T12:00:00Z');
 let testDb: TestDatabase;
@@ -99,7 +104,7 @@ describe('syncSchedules', () => {
       .values({ projectId: draft.id, type: 'hn', pollIntervalMinutes: 30 })
       .returning();
     if (!source) throw new Error('no source');
-    await syncSchedules(db, queue, config, limits, now);
+    await syncSchedules(db, queue, registry, now, silent);
     const keys = (await queue.getJobSchedulers()).map((s) => s.key);
     expect(keys).not.toContain(`source:${source.id}`);
     expect(await findProjects(db, 'draft')).toEqual([]);
@@ -135,8 +140,8 @@ describe('syncSchedules', () => {
       .returning();
     if (!normal || !surging || !disabled) throw new Error('no sources');
 
-    await syncSchedules(db, queue, config, limits, now);
-    await syncSchedules(db, queue, config, limits, now);
+    await syncSchedules(db, queue, registry, now, silent);
+    await syncSchedules(db, queue, registry, now, silent);
     const schedulers = await queue.getJobSchedulers();
     expect(schedulers.map((s) => s.key).sort()).toEqual(
       [`source:${normal.id}`, `source:${surging.id}`].sort(),
@@ -152,7 +157,7 @@ describe('syncSchedules', () => {
       .update(schema.sources)
       .set({ enabled: false })
       .where(eq(schema.sources.id, normal.id));
-    await syncSchedules(db, queue, config, limits, now);
+    await syncSchedules(db, queue, registry, now, silent);
     expect((await queue.getJobSchedulers()).map((s) => s.key)).toEqual([
       `source:${surging.id}`,
     ]);
@@ -177,7 +182,7 @@ describe('syncSchedules', () => {
       ])
       .returning();
     if (!hn || !x || !fast) throw new Error('no sources');
-    await syncSchedules(db, queue, config, limits, now);
+    await syncSchedules(db, queue, registry, now, silent);
     const every = new Map(
       (await queue.getJobSchedulers()).map((s) => [s.key, s.every]),
     );

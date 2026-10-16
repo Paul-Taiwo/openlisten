@@ -13,7 +13,7 @@ import type {
   Sentiment,
   Source,
   OperatorLimits,
-  WorkspaceConfig,
+  WorkspaceStatus,
 } from '@openlisten/core';
 import type {
   Classification,
@@ -75,6 +75,7 @@ export interface PollDeps {
   classifyQueue: Queue;
   alertsQueue: Queue;
   pollers: Record<string, Poller>;
+  classifierReady: boolean;
   config: Config;
   limits: OperatorLimits;
   logger: Logger;
@@ -86,6 +87,7 @@ export type PollOutcome =
   | { status: 'polled'; fetched: number; inserted: number; queued: number };
 
 export interface ClassifyDeps {
+  workspaceId: string;
   db: Db;
   redis: Redis;
   alertsQueue: Queue;
@@ -315,7 +317,9 @@ export interface MatchedMention {
 }
 
 export interface Runtime {
+  workspaceId: string;
   networkRevision: number;
+  packs: RegionPack[];
   config: Config;
   limits: OperatorLimits;
   pollers: Record<string, Poller>;
@@ -325,8 +329,65 @@ export interface Runtime {
   jevStatus: string;
 }
 
-export interface LoadedSettings {
-  workspaceId: string;
-  locked: boolean;
-  loaded: WorkspaceConfig;
+export type DeferReason =
+  | 'locked'
+  | 'settings-unreadable'
+  | 'routes-unreadable'
+  | 'import-required'
+  | 'operator-invalid'
+  | 'invalid'
+  | 'packs'
+  | 'no-classifier';
+
+export type WorkspaceAdmission =
+  | { kind: 'run'; workspaceId: string; runtime: Runtime }
+  | { kind: 'skip'; reason: 'missing' | 'suspended' }
+  | { kind: 'defer'; workspaceId: string; reason: DeferReason };
+
+export interface RegistryEntry {
+  key: string;
+  sequence: number;
+  admission: WorkspaceAdmission;
+}
+
+export interface WorkspaceTuple {
+  status: WorkspaceStatus;
+  settings: string;
+  networkRevision: number;
+  operator: string;
+  routes: string;
+}
+
+export interface RuntimeRegistry {
+  forWorkspace(workspaceId: string): Promise<WorkspaceAdmission>;
+  forProject(projectId: string): Promise<WorkspaceAdmission>;
+  forSource(sourceId: string): Promise<WorkspaceAdmission>;
+  ready(): Promise<Runtime[]>;
+}
+
+export interface RuntimeRegistryOptions {
+  db: Db;
+  env: NodeJS.ProcessEnv;
+  logger: Logger;
+  now: () => Date;
+  encryptionKey: string | undefined;
+}
+
+export type ProjectRuntime = (projectId: string) => Promise<WorkspaceAdmission>;
+
+export interface SpikeScan {
+  db: Db;
+  outputs: OutputClient;
+  logger: Logger;
+  now: () => Date;
+  runtimeFor: ProjectRuntime;
+}
+
+export interface BriefScan {
+  db: Db;
+  redis: Redis;
+  outputs: OutputClient;
+  logger: Logger;
+  now: () => Date;
+  runtimeFor: ProjectRuntime;
 }

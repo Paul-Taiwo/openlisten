@@ -36,7 +36,7 @@ import { deliverBrief } from '../src/briefs/deliverBrief.ts';
 import { dueBrief } from '../src/briefs/dueBrief.ts';
 import { scheduleBriefChecks } from '../src/briefs/scheduleBriefChecks.ts';
 import { scheduledInstant } from '../src/briefs/scheduledInstant.ts';
-import { sendDailyBriefs } from '../src/briefs/sendDailyBriefs.ts';
+import { sendDailyBriefs as runBriefs } from '../src/briefs/sendDailyBriefs.ts';
 import {
   BRIEF_PERIOD_HOURS,
   EMAIL_DESTINATION,
@@ -44,6 +44,17 @@ import {
   MS_PER_HOUR,
 } from '../src/constants.ts';
 import type { BriefDeps, OutputClient } from '../src/types.ts';
+import { admitted } from './fakes/admitted.ts';
+
+const sendDailyBriefs = (deps: BriefDeps) =>
+  runBriefs({
+    db: deps.db,
+    redis: deps.redis,
+    outputs: deps.outputs,
+    logger: deps.logger,
+    now: deps.now,
+    runtimeFor: () => Promise.resolve(admitted(deps)),
+  });
 
 const key = randomBytes(32).toString('base64');
 const SECOND_RUN_WAIT_MS = 1000;

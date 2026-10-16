@@ -25,6 +25,7 @@ export {
 } from './schemas.ts';
 export {
   DEFAULT_OUTBOUND_PORTS,
+  SETTINGS_ROW_ID,
   MAX_TCP_PORT,
   NETWORK_EXCEPTION_LABEL_MAX,
   OUTBOUND_SCHEMES,
@@ -127,7 +128,6 @@ export { settingsRevision } from './settings/settingsRevision.ts';
 export { rebindWorkspace } from './settings/rebindWorkspace.ts';
 export { unreadableRoutes } from './settings/unreadableRoutes.ts';
 export { workspaceState } from './settings/workspaceState.ts';
-export { soleWorkspace } from './workspaces/soleWorkspace.ts';
 export { workspaceSettingsContext } from './crypto/workspaceSettingsContext.ts';
 export { routeContext } from './crypto/routeContext.ts';
 export { encryptBound } from './crypto/encryptBound.ts';
@@ -171,6 +171,7 @@ export type {
   SmtpSocketOptions,
   SmtpTlsMode,
   OutboundScheme,
+  WorkspaceStatus,
   OutboundTarget,
   OutboundDecision,
   OutboundResolver,

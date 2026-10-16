@@ -1,11 +1,13 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_WORKSPACE_ID,
+  QUEUE_NAMES,
   createDb,
+  createRedis,
   importSettings,
   loadBootstrapConfig,
   runMigrations,
@@ -14,7 +16,14 @@ import {
   type EnvSource,
 } from '@openlisten/core';
 import { createTestDatabase, testEnv } from '@openlisten/core/testing';
-import { describe, expect, it } from 'vitest';
+import { Queue } from 'bullmq';
+import { afterAll, afterEach, describe, expect, it } from 'vitest';
+
+import {
+  CLASSIFICATION_OFF_LOG,
+  OPERATOR_SETTINGS_INVALID,
+  SYNC_SCHEDULER_ID,
+} from '../src/constants.ts';
 
 const allow = { authorize: () => Promise.resolve(true) };
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
@@ -32,10 +41,25 @@ const CHILD_GUARD_PROBE = fileURLToPath(
   ),
 );
 
+const redis = createRedis(loadBootstrapConfig().REDIS_URL);
+const STOP_GRACE_MS = 5000;
+const running: (() => Promise<void>)[] = [];
+
+async function stopWorkers() {
+  await Promise.all(running.splice(0).map((stop) => stop()));
+}
+
+afterEach(stopWorkers);
+
+afterAll(async () => {
+  await redis.quit();
+});
+
 const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
+  const prefix = `test-worker-${randomUUID()}`;
   const child = spawn(tsx, ['--import', EGRESS_SETUP, script], {
     cwd: workerDir,
-    env: { PATH: process.env.PATH, ...env },
+    env: { PATH: process.env.PATH, QUEUE_PREFIX: prefix, ...env },
   });
   let output = '';
   child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
@@ -43,7 +67,23 @@ const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
   const exited = new Promise<number | null>((resolve) => {
     child.once('exit', resolve);
   });
-  return { child, exited, output: () => output };
+  const stop = async () => {
+    if (child.exitCode === null && child.signalCode === null) {
+      child.kill('SIGTERM');
+      const force = setTimeout(() => child.kill('SIGKILL'), STOP_GRACE_MS);
+      await exited;
+      clearTimeout(force);
+    }
+    await Promise.all(
+      QUEUE_NAMES.map(async (name) => {
+        const queue = new Queue(name, { connection: redis, prefix });
+        await queue.obliterate({ force: true });
+        await queue.close();
+      }),
+    );
+  };
+  running.push(stop);
+  return { child, exited, output: () => output, prefix, stop };
 };
 
 async function importedDatabase(env: EnvSource) {
@@ -89,6 +129,7 @@ describe('worker startup', () => {
       expect(await exited).not.toBe(0);
       expect(output()).toContain('pnpm settings:import');
     } finally {
+      await stopWorkers();
       await testDb.drop();
     }
   }, 30_000);
@@ -107,6 +148,7 @@ describe('worker startup', () => {
       expect(await exited).not.toBe(0);
       expect(output()).toContain('Region pack zz');
     } finally {
+      await stopWorkers();
       await db.$client.end();
       await testDb.drop();
     }
@@ -133,6 +175,44 @@ describe('worker startup', () => {
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {
+      await stopWorkers();
+      await db.$client.end();
+      await testDb.drop();
+    }
+  }, 30_000);
+
+  it('starts with several workspaces and pauses only the one that cannot be read', async () => {
+    const { REDIS_URL } = loadBootstrapConfig();
+    const key = randomBytes(32).toString('base64');
+    const { testDb, db } = await importedDatabase({
+      REDIS_URL,
+      ENCRYPTION_KEY: key,
+    });
+    try {
+      const [broken] = await db
+        .insert(schema.workspaces)
+        .values({ name: 'Broken' })
+        .returning({ id: schema.workspaces.id });
+      if (broken === undefined) throw new Error('no workspace');
+      await db.insert(schema.workspaceSettings).values({
+        workspaceId: broken.id,
+        value: 'v2.broken.value.here',
+        revision: 1,
+        updatedAt: new Date(),
+      });
+      const { child, exited, output } = startWorker({
+        DATABASE_URL: testDb.url,
+        REDIS_URL,
+        ENCRYPTION_KEY: key,
+      });
+      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      expect(output()).toContain('Stored settings cannot be read');
+      expect(output()).toContain(broken.id);
+      expect(output()).toContain('Settings applied');
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
+    } finally {
+      await stopWorkers();
       await db.$client.end();
       await testDb.drop();
     }
@@ -177,8 +257,89 @@ describe('worker startup', () => {
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {
+      await stopWorkers();
       await db.$client.end();
       await testDb.drop();
+    }
+  }, 60_000);
+
+  it('keeps running while instance settings are invalid after boot, and resumes once they are fixed', async () => {
+    const key = randomBytes(32).toString('base64');
+    const { REDIS_URL } = loadBootstrapConfig();
+    const { testDb, db } = await importedDatabase({
+      REDIS_URL,
+      ENCRYPTION_KEY: key,
+      SCHEDULE_SYNC_SECONDS: '1',
+    });
+    const applied = (text: string) =>
+      text.split(CLASSIFICATION_OFF_LOG).length - 1;
+    try {
+      const [saved] = await db.select().from(schema.instanceSettings);
+      if (saved === undefined) throw new Error('no instance settings');
+      const { child, exited, output } = startWorker({
+        DATABASE_URL: testDb.url,
+        REDIS_URL,
+        ENCRYPTION_KEY: key,
+      });
+      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      expect(applied(output())).toBe(1);
+      await db
+        .update(schema.instanceSettings)
+        .set({ value: '{"broken"', revision: saved.revision + 1 });
+      await expect
+        .poll(output, { timeout: 15_000 })
+        .toContain(OPERATOR_SETTINGS_INVALID);
+      expect(child.exitCode).toBeNull();
+      await db
+        .update(schema.instanceSettings)
+        .set({ value: saved.value, revision: saved.revision + 2 });
+      await expect.poll(() => applied(output()), { timeout: 15_000 }).toBe(2);
+      expect(output().split(OPERATOR_SETTINGS_INVALID)).toHaveLength(2);
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
+    } finally {
+      await stopWorkers();
+      await db.$client.end();
+      await testDb.drop();
+    }
+  }, 60_000);
+
+  it('runs concurrent workers in their own queue namespaces and leaves nothing behind when stopped', async () => {
+    const { REDIS_URL } = loadBootstrapConfig();
+    const databases = await Promise.all(
+      [0, 1].map(() => importedDatabase({ REDIS_URL })),
+    );
+    const schedulers = async (prefix: string) => {
+      const queue = new Queue('poll-source', { connection: redis, prefix });
+      const ids = (await queue.getJobSchedulers()).map(({ key }) => key);
+      await queue.close();
+      return ids;
+    };
+    try {
+      const workers = databases.map(({ testDb }) =>
+        startWorker({ DATABASE_URL: testDb.url, REDIS_URL }),
+      );
+      for (const { output } of workers)
+        await expect
+          .poll(output, { timeout: 15_000 })
+          .toContain('Sources scheduled');
+      const [first, second] = workers;
+      if (first === undefined || second === undefined)
+        throw new Error('no workers');
+      expect(first.prefix).not.toBe(second.prefix);
+      expect(await schedulers(first.prefix)).toContain(SYNC_SCHEDULER_ID);
+      expect(await schedulers(second.prefix)).toContain(SYNC_SCHEDULER_ID);
+      await stopWorkers();
+      for (const { child, prefix } of workers) {
+        expect(child.exitCode ?? child.signalCode).not.toBeNull();
+        expect(await redis.keys(`${prefix}:*`)).toEqual([]);
+      }
+    } finally {
+      await stopWorkers();
+      for (const { testDb, db } of databases) {
+        await db.$client.end();
+        await testDb.drop();
+      }
     }
   }, 60_000);
 });

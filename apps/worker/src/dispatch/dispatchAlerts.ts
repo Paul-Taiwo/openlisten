@@ -8,19 +8,34 @@ import { chunkByProject } from './chunkByProject.ts';
 import { DISPATCH_BATCHES } from '../constants.ts';
 import { queueBatches } from './queueBatches.ts';
 
-const { mentions } = schema;
+const { mentions, projects } = schema;
 
 export async function dispatchAlerts(
   db: Db,
   queue: Queue,
   config: Config,
   now: () => Date,
+  workspaces: string[],
 ): Promise<number> {
+  if (workspaces.length === 0) return 0;
+  const admitted = inArray(
+    mentions.projectId,
+    db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(inArray(projects.workspaceId, workspaces)),
+  );
   await db.transaction(async (tx) => {
     const pending = await tx
       .select({ id: mentions.id, projectId: mentions.projectId })
       .from(mentions)
-      .where(and(isNull(mentions.alertsBatchId), isNotNull(mentions.label)))
+      .where(
+        and(
+          isNull(mentions.alertsBatchId),
+          isNotNull(mentions.label),
+          admitted,
+        ),
+      )
       .orderBy(
         asc(mentions.projectId),
         asc(mentions.createdAt),
@@ -43,7 +58,11 @@ export async function dispatchAlerts(
     })
     .from(mentions)
     .where(
-      and(isNotNull(mentions.alertsBatchId), isNull(mentions.alertsQueuedAt)),
+      and(
+        isNotNull(mentions.alertsBatchId),
+        isNull(mentions.alertsQueuedAt),
+        admitted,
+      ),
     )
     .orderBy(asc(mentions.createdAt), asc(mentions.id));
   if (unsent.length === 0) return 0;

@@ -302,8 +302,14 @@ describe('dispatchSuggestions', () => {
           suggestedAt: new Date(now.getTime() - MS_PER_DAY),
         },
       ]);
-      expect(await dispatchSuggestions(db, queue, config, () => now)).toBe(1);
-      await dispatchSuggestions(db, queue, config, () => now);
+      expect(
+        await dispatchSuggestions(db, queue, config, () => now, [
+          DEFAULT_WORKSPACE_ID,
+        ]),
+      ).toBe(1);
+      await dispatchSuggestions(db, queue, config, () => now, [
+        DEFAULT_WORKSPACE_ID,
+      ]);
       const jobs = await queue.getJobs(['waiting', 'delayed']);
       expect(jobs.map((job) => job.data)).toEqual([{ projectId }]);
     } finally {

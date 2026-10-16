@@ -8,14 +8,23 @@ import { chunkByProject } from './chunkByProject.ts';
 import { DISPATCH_BATCHES } from '../constants.ts';
 import { queueBatches } from './queueBatches.ts';
 
-const { mentions } = schema;
+const { mentions, projects } = schema;
 
 export async function dispatchClassify(
   db: Db,
   queue: Queue,
   config: Config,
   now: () => Date,
+  workspaces: string[],
 ): Promise<number> {
+  if (workspaces.length === 0) return 0;
+  const admitted = inArray(
+    mentions.projectId,
+    db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(inArray(projects.workspaceId, workspaces)),
+  );
   await db.transaction(async (tx) => {
     const pending = await tx
       .select({ id: mentions.id, projectId: mentions.projectId })
@@ -25,6 +34,7 @@ export async function dispatchClassify(
           isNull(mentions.classifyBatchId),
           isNull(mentions.classifiedAt),
           isNull(mentions.duplicateOf),
+          admitted,
         ),
       )
       .orderBy(
@@ -52,6 +62,7 @@ export async function dispatchClassify(
       and(
         isNotNull(mentions.classifyBatchId),
         isNull(mentions.classifyQueuedAt),
+        admitted,
       ),
     )
     .orderBy(asc(mentions.createdAt), asc(mentions.id));

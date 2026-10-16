@@ -26,8 +26,22 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { MS_PER_HOUR, MS_PER_MINUTE } from '../src/constants.ts';
-import { checkSpikes } from '../src/spikes/checkSpikes.ts';
-import type { OutputClient, SpikeDeps } from '../src/types.ts';
+import { checkSpikes as runSpikes } from '../src/spikes/checkSpikes.ts';
+import type {
+  OutputClient,
+  SpikeDeps,
+  WorkspaceAdmission,
+} from '../src/types.ts';
+import { admitted } from './fakes/admitted.ts';
+
+const checkSpikes = (deps: SpikeDeps) =>
+  runSpikes({
+    db: deps.db,
+    outputs: deps.outputs,
+    logger: deps.logger,
+    now: deps.now,
+    runtimeFor: () => Promise.resolve(admitted(deps)),
+  });
 
 const key = randomBytes(32).toString('base64');
 const now = new Date('2026-10-14T12:00:00Z');
@@ -168,6 +182,40 @@ describe('spike detection', () => {
     const { outputs } = fakeOutputs();
     expect(await checkSpikes(deps(outputs))).toMatchObject({ detected: 0 });
   });
+
+  const notAdmitted: WorkspaceAdmission[] = [
+    { kind: 'skip', reason: 'suspended' },
+    { kind: 'defer', workspaceId: DEFAULT_WORKSPACE_ID, reason: 'locked' },
+  ];
+
+  it.each(notAdmitted)(
+    'detects and sends nothing for a project whose workspace is not admitted: %o',
+    async (admission) => {
+      const zuripay = await project(['ZuriCEO']);
+      await zuripay.mentions(2, (index) => minutesAgo(index * 5), {
+        text: 'refund me now @zuriceo',
+      });
+      await zuripay.mentions(1, () => minutesAgo(20), { author: 'third' });
+      const { outputs, alerts } = fakeOutputs();
+      const base = deps(outputs);
+      expect(
+        await runSpikes({
+          db: base.db,
+          outputs: base.outputs,
+          logger: base.logger,
+          now: base.now,
+          runtimeFor: () => Promise.resolve(admission),
+        }),
+      ).toEqual({ detected: 0, sent: 0, failed: 0 });
+      expect(alerts).toHaveLength(0);
+      expect(
+        await db
+          .select()
+          .from(schema.spikes)
+          .where(eq(schema.spikes.projectId, zuripay.id)),
+      ).toEqual([]);
+    },
+  );
 
   it('counts founder tags ceo_tag_weight times', async () => {
     const zuripay = await project(['ZuriCEO']);

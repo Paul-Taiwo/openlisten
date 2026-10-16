@@ -46,3 +46,24 @@ export const OPERATOR_SETTINGS_INVALID =
   'Instance settings are invalid. Fix them before the worker can run.';
 export const ENV_KEYS_IGNORED =
   'Product settings in .env are ignored. Remove them; the app manages them now.';
+export const REGISTRY_MAX_WORKSPACES = 256;
+export const WORKSPACE_LOAD_FAILED_LOG =
+  'Workspace settings could not be loaded; other workspaces continue';
+export const BRIEF_WORKSPACE_FAILED_LOG =
+  'Brief skipped this tick; its workspace settings could not be loaded';
+export const SCHEDULES_KEPT_LOG =
+  'Schedules kept as they are for this workspace; its settings could not be loaded';
+export const REGISTRY_BUILD_ATTEMPTS = 3;
+export const DEFER_DELAY_MS = 5 * MS_PER_MINUTE;
+export const MAX_DEFERRALS = 48;
+export const SETTINGS_UNREADABLE_LOG =
+  'Stored settings cannot be read; polling, classification and delivery are paused until they are fixed';
+export const KEYS_LOCKED_LOG =
+  'Saved keys are locked: set the same ENCRYPTION_KEY and restart. Polling, classification and delivery are paused for this workspace';
+export const WORKSPACE_SUSPENDED_LOG =
+  'Workspace is suspended; its work is skipped until it is reactivated';
+export const CLASSIFICATION_ON_LOG = 'Settings applied; classification on';
+export const CLASSIFICATION_OFF_LOG =
+  'Settings applied; classification is off and mentions wait until Jev or an LLM is configured';
+export const PACKS_UNAVAILABLE_LOG =
+  'A region pack this workspace uses cannot be loaded; its work is paused';

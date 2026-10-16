@@ -18,7 +18,12 @@ import {
   type Source,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase, testConfig } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import {
   afterAll,
   beforeAll,
@@ -32,7 +37,8 @@ import { z } from 'zod';
 
 import { createPollers } from '../src/polling/createPollers.ts';
 import { buildRuntime } from '../src/runtime/buildRuntime.ts';
-import { refreshNetworkRuntime } from '../src/runtime/refreshNetworkRuntime.ts';
+import { createRuntimeRegistry } from '../src/runtime/createRuntimeRegistry.ts';
+import type { Runtime, RuntimeRegistry } from '../src/types.ts';
 
 const { mockWorkspaceFetch, used } = vi.hoisted(() => ({
   mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
@@ -66,6 +72,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db);
   await new Promise<void>((resolve) => {
     server.listen(0, '127.0.0.1', resolve);
   });
@@ -307,21 +314,23 @@ describe('worker outbound wiring with an operator exception', () => {
 
 describe('worker runtime refresh on a network policy change', () => {
   const scope: OutboundScope = { kind: 'workspace', workspaceId: WORKSPACE };
-  const { config, limits } = testConfig();
-  const build = (networkRevision: number) =>
-    buildRuntime(
+  const state: { registry?: RuntimeRegistry } = {};
+  beforeAll(() => {
+    state.registry = createRuntimeRegistry({
       db,
-      config,
-      limits,
-      silent,
-      [],
-      () => new Date(),
-      WORKSPACE,
-      networkRevision,
-    );
-  const refresh = (current: ReturnType<typeof build>) =>
-    refreshNetworkRuntime(db, WORKSPACE, current, build);
-  const poll = (current: ReturnType<typeof build>, type: 'rss' | 'hn') =>
+      env: testEnv(),
+      logger: silent,
+      now: () => new Date(),
+      encryptionKey: undefined,
+    });
+  });
+  const runtime = async (): Promise<Runtime> => {
+    if (state.registry === undefined) throw new Error('no registry');
+    const admission = await state.registry.forWorkspace(WORKSPACE);
+    if (admission.kind !== 'run') throw new Error(admission.kind);
+    return admission.runtime;
+  };
+  const poll = (current: Runtime, type: 'rss' | 'hn') =>
     current.pollers[type]?.({
       source: {
         ...source,
@@ -346,9 +355,9 @@ describe('worker runtime refresh on a network policy change', () => {
       .returning({ id: schema.users.id });
     if (operator === undefined) throw new Error('no operator');
     const authorize = () => Promise.resolve(operator.id);
-    const used = build(await networkPolicyRevision(db, WORKSPACE));
+    const used = await runtime();
     expect(refusalOutcome(await poll(used, 'rss'))).toBe('refused-address');
-    expect(await refresh(used)).toBe(used);
+    expect(await runtime()).toBe(used);
 
     const approved = await approveNetworkException(
       db,
@@ -368,7 +377,7 @@ describe('worker runtime refresh on a network policy change', () => {
     expect(refusalOutcome(await poll(used, 'rss'))).toBe('refused-policy');
     expect(refusalOutcome(await poll(used, 'hn'))).toBe('refused-policy');
 
-    const fresh = await refresh(used);
+    const fresh = await runtime();
     expect(fresh).not.toBe(used);
     await poll(fresh, 'rss');
     expect(hits.count).toBeGreaterThan(0);
@@ -382,7 +391,7 @@ describe('worker runtime refresh on a network policy change', () => {
       authorize,
     );
     expect(removed.status).toBe('ok');
-    const after = await refresh(fresh);
+    const after = await runtime();
     expect(refusalOutcome(await poll(after, 'rss'))).toBe('refused-address');
     expect(hits.count).toBe(reached);
     expect(await settingsRevision(db, WORKSPACE)).toBe(settings);

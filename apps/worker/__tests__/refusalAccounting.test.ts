@@ -226,6 +226,7 @@ function deps(
   jevFetch: OutboundFetch | null,
 ): ClassifyDeps {
   return {
+    workspaceId: DEFAULT_WORKSPACE_ID,
     db,
     redis,
     alertsQueue,

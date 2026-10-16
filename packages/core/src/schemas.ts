@@ -151,6 +151,10 @@ export const briefScheduleSchema = z.object({
 export const configSchema = z.object({
   DATABASE_URL: z.url({ error: 'is not a valid URL' }),
   REDIS_URL: z.url({ error: 'is not a valid URL' }),
+  QUEUE_PREFIX: z
+    .string()
+    .regex(/^[\w-]+$/, { error: 'use letters, digits, - and _ only' })
+    .default('bull'),
   HN_HITS_PER_PAGE: z.coerce
     .number()
     .int()
