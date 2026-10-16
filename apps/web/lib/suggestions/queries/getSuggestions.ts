@@ -3,14 +3,14 @@ import 'server-only';
 import { schema } from '@openlisten/core';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
-import { budgetData } from '../budget/budgetData.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { xPolling } from '../settings/xPolling.ts';
-import type { ReadyConfig, SuggestionsData } from '../types.ts';
+import { budgetData } from '../../budget/budgetData.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { xPolling } from '../../settings/xPolling.ts';
+import type { ReadyConfig, SuggestionsData } from '../../types.ts';
 
 const { keywordSuggestions, mentions } = schema;
 
-export async function suggestionsData(
+export async function getSuggestions(
   ready: ReadyConfig | null,
   projectId: string,
   now: Date,

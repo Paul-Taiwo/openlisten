@@ -21,10 +21,10 @@ import {
 } from 'vitest';
 
 import { shellData } from '../lib/shell/shellData.ts';
-import { acceptSuggestionAction } from '../lib/suggestions/acceptSuggestionAction.ts';
-import { dismissSuggestionAction } from '../lib/suggestions/dismissSuggestionAction.ts';
-import { suggestionEvidenceAction } from '../lib/suggestions/suggestionEvidenceAction.ts';
-import { suggestionsData } from '../lib/suggestions/suggestionsData.ts';
+import { acceptSuggestionAction } from '../lib/suggestions/actions/acceptSuggestionAction.ts';
+import { dismissSuggestionAction } from '../lib/suggestions/actions/dismissSuggestionAction.ts';
+import { suggestionEvidenceAction } from '../lib/suggestions/actions/suggestionEvidenceAction.ts';
+import { getSuggestions } from '../lib/suggestions/queries/getSuggestions.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockConfig, mockLimits, mockServerDb } = vi.hoisted(() => ({
@@ -260,7 +260,7 @@ describe('suggestionEvidenceAction', () => {
   });
 });
 
-describe('suggestionsData and the nav count', () => {
+describe('getSuggestions and the nav count', () => {
   it('lists pending cards newest first and counts only this project’s evidence', async () => {
     const own = await mention();
     const otherId = await newProject({ name: 'Ledgerly' });
@@ -273,7 +273,7 @@ describe('suggestionsData and the nav count', () => {
     await suggest('legacy');
     await suggest('gone', { status: 'dismissed' });
     await suggest('theirs', {}, otherId);
-    const data = await suggestionsData(testConfig(), projectId, NOW);
+    const data = await getSuggestions(testConfig(), projectId, NOW);
     expect(data.cards.map((card) => [card.term, card.evidenceCount])).toEqual([
       ['newer', 1],
       ['older', 0],

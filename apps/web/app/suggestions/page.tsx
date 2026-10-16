@@ -13,7 +13,7 @@ import { pageProject } from '../../lib/projects/pageProject.ts';
 import { projectParamSchema } from '../../lib/schemas.ts';
 import { readyConfig } from '../../lib/server/readyConfig.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
-import { suggestionsData } from '../../lib/suggestions/suggestionsData.ts';
+import { getSuggestions } from '../../lib/suggestions/queries/getSuggestions.ts';
 
 export const metadata: Metadata = { title: 'Suggestions' };
 
@@ -59,7 +59,7 @@ export default async function SuggestionsPage({
             key={current.id}
             projectId={current.id}
             canDecide={canManage && roleAllows(role, 'spend')}
-            data={await suggestionsData(
+            data={await getSuggestions(
               await readyConfig(page.scope.context),
               current.id,
               now,

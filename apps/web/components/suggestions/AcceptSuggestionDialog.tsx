@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 
 import { SUGGESTION_PROBLEMS } from '../../lib/constants.ts';
-import { acceptSuggestionAction } from '../../lib/suggestions/acceptSuggestionAction.ts';
+import { acceptSuggestionAction } from '../../lib/suggestions/actions/acceptSuggestionAction.ts';
 import type {
   ProjectChange,
   SuggestionCard,

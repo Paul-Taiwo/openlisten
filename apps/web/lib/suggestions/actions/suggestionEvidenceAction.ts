@@ -3,12 +3,12 @@
 import { schema } from '@openlisten/core';
 import { and, desc, eq, inArray } from 'drizzle-orm';
 
-import { authorizedScope } from '../auth/authorizedScope.ts';
-import { EVIDENCE_EXCERPT_CHARS } from '../constants.ts';
-import { feedUrl } from '../feed/feedUrl.ts';
-import { projectIdSchema, suggestionIdSchema } from '../schemas.ts';
-import { serverDb } from '../server/serverDb.ts';
-import type { EvidenceOutcome } from '../types.ts';
+import { authorizedScope } from '../../auth/authorizedScope.ts';
+import { EVIDENCE_EXCERPT_CHARS } from '../../constants.ts';
+import { feedUrl } from '../../feed/feedUrl.ts';
+import { projectIdSchema, suggestionIdSchema } from '../../schemas.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { EvidenceOutcome } from '../../types.ts';
 
 const { keywordSuggestions, mentions, projects } = schema;
 

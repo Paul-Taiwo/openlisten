@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 
 import { SOURCE_NAMES, SOURCE_TYPES } from '../../lib/constants.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
-import { suggestionEvidenceAction } from '../../lib/suggestions/suggestionEvidenceAction.ts';
+import { suggestionEvidenceAction } from '../../lib/suggestions/actions/suggestionEvidenceAction.ts';
 import type { EvidenceOutcome, SuggestionCard } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { InboxDialog } from './InboxDialog.tsx';

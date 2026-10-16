@@ -57,9 +57,9 @@ import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { saveRegionAction } from '../lib/setup/saveRegionAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
-import { acceptSuggestionAction } from '../lib/suggestions/acceptSuggestionAction.ts';
-import { dismissSuggestionAction } from '../lib/suggestions/dismissSuggestionAction.ts';
-import { suggestionEvidenceAction } from '../lib/suggestions/suggestionEvidenceAction.ts';
+import { acceptSuggestionAction } from '../lib/suggestions/actions/acceptSuggestionAction.ts';
+import { dismissSuggestionAction } from '../lib/suggestions/actions/dismissSuggestionAction.ts';
+import { suggestionEvidenceAction } from '../lib/suggestions/actions/suggestionEvidenceAction.ts';
 import { toggleTheme } from '../lib/theme/toggleTheme.ts';
 import { selectWorkspace } from '../lib/workspaces/selectWorkspace.ts';
 import {

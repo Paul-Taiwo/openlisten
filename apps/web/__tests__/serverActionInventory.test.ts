@@ -75,11 +75,13 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/connections/saveConnectionsAction.ts': scoped('saveConnectionsAction'),
   'lib/feed/actions/markHandledAction.ts': admitted('markHandledAction'),
   'lib/feed/actions/relabelAction.ts': admitted('relabelAction'),
-  'lib/suggestions/dismissSuggestionAction.ts': scoped(
+  'lib/suggestions/actions/dismissSuggestionAction.ts': admitted(
     'dismissSuggestionAction',
   ),
-  'lib/suggestions/acceptSuggestionAction.ts': scoped('acceptSuggestionAction'),
-  'lib/suggestions/suggestionEvidenceAction.ts': {
+  'lib/suggestions/actions/acceptSuggestionAction.ts': admitted(
+    'acceptSuggestionAction',
+  ),
+  'lib/suggestions/actions/suggestionEvidenceAction.ts': {
     action: 'suggestionEvidenceAction',
     kind: 'scoped',
     guards: ['authorizedScope'],

@@ -162,6 +162,10 @@ export const projectChangeSchema = z.discriminatedUnion('kind', [
 ]);
 
 export const suggestionIdSchema = z.uuid();
+export const suggestionTargetSchema = z.object({
+  projectId: projectIdSchema,
+  suggestionId: suggestionIdSchema,
+});
 
 export const setupParamsSchema = z.object({
   step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),

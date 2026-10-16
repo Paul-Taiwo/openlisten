@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
 import { SUGGESTION_PROBLEMS } from '../../lib/constants.ts';
-import { dismissSuggestionAction } from '../../lib/suggestions/dismissSuggestionAction.ts';
+import { dismissSuggestionAction } from '../../lib/suggestions/actions/dismissSuggestionAction.ts';
 import type { SuggestionCard, SuggestionOutcome } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { InboxDialog } from './InboxDialog.tsx';
