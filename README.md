@@ -67,7 +67,11 @@ The file takes any of the operator limits: `X_MONTHLY_CAP_MAX_USD`,
 
 ## First account and account recovery
 
-After applying the database migrations, run from the repository root:
+Apply the database migrations with `pnpm db:migrate`. It reads only the
+infrastructure keys (such as `DATABASE_URL` and `REDIS_URL`) from the root
+`.env`, and values exported in your shell win; `--infra-env <path>` reads
+another file instead. Then run from the
+repository root:
 
 ```bash
 pnpm accounts:issue bootstrap

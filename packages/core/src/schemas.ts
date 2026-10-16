@@ -1005,3 +1005,4 @@ export const settingsResetArgsSchema = z
   })
   .strict()
   .refine((args) => args['dry-run'] !== args.yes);
+export const errorCodeSchema = z.object({ code: z.string() });

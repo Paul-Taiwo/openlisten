@@ -528,6 +528,8 @@ export const WORKSPACE_SETTINGS_RESET = 'workspace-settings.reset';
 export const SETTINGS_RESET_EFFECT =
   'Saved keys and workspace defaults are cleared, and X sources stop. Projects, history and routes stay as they are.';
 export const INVALID_ARGS_EXIT_CODE = 2;
+export const MISSING_FILE_CODE = 'ENOENT';
+export const UNKNOWN_ERROR_CODE = 'unknown';
 export const NETWORK_EXCEPTION_LABEL_MAX = 80;
 export const HOST_NAME_CHARACTERS = /^[^\s/\\@*%?#[\]:]+$/;
 export const IPV4_MAPPED_PREFIX = '::ffff:';

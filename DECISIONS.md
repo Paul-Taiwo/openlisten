@@ -569,3 +569,9 @@
 - Malformed-counter recovery evidence is the malformed-counter rejection tests plus the never-claimed failed-batch recovery tests, not a dedicated end-to-end test.
 - The worker logs `OPERATOR_SETTINGS_INVALID` from two legitimate producers: the control pass once per instance transition, and the registry per workspace. The startup test counts only instance-level records. The cause of the one overloaded-run failure stays unconfirmed.
 - Paul's local database was upgraded and its lost-key settings reset and re-imported on 16 Oct 2026, with verified backups kept. That is an operator record, not part of the code milestone.
+
+## H3: db:migrate loads the infrastructure env (Codex, 16 Oct 2026)
+
+- `pnpm db:migrate` (root) and `pnpm migrate` (apps/worker) read the infrastructure keys from `<repo>/.env`, resolved from the entry module, or from `--infra-env <path>`. Exported values win, including blank ones. Only a missing file falls back to the environment; any other read error refuses. Product keys are never loaded and `process.env` is never written. Flags are checked before config, and output carries names and codes only. Rejected: passing `--env-file` to Node (it reads the whole file and cannot be tested without Paul's `.env`; the flag name also collides with Node's own), and changing only the root script.
+- The other entry points that load no env, and local dev orchestration, are H4. No combined root `dev` script.
+- Tests spawn the real commands with a temp file, the egress guard and a test-only guard that refuses any read of the repository `.env`, in owned process groups.

@@ -17,6 +17,7 @@ export { createQueues } from './queues/createQueues.ts';
 export { createRedis } from './queues/createRedis.ts';
 export {
   rawMentionSchema,
+  errorCodeSchema,
   httpsOriginSchema,
   memberChangeSchema,
   memberRoleSchema,
@@ -72,6 +73,8 @@ export {
   REDDIT_MAX_PAGE_SIZE,
   RELEVANCE_MAX,
   DEFAULT_WORKSPACE_ID,
+  INVALID_ARGS_EXIT_CODE,
+  UNKNOWN_ERROR_CODE,
   UNREADABLE_SETTINGS,
   LEGACY_SETTINGS_PROVENANCE,
   SECONDS_PER_HOUR,
@@ -100,6 +103,7 @@ export { lockSettings } from './settings/lockSettings.ts';
 export { lockInstanceSettings } from './settings/lockInstanceSettings.ts';
 export { shareInstanceSettings } from './settings/shareInstanceSettings.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
+export { loadBootstrapConfigFile } from './config/loadBootstrapConfigFile.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
 export { readOperatorSettings } from './settings/readOperatorSettings.ts';

@@ -93,12 +93,13 @@ pnpm test            # Vitest, all packages
 pnpm packs:validate  # validates every packs/*/pack.yaml
 docker compose up -d postgres redis   # local services
 pnpm db:generate     # drizzle-kit: write a migration after a schema change
-pnpm db:migrate      # apply migrations (the worker also applies them on boot)
+pnpm db:migrate      # apply migrations; reads only the infrastructure keys from the root .env, exported values win (the worker also applies them on boot)
 pnpm db:seed         # invented demo project, sources and mentions for local UI work
 pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
 pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (operator)
 pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (operator)
-pnpm dev             # web + worker locally
+pnpm --filter @openlisten/web dev      # web locally
+pnpm --filter @openlisten/worker dev   # worker locally; export DATABASE_URL and REDIS_URL first, it does not read .env
 ```
 
 Tests never hit live APIs. Use recorded fixtures and mocked HTTP.

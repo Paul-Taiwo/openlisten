@@ -78,6 +78,10 @@ export type RawMention = z.infer<typeof rawMentionSchema>;
 export type Config = z.infer<typeof configSchema>;
 export type InfraConfig = Pick<Config, (typeof INFRA_CONFIG_KEYS)[number]>;
 export type EnvSource = Record<string, string | undefined>;
+export type BootstrapFileResult =
+  | { status: 'ok'; config: InfraConfig }
+  | { status: 'unreadable'; code: string }
+  | { status: 'invalid'; problems: string };
 export type RegionPack = z.infer<typeof regionPackSchema>;
 
 export type Db = ReturnType<typeof createDb>;

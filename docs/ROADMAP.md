@@ -168,10 +168,16 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Design recovery for a settle that fails after the paid request (crash, Postgres or Redis failure). Keep the conservative reservation while spend is uncertain. Never subtract a reservation just because a row is missing or a settle threw, since the request may already have been billed. Establish the accounting invariant and the recovery design, with durable evidence of completed usage, before writing code.
 **Acceptance:** failure-injection tests prove no lost spend, no double settlement and no cap bypass.
 
-### [ ] H3. Root `pnpm db:migrate` loads the infrastructure env
+### [x] H3. Root `pnpm db:migrate` loads the infrastructure env
 
 **Prompt:** The root `pnpm db:migrate` runs the worker's `tsx src/migrate.ts` from `apps/worker` without loading the root `.env`. With the database and Redis URLs only in the root `.env` and nothing exported, it refuses with "DATABASE_URL is missing, REDIS_URL is missing". Load the infrastructure env once, from an explicit root-relative path, and validate it through the existing bootstrap schema. Exported variables, such as a disposable copy's database URL, still win. Never print values, never start the worker, and never auto-load product secrets into tests or bypass the settings import. Schedule before T12's operator docs are complete.
 **Acceptance:** tests run the root and the package command against invented, disposable endpoints and a missing-env refusal, with no real migration.
+**Done (16 Oct 2026):** `pnpm db:migrate` and `pnpm migrate` read only the infrastructure keys from the repository-root `.env` or `--infra-env <path>`, with exported values winning. The other entry points are H4.
+
+### [ ] H4. Local entry points load the infrastructure env consistently
+
+**Prompt:** Apart from `pnpm db:migrate` (H3), several entry points load no env file: worker dev and start, `routes:add`, `project:founders`, `worker:redrive`, `db:seed` and `packs:check-handles`, and the settings and accounts scripts only work from the root. There is no root `pnpm dev`. Give local commands one consistent infrastructure bootstrap and decide on local dev orchestration, without starting paid work implicitly.
+**Acceptance:** every listed command works from the root and its package with infrastructure from the root `.env` or the environment, tested without reading a real `.env`.
 
 ## After v1 (backlog)
 
