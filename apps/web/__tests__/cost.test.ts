@@ -48,6 +48,10 @@ import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import type { CostForm } from '../lib/types.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
+import {
+  holdInstanceSettings,
+  untilWaitingOnLock,
+} from './fakes/settingsLock.ts';
 
 const { mockConfirmAdminPassword, mockPreview, mockServerDb, mockServerRedis } =
   vi.hoisted(() => ({
@@ -224,6 +228,42 @@ describe('capValue', () => {
 });
 
 describe('saveCostAction', () => {
+  it.each([
+    ['refuses', 40, 'limit'],
+    ['keeps', 5, 'ok'],
+  ] as const)(
+    '%s a new interval when the floor changes while the save waits on the instance lock',
+    async (label, floor, outcome) => {
+      const [before] = await db.select().from(schema.instanceSettings);
+      if (before === undefined) throw new Error('settings were not imported');
+      const release = await holdInstanceSettings(testDb.url, (tx) =>
+        tx.update(schema.instanceSettings).set({
+          value: JSON.stringify({
+            values: {},
+            limits: { POLL_INTERVAL_FLOOR_MINUTES: floor },
+          }),
+        }),
+      );
+      try {
+        const pending = saveCostAction(
+          draftId,
+          form({ xCapUsd: 4, pollIntervalMinutes: 35 }),
+        );
+        await untilWaitingOnLock(db);
+        await release();
+        expect(await pending, label).toBe(outcome);
+        expect(await caps()).toEqual(
+          outcome === 'ok' ? { x: 4, llm: null } : { x: null, llm: null },
+        );
+        expect((await xSource())?.pollIntervalMinutes).toBe(
+          outcome === 'ok' ? 35 : 30,
+        );
+      } finally {
+        await db.update(schema.instanceSettings).set({ value: before.value });
+      }
+    },
+  );
+
   it('lowers a cap and changes the X interval without a password', async () => {
     expect(
       await saveCostAction(

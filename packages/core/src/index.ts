@@ -83,6 +83,8 @@ export { nextMonthStart } from './budget/nextMonthStart.ts';
 export { projectCap } from './budget/projectCap.ts';
 export { effectiveConfig } from './settings/effectiveConfig.ts';
 export { lockSettings } from './settings/lockSettings.ts';
+export { lockInstanceSettings } from './settings/lockInstanceSettings.ts';
+export { shareInstanceSettings } from './settings/shareInstanceSettings.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';

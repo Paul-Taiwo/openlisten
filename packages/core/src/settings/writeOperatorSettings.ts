@@ -1,12 +1,8 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { operatorProblems } from '../config/operatorProblems.ts';
-import {
-  INSTANCE_SECRETS_CONTEXT,
-  INSTANCE_SETTINGS_LOCK_KEY,
-  SETTINGS_ROW_ID,
-} from '../constants.ts';
+import { INSTANCE_SECRETS_CONTEXT, SETTINGS_ROW_ID } from '../constants.ts';
 import { encryptBound } from '../crypto/encryptBound.ts';
 import { instanceSettings } from '../db/schema.ts';
 import { operatorSettingsSchema } from '../schemas.ts';
@@ -17,6 +13,7 @@ import type {
   OperatorChange,
   OperatorWriteOutcome,
 } from '../types.ts';
+import { lockInstanceSettings } from './lockInstanceSettings.ts';
 import { parseJson } from './parseJson.ts';
 
 function without(
@@ -39,9 +36,7 @@ export async function writeOperatorSettings(
   const newPassword = change.email?.password ?? null;
   if (newPassword !== null && key === undefined) return { status: 'no-key' };
   return db.transaction(async (tx): Promise<OperatorWriteOutcome> => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${INSTANCE_SETTINGS_LOCK_KEY}, 0))`,
-    );
+    await lockInstanceSettings(tx);
     const [row] = await tx
       .select()
       .from(instanceSettings)

@@ -8,6 +8,7 @@ import { stepUpGate } from '../auth/stepUpGate.ts';
 import { readyConfig } from '../server/readyConfig.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { changeCaps } from '../budget/changeCaps.ts';
+import { lockCapSettings } from '../budget/lockCapSettings.ts';
 import { costFormSchema, projectIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { lockProject } from '../projects/lockProject.ts';
@@ -31,6 +32,8 @@ export async function saveCostAction(
   const { xCapUsd, llmBudgetUsd, pollIntervalMinutes, password } = parsed.data;
   const gate = await stepUpGate(context, password);
   return serverDb().transaction(async (tx) => {
+    const fresh = await lockCapSettings(tx, context.workspaceId);
+    if (fresh === null) return 'invalid';
     if ((await lockProject(tx, context, id.data, true)) === null)
       return 'finished';
     const xSource = and(eq(sources.projectId, id.data), eq(sources.type, 'x'));
@@ -41,13 +44,13 @@ export async function saveCostAction(
     if (
       pollIntervalMinutes !== null &&
       pollIntervalMinutes !== stored?.pollIntervalMinutes &&
-      pollIntervalMinutes < ready.limits.POLL_INTERVAL_FLOOR_MINUTES
+      pollIntervalMinutes < fresh.limits.POLL_INTERVAL_FLOOR_MINUTES
     )
       return 'limit';
     const caps = await changeCaps(
       tx,
       context,
-      ready,
+      fresh,
       id.data,
       { x: xCapUsd, llm: llmBudgetUsd },
       gate,

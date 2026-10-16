@@ -11,6 +11,7 @@ import { capEditSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { CapEditOutcome } from '../types.ts';
 import { changeCaps } from './changeCaps.ts';
+import { lockCapSettings } from './lockCapSettings.ts';
 
 const { projects } = schema;
 
@@ -40,14 +41,16 @@ export async function editCapAction(
   )
     return 'limit';
   const gate = await stepUpGate(context, data.password);
-  return serverDb().transaction(async (tx) =>
-    changeCaps(
+  return serverDb().transaction(async (tx) => {
+    const fresh = await lockCapSettings(tx, context.workspaceId);
+    if (fresh === null) return 'invalid';
+    return changeCaps(
       tx,
       context,
-      ready,
+      fresh,
       current.id,
       { [data.provider]: data.capUsd },
       gate,
-    ),
-  );
+    );
+  });
 }

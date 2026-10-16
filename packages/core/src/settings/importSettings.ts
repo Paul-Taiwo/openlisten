@@ -5,7 +5,6 @@ import { operatorProblems } from '../config/operatorProblems.ts';
 import { resolveConfig } from '../config/resolveConfig.ts';
 import {
   DEFAULT_WORKSPACE_ID,
-  INSTANCE_SETTINGS_LOCK_KEY,
   LEGACY_SETTINGS_PROVENANCE,
   OPERATOR_CONFIG_KEYS,
   PRICE_CONFIG_KEYS,
@@ -34,6 +33,7 @@ import type {
   SettingsValues,
 } from '../types.ts';
 import { invalidSettings } from './invalidSettings.ts';
+import { lockInstanceSettings } from './lockInstanceSettings.ts';
 import { parseJson } from './parseJson.ts';
 import { lockSettings } from './lockSettings.ts';
 import { openLegacySettings } from './openLegacySettings.ts';
@@ -80,9 +80,7 @@ export async function importSettings(
 ): Promise<ImportOutcome> {
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   return db.transaction(async (tx): Promise<ImportOutcome> => {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${INSTANCE_SETTINGS_LOCK_KEY}, 0))`,
-    );
+    await lockInstanceSettings(tx);
     const [instance] = await tx
       .select()
       .from(instanceSettings)

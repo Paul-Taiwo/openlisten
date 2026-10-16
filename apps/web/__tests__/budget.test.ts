@@ -1,11 +1,19 @@
+import { randomBytes } from 'node:crypto';
+
 import {
   DEFAULT_WORKSPACE_ID,
   budgetMonth,
   createDb,
   runMigrations,
   schema,
+  writeSettings,
 } from '@openlisten/core';
-import { createTestDatabase, testConfig } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -21,6 +29,11 @@ import {
 import { budgetData } from '../lib/budget/budgetData.ts';
 import { editCapAction } from '../lib/budget/editCapAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
+import {
+  holdInstanceSettings,
+  holdSettingsLock,
+  untilWaitingOnLock,
+} from './fakes/settingsLock.ts';
 
 const {
   mockConfirmAdminPassword,
@@ -52,19 +65,35 @@ vi.mock('../lib/server/readyConfig.ts', () => ({
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 
-const { budgets, projects, sources } = schema;
-const NOW = new Date('2026-10-14T12:00:00Z');
-const READY = testConfig({
+const { budgets, instanceSettings, projects, sources, workspaceSettings } =
+  schema;
+const KEY = randomBytes(32).toString('base64');
+const DEFAULTS = {
   X_MONTHLY_CAP_USD: '10',
   LLM_MONTHLY_BUDGET_USD: '5',
   BUDGET_WARNING_PERCENT: '80',
   LLM_PROVIDER: 'openai',
   X_SURGE_POLL_INTERVAL_MINUTES: '5',
-});
+};
+const NOW = new Date('2026-10-14T12:00:00Z');
+const READY = testConfig(DEFAULTS);
 
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 let projectId: string;
+
+async function operatorLimits(limits: Record<string, number>) {
+  await db
+    .update(instanceSettings)
+    .set({ value: JSON.stringify({ values: {}, limits }) });
+}
+
+async function workspaceDefaults(options: Record<string, string>) {
+  await db
+    .update(workspaceSettings)
+    .set({ options })
+    .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID));
+}
 
 async function xRow() {
   const [row] = await db
@@ -78,6 +107,7 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+  await initializeSettings(db, testEnv({ ENCRYPTION_KEY: KEY }));
   mockServerDb.mockReturnValue(db);
   const [project] = await db
     .insert(projects)
@@ -103,7 +133,10 @@ beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
   mockActionScope.mockResolvedValue(ownerContext);
+  vi.stubEnv('ENCRYPTION_KEY', KEY);
   mockReady.mockReturnValue(READY);
+  await operatorLimits({});
+  await workspaceDefaults(DEFAULTS);
   await db.delete(budgets);
   await db.update(sources).set({ surgeUntil: null });
   await db.update(projects).set({ xCapUsd: null, llmBudgetUsd: null });
@@ -112,6 +145,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
 });
 
 afterAll(async () => {
@@ -189,6 +223,113 @@ describe('budgetData', () => {
   });
 });
 
+describe('editCapAction under the ordered settings locks', () => {
+  async function xCap() {
+    const [row] = await db
+      .select({ x: projects.xCapUsd })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    return row?.x;
+  }
+
+  function maxDuringWait(max: number) {
+    return holdInstanceSettings(testDb.url, (tx) =>
+      tx.update(instanceSettings).set({
+        value: JSON.stringify({
+          values: {},
+          limits: { X_MONTHLY_CAP_MAX_USD: max },
+        }),
+      }),
+    );
+  }
+
+  it('asks for the password when the maximum rises while a reset to default waits, then saves with it', async () => {
+    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
+    mockReady.mockReturnValue({
+      ...READY,
+      limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 5 },
+    });
+    await db
+      .update(projects)
+      .set({ xCapUsd: 5 })
+      .where(eq(projects.id, projectId));
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    const release = await maxDuringWait(10);
+    const pending = editCapAction(projectId, 'x', null, null);
+    await untilWaitingOnLock(db);
+    await release();
+    expect(await pending).toBe('password');
+    expect(await xCap()).toBe(5);
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await editCapAction(projectId, 'x', null, 'right')).toBe('ok');
+    expect(await xCap()).toBeNull();
+    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(10);
+  });
+
+  it('refuses a value the maximum drops below while the edit waits', async () => {
+    const release = await maxDuringWait(5);
+    const pending = editCapAction(projectId, 'x', 8, null);
+    await untilWaitingOnLock(db);
+    await release();
+    expect(await pending).toBe('limit');
+    expect(await xCap()).toBeNull();
+  });
+
+  it('follows a workspace default lowered while a reset waits, without a password', async () => {
+    await db
+      .update(projects)
+      .set({ xCapUsd: 5 })
+      .where(eq(projects.id, projectId));
+    mockConfirmAdminPassword.mockResolvedValue(false);
+    const release = await holdSettingsLock(
+      testDb.url,
+      DEFAULT_WORKSPACE_ID,
+      (tx) =>
+        tx
+          .update(workspaceSettings)
+          .set({ options: { ...DEFAULTS, X_MONTHLY_CAP_USD: '3' } })
+          .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID)),
+    );
+    const pending = editCapAction(projectId, 'x', null, null);
+    await untilWaitingOnLock(db);
+    await release();
+    expect(await pending).toBe('ok');
+    expect(await xCap()).toBeNull();
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+  });
+
+  it('finishes alongside a workspace settings write that locks the same project row', async () => {
+    const [row] = await db
+      .select({ revision: workspaceSettings.revision })
+      .from(workspaceSettings)
+      .where(eq(workspaceSettings.workspaceId, DEFAULT_WORKSPACE_ID));
+    const release = await holdSettingsLock(testDb.url, DEFAULT_WORKSPACE_ID);
+    const write = writeSettings(
+      db,
+      testEnv({ ENCRYPTION_KEY: KEY }),
+      DEFAULT_WORKSPACE_ID,
+      { set: { BRIEF_TIME: '07:00' }, clear: [], revision: row?.revision ?? 0 },
+      new Date(),
+      {
+        authorize: () => Promise.resolve(true),
+        apply: async (tx) => {
+          await tx
+            .select({ id: projects.id })
+            .from(projects)
+            .where(eq(projects.id, projectId))
+            .for('update');
+          return true;
+        },
+      },
+    );
+    const edit = editCapAction(projectId, 'x', 4, null);
+    await untilWaitingOnLock(db, 2);
+    await release();
+    expect(await Promise.all([write, edit])).toEqual(['ok', 'ok']);
+    expect(await xCap()).toBe(4);
+  });
+});
+
 describe('editCapAction', () => {
   async function caps() {
     const [row] = await db
@@ -207,7 +348,7 @@ describe('editCapAction', () => {
       .update(projects)
       .set({ xCapUsd: 50 })
       .where(eq(projects.id, projectId));
-    mockReady.mockReturnValue(held);
+    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
     expect(await editCapAction(projectId, 'x', 50, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 50, llm: null });
     expect((await budgetData(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
@@ -221,7 +362,8 @@ describe('editCapAction', () => {
       ...higher,
       limits: { ...higher.limits, X_MONTHLY_CAP_MAX_USD: 20 },
     };
-    mockReady.mockReturnValue(held);
+    await workspaceDefaults({ ...DEFAULTS, X_MONTHLY_CAP_USD: '25' });
+    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
     await db
       .update(projects)
       .set({ xCapUsd: 20 })

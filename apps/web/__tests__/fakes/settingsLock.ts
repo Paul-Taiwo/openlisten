@@ -1,5 +1,6 @@
 import {
   createDb,
+  lockInstanceSettings,
   lockSettings,
   schema,
   type Db,
@@ -40,8 +41,25 @@ async function holdWhile(
   };
 }
 
-export function holdSettingsLock(url: string, workspaceId: string) {
-  return holdWhile(url, (tx) => lockSettings(tx, workspaceId));
+export function holdSettingsLock(
+  url: string,
+  workspaceId: string,
+  meanwhile: (tx: DbTransaction) => Promise<unknown> = () => Promise.resolve(),
+) {
+  return holdWhile(url, async (tx) => {
+    await lockSettings(tx, workspaceId);
+    await meanwhile(tx);
+  });
+}
+
+export function holdInstanceSettings(
+  url: string,
+  meanwhile: (tx: DbTransaction) => Promise<unknown>,
+) {
+  return holdWhile(url, async (tx) => {
+    await lockInstanceSettings(tx);
+    await meanwhile(tx);
+  });
 }
 
 export function holdProjectRow(url: string, projectId: string) {
