@@ -53,19 +53,19 @@ export async function draftBrief(
   });
   try {
     const reservation = await budget.reserve(worstCase);
-    try {
-      const result = await writeBrief(llm.provider, input);
-      await reservation.settle(
-        result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-        BRIEF_QUERY_KEY,
-      );
-      return result.draft;
-    } catch (error) {
-      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-        await reservation.release();
-      else await reservation.settle(worstCase, BRIEF_QUERY_KEY);
-      throw error;
-    }
+    const result = await writeBrief(llm.provider, input).catch(
+      async (error: unknown) => {
+        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+          await reservation.release();
+        else await reservation.settle(worstCase, BRIEF_QUERY_KEY);
+        throw error;
+      },
+    );
+    await reservation.settle(
+      result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
+      BRIEF_QUERY_KEY,
+    );
+    return result.draft;
   } catch (error) {
     logger.warn(
       {

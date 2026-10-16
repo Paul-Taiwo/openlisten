@@ -5,7 +5,10 @@ import {
   createDb,
   createLogger,
   createRedis,
+  getSpend,
+  capRule,
   noExceptionsPolicy,
+  OutboundRefusedError,
   runMigrations,
   schema,
   type Db,
@@ -360,6 +363,95 @@ describe('daily brief', () => {
       }),
     );
     expect(calls).toHaveLength(0);
+    expect((await storedBrief(project.id))?.data).toMatchObject({
+      overview: null,
+    });
+  });
+
+  it.each([
+    {
+      name: 'an unsent policy refusal releases',
+      failure: new OutboundRefusedError('address', 'invented refusal', false),
+      charged: false,
+    },
+    {
+      name: 'a provider failure charges the worst case',
+      failure: new Error('invented provider failure'),
+      charged: true,
+    },
+  ])(
+    'closes the brief reservation once: $name',
+    async ({ failure, charged }) => {
+      const { project, labelled } = await day();
+      await labelled('complaint', 90, 1);
+      const logger = createLogger({ name: 'test', level: 'silent' });
+      const warn = vi.spyOn(logger, 'warn');
+      const { outputs } = fakeOutputs();
+      await sendDailyBriefs(
+        deps(outputs, {
+          logger,
+          llm: {
+            provider: {
+              model: 'fake',
+              billedCallsPerRequest: 1,
+              complete: () => Promise.reject(failure),
+            },
+            priceInputPerMtok: 2,
+            priceOutputPerMtok: 10,
+          },
+        }),
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: failure }),
+        'LLM brief unavailable; building the brief without it',
+      );
+      const { spentUsd } = await getSpend(
+        db,
+        project.id,
+        'llm',
+        now,
+        capRule('llm', config, limits),
+      );
+      if (charged) expect(spentUsd).toBeGreaterThan(0);
+      else expect(spentUsd).toBe(0);
+    },
+  );
+
+  it('keeps the settlement error when the brief spend cannot be recorded', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { llm, calls } = fakeLlm(() => ({
+      overview: 'o',
+      groups: [],
+      actions: [],
+    }));
+    const logger = createLogger({ name: 'test', level: 'silent' });
+    const warn = vi.spyOn(logger, 'warn');
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(
+      deps(outputs, {
+        logger,
+        llm: {
+          ...llm,
+          provider: {
+            ...llm.provider,
+            complete: async (request) => {
+              await db
+                .delete(schema.budgets)
+                .where(eq(schema.budgets.projectId, project.id));
+              return llm.provider.complete(request);
+            },
+          },
+        },
+      }),
+    );
+    expect(calls).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: new Error('Budget row disappeared during a request'),
+      }),
+      'LLM brief unavailable; building the brief without it',
+    );
     expect((await storedBrief(project.id))?.data).toMatchObject({
       overview: null,
     });

@@ -9,6 +9,7 @@ import {
   createLogger,
   createRedis,
   getSpend,
+  OutboundRefusedError,
   runMigrations,
   schema,
   type CoreLabel,
@@ -40,6 +41,17 @@ import {
 import { classifyJob } from '../src/classify/classifyJob.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import type { ClassifyDeps } from '../src/types.ts';
+
+const { mockSaveSummaries } = vi.hoisted(() => ({
+  mockSaveSummaries: vi.fn(),
+}));
+
+vi.mock('../src/classify/saveSummaries.ts', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../src/classify/saveSummaries.ts')>();
+  mockSaveSummaries.mockImplementation(actual.saveSummaries);
+  return { saveSummaries: mockSaveSummaries };
+});
 
 const { config, limits } = testConfig({ LLM_MONTHLY_BUDGET_USD: '5' });
 const redis = createRedis(config.REDIS_URL);
@@ -659,6 +671,135 @@ describe('classifyJob with Jev', () => {
         )
       ).spentUsd,
     ).toBeCloseTo(0.007 + 2 * 0.000042, 6);
+  });
+
+  it('keeps the save error and one settlement when summaries fail to save', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const saveFailure = new Error('invented save failure');
+    mockSaveSummaries.mockRejectedValueOnce(saveFailure);
+    const warn = vi.spyOn(deps.logger, 'warn');
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-save-failure',
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: saveFailure }),
+      'Summaries skipped; mentions keep their labels',
+    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007 + 0.000042, 6);
+  });
+
+  it.each([
+    {
+      name: 'an unsent policy refusal releases',
+      failure: new OutboundRefusedError('address', 'invented refusal', false),
+      charged: false,
+    },
+    {
+      name: 'a provider failure charges the worst case',
+      failure: new Error('invented provider failure'),
+      charged: true,
+    },
+  ])(
+    'closes the summary reservation once: $name',
+    async ({ failure, charged }) => {
+      const { project, original, deps } = await setup(
+        fakeProvider(summarizeAll),
+      );
+      const warn = vi.spyOn(deps.logger, 'warn');
+      const jevCost = 0.000042;
+      await classifyJob(
+        {
+          ...deps,
+          llm: {
+            provider: {
+              model: 'fake',
+              billedCallsPerRequest: 1,
+              complete: () => Promise.reject(failure),
+            },
+            priceInputPerMtok: 2,
+            priceOutputPerMtok: 10,
+          },
+          jev: {
+            classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+            pricePerMtok: 0.042,
+            concurrency: 5,
+          },
+        },
+        `jev-${String(charged)}`,
+        { projectId: project.id, mentionIds: [original] },
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: failure }),
+        'Summaries skipped; mentions keep their labels',
+      );
+      const { spentUsd } = await getSpend(
+        db,
+        project.id,
+        'llm',
+        new Date(),
+        capRule('llm', config, limits),
+      );
+      if (charged) expect(spentUsd).toBeGreaterThan(jevCost);
+      else expect(spentUsd).toBeCloseTo(jevCost, 9);
+    },
+  );
+
+  it('keeps the settlement error when the summary spend cannot be recorded', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const warn = vi.spyOn(deps.logger, 'warn');
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        llm: {
+          provider: {
+            model: 'fake',
+            billedCallsPerRequest: 1,
+            complete: async (request) => {
+              await db
+                .delete(schema.budgets)
+                .where(eq(schema.budgets.projectId, project.id));
+              return fakeProvider(summarizeAll).complete(request);
+            },
+          },
+          priceInputPerMtok: 2,
+          priceOutputPerMtok: 10,
+        },
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-settle-failure',
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: new Error('Budget row disappeared during a request'),
+      }),
+      'Summaries skipped; mentions keep their labels',
+    );
   });
 
   it('leaves summaries empty and charges only Jev without an LLM', async () => {

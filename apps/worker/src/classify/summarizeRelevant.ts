@@ -35,20 +35,20 @@ export async function summarizeRelevant(
     });
   try {
     const reservation = await context.budget.reserve(worstCase);
-    try {
-      const result = await summarizeBatch(llm.provider, input);
-      await reservation.settle(
-        result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-        SUMMARY_QUERY_KEY,
-      );
-      await saveSummaries(context, result.summaries);
-      return result.summaries.size;
-    } catch (error) {
-      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-        await reservation.release();
-      else await reservation.settle(worstCase, SUMMARY_QUERY_KEY);
-      throw error;
-    }
+    const result = await summarizeBatch(llm.provider, input).catch(
+      async (error: unknown) => {
+        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
+          await reservation.release();
+        else await reservation.settle(worstCase, SUMMARY_QUERY_KEY);
+        throw error;
+      },
+    );
+    await reservation.settle(
+      result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
+      SUMMARY_QUERY_KEY,
+    );
+    await saveSummaries(context, result.summaries);
+    return result.summaries.size;
   } catch (error) {
     deps.logger.warn(
       {
