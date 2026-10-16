@@ -35,7 +35,7 @@ import {
   SETUP_PATH,
   WORKSPACE_SETTINGS_SECTIONS,
 } from '../../lib/constants.ts';
-import { routesData } from '../../lib/routes/routesData.ts';
+import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
 import { briefTabData } from '../../lib/settings/briefTabData.ts';
 import { defaultsData } from '../../lib/settings/defaultsData.ts';
@@ -151,7 +151,7 @@ export default async function SettingsPage({
                     <RoutesTab
                       projectId={project.id}
                       editable={editable}
-                      data={await routesData(context, {
+                      data={await getRoutes(context, {
                         id: project.id,
                         packs: project.packs.map((pack) => pack.id),
                       })}

@@ -8,7 +8,7 @@ import { routeMatch } from '../../lib/routes/routeMatch.ts';
 import { routeOutput } from '../../lib/routes/routeOutput.ts';
 import { routeStarted } from '../../lib/routes/routeStarted.ts';
 import { routeSummary } from '../../lib/routes/routeSummary.ts';
-import { saveRoutesAction } from '../../lib/routes/saveRoutesAction.ts';
+import { saveRoutesAction } from '../../lib/routes/actions/saveRoutesAction.ts';
 import {
   EMPTY_ROUTE,
   ROUTE_PROBLEMS,

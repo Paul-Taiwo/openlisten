@@ -1,15 +1,11 @@
 'use server';
 
 import { refusalOutcome, workspaceFetch } from '@openlisten/core';
-import {
-  checkLinearTeam,
-  outputConfigSchema,
-  sendDigest,
-} from '@openlisten/outputs';
+import { checkLinearTeam, sendDigest } from '@openlisten/outputs';
 
-import { actionScope } from '../auth/actionScope.ts';
-import { recheckScope } from '../auth/recheckScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { recheckScope } from '../../auth/recheckScope.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
 import {
   ROUTE_TESTS_KEY,
   ROUTE_TESTS_MAX,
@@ -17,32 +13,35 @@ import {
   TEST_MESSAGE_TEXT,
   TEST_MESSAGE_URL,
   TEST_PROJECT_NAME,
-} from '../constants.ts';
-import { optionalPasswordSchema, projectIdSchema } from '../schemas.ts';
-import { runtimeConfig } from '../server/runtimeConfig.ts';
-import { reserveScopedLimit } from '../server/reserveScopedLimit.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import type { RouteTestOutcome } from '../types.ts';
-import { fixedVendorDestination } from './fixedVendorDestination.ts';
+} from '../../constants.ts';
+import { testRouteInputSchema } from '../../schemas.ts';
+import { runtimeConfig } from '../../server/runtimeConfig.ts';
+import { reserveScopedLimit } from '../../server/reserveScopedLimit.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import type { RouteTestOutcome } from '../../types.ts';
+import { fixedVendorDestination } from '../fixedVendorDestination.ts';
 
 export async function testRouteAction(
   projectId: string,
   output: unknown,
   password: unknown,
 ): Promise<RouteTestOutcome> {
-  const context = await actionScope(['manage-routes'], { projectId });
-  if (context === null) return 'unavailable';
-  const id = projectIdSchema.safeParse(projectId);
-  const parsed = outputConfigSchema.safeParse(output);
-  const typed = optionalPasswordSchema.safeParse(password);
-  if (!id.success || !parsed.success || !typed.success) return 'invalid';
+  const admitted = await admitScopedAction(
+    ['manage-routes'],
+    { projectId },
+    testRouteInputSchema,
+    { projectId, output, password },
+  );
+  if (admitted.status === 'refused') return 'unavailable';
+  if (admitted.status === 'invalid') return 'invalid';
+  const { context, input } = admitted;
   if ((await settingsDb(context)).state !== 'ready') return 'unavailable';
   const effective = await runtimeConfig(context);
   if (effective.status !== 'ok') return 'unavailable';
-  const gate = fixedVendorDestination(parsed.data)
+  const gate = fixedVendorDestination(input.output)
     ? null
-    : await stepUpGate(context, typed.data);
+    : await stepUpGate(context, input.password);
   if (gate?.proven === false) return 'password';
   if (
     !(await reserveScopedLimit(
@@ -61,7 +60,7 @@ export async function testRouteAction(
   )
     return 'unavailable';
   const now = () => new Date();
-  const config = parsed.data;
+  const config = input.output;
   const options = {
     timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
     fetch: workspaceFetch(

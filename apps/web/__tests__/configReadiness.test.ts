@@ -30,13 +30,13 @@ import {
   vi,
 } from 'vitest';
 
-import { budgetData } from '../lib/budget/budgetData.ts';
-import { editCapAction } from '../lib/budget/editCapAction.ts';
+import { getBudget } from '../lib/budget/queries/getBudget.ts';
+import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
 import { recordedSpend } from '../lib/budget/recordedSpend.ts';
 import { briefHistory } from '../lib/briefs/briefHistory.ts';
 import { briefOn } from '../lib/briefs/briefOn.ts';
 import { projectSchedule } from '../lib/briefs/projectSchedule.ts';
-import { testRouteAction } from '../lib/routes/testRouteAction.ts';
+import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
 import { readyConfig } from '../lib/server/readyConfig.ts';
 import { runtimeConfig } from '../lib/server/runtimeConfig.ts';
 import { settingsDb } from '../lib/server/settingsDb.ts';
@@ -200,7 +200,7 @@ describe('healthy settings with one unreadable route', () => {
     expect((await settingsDb(ownerContext)).state).toBe('routes-unreadable');
     const ready = await readyConfig(ownerContext);
     if (ready === null) throw new Error('config should be readable');
-    expect((await budgetData(ready, own, NOW)).recorded).toBe(true);
+    expect((await getBudget(ready, own, NOW)).recorded).toBe(true);
     expect(await editCapAction(own, 'x', 4, null)).toBe('ok');
     const [capped] = await importedDb
       .select({ xCapUsd: projects.xCapUsd })

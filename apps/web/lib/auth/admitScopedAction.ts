@@ -3,7 +3,7 @@ import 'server-only';
 import type { Capability } from '@openlisten/core';
 import type { z } from 'zod';
 
-import type { AdmittedAction, ScopeTarget } from '../types.ts';
+import type { ScopeTarget, ScopedActionAdmission } from '../types.ts';
 import { actionScope } from './actionScope.ts';
 
 export async function admitScopedAction<Schema extends z.ZodType>(
@@ -11,9 +11,11 @@ export async function admitScopedAction<Schema extends z.ZodType>(
   target: ScopeTarget,
   schema: Schema,
   input: unknown,
-): Promise<AdmittedAction<z.infer<Schema>> | null> {
+): Promise<ScopedActionAdmission<z.infer<Schema>>> {
   const context = await actionScope(capabilities, target);
-  if (context === null) return null;
+  if (context === null) return { status: 'refused' };
   const parsed = schema.safeParse(input);
-  return parsed.success ? { context, input: parsed.data } : null;
+  return parsed.success
+    ? { status: 'admitted', context, input: parsed.data }
+    : { status: 'invalid' };
 }

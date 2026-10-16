@@ -22,7 +22,7 @@ export async function dismissSuggestionAction(
     suggestionTargetSchema,
     { projectId, suggestionId },
   );
-  if (admitted === null) return 'invalid';
+  if (admitted.status !== 'admitted') return 'invalid';
   const { context, input } = admitted;
   return serverDb().transaction(async (tx) => {
     if ((await lockProject(tx, context, input.projectId, false)) === null)

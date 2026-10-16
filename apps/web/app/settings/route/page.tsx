@@ -5,7 +5,7 @@ import { notFound, redirect } from 'next/navigation';
 import { RouteSettings } from '../../../components/settings/RouteSettings.tsx';
 import { AppShell } from '../../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
-import { routesData } from '../../../lib/routes/routesData.ts';
+import { getRoutes } from '../../../lib/routes/queries/getRoutes.ts';
 import { routeParamsSchema } from '../../../lib/schemas.ts';
 import { settingsPage } from '../../../lib/settings/settingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
@@ -25,7 +25,7 @@ export default async function RouteSettingsPage({
   if (project === null) notFound();
   if (!roleAllows(context.role, 'manage-routes'))
     redirect(settingsUrl(project.id, 'routes'));
-  const data = await routesData(context, {
+  const data = await getRoutes(context, {
     id: project.id,
     packs: project.packs.map((pack) => pack.id),
   });

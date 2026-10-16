@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Dialog as DialogPrimitive } from 'radix-ui';
 import { useState, useTransition } from 'react';
 
-import { editCapAction } from '../../lib/budget/editCapAction.ts';
+import { editCapAction } from '../../lib/budget/actions/editCapAction.ts';
 import {
   BUDGET_NAMES,
   CAP_ABOVE_LIMIT,

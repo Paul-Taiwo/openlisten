@@ -13,13 +13,13 @@ import {
   BUDGET_PROVIDERS,
   LOCAL_LLM_PROVIDER,
   PERCENT_FULL,
-} from '../constants.ts';
-import { serverDb } from '../server/serverDb.ts';
-import type { BudgetData, ReadyConfig } from '../types.ts';
+} from '../../constants.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { BudgetData, ReadyConfig } from '../../types.ts';
 
 const { projects, sources } = schema;
 
-export async function budgetData(
+export async function getBudget(
   { config, limits }: ReadyConfig,
   projectId: string,
   now: Date,

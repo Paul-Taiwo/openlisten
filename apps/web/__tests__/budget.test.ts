@@ -26,8 +26,8 @@ import {
   vi,
 } from 'vitest';
 
-import { budgetData } from '../lib/budget/budgetData.ts';
-import { editCapAction } from '../lib/budget/editCapAction.ts';
+import { getBudget } from '../lib/budget/queries/getBudget.ts';
+import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 import {
   holdInstanceSettings,
@@ -153,9 +153,9 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-describe('budgetData', () => {
+describe('getBudget', () => {
   it('shows nothing recorded before the first paid request', async () => {
-    const data = await budgetData(READY, projectId, NOW);
+    const data = await getBudget(READY, projectId, NOW);
     expect(data.recorded).toBe(false);
     expect(data.cards.map((card) => card.capUsd)).toEqual([10, 5]);
   });
@@ -169,11 +169,11 @@ describe('budgetData', () => {
       ...READY,
       limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 20 },
     };
-    expect((await budgetData(limited, projectId, NOW)).cards[0]).toMatchObject({
+    expect((await getBudget(limited, projectId, NOW)).cards[0]).toMatchObject({
       capUsd: 20,
       requestedUsd: 50,
     });
-    expect((await budgetData(READY, projectId, NOW)).cards[0]).toMatchObject({
+    expect((await getBudget(READY, projectId, NOW)).cards[0]).toMatchObject({
       capUsd: 50,
       requestedUsd: null,
     });
@@ -188,7 +188,7 @@ describe('budgetData', () => {
       spentUsd: 8.5,
       perQuery: { 'small query': 1.5, 'big query': 7 },
     });
-    const data = await budgetData(READY, projectId, NOW);
+    const data = await getBudget(READY, projectId, NOW);
     expect(data.recorded).toBe(true);
     expect(data.cards[0]).toMatchObject({
       provider: 'x',
@@ -204,21 +204,21 @@ describe('budgetData', () => {
   });
 
   it('uses only enabled X sources for the poll interval, and surge when it is on', async () => {
-    expect((await budgetData(READY, projectId, NOW)).pollIntervalMinutes).toBe(
+    expect((await getBudget(READY, projectId, NOW)).pollIntervalMinutes).toBe(
       30,
     );
     await db
       .update(sources)
       .set({ surgeUntil: new Date(NOW.getTime() + 3_600_000) })
       .where(eq(sources.enabled, true));
-    expect((await budgetData(READY, projectId, NOW)).pollIntervalMinutes).toBe(
+    expect((await getBudget(READY, projectId, NOW)).pollIntervalMinutes).toBe(
       5,
     );
   });
 
   it('marks the LLM card as local when Ollama is the provider', async () => {
     const local = testConfig({ LLM_PROVIDER: 'ollama' });
-    const data = await budgetData(local, projectId, NOW);
+    const data = await getBudget(local, projectId, NOW);
     expect(data.cards.map((card) => card.local)).toEqual([false, true]);
   });
 });
@@ -263,7 +263,7 @@ describe('editCapAction under the ordered settings locks', () => {
     mockConfirmAdminPassword.mockResolvedValue(true);
     expect(await editCapAction(projectId, 'x', null, 'right')).toBe('ok');
     expect(await xCap()).toBeNull();
-    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(10);
+    expect((await getBudget(READY, projectId, NOW)).cards[0]?.capUsd).toBe(10);
   });
 
   it('refuses a value the maximum drops below while the edit waits', async () => {
@@ -351,8 +351,8 @@ describe('editCapAction', () => {
     await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
     expect(await editCapAction(projectId, 'x', 50, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 50, llm: null });
-    expect((await budgetData(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
-    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(50);
+    expect((await getBudget(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
+    expect((await getBudget(READY, projectId, NOW)).cards[0]?.capUsd).toBe(50);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
@@ -371,7 +371,7 @@ describe('editCapAction', () => {
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(await editCapAction(projectId, 'x', null, null)).toBe('ok');
     expect(await caps()).toEqual({ x: null, llm: null });
-    expect((await budgetData(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
+    expect((await getBudget(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
@@ -386,7 +386,7 @@ describe('editCapAction', () => {
     expect(await editCapAction(projectId, 'x', 4, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 4, llm: null });
     expect(await xRow()).toMatchObject({ spentUsd: 3.25 });
-    expect((await budgetData(READY, projectId, NOW)).cards[0]?.capUsd).toBe(4);
+    expect((await getBudget(READY, projectId, NOW)).cards[0]?.capUsd).toBe(4);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 
@@ -423,7 +423,7 @@ describe('editCapAction', () => {
   it('pins a cap typed equal to the workspace default', async () => {
     expect(await editCapAction(projectId, 'x', 10, null)).toBe('ok');
     expect((await caps())?.x).toBe(10);
-    expect((await budgetData(READY, projectId, NOW)).cards[0]?.custom).toBe(
+    expect((await getBudget(READY, projectId, NOW)).cards[0]?.custom).toBe(
       true,
     );
   });

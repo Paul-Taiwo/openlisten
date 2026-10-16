@@ -16,7 +16,7 @@ import { pageScope } from '../../lib/auth/pageScope.ts';
 import { connectionsData } from '../../lib/connections/connectionsData.ts';
 import { costData } from '../../lib/cost/costData.ts';
 import { readyPreview } from '../../lib/cost/readyPreview.ts';
-import { routesData } from '../../lib/routes/routesData.ts';
+import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
 import { setupParamsSchema } from '../../lib/schemas.ts';
 import { readyConfig } from '../../lib/server/readyConfig.ts';
@@ -57,8 +57,7 @@ export default async function SetupPage({
     step === 'connections' ? await connectionsData(context, draft.id) : null;
   const ready = await readyConfig(context);
   const needsConfig = step === 'cost' || step === 'ready';
-  const readyRoutes =
-    step === 'ready' ? await routesData(context, draft) : null;
+  const readyRoutes = step === 'ready' ? await getRoutes(context, draft) : null;
   const readyCost =
     step === 'ready' && ready !== null ? await costData(ready, draft.id) : null;
   return (
@@ -103,10 +102,7 @@ export default async function SetupPage({
         <CostStep draftId={draft.id} data={await costData(ready, draft.id)} />
       ) : null}
       {step === 'routes' ? (
-        <RoutesStep
-          draftId={draft.id}
-          data={await routesData(context, draft)}
-        />
+        <RoutesStep draftId={draft.id} data={await getRoutes(context, draft)} />
       ) : null}
       {ready === null || readyRoutes === null || readyCost === null ? null : (
         <ReadyStep

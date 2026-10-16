@@ -37,7 +37,7 @@ import {
   CONNECTION_TESTS_KEY,
   CONNECTION_TESTS_MAX,
 } from '../lib/constants.ts';
-import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
+import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';

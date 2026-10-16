@@ -13,7 +13,7 @@ import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.t
 import { ScopeNote } from '../../components/settings/ScopeNote.tsx';
 import { AppShell } from '../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
-import { budgetData } from '../../lib/budget/budgetData.ts';
+import { getBudget } from '../../lib/budget/queries/getBudget.ts';
 import { recordedSpend } from '../../lib/budget/recordedSpend.ts';
 import {
   BUDGET_REFRESH_MS,
@@ -51,7 +51,7 @@ export default async function BudgetPage({
   const data =
     current === null || ready === null
       ? null
-      : await budgetData(ready, current.id, now);
+      : await getBudget(ready, current.id, now);
   const draftId = await firstDraftId(serverDb(), context.workspaceId);
   const scope = await settingsDb(context);
   const health = await classifySettings(
@@ -67,7 +67,7 @@ export default async function BudgetPage({
   const draftCards =
     draftId === null || ready === null
       ? []
-      : (await budgetData(ready, draftId, now)).cards.filter(
+      : (await getBudget(ready, draftId, now)).cards.filter(
           (card) => card.provider === 'llm' || card.spentUsd > 0,
         );
   const empty = data === null ? true : !data.recorded;

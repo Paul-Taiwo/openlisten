@@ -4,16 +4,16 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
-import { actionScope } from '../auth/actionScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
-import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
-import { currentState } from '../server/currentState.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import { lockProject } from '../projects/lockProject.ts';
-import type { RoutesSave, RoutesSaveOutcome } from '../types.ts';
-import { recoverable } from './recoverable.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { saveRoutesInputSchema } from '../../schemas.ts';
+import { serverConfig } from '../../server/serverConfig.ts';
+import { currentState } from '../../server/currentState.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import { lockProject } from '../../projects/lockProject.ts';
+import type { RoutesSave, RoutesSaveOutcome } from '../../types.ts';
+import { recoverable } from '../recoverable.ts';
 
 const { projects, routes } = schema;
 
@@ -21,12 +21,16 @@ export async function saveRoutesAction(
   projectId: string,
   save: RoutesSave,
 ): Promise<RoutesSaveOutcome> {
-  const context = await actionScope(['manage-routes'], { projectId });
-  if (context === null) return 'failed';
-  const id = projectIdSchema.safeParse(projectId);
-  const parsed = routesSaveSchema.safeParse(save);
-  if (!id.success || !parsed.success) return 'invalid';
-  const { add, remove, password } = parsed.data;
+  const admitted = await admitScopedAction(
+    ['manage-routes'],
+    { projectId },
+    saveRoutesInputSchema,
+    { projectId, save },
+  );
+  if (admitted.status === 'refused') return 'failed';
+  if (admitted.status === 'invalid') return 'invalid';
+  const { context, input } = admitted;
+  const { add, remove, password } = input.save;
   const removable =
     remove.length === 0
       ? []
@@ -37,7 +41,7 @@ export async function saveRoutesAction(
           .where(
             and(
               eq(projects.workspaceId, context.workspaceId),
-              eq(routes.projectId, id.data),
+              eq(routes.projectId, input.projectId),
               inArray(routes.id, remove),
             ),
           );
@@ -54,13 +58,13 @@ export async function saveRoutesAction(
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
-    const project = await lockProject(tx, context, id.data, true);
+    const project = await lockProject(tx, context, input.projectId, true);
     if (project === null) return 'finished';
     if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (removable.length > 0)
       await tx.delete(routes).where(
         and(
-          eq(routes.projectId, id.data),
+          eq(routes.projectId, input.projectId),
           inArray(
             routes.id,
             removable.map((route) => route.id),
@@ -69,7 +73,7 @@ export async function saveRoutesAction(
       );
     if (add !== null && key !== undefined)
       await addRoute(tx, key, {
-        projectId: id.data,
+        projectId: input.projectId,
         name: add.name,
         match: add.match,
         output: add.output,

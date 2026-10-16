@@ -24,7 +24,7 @@ export async function relabelAction(
     relabelInputSchema,
     { mentionId, labelId },
   );
-  if (admitted === null) return { ok: false };
+  if (admitted.status !== 'admitted') return { ok: false };
   const { context, input } = admitted;
   const choice = await projectById(context.workspaceId, projectId);
   const current = choice?.current ?? null;

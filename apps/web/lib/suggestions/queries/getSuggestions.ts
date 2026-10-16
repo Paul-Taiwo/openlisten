@@ -3,7 +3,7 @@ import 'server-only';
 import { schema } from '@openlisten/core';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 
-import { budgetData } from '../../budget/budgetData.ts';
+import { getBudget } from '../../budget/queries/getBudget.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { xPolling } from '../../settings/xPolling.ts';
 import type { ReadyConfig, SuggestionsData } from '../../types.ts';
@@ -42,7 +42,7 @@ export async function getSuggestions(
   const x =
     ready === null
       ? undefined
-      : (await budgetData(ready, projectId, now)).cards.find(
+      : (await getBudget(ready, projectId, now)).cards.find(
           (card) => card.provider === 'x',
         );
   return {

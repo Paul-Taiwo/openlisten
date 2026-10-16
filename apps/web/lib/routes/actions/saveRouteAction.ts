@@ -4,22 +4,18 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute, updateRoute } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
-import { actionScope } from '../auth/actionScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
-import { lockProject } from '../projects/lockProject.ts';
-import {
-  optionalPasswordSchema,
-  projectIdSchema,
-  routeChangeSchema,
-} from '../schemas.ts';
-import { serverConfig } from '../server/serverConfig.ts';
-import { currentState } from '../server/currentState.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import type { RouteChange, RouteSaveOutcome } from '../types.ts';
-import { planRouteUpdate } from './planRouteUpdate.ts';
-import { recoverable } from './recoverable.ts';
-import { routeUntouched } from './routeUntouched.ts';
+import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { lockProject } from '../../projects/lockProject.ts';
+import { saveRouteInputSchema } from '../../schemas.ts';
+import { serverConfig } from '../../server/serverConfig.ts';
+import { currentState } from '../../server/currentState.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import type { RouteChange, RouteSaveOutcome } from '../../types.ts';
+import { planRouteUpdate } from '../planRouteUpdate.ts';
+import { recoverable } from '../recoverable.ts';
+import { routeUntouched } from '../routeUntouched.ts';
 
 const { routes } = schema;
 
@@ -28,13 +24,16 @@ export async function saveRouteAction(
   change: RouteChange,
   password: unknown,
 ): Promise<RouteSaveOutcome> {
-  const context = await actionScope(['manage-routes'], { projectId });
-  if (context === null) return 'failed';
-  const id = projectIdSchema.safeParse(projectId);
-  const parsed = routeChangeSchema.safeParse(change);
-  const typed = optionalPasswordSchema.safeParse(password);
-  if (!id.success || !parsed.success || !typed.success) return 'invalid';
-  const request = parsed.data;
+  const admitted = await admitScopedAction(
+    ['manage-routes'],
+    { projectId },
+    saveRouteInputSchema,
+    { projectId, change, password },
+  );
+  if (admitted.status === 'refused') return 'failed';
+  if (admitted.status === 'invalid') return 'invalid';
+  const { context, input } = admitted;
+  const request = input.change;
   const scope = await settingsDb(context);
   if (!recoverable(scope.state)) return 'failed';
   const { workspaceId } = scope;
@@ -46,32 +45,34 @@ export async function saveRouteAction(
     const touched = await routeUntouched(
       serverDb(),
       context.workspaceId,
-      id.data,
+      input.projectId,
       request,
     );
     if (touched === 'untouched') return 'ok';
     if (touched === 'missing') return 'missing';
   }
-  const gate = await stepUpGate(context, typed.data);
+  const gate = await stepUpGate(context, input.password);
   if (!gate.proven) return 'password';
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
-    const project = await lockProject(tx, context, id.data, false);
+    const project = await lockProject(tx, context, input.projectId, false);
     if (project === null) return 'failed';
     if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (request.op === 'remove') {
       const removed = await tx
         .delete(routes)
-        .where(and(eq(routes.id, request.id), eq(routes.projectId, id.data)))
+        .where(
+          and(eq(routes.id, request.id), eq(routes.projectId, input.projectId)),
+        )
         .returning({ id: routes.id });
       return removed.length === 0 ? 'missing' : 'ok';
     }
     if (key === undefined) return 'no-key';
     if (request.op === 'add') {
       await addRoute(tx, key, {
-        projectId: id.data,
+        projectId: input.projectId,
         name: request.route.name,
         match: request.route.match,
         output: request.route.output,
@@ -84,7 +85,7 @@ export async function saveRouteAction(
       tx,
       key,
       project.workspaceId,
-      id.data,
+      input.projectId,
       request,
     );
     if (plan.status !== 'changed')

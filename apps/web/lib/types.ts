@@ -346,6 +346,11 @@ export interface AdmittedAction<Input> {
   input: Input;
 }
 
+export type ScopedActionAdmission<Input> =
+  | { status: 'refused' }
+  | { status: 'invalid' }
+  | ({ status: 'admitted' } & AdmittedAction<Input>);
+
 export interface PageProject {
   scope: PageScope;
   choice: ProjectChoice;

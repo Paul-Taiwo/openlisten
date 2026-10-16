@@ -270,6 +270,20 @@ export const routesSaveSchema = z.object({
   remove: z.array(z.uuid()).max(ROUTES_PER_SAVE_MAX),
   password: optionalPasswordSchema,
 });
+export const saveRouteInputSchema = z.object({
+  projectId: projectIdSchema,
+  change: routeChangeSchema,
+  password: optionalPasswordSchema,
+});
+export const saveRoutesInputSchema = z.object({
+  projectId: projectIdSchema,
+  save: routesSaveSchema,
+});
+export const testRouteInputSchema = z.object({
+  projectId: projectIdSchema,
+  output: outputConfigSchema,
+  password: optionalPasswordSchema,
+});
 
 const instanceValueSchema = z.string().trim().max(INSTANCE_FIELD_MAX_LENGTH);
 

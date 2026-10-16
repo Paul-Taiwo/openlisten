@@ -36,7 +36,7 @@ import {
 } from 'vitest';
 
 import { pageScope } from '../lib/auth/pageScope.ts';
-import { editCapAction } from '../lib/budget/editCapAction.ts';
+import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
 import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
 import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
 import { previewXAction } from '../lib/cost/previewXAction.ts';
@@ -45,9 +45,9 @@ import { markHandledAction } from '../lib/feed/actions/markHandledAction.ts';
 import { relabelAction } from '../lib/feed/actions/relabelAction.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
 import { selectProject } from '../lib/projects/selectProject.ts';
-import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';
-import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
-import { testRouteAction } from '../lib/routes/testRouteAction.ts';
+import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
+import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
+import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
 import { reserveScopedLimit } from '../lib/server/reserveScopedLimit.ts';
 import { saveProjectAction } from '../lib/settings/saveProjectAction.ts';
 import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';

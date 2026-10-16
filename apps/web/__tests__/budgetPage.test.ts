@@ -42,7 +42,9 @@ vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));
-vi.mock('../lib/budget/budgetData.ts', () => ({ budgetData: mockBudgetData }));
+vi.mock('../lib/budget/queries/getBudget.ts', () => ({
+  getBudget: mockBudgetData,
+}));
 vi.mock('../lib/shell/shellData.ts', () => ({
   shellData: () => Promise.resolve({}),
 }));

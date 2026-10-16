@@ -32,13 +32,13 @@ import {
 } from 'vitest';
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
-import { editCapAction } from '../lib/budget/editCapAction.ts';
+import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
 import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.ts';
 import { saveCostAction } from '../lib/cost/saveCostAction.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
-import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';
-import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
-import { testRouteAction } from '../lib/routes/testRouteAction.ts';
+import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
+import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
+import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
 import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
 import {
   holdProjectRow,

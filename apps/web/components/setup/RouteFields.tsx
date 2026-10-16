@@ -11,7 +11,7 @@ import {
   SOURCE_TYPES,
 } from '../../lib/constants.ts';
 import { routeOutput } from '../../lib/routes/routeOutput.ts';
-import { testRouteAction } from '../../lib/routes/testRouteAction.ts';
+import { testRouteAction } from '../../lib/routes/actions/testRouteAction.ts';
 import type {
   LabelOption,
   RouteDraft,

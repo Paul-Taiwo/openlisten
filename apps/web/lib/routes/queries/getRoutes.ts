@@ -3,17 +3,17 @@ import 'server-only';
 import { schema, type WorkspaceContext } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import { getLabelOptions } from '../feed/queries/getLabelOptions.ts';
-import { serverConfig } from '../server/serverConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import type { RoutesData, SetupDraft } from '../types.ts';
-import { routeRepairs } from './routeRepairs.ts';
-import { routesBlocked } from './routesBlocked.ts';
+import { getLabelOptions } from '../../feed/queries/getLabelOptions.ts';
+import { serverConfig } from '../../server/serverConfig.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import type { RoutesData, SetupDraft } from '../../types.ts';
+import { routeRepairs } from '../routeRepairs.ts';
+import { routesBlocked } from '../routesBlocked.ts';
 
 const { routes } = schema;
 
-export async function routesData(
+export async function getRoutes(
   context: WorkspaceContext,
   draft: Pick<SetupDraft, 'id' | 'packs'>,
 ): Promise<RoutesData> {

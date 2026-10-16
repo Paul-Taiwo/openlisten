@@ -41,10 +41,10 @@ import { routeMatch } from '../lib/routes/routeMatch.ts';
 import { routeOutput } from '../lib/routes/routeOutput.ts';
 import { routeStarted } from '../lib/routes/routeStarted.ts';
 import { routeSummary } from '../lib/routes/routeSummary.ts';
-import { routesData } from '../lib/routes/routesData.ts';
-import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';
-import { saveRoutesAction } from '../lib/routes/saveRoutesAction.ts';
-import { testRouteAction } from '../lib/routes/testRouteAction.ts';
+import { getRoutes } from '../lib/routes/queries/getRoutes.ts';
+import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
+import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
+import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
 import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import type { RoutesSave } from '../lib/types.ts';
 import { countingServer } from './fakes/countingServer.ts';
@@ -776,7 +776,7 @@ describe('route actions while the workspace is not ready', () => {
     await goLive();
     const id = await unreadableRoute();
     expect(
-      await routesData(ownerContext, { id: draftId, packs: [] }),
+      await getRoutes(ownerContext, { id: draftId, packs: [] }),
     ).toMatchObject({
       canSave: false,
       canRemove: true,
@@ -794,7 +794,7 @@ describe('route actions while the workspace is not ready', () => {
     ).toBe('failed');
     vi.stubEnv('ENCRYPTION_KEY', '');
     expect(
-      (await routesData(ownerContext, { id: draftId, packs: [] })).blocked,
+      (await getRoutes(ownerContext, { id: draftId, packs: [] })).blocked,
     ).toBe('no-key');
     mockConfirmAdminPassword.mockResolvedValue(false);
     expect(await saveRouteAction(draftId, { op: 'remove', id }, 'wrong')).toBe(

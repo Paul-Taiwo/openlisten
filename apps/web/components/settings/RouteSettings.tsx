@@ -8,7 +8,7 @@ import { routeDraft } from '../../lib/routes/routeDraft.ts';
 import { routeMatch } from '../../lib/routes/routeMatch.ts';
 import { routeOutput } from '../../lib/routes/routeOutput.ts';
 import { routePatch } from '../../lib/routes/routePatch.ts';
-import { saveRouteAction } from '../../lib/routes/saveRouteAction.ts';
+import { saveRouteAction } from '../../lib/routes/actions/saveRouteAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   LabelOption,

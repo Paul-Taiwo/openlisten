@@ -34,7 +34,7 @@ export async function acceptSuggestionAction(
     suggestionTargetSchema,
     { projectId, suggestionId },
   );
-  if (admitted === null) return 'invalid';
+  if (admitted.status !== 'admitted') return 'invalid';
   const { context, input } = admitted;
   const installed = await serverPacks();
   const effective = await runtimeConfig(context);
