@@ -788,3 +788,11 @@ export type InstanceSaveEvent =
   | { type: 'result'; outcome: InstanceOutcome }
   | { type: 'edited' }
   | { type: 'dismiss' };
+
+export interface StepUpGate {
+  proven: boolean;
+  holds: (
+    db: Db | DbTransaction,
+    capabilities: Capability[],
+  ) => Promise<boolean>;
+}

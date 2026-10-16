@@ -4,8 +4,8 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute, updateRoute } from '@openlisten/outputs';
 import { and, eq } from 'drizzle-orm';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import {
   optionalPasswordSchema,
@@ -52,14 +52,15 @@ export async function saveRouteAction(
     if (touched === 'untouched') return 'ok';
     if (touched === 'missing') return 'missing';
   }
-  if (typed.data === null || !(await confirmAccountPassword(typed.data)))
-    return 'password';
+  const gate = await stepUpGate(context, typed.data);
+  if (!gate.proven) return 'password';
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
     const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'failed';
+    if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (request.op === 'remove') {
       const removed = await tx
         .delete(routes)

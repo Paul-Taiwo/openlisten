@@ -1,12 +1,18 @@
 'use server';
 
+import { capRule, schema } from '@openlisten/core';
+import { eq } from 'drizzle-orm';
+
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { readyConfig } from '../server/readyConfig.ts';
 import { projectById } from '../projects/projectById.ts';
 import { capEditSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { CapEditOutcome } from '../types.ts';
 import { changeCaps } from './changeCaps.ts';
+
+const { projects } = schema;
 
 export async function editCapAction(
   projectId: string,
@@ -23,6 +29,17 @@ export async function editCapAction(
   const current = choice?.current ?? null;
   if (!edit.success || current === null) return 'invalid';
   const { data } = edit;
+  const [stored] = await serverDb()
+    .select({ x: projects.xCapUsd, llm: projects.llmBudgetUsd })
+    .from(projects)
+    .where(eq(projects.id, current.id));
+  if (
+    data.capUsd !== null &&
+    data.capUsd !== stored?.[data.provider] &&
+    data.capUsd > capRule(data.provider, ready.config, ready.limits).maxUsd
+  )
+    return 'limit';
+  const gate = await stepUpGate(context, data.password);
   return serverDb().transaction(async (tx) =>
     changeCaps(
       tx,
@@ -30,7 +47,7 @@ export async function editCapAction(
       ready,
       current.id,
       { [data.provider]: data.capUsd },
-      data.password,
+      gate,
     ),
   );
 }

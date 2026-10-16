@@ -4,6 +4,7 @@ import { schema } from '@openlisten/core';
 import { and, eq } from 'drizzle-orm';
 
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { readyConfig } from '../server/readyConfig.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { changeCaps } from '../budget/changeCaps.ts';
@@ -28,6 +29,7 @@ export async function saveCostAction(
   const parsed = costFormSchema.safeParse(form);
   if (!id.success || !parsed.success) return 'invalid';
   const { xCapUsd, llmBudgetUsd, pollIntervalMinutes, password } = parsed.data;
+  const gate = await stepUpGate(context, password);
   return serverDb().transaction(async (tx) => {
     if ((await lockProject(tx, context, id.data, true)) === null)
       return 'finished';
@@ -48,7 +50,7 @@ export async function saveCostAction(
       ready,
       id.data,
       { x: xCapUsd, llm: llmBudgetUsd },
-      password,
+      gate,
     );
     if (caps !== 'ok') return caps;
     await tx.update(sources).set({ pollIntervalMinutes }).where(xSource);

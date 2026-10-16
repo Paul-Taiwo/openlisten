@@ -3,7 +3,6 @@ import 'server-only';
 import { CAP_COLUMNS, schema, capRule } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { recheckScope } from '../auth/recheckScope.ts';
 import { BUDGET_PROVIDERS } from '../constants.ts';
 import type {
@@ -12,6 +11,7 @@ import type {
   CapEditOutcome,
   DbTransaction,
   ReadyConfig,
+  StepUpGate,
 } from '../types.ts';
 
 const { projects } = schema;
@@ -22,7 +22,7 @@ export async function changeCaps(
   { config, limits }: ReadyConfig,
   projectId: string,
   caps: CapChanges,
-  password: string | null,
+  gate: StepUpGate,
 ): Promise<CapEditOutcome> {
   const [row] = await tx
     .select({ x: projects.xCapUsd, llm: projects.llmBudgetUsd })
@@ -64,10 +64,7 @@ export async function changeCaps(
     ))
   )
     return 'invalid';
-  if (
-    raising &&
-    (password === null || !(await confirmAccountPassword(password, tx)))
-  )
+  if (raising && !(await gate.holds(tx, ['manage-settings', 'spend'])))
     return 'password';
   await tx
     .update(projects)

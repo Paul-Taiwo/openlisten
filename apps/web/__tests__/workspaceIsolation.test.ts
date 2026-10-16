@@ -946,7 +946,7 @@ describe('authority that ends while an action is running', () => {
       await untilWaitingOnLock();
       await setRole('admin@example.test', 'member');
       await held.release();
-      expect(await pending).toBe('not-needed');
+      expect(await pending).toBe('password');
       expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
     } finally {
       await db

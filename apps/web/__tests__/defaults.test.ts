@@ -8,7 +8,6 @@ import {
   createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
-  lockSettings,
   readSettings,
   runMigrations,
   schema,
@@ -19,7 +18,7 @@ import {
   initializeSettings,
   testEnv,
 } from '@openlisten/core/testing';
-import { eq, sql } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -30,12 +29,12 @@ import {
   it,
   vi,
 } from 'vitest';
-import { z } from 'zod';
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 import { saveDefaultsAction } from '../lib/settings/saveDefaultsAction.ts';
 import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
+import { holdSettingsLock, untilWaitingOnLock } from './fakes/settingsLock.ts';
 import type { DefaultsForm } from '../lib/types.ts';
 
 const { mockDb, mockAccounts, mockConfig, mockJar } = vi.hoisted(() => ({
@@ -69,7 +68,6 @@ const PASSWORD = 'invented-defaults-password';
 const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:web-defaults:${randomUUID()}`;
-const waitingSchema = z.array(z.object({ waiting: z.number() }));
 const allow = { authorize: () => Promise.resolve(true) };
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -130,44 +128,6 @@ async function operatorLimits(limits: Record<string, unknown>) {
   await db
     .update(instanceSettings)
     .set({ value: JSON.stringify({ values: {}, limits }) });
-}
-
-async function holdSettingsLock() {
-  const holder = createDb(database.url);
-  const signals = {
-    locked: (): void => undefined,
-    release: (): void => undefined,
-  };
-  const locked = new Promise<void>((resolve) => {
-    signals.locked = resolve;
-  });
-  const release = new Promise<void>((resolve) => {
-    signals.release = resolve;
-  });
-  const done = holder.transaction(async (tx) => {
-    await lockSettings(tx, DEFAULT_WORKSPACE_ID);
-    signals.locked();
-    await release;
-  });
-  await locked;
-  return async () => {
-    signals.release();
-    await done;
-    await holder.$client.end();
-  };
-}
-
-async function untilWaitingOnLock() {
-  for (let attempt = 0; attempt < 200; attempt += 1) {
-    const [row] = waitingSchema.parse(
-      await db.execute(
-        sql`select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
-      ),
-    );
-    if ((row?.waiting ?? 0) > 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error('The save never waited on the settings lock');
 }
 
 beforeAll(async () => {
@@ -351,9 +311,12 @@ describe('saveDefaultsAction under the settings lock', () => {
       const admin = await person('admin');
       signIn(admin.token);
       const before = await stored();
-      const release = await holdSettingsLock();
+      const release = await holdSettingsLock(
+        database.url,
+        DEFAULT_WORKSPACE_ID,
+      );
       const pending = save({ set: { BRIEF_TIME: '06:30' } });
-      await untilWaitingOnLock();
+      await untilWaitingOnLock(db);
       await change(admin.userId);
       await release();
       expect(await pending, label).not.toBe('ok');
@@ -373,9 +336,12 @@ describe('saveDefaultsAction under the settings lock', () => {
         const admin = await person('admin');
         signIn(admin.token);
         const before = await stored();
-        const release = await holdSettingsLock();
+        const release = await holdSettingsLock(
+          database.url,
+          DEFAULT_WORKSPACE_ID,
+        );
         const pending = save({});
-        await untilWaitingOnLock();
+        await untilWaitingOnLock(db);
         await change(admin.userId);
         await release();
         expect(await pending, label).not.toBe('ok');
@@ -402,9 +368,12 @@ describe('saveDefaultsAction under the settings lock', () => {
     try {
       const admin = await person('admin');
       signIn(admin.token);
-      const release = await holdSettingsLock();
+      const release = await holdSettingsLock(
+        database.url,
+        DEFAULT_WORKSPACE_ID,
+      );
       const pending = save({});
-      await untilWaitingOnLock();
+      await untilWaitingOnLock(db);
       await release();
       expect(await pending).toBe('ok');
       const [after] = await db
@@ -420,9 +389,9 @@ describe('saveDefaultsAction under the settings lock', () => {
   it('saves after the lock wait when authority still holds', async () => {
     const admin = await person('admin');
     signIn(admin.token);
-    const release = await holdSettingsLock();
+    const release = await holdSettingsLock(database.url, DEFAULT_WORKSPACE_ID);
     const pending = save({ set: { BRIEF_TIME: '06:30' } });
-    await untilWaitingOnLock();
+    await untilWaitingOnLock(db);
     await release();
     expect(await pending).toBe('ok');
     expect(await stored()).toMatchObject({ BRIEF_TIME: '06:30' });
@@ -431,9 +400,9 @@ describe('saveDefaultsAction under the settings lock', () => {
   it('detects a raise from the locked operator snapshot, not a stale one', async () => {
     await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
     expect(await save({ set: { X_MONTHLY_CAP_USD: '5' } })).toBe('ok');
-    const release = await holdSettingsLock();
+    const release = await holdSettingsLock(database.url, DEFAULT_WORKSPACE_ID);
     const pending = save({ clear: ['X_MONTHLY_CAP_USD'] });
-    await untilWaitingOnLock();
+    await untilWaitingOnLock(db);
     await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 10 });
     await release();
     expect(await pending).toBe('password');

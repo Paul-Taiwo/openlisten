@@ -67,8 +67,10 @@ vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
-vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
-  confirmAccountPassword: mockConfirmAdminPassword,
+vi.mock('../lib/auth/stepUpGate.ts', async () => ({
+  stepUpGate: (await import('./fakes/stepUpGate.ts')).fakeStepUpGate(
+    mockConfirmAdminPassword,
+  ),
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({
   serverConfig: () => loadBootstrapConfig(process.env),

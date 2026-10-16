@@ -6,8 +6,9 @@ import {
   sendDigest,
 } from '@openlisten/outputs';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { recheckScope } from '../auth/recheckScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import {
   ROUTE_TESTS_KEY,
   ROUTE_TESTS_MAX,
@@ -19,6 +20,7 @@ import {
 import { optionalPasswordSchema, projectIdSchema } from '../schemas.ts';
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { reserveScopedLimit } from '../server/reserveScopedLimit.ts';
+import { serverDb } from '../server/serverDb.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../types.ts';
 import { fixedVendorDestination } from './fixedVendorDestination.ts';
@@ -37,11 +39,10 @@ export async function testRouteAction(
   if ((await settingsDb(context)).state !== 'ready') return 'unavailable';
   const effective = await runtimeConfig(context);
   if (effective.status !== 'ok') return 'unavailable';
-  if (
-    !fixedVendorDestination(parsed.data) &&
-    (typed.data === null || !(await confirmAccountPassword(typed.data)))
-  )
-    return 'password';
+  const gate = fixedVendorDestination(parsed.data)
+    ? null
+    : await stepUpGate(context, typed.data);
+  if (gate?.proven === false) return 'password';
   if (
     !(await reserveScopedLimit(
       ROUTE_TESTS_KEY,
@@ -51,6 +52,13 @@ export async function testRouteAction(
     ))
   )
     return 'busy';
+  const db = serverDb();
+  if (
+    gate === null
+      ? !(await recheckScope(db, context, ['manage-routes']))
+      : !(await gate.holds(db, ['manage-routes']))
+  )
+    return 'unavailable';
   const now = () => new Date();
   const options = {
     timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,

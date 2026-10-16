@@ -9,9 +9,9 @@ import {
 } from '@openlisten/core';
 
 import { settingsRepairable } from '../connections/settingsRepairable.ts';
-import { passwordGate } from '../auth/passwordGate.ts';
 import { actionOrigin } from '../auth/actionOrigin.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { settingsTabCapabilities } from './settingsTabCapabilities.ts';
 import { addsFeeds } from '../connections/addsFeeds.ts';
 import { syncLiveSources } from '../connections/syncLiveSources.ts';
@@ -22,6 +22,7 @@ import { currentState } from '../server/currentState.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type {
+  DbTransaction,
   LiveSourcesOutcome,
   SettingsTabForm,
   SettingsTabOutcome,
@@ -47,7 +48,8 @@ export async function saveSettingsTabAction(
   const context = await actionScope(needed, { projectId: id.data });
   if (context === null) return 'failed';
   const packs = await serverPacks();
-  const confirm = passwordGate(password);
+  const gate = await stepUpGate(context, password);
+  const confirm = (tx: DbTransaction) => gate.holds(tx, needed);
   const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
@@ -76,6 +78,10 @@ export async function saveSettingsTabAction(
           const project = await lockProject(tx, context, id.data, false);
           if (project === null) {
             refused.outcome = 'failed';
+            return false;
+          }
+          if (changing && !(await confirm(tx))) {
+            refused.outcome = 'password';
             return false;
           }
           if (choices !== null) {

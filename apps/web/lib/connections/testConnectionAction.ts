@@ -3,8 +3,9 @@
 import { checkLlm } from '@openlisten/llm';
 import { checkBluesky, checkGitHub, checkReddit } from '@openlisten/sources';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { recheckScope } from '../auth/recheckScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import {
   CONNECTION_TESTS_KEY,
   CONNECTION_TESTS_MAX,
@@ -17,6 +18,7 @@ import {
   optionalPasswordSchema,
 } from '../schemas.ts';
 import { reserveScopedLimit } from '../server/reserveScopedLimit.ts';
+import { serverDb } from '../server/serverDb.ts';
 import type { CheckOutcome, ConnectionsForm } from '../types.ts';
 import { formConfig } from './formConfig.ts';
 
@@ -36,12 +38,10 @@ export async function testConnectionAction(
   if (!check.success || !values.success || !typed.success) return 'invalid';
   const config = await formConfig(context, values.data);
   if (config === null) return 'invalid';
-  if (
-    check.data === 'ai' &&
-    config.LLM_PROVIDER === LOCAL_LLM_PROVIDER &&
-    (typed.data === null || !(await confirmAccountPassword(typed.data)))
-  )
-    return 'password';
+  const local =
+    check.data === 'ai' && config.LLM_PROVIDER === LOCAL_LLM_PROVIDER;
+  const gate = local ? await stepUpGate(context, typed.data) : null;
+  if (gate?.proven === false) return 'password';
   if (
     !(await reserveScopedLimit(
       CONNECTION_TESTS_KEY,
@@ -51,6 +51,13 @@ export async function testConnectionAction(
     ))
   )
     return 'busy';
+  const db = serverDb();
+  if (
+    gate === null
+      ? !(await recheckScope(db, context, ['manage-settings']))
+      : !(await gate.holds(db, ['manage-settings']))
+  )
+    return 'invalid';
   if (check.data === 'ai') return (await checkLlm(config)).status;
   if (check.data === 'github') return checkGitHub(config);
   if (check.data === 'bluesky') return checkBluesky(config);

@@ -2,10 +2,8 @@
 
 import { classifySettings, resetSettings } from '@openlisten/core';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { actionScope } from '../auth/actionScope.ts';
-import { recheckScope } from '../auth/recheckScope.ts';
-import { passwordSchema } from '../schemas.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { settingsDb } from '../server/settingsDb.ts';
 import type { ResetSettingsOutcome } from '../types.ts';
 
@@ -22,16 +20,15 @@ export async function resetSettingsAction(
     state === 'settings-unreadable' ||
     (state === 'ready' && health.status === 'damaged');
   if (!damaged) return 'not-needed';
-  const parsed = passwordSchema.safeParse(password);
-  if (!parsed.success || !(await confirmAccountPassword(parsed.data)))
-    return 'password';
+  const gate = await stepUpGate(context, password);
+  if (!gate.proven) return 'password';
   const outcome = await resetSettings(
     db,
     process.env,
     workspaceId,
     new Date(),
     health.revision,
-    (tx) => recheckScope(tx, context),
+    (tx) => gate.holds(tx, ['manage-settings']),
   );
-  return outcome === 'forbidden' ? 'not-needed' : outcome;
+  return outcome === 'forbidden' ? 'password' : outcome;
 }

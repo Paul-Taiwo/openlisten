@@ -1,5 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   DEFAULT_WORKSPACE_ID,
@@ -28,6 +27,7 @@ import {
 
 import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
+import { holdSettingsLock, untilWaitingOnLock } from './fakes/settingsLock.ts';
 import type { LiveSources, SettingsTabForm } from '../lib/types.ts';
 
 const { mockConfirmAdminPassword, mockServerDb } = vi.hoisted(() => ({
@@ -40,8 +40,10 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
-vi.mock('../lib/auth/confirmAccountPassword.ts', () => ({
-  confirmAccountPassword: mockConfirmAdminPassword,
+vi.mock('../lib/auth/stepUpGate.ts', async () => ({
+  stepUpGate: (await import('./fakes/stepUpGate.ts')).fakeStepUpGate(
+    mockConfirmAdminPassword,
+  ),
 }));
 vi.mock('../lib/projects/selectProject.ts', () => ({
   selectProject: () => Promise.resolve(true),
@@ -59,7 +61,6 @@ const KEY = randomBytes(32).toString('base64');
 const FEED_A = 'https://a.example/feed.xml';
 const FEED_B = 'https://b.example/feed.xml';
 const FEED_C = 'https://c.example/feed.xml';
-const BLOCKED_MS = 200;
 
 let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -631,23 +632,12 @@ describe('clearing the saved X token', () => {
       enabled: false,
       pollIntervalMinutes: 30,
     });
-    const release: ((confirmed: boolean) => void)[] = [];
-    const entered = new Promise<void>((signal) => {
-      mockConfirmAdminPassword.mockImplementation(
-        () =>
-          new Promise<boolean>((resolve) => {
-            release.push(resolve);
-            signal();
-          }),
-      );
-    });
+    const release = await holdSettingsLock(testDb.url, DEFAULT_WORKSPACE_ID);
     const clearing = save({ clear: ['X_BEARER_TOKEN'], password: 'right' });
-    await entered;
+    await untilWaitingOnLock(db);
     const starting = startListeningAction(draftId, true);
-    await delay(BLOCKED_MS);
-    release.forEach((open) => {
-      open(true);
-    });
+    await untilWaitingOnLock(db, 2);
+    await release();
     expect(await clearing).toBe('ok');
     expect(await starting).toBe('x-unavailable');
     expect(await rows(draftId)).toEqual([

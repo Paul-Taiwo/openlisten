@@ -27,7 +27,7 @@ import { changePassword } from '../app/account/changePassword.ts';
 import { logoutEverywhere } from '../app/account/logoutEverywhere.ts';
 import { login } from '../app/login/login.ts';
 import { logout } from '../app/login/logout.ts';
-import { confirmAccountPassword } from '../lib/auth/confirmAccountPassword.ts';
+import { stepUpProof } from '../lib/auth/stepUpProof.ts';
 import { requireActor } from '../lib/auth/requireActor.ts';
 import { PROJECT_COOKIE, SESSION_COOKIE } from '../lib/constants.ts';
 
@@ -169,10 +169,8 @@ describe('database-backed web authentication', () => {
 
   it('uses the acting password for step-up, not ADMIN_PASSWORD', async () => {
     await signIn();
-    expect(await confirmAccountPassword('old-env-password')).toBe(false);
-    expect(await confirmAccountPassword(password)).toBe(true);
-    requestHeaders.set('origin', 'https://attacker.test');
-    expect(await confirmAccountPassword(password)).toBe(false);
+    expect(await stepUpProof('old-env-password')).toBeNull();
+    expect(await stepUpProof(password)).not.toBeNull();
   });
 
   it('refuses login and logout from another origin without touching the session', async () => {

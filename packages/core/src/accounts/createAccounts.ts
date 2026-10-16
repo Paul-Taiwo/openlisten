@@ -344,11 +344,11 @@ export function createAccounts(
   async function stepUpHolds(
     token: string,
     proof: StepUpProof,
-    transaction: DbTransaction,
+    connection: Db | DbTransaction,
   ): Promise<SessionPrincipal | null> {
-    const actor = await resolve(token, transaction);
+    const actor = await resolve(token, connection);
     if (actor?.userId !== proof.userId) return null;
-    const [user] = await transaction
+    const [user] = await connection
       .select({ passwordHash: users.passwordHash })
       .from(users)
       .where(eq(users.id, actor.userId));

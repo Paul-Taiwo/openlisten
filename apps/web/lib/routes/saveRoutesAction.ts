@@ -4,8 +4,8 @@ import { lockSettings, schema } from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
-import { confirmAccountPassword } from '../auth/confirmAccountPassword.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { projectIdSchema, routesSaveSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { currentState } from '../server/currentState.ts';
@@ -48,14 +48,15 @@ export async function saveRoutesAction(
   const key = serverConfig().ENCRYPTION_KEY;
   if (add !== null && key === undefined) return 'no-key';
   if (add !== null && scope.state !== 'ready') return 'failed';
-  if (password === null || !(await confirmAccountPassword(password)))
-    return 'password';
+  const gate = await stepUpGate(context, password);
+  if (!gate.proven) return 'password';
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
     const project = await lockProject(tx, context, id.data, true);
     if (project === null) return 'finished';
+    if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (removable.length > 0)
       await tx.delete(routes).where(
         and(

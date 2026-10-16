@@ -8,14 +8,18 @@ import {
 } from '@openlisten/core';
 
 import { settingsRepairable } from './settingsRepairable.ts';
-import { passwordGate } from '../auth/passwordGate.ts';
 import { actionScope } from '../auth/actionScope.ts';
+import { stepUpGate } from '../auth/stepUpGate.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../constants.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { connectionsFormSchema, projectIdSchema } from '../schemas.ts';
 import { currentState } from '../server/currentState.ts';
 import { settingsDb } from '../server/settingsDb.ts';
-import type { ConnectionsForm, SaveConnectionsOutcome } from '../types.ts';
+import type {
+  ConnectionsForm,
+  DbTransaction,
+  SaveConnectionsOutcome,
+} from '../types.ts';
 import { addsFeeds } from './addsFeeds.ts';
 import { syncDraftSources } from './syncDraftSources.ts';
 
@@ -31,7 +35,8 @@ export async function saveConnectionsAction(
   const id = projectIdSchema.safeParse(projectId);
   if (!parsed.success || !id.success) return 'invalid';
   const { set, clear, revision, sources, password } = parsed.data;
-  const confirm = passwordGate(password);
+  const gate = await stepUpGate(context, password);
+  const confirm = (tx: DbTransaction) => gate.holds(tx, context.capabilities);
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
   const health =
@@ -59,7 +64,7 @@ export async function saveConnectionsAction(
           )
             return false;
           if (
-            (await addsFeeds(tx, id.data, sources.rss)) &&
+            (changing || (await addsFeeds(tx, id.data, sources.rss))) &&
             !(await confirm(tx))
           ) {
             refused.password = true;
