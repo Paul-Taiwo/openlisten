@@ -614,6 +614,52 @@ export interface ProjectControl {
   now: Date;
 }
 
+export type LeaseFactory = (
+  queue: QueueName,
+  runtime: Runtime,
+  queueLimit: number,
+  job: Job,
+  token: string | undefined,
+) => LeaseRun;
+
+export interface LeaseFactoryOptions {
+  redis: Redis;
+  prefix: string;
+  logger: Logger;
+  now: () => Date;
+  contended: Set<string>;
+}
+
+export type JobProcessor = (
+  job: Job,
+  token: string | undefined,
+) => Promise<unknown>;
+
+export interface ProcessorDepsOptions {
+  db: Db;
+  redis: Redis;
+  queues: Record<QueueName, Queue>;
+  registry: RuntimeRegistry;
+  outputs: OutputClient;
+  logger: Logger;
+  now: () => Date;
+  prefix: string;
+  contended: Set<string>;
+}
+
+export interface ProcessorDeps {
+  db: Db;
+  redis: Redis;
+  queues: Record<QueueName, Queue>;
+  registry: RuntimeRegistry;
+  outputs: OutputClient;
+  logger: Logger;
+  now: () => Date;
+  lease: LeaseFactory;
+  projectJobs: ProjectJobDeps;
+  projectControl: () => Promise<ProjectControl>;
+}
+
 export interface LeaseRun {
   redis: Redis;
   request: LeaseRequest;

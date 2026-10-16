@@ -220,6 +220,21 @@ describe('pollSource', () => {
     expect(batches.map((job) => job.mentionIds.length).sort()).toEqual([1, 2]);
   });
 
+  it('saves mentions but queues no classify work while the workspace has no classifier', async () => {
+    const { project, source, deps } = await setup(
+      returning([mention('quiet', 'moniepoint debited me twice')]),
+    );
+    expect(
+      await pollSource({ ...deps, classifierReady: false }, source.id),
+    ).toMatchObject({ status: 'polled', inserted: 1, queued: 0 });
+    expect(await queuedFor(project.id)).toEqual([]);
+    const [saved] = await db
+      .select({ batch: schema.mentions.classifyBatchId })
+      .from(schema.mentions)
+      .where(eq(schema.mentions.projectId, project.id));
+    expect(saved?.batch).toBeNull();
+  });
+
   it('drops mentions that fail the shared schema', async () => {
     const { project, source, deps } = await setup(
       returning([

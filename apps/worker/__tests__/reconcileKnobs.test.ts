@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   SETTINGS_ROW_ID,
   createDb,
   createLogger,
   createQueues,
   createRedis,
   loadBootstrapConfig,
+  loadPacks,
   runMigrations,
   schema,
   writeOperatorSettings,
@@ -37,6 +39,7 @@ import {
 } from '../src/constants.ts';
 import { awaitFleetLimits } from '../src/knobs/awaitFleetLimits.ts';
 import { reconcileKnobs } from '../src/knobs/reconcileKnobs.ts';
+import { warnUnavailablePacks } from '../src/packs/warnUnavailablePacks.ts';
 import type { KnobsDeps } from '../src/types.ts';
 
 const env = testEnv();
@@ -257,6 +260,43 @@ describe('reconcileKnobs', () => {
       ).toBeUndefined();
     } finally {
       await redis.del(deps.lockKey);
+    }
+  });
+});
+
+describe('pack warnings after a live pack change', () => {
+  it('warns from the current operator pack set, and keeps the last good set when a new one fails to load', async () => {
+    await db.delete(schema.projects);
+    await db.insert(schema.projects).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments app',
+      packs: ['ng'],
+    });
+    const deps = workerProcess();
+    deps.packs.current = await loadPacks(['ng']);
+    try {
+      expect(await warnUnavailablePacks(db, deps.packs.current, silent)).toBe(
+        0,
+      );
+      await save({ REGION_PACKS: '' });
+      await reconcileKnobs(deps);
+      expect(deps.packs.current).toEqual([]);
+      expect(await warnUnavailablePacks(db, deps.packs.current, silent)).toBe(
+        1,
+      );
+      await save({ REGION_PACKS: 'ng' });
+      await reconcileKnobs(deps);
+      expect(deps.packs.current.map((pack) => pack.id)).toEqual(['ng']);
+      await save({ REGION_PACKS: 'zz' });
+      await reconcileKnobs(deps);
+      expect(deps.packs.current.map((pack) => pack.id)).toEqual(['ng']);
+      expect(await warnUnavailablePacks(db, deps.packs.current, silent)).toBe(
+        0,
+      );
+    } finally {
+      await save({ REGION_PACKS: 'ng' });
+      await db.delete(schema.projects);
     }
   });
 });

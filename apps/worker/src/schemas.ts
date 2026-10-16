@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { PROJECT_JOB_FAMILIES, REDRIVE_FAMILIES } from './constants.ts';
 
 export const pollJobSchema = z.object({ sourceId: z.uuid() });
+export const jobIdSchema = z.string().min(1);
 export const mentionBatchJobSchema = z.object({
   projectId: z.uuid(),
   mentionIds: z.array(z.uuid()).min(1),
