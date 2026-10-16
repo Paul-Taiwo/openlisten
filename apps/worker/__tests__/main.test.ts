@@ -18,6 +18,7 @@ import {
 import { createTestDatabase, testEnv } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import {
   CLASSIFICATION_OFF_LOG,
@@ -26,6 +27,34 @@ import {
 } from '../src/constants.ts';
 
 const allow = { authorize: () => Promise.resolve(true) };
+const logRecordSchema = z.object({
+  msg: z.string(),
+  workspaceId: z.string().optional(),
+});
+
+function records(output: string) {
+  return output.split('\n').flatMap((line) => {
+    try {
+      const parsed = logRecordSchema.safeParse(JSON.parse(line));
+      return parsed.success ? [{ ...parsed.data, line }] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+function instanceEvents(output: string, message: string) {
+  return records(output).filter(
+    (record) => record.msg === message && record.workspaceId === undefined,
+  );
+}
+
+function eventLines(output: string, message: string) {
+  return records(output)
+    .filter((record) => record.msg === message)
+    .map((record) => record.line)
+    .join('\n');
+}
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
 const EGRESS_SETUP = fileURLToPath(
@@ -100,6 +129,31 @@ async function importedDatabase(env: EnvSource) {
   if (outcome.status !== 'done') throw new Error(outcome.status);
   return { testDb, db };
 }
+
+describe('instance log events', () => {
+  it('counts only the instance-level record of a message, not workspace records or other output', () => {
+    const output = [
+      'not json at all',
+      JSON.stringify({ msg: OPERATOR_SETTINGS_INVALID, level: 50 }),
+      JSON.stringify({
+        msg: OPERATOR_SETTINGS_INVALID,
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        reason: 'operator-invalid',
+      }),
+      JSON.stringify({
+        msg: OPERATOR_SETTINGS_INVALID,
+        workspaceId: randomUUID(),
+        reason: 'operator-invalid',
+      }),
+      JSON.stringify({ msg: 'Worker ready' }),
+      `prefix ${OPERATOR_SETTINGS_INVALID}`,
+    ].join('\n');
+    expect(instanceEvents(output, OPERATOR_SETTINGS_INVALID)).toHaveLength(1);
+    expect(
+      eventLines(output, OPERATOR_SETTINGS_INVALID).split('\n'),
+    ).toHaveLength(3);
+  });
+});
 
 describe('worker startup', () => {
   it('boots children with the test egress guard loaded first', async () => {
@@ -289,14 +343,19 @@ describe('worker startup', () => {
         .update(schema.instanceSettings)
         .set({ value: '{"broken"', revision: saved.revision + 1 });
       await expect
-        .poll(output, { timeout: 15_000 })
-        .toContain(OPERATOR_SETTINGS_INVALID);
+        .poll(() => instanceEvents(output(), OPERATOR_SETTINGS_INVALID), {
+          timeout: 15_000,
+        })
+        .toHaveLength(1);
       expect(child.exitCode).toBeNull();
       await db
         .update(schema.instanceSettings)
         .set({ value: saved.value, revision: saved.revision + 2 });
       await expect.poll(() => applied(output()), { timeout: 15_000 }).toBe(2);
-      expect(output().split(OPERATOR_SETTINGS_INVALID)).toHaveLength(2);
+      expect(
+        instanceEvents(output(), OPERATOR_SETTINGS_INVALID),
+        eventLines(output(), OPERATOR_SETTINGS_INVALID),
+      ).toHaveLength(1);
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {
