@@ -179,6 +179,21 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Apart from `pnpm db:migrate` (H3), several entry points load no env file: worker dev and start, `routes:add`, `project:founders`, `worker:redrive`, `db:seed` and `packs:check-handles`, and the settings and accounts scripts only work from the root. There is no root `pnpm dev`. Give local commands one consistent infrastructure bootstrap and decide on local dev orchestration, without starting paid work implicitly.
 **Acceptance:** every listed command works from the root and its package with infrastructure from the root `.env` or the environment, tested without reading a real `.env`.
 
+### [ ] H5. Linearize membership changes with in-flight writes (investigation)
+
+**Prompt:** Web action rechecks do not take the members advisory lock that membership removal and demotion use, so a removal or demotion may interleave with an in-flight write. First prove the interleaving and state the intended linearization point. If the contract needs serialization, the recheck and the mutation take the same relevant lock under a documented global lock order. Do not add a lock to a shared helper without that proof, and never hold membership locks across a provider or network call. A missing row lock on its own is not a bug.
+**Acceptance:** a test shows the interleaving and the chosen outcome, or a written finding that the current order already meets the contract.
+
+### [ ] H6. Recheck live authority before a paid operation is admitted
+
+**Prompt:** Paid web operations (keyword generation, the X cost preview) reserve and send their request before any fresh authority check after earlier awaits or step-up. Add a fresh live capability check immediately before reservation and request admission, keeping the final transaction-time authorization. Revocation after admission does not cancel an admitted request or refund real spend. No lock is held across the paid call.
+**Acceptance:** a behaviour test written first shows a revoked or demoted actor admits no new paid request.
+
+### [ ] H7. Per-client limits on invitation inspection (investigation, low priority)
+
+**Prompt:** Invitation inspection is rate-limited per token only. Investigate per-client plus per-token limiting, including trusted client identity and proxy handling, with outcomes that never help enumerate tokens. Current limits stay unchanged until then.
+**Acceptance:** a decision with tests for the chosen limits, or a recorded finding that per-token limiting is sufficient.
+
 ## After v1 (backlog)
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
