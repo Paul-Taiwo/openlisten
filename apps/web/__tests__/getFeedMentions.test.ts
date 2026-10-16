@@ -7,7 +7,7 @@ import {
 import { createTestDatabase } from '@openlisten/core/testing';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { feedMentions } from '../lib/feed/feedMentions.ts';
+import { getFeedMentions } from '../lib/feed/queries/getFeedMentions.ts';
 import { feedParamsSchema } from '../lib/schemas.ts';
 
 const { mockServerDb } = vi.hoisted(() => ({ mockServerDb: vi.fn() }));
@@ -47,7 +47,7 @@ async function add(
 }
 
 async function ids(params: Record<string, string>): Promise<string[]> {
-  const { mentions: rows } = await feedMentions(
+  const { mentions: rows } = await getFeedMentions(
     projectId,
     feedParamsSchema.parse(params),
     NOW,
@@ -109,7 +109,7 @@ afterAll(async () => {
 
 describe('feedMentions with a linked mention', () => {
   it('includes a linked mention the filters would hide, and focuses it', async () => {
-    const result = await feedMentions(
+    const result = await getFeedMentions(
       projectId,
       feedParamsSchema.parse({ mention: doneId }),
       NOW,
@@ -119,7 +119,7 @@ describe('feedMentions with a linked mention', () => {
   });
 
   it('focuses the original when the link names a copy', async () => {
-    const result = await feedMentions(
+    const result = await getFeedMentions(
       projectId,
       feedParamsSchema.parse({ mention: copyId }),
       NOW,
@@ -129,7 +129,7 @@ describe('feedMentions with a linked mention', () => {
   });
 
   it('reports a linked mention that does not exist in the project', async () => {
-    const result = await feedMentions(
+    const result = await getFeedMentions(
       projectId,
       feedParamsSchema.parse({
         mention: '00000000-0000-4000-8000-000000000000',
@@ -142,7 +142,7 @@ describe('feedMentions with a linked mention', () => {
 
 describe('feedMentions', () => {
   it('lists open originals newest first, with copies attached', async () => {
-    const { mentions: rows } = await feedMentions(
+    const { mentions: rows } = await getFeedMentions(
       projectId,
       feedParamsSchema.parse({}),
       NOW,

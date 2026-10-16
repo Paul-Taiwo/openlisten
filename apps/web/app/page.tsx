@@ -5,9 +5,9 @@ import Link from 'next/link';
 import { Feed } from '../components/feed/Feed.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../components/shell/NoWorkspace.tsx';
-import { feedMentions } from '../lib/feed/feedMentions.ts';
+import { getFeedMentions } from '../lib/feed/queries/getFeedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
-import { labelOptions } from '../lib/feed/labelOptions.ts';
+import { getLabelOptions } from '../lib/feed/queries/getLabelOptions.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
 import { NO_PROJECT_MEMBER, SETUP_PATH } from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
@@ -58,8 +58,8 @@ export default async function MentionsPage({
     );
   }
   const [result, labels] = await Promise.all([
-    feedMentions(current.id, params, now),
-    labelOptions(current.packs),
+    getFeedMentions(current.id, params, now),
+    getLabelOptions(current.packs),
   ]);
   return (
     <AppShell shell={shell} title="Mentions">

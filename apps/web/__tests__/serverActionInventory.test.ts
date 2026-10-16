@@ -21,6 +21,7 @@ const SOURCE_FILE = /\.tsx?$/;
 const DIRECTIVE = 'use server';
 const GUARD_MODULES: Record<string, string> = {
   actionScope: 'auth/actionScope.ts',
+  admitScopedAction: 'auth/admitScopedAction.ts',
   authorizedScope: 'auth/authorizedScope.ts',
   actionOrigin: 'auth/actionOrigin.ts',
   currentActor: 'auth/currentActor.ts',
@@ -37,6 +38,14 @@ const scoped = (action: string, parse = IN_ACTION): ActionEntry => ({
   guards: ['actionScope'],
   parse,
   origin: VIA_SCOPE,
+});
+
+const admitted = (action: string): ActionEntry => ({
+  action,
+  kind: 'scoped',
+  guards: ['admitScopedAction'],
+  parse: 'admitScopedAction parses the input once after admission',
+  origin: 'admitScopedAction runs actionScope, which checks Origin',
 });
 
 const INVENTORY: Record<string, ActionEntry> = {
@@ -64,8 +73,8 @@ const INVENTORY: Record<string, ActionEntry> = {
   ),
   'lib/connections/testConnectionAction.ts': scoped('testConnectionAction'),
   'lib/connections/saveConnectionsAction.ts': scoped('saveConnectionsAction'),
-  'lib/feed/markHandledAction.ts': scoped('markHandledAction'),
-  'lib/feed/relabelAction.ts': scoped('relabelAction'),
+  'lib/feed/actions/markHandledAction.ts': admitted('markHandledAction'),
+  'lib/feed/actions/relabelAction.ts': admitted('relabelAction'),
   'lib/suggestions/dismissSuggestionAction.ts': scoped(
     'dismissSuggestionAction',
   ),

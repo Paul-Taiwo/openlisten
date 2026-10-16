@@ -3,7 +3,7 @@ import 'server-only';
 import { schema, type WorkspaceContext } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import { labelOptions } from '../feed/labelOptions.ts';
+import { getLabelOptions } from '../feed/queries/getLabelOptions.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { settingsDb } from '../server/settingsDb.ts';
@@ -29,7 +29,7 @@ export async function routesData(
       })
       .from(routes)
       .where(eq(routes.projectId, draft.id)),
-    labelOptions(draft.packs),
+    getLabelOptions(draft.packs),
   ]);
   const blocked = routesBlocked(
     scope.state,

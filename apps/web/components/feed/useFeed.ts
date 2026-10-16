@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 
-import { markHandledAction } from '../../lib/feed/markHandledAction.ts';
-import { relabelAction } from '../../lib/feed/relabelAction.ts';
+import { markHandledAction } from '../../lib/feed/actions/markHandledAction.ts';
+import { relabelAction } from '../../lib/feed/actions/relabelAction.ts';
 import { plural } from '../../lib/format/plural.ts';
 import type {
   ActionResult,

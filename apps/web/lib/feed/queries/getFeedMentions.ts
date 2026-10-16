@@ -3,17 +3,17 @@ import 'server-only';
 import { CORE_LABELS, schema } from '@openlisten/core';
 import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
 
-import { FEED_LIMIT } from '../constants.ts';
-import { sourceTypeSchema } from '../schemas.ts';
-import { serverDb } from '../server/serverDb.ts';
-import type { FeedParams, FeedResult } from '../types.ts';
-import { mentionAge } from './mentionAge.ts';
+import { FEED_LIMIT } from '../../constants.ts';
+import { sourceTypeSchema } from '../../schemas.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { FeedParams, FeedResult } from '../../types.ts';
+import { mentionAge } from '../mentionAge.ts';
 
 const { mentions } = schema;
 
 const handledByStatus = { open: false, handled: true, all: null } as const;
 
-export async function feedMentions(
+export async function getFeedMentions(
   projectId: string,
   params: FeedParams,
   now: Date,

@@ -41,8 +41,8 @@ import { saveConnectionsAction } from '../lib/connections/saveConnectionsAction.
 import { testConnectionAction } from '../lib/connections/testConnectionAction.ts';
 import { previewXAction } from '../lib/cost/previewXAction.ts';
 import { saveCostAction } from '../lib/cost/saveCostAction.ts';
-import { markHandledAction } from '../lib/feed/markHandledAction.ts';
-import { relabelAction } from '../lib/feed/relabelAction.ts';
+import { markHandledAction } from '../lib/feed/actions/markHandledAction.ts';
+import { relabelAction } from '../lib/feed/actions/relabelAction.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
 import { selectProject } from '../lib/projects/selectProject.ts';
 import { saveRouteAction } from '../lib/routes/saveRouteAction.ts';

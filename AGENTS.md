@@ -70,6 +70,10 @@ Each package keeps its shared definitions in three files: `constants.ts` (consta
 
 Inside each `src/`, modules are grouped into feature folders named for what they are about (`budget/`, `packs/`, `x/`, `providers/`, `polling/`); `constants.ts`, `types.ts`, `schemas.ts` and `index.ts` stay at the `src/` root. File names are camelCase, including files that export a class (`budgetExceededError.ts` exports `BudgetExceededError`), except React component files, which are PascalCase after the component they export (`FeedBody.tsx` exports `FeedBody`). Folders are kebab-case.
 
+### Web reads and actions
+
+In `apps/web/lib/<feature>/`, server-only reads go in `queries/getThing.ts` and Server Actions in `actions/doThingAction.ts`, with pure helpers at the feature root. A scoped action starts with `admitScopedAction` (Origin, actor, scope and capability, then one zod parse), keeps confirmation and step-up in the action, and rechecks live authority inside the mutation transaction while keeping the operation's existing locks (membership-change serialization is H5). Every new action must be added to `apps/web/__tests__/serverActionInventory.test.ts`. See docs/ARCHITECTURE.md "Web reads and actions".
+
 ### No defensive runtime type checks
 
 Trust the TypeScript types. Do not add `typeof`, `instanceof`, `Array.isArray`, or similar runtime checks on values that are already typed, and do not write defensive guards "just in case". Validate only at real trust boundaries (incoming HTTP requests, external API responses, env vars, pack.yaml files), and do it once with a schema (zod) at that boundary. Everything inside the boundary uses the inferred types directly.

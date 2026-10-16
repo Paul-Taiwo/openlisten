@@ -579,3 +579,10 @@
 ## Account actions check Origin first (Codex, 16 Oct 2026)
 
 - `changePassword` and `logoutEverywhere` check Origin before reading the actor, so a forged request gets the existing refusal state, signed in or not. `logout` keeps `Promise<void>` and throws on a refused Origin, because its plain form callers have no refusal state. Rejected: a silent no-op, and moving its three callers to `useActionState` for a request that only fails on a forged or misconfigured Origin.
+
+## Web reads and actions convention (Paul chose, Codex settled, 16 Oct 2026)
+
+- Keep Server Components and Server Actions. Per feature folder: `queries/getThing.ts` for server-only reads, `actions/doThingAction.ts` for Server Actions as exported async functions, pure helpers at the feature root. Pages compose reads and components.
+- Scoped mutations start with `admitScopedAction(capabilities, target, schema, input)`: the existing `actionScope` admission (Origin, live actor, scope, capability, operator health), then one zod parse, returning the context and parsed input. Confirmation, step-up and the live recheck inside the mutation transaction stay explicit in each action, with the operation's existing locks. Membership-change serialization is H5.
+- Account, public, operator and read-only health-exception actions keep their explicit guards and are not forced through this helper. Actions that delegate validation to core keep that boundary. Any helper extension is proposed before use.
+- `apps/web/__tests__/serverActionInventory.test.ts` lists every action; `lib/feed` is the first folder migrated, others follow one or two per reviewed commit. Rejected: a generic action framework, route-colocated `_actions`, and a REST rewrite.

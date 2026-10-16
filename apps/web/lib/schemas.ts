@@ -90,6 +90,14 @@ export const feedParamsSchema = z.object({
 export const mentionIdSchema = z.uuid();
 export const handledSchema = z.boolean();
 export const labelIdSchema = z.string().regex(/^[a-z_]+$/);
+export const markHandledInputSchema = z.object({
+  mentionId: mentionIdSchema,
+  handled: handledSchema,
+});
+export const relabelInputSchema = z.object({
+  mentionId: mentionIdSchema,
+  labelId: labelIdSchema,
+});
 
 export const sourceTypeSchema = z.enum(SOURCE_TYPES);
 

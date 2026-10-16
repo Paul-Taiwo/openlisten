@@ -341,6 +341,11 @@ export interface ActionContext extends WorkspaceContext {
   capabilities: Capability[];
 }
 
+export interface AdmittedAction<Input> {
+  context: ActionContext;
+  input: Input;
+}
+
 export interface PageProject {
   scope: PageScope;
   choice: ProjectChoice;

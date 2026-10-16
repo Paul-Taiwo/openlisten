@@ -17,7 +17,7 @@ import {
   vi,
 } from 'vitest';
 
-import { relabelAction } from '../lib/feed/relabelAction.ts';
+import { relabelAction } from '../lib/feed/actions/relabelAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockActionScope, mockProjectChoice, mockServerDb, mockServerPacks } =
