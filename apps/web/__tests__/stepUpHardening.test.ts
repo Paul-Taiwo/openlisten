@@ -39,7 +39,7 @@ import { SESSION_COOKIE } from '../lib/constants.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
-import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
 import {
   holdProjectRow,
   holdSettingsLock,

@@ -12,7 +12,7 @@ import {
   SOURCE_NAMES,
 } from '../../lib/constants.ts';
 import { keyStatus } from '../../lib/settings/keyStatus.ts';
-import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import { sourceState } from '../../lib/settings/sourceState.ts';
 import type {

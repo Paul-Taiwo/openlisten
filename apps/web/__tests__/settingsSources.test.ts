@@ -25,7 +25,7 @@ import {
   vi,
 } from 'vitest';
 
-import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import { holdSettingsLock, untilWaitingOnLock } from './fakes/settingsLock.ts';
 import type { LiveSources, SettingsTabForm } from '../lib/types.ts';

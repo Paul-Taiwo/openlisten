@@ -3,13 +3,13 @@ import 'server-only';
 import type { Capability } from '@openlisten/core';
 import { notFound } from 'next/navigation';
 
-import { pageProject } from '../projects/pageProject.ts';
-import { readyConfig } from '../server/readyConfig.ts';
-import { shellData } from '../shell/shellData.ts';
-import type { SettingsPage } from '../types.ts';
-import { settingsProject } from './settingsProject.ts';
+import { pageProject } from '../../projects/pageProject.ts';
+import { readyConfig } from '../../server/readyConfig.ts';
+import { shellData } from '../../shell/shellData.ts';
+import type { SettingsPage } from '../../types.ts';
+import { settingsProject } from '../settingsProject.ts';
 
-export async function settingsPage(
+export async function getSettingsPage(
   capability: Capability,
   requested: string | undefined,
 ): Promise<SettingsPage | null> {

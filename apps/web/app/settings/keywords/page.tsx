@@ -6,8 +6,8 @@ import { KeywordsSettings } from '../../../components/settings/KeywordsSettings.
 import { AppShell } from '../../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { projectParamSchema } from '../../../lib/schemas.ts';
-import { liveKeywordChoices } from '../../../lib/settings/liveKeywordChoices.ts';
-import { settingsPage } from '../../../lib/settings/settingsPage.ts';
+import { getLiveKeywordChoices } from '../../../lib/settings/queries/getLiveKeywordChoices.ts';
+import { getSettingsPage } from '../../../lib/settings/queries/getSettingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
 import { termRules } from '../../../lib/setup/termRules.ts';
 
@@ -19,7 +19,7 @@ export default async function KeywordsSettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { project: requested } = projectParamSchema.parse(await searchParams);
-  const settings = await settingsPage('read', requested);
+  const settings = await getSettingsPage('read', requested);
   if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
   if (project === null) notFound();
@@ -31,7 +31,7 @@ export default async function KeywordsSettingsPage({
         <KeywordsSettings
           key={project.id}
           projectId={project.id}
-          initial={await liveKeywordChoices(project.id)}
+          initial={await getLiveKeywordChoices(project.id)}
           groups={KEYWORD_GROUPS}
           termRules={termRules()}
           xPolling={project.xPolling}

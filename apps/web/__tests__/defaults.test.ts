@@ -32,8 +32,8 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
-import { saveDefaultsAction } from '../lib/settings/saveDefaultsAction.ts';
-import { saveSettingsTabAction } from '../lib/settings/saveSettingsTabAction.ts';
+import { saveDefaultsAction } from '../lib/settings/actions/saveDefaultsAction.ts';
+import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
 import { holdSettingsLock, untilWaitingOnLock } from './fakes/settingsLock.ts';
 import type { DefaultsForm } from '../lib/types.ts';
 

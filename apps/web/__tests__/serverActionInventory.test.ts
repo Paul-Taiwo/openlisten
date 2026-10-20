@@ -49,10 +49,24 @@ const admitted = (action: string): ActionEntry => ({
 });
 
 const INVENTORY: Record<string, ActionEntry> = {
-  'lib/settings/saveProjectAction.ts': scoped('saveProjectAction'),
-  'lib/settings/saveDefaultsAction.ts': scoped('saveDefaultsAction'),
-  'lib/settings/xQueryAction.ts': scoped('xQueryAction'),
-  'lib/settings/saveSettingsTabAction.ts': scoped('saveSettingsTabAction'),
+  'lib/settings/actions/saveProjectAction.ts': admitted('saveProjectAction'),
+  'lib/settings/actions/saveDefaultsAction.ts': {
+    action: 'saveDefaultsAction',
+    kind: 'scoped',
+    guards: ['actionOrigin', 'actionScope', 'stepUpProof'],
+    parse: 'zod in the action, after Origin and before scope',
+    origin:
+      'actionOrigin first; it keeps its Origin, parse, scope order and its invalid-versus-refused mapping',
+  },
+  'lib/settings/actions/xQueryAction.ts': admitted('xQueryAction'),
+  'lib/settings/actions/saveSettingsTabAction.ts': {
+    action: 'saveSettingsTabAction',
+    kind: 'scoped',
+    guards: ['actionOrigin', 'actionScope'],
+    parse: 'zod in the action, before scope',
+    origin:
+      'actionOrigin first; it derives the required capabilities from the parsed input, so it parses before actionScope',
+  },
   'lib/projects/selectProject.ts': {
     action: 'selectProject',
     kind: 'scoped',

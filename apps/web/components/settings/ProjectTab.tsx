@@ -11,7 +11,7 @@ import {
   PROJECT_SAVE_PROBLEMS,
   UNAVAILABLE_PACK_NOTICE,
 } from '../../lib/constants.ts';
-import { saveProjectAction } from '../../lib/settings/saveProjectAction.ts';
+import { saveProjectAction } from '../../lib/settings/actions/saveProjectAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   ProductForm,

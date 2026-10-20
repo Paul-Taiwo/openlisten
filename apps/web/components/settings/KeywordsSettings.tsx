@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useMemo, useState, useTransition } from 'react';
 
 import { PROJECT_SAVE_PROBLEMS } from '../../lib/constants.ts';
-import { saveProjectAction } from '../../lib/settings/saveProjectAction.ts';
+import { saveProjectAction } from '../../lib/settings/actions/saveProjectAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   KeywordChoice,

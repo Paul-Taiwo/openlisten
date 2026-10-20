@@ -10,7 +10,7 @@ import {
 } from '../../lib/constants.ts';
 import { jevModelOptions } from '../../lib/connections/jevModelOptions.ts';
 import { keysSavable } from '../../lib/connections/keysSavable.ts';
-import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
 import type { ConnectionsData, SettingsTabOutcome } from '../../lib/types.ts';
 import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
 import { ConnectionSelect } from '../setup/ConnectionSelect.tsx';

@@ -7,7 +7,7 @@ import { AppShell } from '../../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { getRoutes } from '../../../lib/routes/queries/getRoutes.ts';
 import { routeParamsSchema } from '../../../lib/schemas.ts';
-import { settingsPage } from '../../../lib/settings/settingsPage.ts';
+import { getSettingsPage } from '../../../lib/settings/queries/getSettingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
 
 export const metadata: Metadata = { title: 'Route' };
@@ -19,7 +19,7 @@ export default async function RouteSettingsPage({
 }) {
   const params = routeParamsSchema.safeParse(await searchParams);
   if (!params.success) notFound();
-  const settings = await settingsPage('read', params.data.project);
+  const settings = await getSettingsPage('read', params.data.project);
   if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
   if (project === null) notFound();

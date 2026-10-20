@@ -15,7 +15,7 @@ import {
 } from '../../lib/constants.ts';
 import { defaultsPasswordAsked } from '../../lib/settings/defaultsPasswordAsked.ts';
 import { heldNote } from '../../lib/settings/heldNote.ts';
-import { saveDefaultsAction } from '../../lib/settings/saveDefaultsAction.ts';
+import { saveDefaultsAction } from '../../lib/settings/actions/saveDefaultsAction.ts';
 import type {
   DefaultsData,
   DefaultsField,

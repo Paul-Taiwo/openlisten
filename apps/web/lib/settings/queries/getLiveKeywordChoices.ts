@@ -3,13 +3,13 @@ import 'server-only';
 import { schema } from '@openlisten/core';
 import { and, asc, eq, sql } from 'drizzle-orm';
 
-import { serverDb } from '../server/serverDb.ts';
-import type { KeywordChoice } from '../types.ts';
-import { liveChoices } from './liveChoices.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { KeywordChoice } from '../../types.ts';
+import { liveChoices } from '../liveChoices.ts';
 
 const { keywordSuggestions, projects } = schema;
 
-export async function liveKeywordChoices(
+export async function getLiveKeywordChoices(
   projectId: string,
 ): Promise<KeywordChoice[]> {
   const [project] = await serverDb()

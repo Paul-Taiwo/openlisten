@@ -18,8 +18,8 @@ import {
   vi,
 } from 'vitest';
 
-import { liveKeywordChoices } from '../lib/settings/liveKeywordChoices.ts';
-import { saveProjectAction } from '../lib/settings/saveProjectAction.ts';
+import { getLiveKeywordChoices } from '../lib/settings/queries/getLiveKeywordChoices.ts';
+import { saveProjectAction } from '../lib/settings/actions/saveProjectAction.ts';
 import { saveKeywordsAction } from '../lib/setup/saveKeywordsAction.ts';
 import type { KeywordChoice } from '../lib/types.ts';
 
@@ -132,9 +132,9 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-describe('liveKeywordChoices', () => {
+describe('getLiveKeywordChoices', () => {
   it('loads every active term from the project, and leaves pending-only terms in the inbox', async () => {
-    const choices = await liveKeywordChoices(projectId);
+    const choices = await getLiveKeywordChoices(projectId);
     expect(
       choices.filter((choice) => choice.kept).map((choice) => choice.term),
     ).toEqual([...ACTIVE, 'job', '@demo_founder']);
@@ -154,7 +154,9 @@ describe('liveKeywordChoices', () => {
 describe('saveProjectAction for keywords', () => {
   it('saves an unchanged list without touching the columns or the inbox', async () => {
     const before = await suggestions();
-    expect(await saveChoices(await liveKeywordChoices(projectId))).toBe('ok');
+    expect(await saveChoices(await getLiveKeywordChoices(projectId))).toBe(
+      'ok',
+    );
     expect(await stored()).toMatchObject({
       keywords: ACTIVE,
       negativeKeywords: ['job'],
@@ -164,7 +166,7 @@ describe('saveProjectAction for keywords', () => {
   });
 
   it('dismisses only a removed term, appending its row after the last position', async () => {
-    const choices = await liveKeywordChoices(projectId);
+    const choices = await getLiveKeywordChoices(projectId);
     expect(
       await saveChoices(
         choices.map((choice) =>
@@ -200,7 +202,7 @@ describe('saveProjectAction for keywords', () => {
     );
     expect(
       await saveChoices([
-        ...(await liveKeywordChoices(projectId)),
+        ...(await getLiveKeywordChoices(projectId)),
         {
           term: 'zuripay CHECKOUT',
           group: 'brand',
@@ -216,7 +218,7 @@ describe('saveProjectAction for keywords', () => {
   });
 
   it('turns a dismissed term back on without a second row', async () => {
-    const choices = await liveKeywordChoices(projectId);
+    const choices = await getLiveKeywordChoices(projectId);
     expect(
       await saveChoices(
         choices.map((choice) =>
@@ -233,7 +235,7 @@ describe('saveProjectAction for keywords', () => {
   });
 
   it('keeps negatives and founder handles in their own columns', async () => {
-    const choices = await liveKeywordChoices(projectId);
+    const choices = await getLiveKeywordChoices(projectId);
     expect(
       await saveChoices(
         choices.map((choice) =>
@@ -255,7 +257,7 @@ describe('saveProjectAction for keywords', () => {
     const before = await suggestions();
     expect(
       await saveChoices(
-        (await liveKeywordChoices(projectId)).map((choice) => ({
+        (await getLiveKeywordChoices(projectId)).map((choice) => ({
           ...choice,
           kept: choice.group === 'negative',
         })),
@@ -272,7 +274,7 @@ describe('saveProjectAction for keywords', () => {
     ]);
     expect(
       await saveChoices([
-        ...(await liveKeywordChoices(projectId)),
+        ...(await getLiveKeywordChoices(projectId)),
         { term: 'Zuripay card', group: 'brand', position: null, kept: true },
       ]),
     ).toBe('ok');
@@ -305,7 +307,7 @@ describe('saveProjectAction for keywords', () => {
       kept: true,
     }));
     expect(
-      await saveChoices([...(await liveKeywordChoices(projectId)), ...long]),
+      await saveChoices([...(await getLiveKeywordChoices(projectId)), ...long]),
     ).toBe('x-query');
     expect((await stored()).keywords).toEqual(ACTIVE);
   });

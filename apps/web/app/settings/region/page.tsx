@@ -7,7 +7,7 @@ import { AppShell } from '../../../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../../../components/shell/NoWorkspace.tsx';
 import { UNAVAILABLE_PACK_NOTICE } from '../../../lib/constants.ts';
 import { projectParamSchema } from '../../../lib/schemas.ts';
-import { settingsPage } from '../../../lib/settings/settingsPage.ts';
+import { getSettingsPage } from '../../../lib/settings/queries/getSettingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
 
 export const metadata: Metadata = { title: 'Change region packs' };
@@ -18,7 +18,7 @@ export default async function RegionSettingsPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const { project: requested } = projectParamSchema.parse(await searchParams);
-  const settings = await settingsPage('read', requested);
+  const settings = await getSettingsPage('read', requested);
   if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context } = settings;
   if (project === null) notFound();

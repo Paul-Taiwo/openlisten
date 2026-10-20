@@ -8,25 +8,25 @@ import {
   writeSettings,
 } from '@openlisten/core';
 
-import { settingsRepairable } from '../connections/settingsRepairable.ts';
-import { actionOrigin } from '../auth/actionOrigin.ts';
-import { actionScope } from '../auth/actionScope.ts';
-import { stepUpGate } from '../auth/stepUpGate.ts';
-import { settingsTabCapabilities } from './settingsTabCapabilities.ts';
-import { addsFeeds } from '../connections/addsFeeds.ts';
-import { syncLiveSources } from '../connections/syncLiveSources.ts';
-import { lockProject } from '../projects/lockProject.ts';
-import { applySchedule } from './applySchedule.ts';
-import { projectIdSchema, settingsTabFormSchema } from '../schemas.ts';
-import { currentState } from '../server/currentState.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import { serverPacks } from '../server/serverPacks.ts';
+import { settingsRepairable } from '../../connections/settingsRepairable.ts';
+import { actionOrigin } from '../../auth/actionOrigin.ts';
+import { actionScope } from '../../auth/actionScope.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { settingsTabCapabilities } from '../settingsTabCapabilities.ts';
+import { addsFeeds } from '../../connections/addsFeeds.ts';
+import { syncLiveSources } from '../../connections/syncLiveSources.ts';
+import { lockProject } from '../../projects/lockProject.ts';
+import { applySchedule } from '../applySchedule.ts';
+import { projectIdSchema, settingsTabFormSchema } from '../../schemas.ts';
+import { currentState } from '../../server/currentState.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import { serverPacks } from '../../server/serverPacks.ts';
 import type {
   DbTransaction,
   LiveSourcesOutcome,
   SettingsTabForm,
   SettingsTabOutcome,
-} from '../types.ts';
+} from '../../types.ts';
 
 export async function saveSettingsTabAction(
   projectId: string,

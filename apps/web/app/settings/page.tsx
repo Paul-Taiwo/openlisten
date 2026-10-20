@@ -37,10 +37,10 @@ import {
 } from '../../lib/constants.ts';
 import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
 import { settingsParamsSchema } from '../../lib/schemas.ts';
-import { briefTabData } from '../../lib/settings/briefTabData.ts';
-import { defaultsData } from '../../lib/settings/defaultsData.ts';
-import { memberBrief } from '../../lib/settings/memberBrief.ts';
-import { settingsPage } from '../../lib/settings/settingsPage.ts';
+import { getBriefTab } from '../../lib/settings/queries/getBriefTab.ts';
+import { getDefaults } from '../../lib/settings/queries/getDefaults.ts';
+import { getMemberBrief } from '../../lib/settings/queries/getMemberBrief.ts';
+import { getSettingsPage } from '../../lib/settings/queries/getSettingsPage.ts';
 
 export const metadata: Metadata = { title: 'Settings' };
 
@@ -54,7 +54,10 @@ export default async function SettingsPage({
   );
   if (section === null) notFound();
   const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
-  const settings = await settingsPage(settingsCapability(section), requested);
+  const settings = await getSettingsPage(
+    settingsCapability(section),
+    requested,
+  );
   if (settings === null) return <NoWorkspace title="Settings" />;
   const { shell, project, context, ready } = settings;
   const { workspace } = shell.identity;
@@ -164,11 +167,11 @@ export default async function SettingsPage({
                         projectId={project.id}
                         projectName={project.product.name}
                         emailLink={can.settings}
-                        data={await briefTabData(context, ready, project.id)}
+                        data={await getBriefTab(context, ready, project.id)}
                       />
                     ) : (
                       <BriefFacts
-                        data={await memberBrief(context, ready, project.id)}
+                        data={await getMemberBrief(context, ready, project.id)}
                       />
                     )
                   ) : null}
@@ -201,7 +204,7 @@ export default async function SettingsPage({
                       key={project.id}
                       projectId={project.id}
                       workspaceName={workspace.name}
-                      data={await defaultsData(context, ready)}
+                      data={await getDefaults(context, ready)}
                     />
                   ) : null}
                 </>

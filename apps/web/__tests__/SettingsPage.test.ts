@@ -55,8 +55,8 @@ vi.mock('next/navigation', () => ({
 vi.mock('../components/shell/AppShell.tsx', () => ({
   AppShell: mockAppShell,
 }));
-vi.mock('../lib/settings/settingsPage.ts', () => ({
-  settingsPage: mockSettingsPage,
+vi.mock('../lib/settings/queries/getSettingsPage.ts', () => ({
+  getSettingsPage: mockSettingsPage,
 }));
 vi.mock('../lib/connections/queries/getConnections.ts', () => ({
   getConnections: mockConnectionsData,

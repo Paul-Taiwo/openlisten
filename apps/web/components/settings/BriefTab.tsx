@@ -10,7 +10,7 @@ import {
   SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
 } from '../../lib/constants.ts';
-import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { BriefTabData, SettingsTabOutcome } from '../../lib/types.ts';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';

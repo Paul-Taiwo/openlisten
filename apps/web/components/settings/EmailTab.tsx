@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 
 import { SETTINGS_TAB_PROBLEMS } from '../../lib/constants.ts';
 import { keysSavable } from '../../lib/connections/keysSavable.ts';
-import { saveSettingsTabAction } from '../../lib/settings/saveSettingsTabAction.ts';
+import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
 import type { ConnectionsData, SettingsTabOutcome } from '../../lib/types.ts';
 import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';

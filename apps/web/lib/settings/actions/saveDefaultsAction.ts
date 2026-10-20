@@ -2,15 +2,15 @@
 
 import { writeSettings, type Config } from '@openlisten/core';
 
-import { actionOrigin } from '../auth/actionOrigin.ts';
-import { actionScope } from '../auth/actionScope.ts';
-import { recheckScope } from '../auth/recheckScope.ts';
-import { stepUpProof } from '../auth/stepUpProof.ts';
-import { CAP_DEFAULT_KEYS } from '../constants.ts';
-import { defaultsFormSchema, projectIdSchema } from '../schemas.ts';
-import { serverAccounts } from '../server/serverAccounts.ts';
-import { settingsDb } from '../server/settingsDb.ts';
-import type { DefaultsForm, DefaultsOutcome } from '../types.ts';
+import { actionOrigin } from '../../auth/actionOrigin.ts';
+import { actionScope } from '../../auth/actionScope.ts';
+import { recheckScope } from '../../auth/recheckScope.ts';
+import { stepUpProof } from '../../auth/stepUpProof.ts';
+import { CAP_DEFAULT_KEYS } from '../../constants.ts';
+import { defaultsFormSchema, projectIdSchema } from '../../schemas.ts';
+import { serverAccounts } from '../../server/serverAccounts.ts';
+import { settingsDb } from '../../server/settingsDb.ts';
+import type { DefaultsForm, DefaultsOutcome } from '../../types.ts';
 
 function raises(before: Config | null, after: Config): boolean {
   return CAP_DEFAULT_KEYS.some(

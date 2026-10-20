@@ -10,7 +10,7 @@ import {
   X_QUERY_REJECTED,
 } from '../../lib/constants.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
-import { xQueryAction } from '../../lib/settings/xQueryAction.ts';
+import { xQueryAction } from '../../lib/settings/actions/xQueryAction.ts';
 import type {
   PreviewOutcome,
   ProjectChange,

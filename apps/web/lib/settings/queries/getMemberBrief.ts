@@ -2,10 +2,10 @@ import 'server-only';
 
 import type { WorkspaceContext } from '@openlisten/core';
 
-import type { MemberBrief, ReadyConfig } from '../types.ts';
-import { projectBrief } from './projectBrief.ts';
+import type { MemberBrief, ReadyConfig } from '../../types.ts';
+import { projectBrief } from '../projectBrief.ts';
 
-export async function memberBrief(
+export async function getMemberBrief(
   context: WorkspaceContext,
   ready: ReadyConfig,
   projectId: string,

@@ -7,13 +7,13 @@ import {
   type WorkspaceContext,
 } from '@openlisten/core';
 
-import { CAP_DEFAULT_KEYS, DEFAULTS_KEYS } from '../constants.ts';
-import { serverConfig } from '../server/serverConfig.ts';
-import { serverDb } from '../server/serverDb.ts';
-import type { DefaultsData, ReadyConfig } from '../types.ts';
-import { defaultsLimitHelp } from './defaultsLimitHelp.ts';
+import { CAP_DEFAULT_KEYS, DEFAULTS_KEYS } from '../../constants.ts';
+import { serverConfig } from '../../server/serverConfig.ts';
+import { serverDb } from '../../server/serverDb.ts';
+import type { DefaultsData, ReadyConfig } from '../../types.ts';
+import { defaultsLimitHelp } from '../defaultsLimitHelp.ts';
 
-export async function defaultsData(
+export async function getDefaults(
   context: WorkspaceContext,
   { config, limits }: ReadyConfig,
 ): Promise<DefaultsData> {

@@ -403,3 +403,7 @@ export const previewXInputSchema = z.object({
   change: projectChangeSchema.nullable(),
   consent: previewConsentSchema,
 });
+export const projectChangeInputSchema = z.object({
+  projectId: projectIdSchema,
+  change: projectChangeSchema,
+});
