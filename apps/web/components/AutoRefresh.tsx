@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 
 export function AutoRefresh({ everyMs }: { everyMs: number }) {
   const router = useRouter();
+
   useEffect(() => {
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') router.refresh();
@@ -13,5 +14,6 @@ export function AutoRefresh({ everyMs }: { everyMs: number }) {
       clearInterval(timer);
     };
   }, [router, everyMs]);
+
   return null;
 }

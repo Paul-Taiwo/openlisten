@@ -38,12 +38,11 @@ export function ChoiceMenu({
           sideOffset={6}
           onEscapeKeyDown={onEscape}
           onCloseAutoFocus={
-            onCloseFocus === undefined
-              ? undefined
-              : (event) => {
-                  event.preventDefault();
-                  onCloseFocus();
-                }
+            onCloseFocus &&
+            ((event) => {
+              event.preventDefault();
+              onCloseFocus();
+            })
           }
           className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--width-menu) overflow-y-auto rounded-lg border bg-surface p-2 text-sm text-ink shadow-sm outline-none"
         >
