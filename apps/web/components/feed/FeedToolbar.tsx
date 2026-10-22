@@ -104,7 +104,7 @@ export function FeedToolbar({
             onChange={(event) => {
               setQuery(event.target.value);
             }}
-            className="h-8 w-full rounded-md border border-field-line bg-(--field-surface) py-1 pr-3 pl-8 text-sm placeholder:text-muted-foreground max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]"
+            className="feed-search h-8 w-full rounded-lg border border-field-line bg-(--field-surface) py-1 pr-3 pl-8 text-sm placeholder:text-muted-foreground max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]"
           />
         </label>
         <div className="flex gap-2">

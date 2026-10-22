@@ -8,6 +8,7 @@ import {
   ANY_FILTER,
   FEED_STATUS_NAMES,
   FEED_STATUSES,
+  SELECT_CLASS,
 } from '../../lib/constants.ts';
 import type {
   FeedParams,
@@ -43,26 +44,20 @@ function Picker({
       <label htmlFor={id} className="font-medium">
         {label}
       </label>
-      <span className="relative">
-        <select
-          id={id}
-          value={value}
-          onChange={(event) => {
-            onChange(event.target.value);
-          }}
-          className="h-9 w-full appearance-none rounded-md border border-field-line bg-fill px-3 pr-8 text-xs font-medium max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]"
-        >
-          {options.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.name}
-            </option>
-          ))}
-        </select>
-        <Icon
-          name="caret-down"
-          className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2"
-        />
-      </span>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        className={cn(SELECT_CLASS, 'w-full font-medium')}
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.name}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }

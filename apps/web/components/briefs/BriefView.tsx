@@ -8,6 +8,7 @@ import { plural } from '../../lib/format/plural.ts';
 import type { BriefSchedule } from '@openlisten/core';
 
 import type { BriefEntry } from '../../lib/types.ts';
+import { StateIllustration } from '../StateIllustration.tsx';
 import { Icon } from '../Icon.tsx';
 
 export function BriefView({
@@ -30,7 +31,7 @@ export function BriefView({
         <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
           {briefDay(entry.date)}
         </h2>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {permalink === null ? null : (
             <Link
               href={permalink}
@@ -52,7 +53,8 @@ export function BriefView({
         {brief.quiet ? null : ` · ${String(brief.relevantCount)} relevant`}
       </p>
       {brief.quiet ? (
-        <>
+        <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
+          <StateIllustration name="caught-up" centered />
           <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
             A quiet day for {brief.project.name}
           </h2>
@@ -60,7 +62,7 @@ export function BriefView({
             No new relevant mentions were ready for this brief.
           </p>
           <p className="text-muted-foreground">
-            Your sources are still listening.
+            You can keep reviewing conversations in your inbox.
             {schedule === null
               ? null
               : ` Briefs are written daily at ${schedule.time} ${schedule.timezone}.`}
@@ -71,7 +73,7 @@ export function BriefView({
           >
             View mentions
           </Link>
-        </>
+        </div>
       ) : (
         <>
           {withAi ? (
@@ -100,12 +102,12 @@ export function BriefView({
                 {brief.actions.map(({ mention, reason }, index) => (
                   <li
                     key={mention.id}
-                    className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 border-b py-4"
+                    className="grid grid-cols-[24px_minmax(0,1fr)] gap-3 border-b py-4 max-sm:grid-cols-[18px_minmax(0,1fr)] max-sm:gap-2"
                   >
                     <span className="font-medium text-brand">
                       {String(index + 1)}
                     </span>
-                    <div>
+                    <div className="min-w-0 break-words">
                       <b className="font-bold max-sm:text-base">
                         {mention.summary ?? mention.text}
                       </b>
@@ -148,7 +150,7 @@ export function BriefView({
                 );
                 return (
                   <section key={group.label} className="border-t py-6">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
                       <h3 className="text-base leading-[1.4] font-medium">
                         {parent === null
                           ? labelName(group.label)

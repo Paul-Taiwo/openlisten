@@ -17,7 +17,7 @@ import { WorkspaceSwitcher } from './WorkspaceSwitcher.tsx';
 export function Sidebar({ shell }: { shell: ShellData }) {
   const { identity } = shell;
   return (
-    <aside className="sticky top-0 hidden h-dvh w-(--sidebar-width) shrink-0 flex-col gap-6 border-r bg-sidebar px-3 py-6 wide:flex">
+    <aside className="app-sidebar sticky top-0 hidden h-dvh w-(--sidebar-width) shrink-0 flex-col gap-6 border-r bg-sidebar px-3 py-6 wide:flex">
       <Link href={HOME_PATH} className="px-2">
         <Wordmark />
       </Link>

@@ -45,7 +45,7 @@ export function BriefList({
         );
         const style = cn(
           'shrink-0 flex-col gap-1 rounded-md p-3 font-medium hover:bg-hover max-sm:w-[145px]',
-          current && 'bg-nav-current hover:bg-nav-current',
+          current && 'bg-fill hover:bg-fill',
         );
         return (
           <Fragment key={entry.date}>

@@ -20,9 +20,9 @@ export function SetupFrame({
         <Wordmark />
         <ThemeToggle />
       </header>
-      <main className="mx-auto grid max-w-[1080px] grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)] max-sm:px-4">
+      <main className="mx-auto grid max-w-[1080px] grid-cols-[minmax(0,1fr)] items-start gap-6 max-lg:px-4 lg:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]">
         <StepNav step={step} draftId={draftId} />
-        <div>{children}</div>
+        <div className="min-w-0">{children}</div>
       </main>
     </div>
   );

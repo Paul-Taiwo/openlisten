@@ -59,7 +59,7 @@ export function PasswordField({
           onClick={() => {
             setRevealed(!revealed);
           }}
-          className="h-[34px] w-8 shrink-0 bg-surface max-sm:h-11 max-sm:w-10 dark:border-line dark:bg-surface"
+          className="h-[42px] w-[42px] shrink-0 bg-surface max-sm:h-11 max-sm:w-11 dark:border-line dark:bg-surface"
         >
           <Icon name="key" className="size-[18px]" />
         </Button>

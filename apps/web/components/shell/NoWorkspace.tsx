@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { requireActor } from '../../lib/auth/requireActor.ts';
 import { ACCOUNT_PATH } from '../../lib/constants.ts';
 import { shellData } from '../../lib/shell/shellData.ts';
+import { Button } from '../ui/button.tsx';
 import { EmptyState } from '../EmptyState.tsx';
 import { AppShell } from './AppShell.tsx';
 
@@ -24,9 +25,9 @@ export async function NoWorkspace({ title }: { title: string }) {
           title="You’re not in a workspace"
           body="Your account has no workspace yet. Ask whoever runs this Openlisten instance to add you."
           action={
-            <Link href={ACCOUNT_PATH} className="font-semibold text-brand">
-              Open your account
-            </Link>
+            <Button asChild className="h-9 max-sm:h-11">
+              <Link href={ACCOUNT_PATH}>Open your account</Link>
+            </Button>
           }
         />
       </div>

@@ -1,4 +1,5 @@
 import type { FeedParams } from '../../lib/types.ts';
+import { StateIllustration } from '../StateIllustration.tsx';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
 
@@ -20,7 +21,8 @@ export function FeedEmpty({
     params.min !== 0 ||
     params.status !== 'open';
   let title = 'Your listening desk is ready';
-  let body = 'Your sources are polling. New matching posts will appear here.';
+  let body =
+    'Matching public conversations will appear here as your sources find them.';
   let action: (() => void) | null = null;
   if (handledAll) {
     title = 'All visible mentions handled';
@@ -32,7 +34,12 @@ export function FeedEmpty({
     action = onClear;
   }
   return (
-    <div className="border-t p-8 max-sm:p-4">
+    <div className="flex min-h-[60dvh] flex-col items-center justify-center border-t p-8 text-center max-sm:p-4">
+      <StateIllustration
+        name={
+          handledAll ? 'caught-up' : filtered ? 'no-results' : 'first-listen'
+        }
+      />
       <h3 className="mb-2 text-xl font-medium">{title}</h3>
       <p className="mt-2 text-base leading-[1.6] text-muted-foreground">
         {body}
@@ -40,7 +47,7 @@ export function FeedEmpty({
       {action === null ? null : (
         <Button
           variant="ghost"
-          className="mt-4 h-8 text-muted-foreground"
+          className="mt-4 h-8 text-muted-foreground max-sm:h-11"
           onClick={action}
         >
           Show all mentions

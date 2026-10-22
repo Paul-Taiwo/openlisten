@@ -66,6 +66,7 @@ export default async function BriefsPage({
         />
         {current === null || selected === undefined ? (
           <EmptyState
+            illustration="first-listen"
             title="The first brief is still ahead"
             body={
               schedule === null

@@ -81,7 +81,7 @@ export function EditCapDialog({
         <DialogOverlay className="bg-(--overlay)" />
         <DialogPrimitive.Content
           aria-describedby={`${fieldId}-help`}
-          className="fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-(--width-dialog) -translate-1/2 rounded-xl bg-paper p-6 shadow-lg outline-none dark:bg-surface"
+          className="app-dialog fixed top-1/2 left-1/2 z-50 w-[calc(100%-2rem)] max-w-(--width-dialog) -translate-1/2 rounded-xl bg-paper p-6 shadow-lg outline-none dark:bg-surface"
         >
           <form
             onSubmit={(event) => {

@@ -40,13 +40,13 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
     return <p role="status">Loading invitation…</p>;
   if (result === 'ok')
     return (
-      <div>
+      <div className="auth-result">
         <h1 className="account-title">You’ve joined the workspace</h1>
         <p role="status" className="account-lead">
           Your membership is ready.
         </p>
         <Link
-          className="account-return"
+          className="auth-return"
           href={
             inspection?.status === 'ready' && inspection.signedIn
               ? '/account'
@@ -61,7 +61,7 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
     );
   if (inspection?.status === 'wrong-account' || result === 'wrong-account')
     return (
-      <div>
+      <div className="auth-result">
         <h1 className="account-title">
           This invitation is for another account
         </h1>
@@ -77,7 +77,7 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
     );
   if (inspection?.status === 'gate' || result === 'gate')
     return (
-      <div>
+      <div className="auth-result">
         <h1 className="account-title">Team access isn’t enabled yet</h1>
         <p className="account-lead">{TEAM_ACCESS_DISABLED}</p>
       </div>
@@ -88,20 +88,26 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
     result === 'invalid'
   )
     return (
-      <div>
+      <div className="auth-result">
         <h1 className="account-title">This invitation can’t be used</h1>
         <p className="account-lead">
-          It may have expired, been revoked or already been used. Ask the
-          workspace owner for a new invitation.
+          It may have expired, been revoked or already been used.
         </p>
+        <p className="account-reset-help">
+          Ask the workspace owner for a new invitation.
+        </p>
+        <Button asChild className="reset-return">
+          <Link href="/login">Back to sign in</Link>
+        </Button>
       </div>
     );
   if (inspection === null || inspection.status === 'failed')
     return (
-      <div>
+      <div className="auth-result">
         <h1 className="account-title">The invitation couldn’t be loaded</h1>
         <p className="account-lead">Check the connection and try again.</p>
         <Button
+          className="reset-return"
           onClick={() => {
             if (link.token !== null)
               void inspectInvitationAction(link.token)
@@ -152,7 +158,7 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
             Sign in with the account this invitation was sent to, then reopen
             your invitation link.
           </p>
-          <Link href="/login" className="account-return">
+          <Link href="/login" className="auth-return">
             Sign in to continue
           </Link>
         </div>

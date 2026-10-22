@@ -25,7 +25,7 @@ export function ResetForm({ rules }: { rules: AccountFormRules }) {
   const unavailable = link.token === null || state.unavailable === true;
   if (unavailable || state.completed)
     return (
-      <div>
+      <div className="reset-result">
         <h1 className="account-title">
           {state.completed
             ? 'Password changed'
@@ -41,9 +41,9 @@ export function ResetForm({ rules }: { rules: AccountFormRules }) {
             Ask whoever runs this instance for a reset link.
           </p>
         )}
-        <Link href={LOGIN_PATH} className="account-return">
-          Back to sign in
-        </Link>
+        <Button asChild className="reset-return">
+          <Link href={LOGIN_PATH}>Back to sign in</Link>
+        </Button>
       </div>
     );
   return (

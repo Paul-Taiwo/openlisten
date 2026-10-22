@@ -67,7 +67,12 @@ export function MentionRow({
                 {mention.age}
               </span>
             </span>
-            <span className="grid grid-cols-[minmax(var(--label-slot),auto)_var(--score-slot)_var(--check-slot)] items-center gap-1 max-sm:grid-cols-[minmax(0,1fr)_var(--score-slot)_var(--check-slot)]">
+            <span
+              className={cn(
+                'grid grid-cols-[minmax(var(--label-slot),auto)_var(--score-slot)_var(--check-slot)] items-center gap-1 max-sm:grid-cols-[minmax(0,1fr)_var(--score-slot)_var(--check-slot)]',
+                label === null && mention.relevance === null && 'max-sm:hidden',
+              )}
+            >
               {label === null || parentLabel === null ? (
                 <span />
               ) : (

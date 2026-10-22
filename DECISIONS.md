@@ -586,3 +586,7 @@
 - Scoped mutations start with `admitScopedAction(capabilities, target, schema, input)`: the existing `actionScope` admission (Origin, live actor, scope, capability, operator health), then one zod parse, returning the context and parsed input. Confirmation, step-up and the live recheck inside the mutation transaction stay explicit in each action, with the operation's existing locks. Membership-change serialization is H5.
 - Account, public, operator and read-only health-exception actions keep their explicit guards and are not forced through this helper. Actions that delegate validation to core keep that boundary. Any helper extension is proposed before use.
 - `apps/web/__tests__/serverActionInventory.test.ts` lists every action; `lib/feed` is the first folder migrated, others follow one or two per reviewed commit. Rejected: a generic action framework, route-colocated `_actions`, and a REST rewrite.
+
+## 2026-10-20: Openlisten brand mark
+
+Paul selected refined concept 2, **Open signal**, as the Openlisten logo: an open listening ring with a three-bar signal, paired with the outlined Hanken Grotesk wordmark. Indigo, black and white SVG/PNG exports and the app-icon presentation live in the design workspace at `docs/agents/design/iterations/brand/final/`. The ear with social-platform silhouettes remains the editorial illustration; it is separate from the logo. Selection applies to the design prototype; production integration is a separate implementation step.

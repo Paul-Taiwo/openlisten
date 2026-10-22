@@ -61,7 +61,7 @@ export function SettingsNav({
                 aria-current={id === current ? 'page' : undefined}
                 className={cn(
                   'flex min-h-9 items-center rounded-md px-2.5 py-[7px] text-muted-foreground hover:bg-hover',
-                  id === current && 'bg-nav-current font-semibold text-ink',
+                  id === current && 'bg-fill font-semibold text-ink',
                 )}
               >
                 {SETTINGS_SECTION_NAMES[id]}

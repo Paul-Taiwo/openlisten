@@ -11,7 +11,7 @@ export async function ThemeToggle() {
         type="submit"
         variant="ghost"
         aria-label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-        className="h-[34px] w-8"
+        className="h-[34px] w-8 max-sm:size-11"
       >
         <Icon name={dark ? 'sun' : 'moon'} />
       </Button>

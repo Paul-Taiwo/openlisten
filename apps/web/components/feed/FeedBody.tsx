@@ -193,7 +193,11 @@ export function FeedBody({
               Your previous status is preserved. Retry the change.
             </span>
           </span>
-          <Button variant="outline" className="h-8" onClick={feed.retry}>
+          <Button
+            variant="outline"
+            className="h-8 max-sm:h-11"
+            onClick={feed.retry}
+          >
             Retry
           </Button>
         </div>

@@ -45,7 +45,7 @@ export function ChoiceMenu({
                   onCloseFocus();
                 }
           }
-          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--width-menu) overflow-y-auto rounded-lg bg-surface p-2 text-sm text-ink shadow-sm outline-none dark:border"
+          className="z-50 max-h-(--radix-dropdown-menu-content-available-height) w-(--width-menu) overflow-y-auto rounded-lg border bg-surface p-2 text-sm text-ink shadow-sm outline-none"
         >
           <DropdownMenu.Label className="px-3 py-2 text-xs text-muted-foreground">
             {title}
@@ -55,7 +55,7 @@ export function ChoiceMenu({
               <DropdownMenu.RadioItem
                 key={option.value}
                 value={option.value}
-                className="flex cursor-default items-center justify-between gap-5 rounded-sm px-3 py-2 text-xs outline-none select-none menu-highlight data-[state=checked]:text-brand"
+                className="flex cursor-default items-center justify-between gap-5 rounded-md px-3 py-2 text-xs max-sm:min-h-11 outline-none select-none menu-highlight data-[state=checked]:text-brand"
               >
                 {option.name}
                 <DropdownMenu.ItemIndicator>

@@ -43,7 +43,7 @@ export function SettingsEditor({
           </p>
         )}
       </SetupCard>
-      <div className="mt-6 mb-12 flex items-center justify-end gap-3">
+      <div className="mt-6 mb-12 flex flex-wrap items-center justify-end gap-3">
         <Button asChild variant="ghost" className="h-8 max-sm:h-11">
           <Link href={back}>Cancel</Link>
         </Button>

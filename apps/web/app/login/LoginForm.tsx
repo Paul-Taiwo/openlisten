@@ -16,15 +16,17 @@ export function LoginForm({ rules }: { rules: AccountFormRules }) {
   const [email, setEmail] = useState('');
   return (
     <form action={action} aria-busy={pending}>
-      <h1 className="account-title">Sign in to your instance</h1>
-      <p className="account-lead">Use your email and password.</p>
+      <p className="signin-welcome">WELCOME BACK</p>
+      <h1 className="account-title">Sign in to Openlisten.</h1>
+      <p className="account-lead">Your workspace is ready when you are.</p>
       <div className="account-fields">
         <div className="account-field">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">Email address</Label>
           <Input
             id="email"
             name="email"
             type="email"
+            placeholder="you@company.com"
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
@@ -58,7 +60,10 @@ export function LoginForm({ rules }: { rules: AccountFormRules }) {
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
       <p className="account-reset-help">
-        Ask whoever runs this instance for a reset link.
+        <strong className="block font-medium text-ink">
+          Need a password reset?
+        </strong>
+        Ask your instance administrator for a reset link.
       </p>
     </form>
   );

@@ -10,14 +10,14 @@ export function SetupField({
   ...input
 }: ComponentProps<'input'> & { id: string; label: string; help?: string }) {
   return (
-    <div className="grid gap-[7px]">
+    <div className="grid content-start gap-[7px]">
       <Label htmlFor={id} className="leading-normal font-medium">
         {label}
       </Label>
       <Input
         id={id}
         aria-describedby={help === undefined ? undefined : `${id}-help`}
-        className="h-[37.5px] rounded-sm bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
+        className="h-[42px] rounded-lg bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)] dark:bg-(--field-surface)"
         {...input}
       />
       {help === undefined ? null : (

@@ -2,6 +2,7 @@ import { roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
+import { Button } from '../components/ui/button.tsx';
 import { Feed } from '../components/feed/Feed.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../components/shell/NoWorkspace.tsx';
@@ -37,18 +38,15 @@ export default async function MentionsPage({
     return (
       <AppShell shell={shell} title="Mentions">
         <div className="px-6 py-10 text-muted-foreground">
-          <h1 className="mb-2 text-base font-medium text-ink">
+          <h1 className="mb-3 text-xl font-semibold text-ink">
             No project yet
           </h1>
           {roleAllows(page.scope.context.role, 'manage-project') ? (
             <>
               <p>Set up a project to start listening.</p>
-              <Link
-                href={SETUP_PATH}
-                className="mt-2 inline-flex h-7 items-center font-medium text-brand"
-              >
-                Start setup
-              </Link>
+              <Button asChild className="mt-5 h-9 max-sm:h-11">
+                <Link href={SETUP_PATH}>Start setup</Link>
+              </Button>
             </>
           ) : (
             <p>{NO_PROJECT_MEMBER}</p>

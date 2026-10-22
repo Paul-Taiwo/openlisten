@@ -23,7 +23,7 @@ export function SuggestionItem({
 }) {
   return (
     <li className="flex gap-4 border-b bg-paper p-6 max-sm:flex-col max-sm:p-4 dark:bg-transparent">
-      <div className="grow">
+      <div className="min-w-0 grow">
         <div className="flex flex-wrap items-center gap-3">
           <h2 className="text-lg leading-[1.4] font-semibold break-all">
             {card.term}
@@ -73,7 +73,7 @@ export function SuggestionItem({
           </div>
         )}
       </div>
-      <p className="w-[122px] shrink-0 text-right text-xs font-medium text-muted-foreground max-sm:w-auto">
+      <p className="w-[122px] shrink-0 text-right text-xs font-medium text-muted-foreground max-sm:w-auto max-sm:text-left">
         Extra X cost not estimated
       </p>
     </li>

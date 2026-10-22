@@ -104,6 +104,7 @@ export default async function BudgetPage({
           <ConfigUnavailable upgrade={shell.upgrade} />
         ) : current === null || data === null || empty ? (
           <EmptyState
+            illustration="first-listen"
             title="No paid requests recorded yet"
             body="Your caps are set. This page fills in after the first X or hosted LLM request."
           />
@@ -139,13 +140,13 @@ export default async function BudgetPage({
               <table className="w-full table-fixed text-left">
                 <thead className="bg-fill text-xs text-muted-foreground">
                   <tr>
-                    <th className="w-[38.6%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                    <th className="w-[38.6%] px-4 py-3 font-medium max-sm:w-1/2 max-sm:px-3">
                       Query
                     </th>
-                    <th className="w-[16%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                    <th className="w-[16%] px-4 py-3 font-medium max-sm:w-1/4 max-sm:px-3">
                       Spent
                     </th>
-                    <th className="w-[21.5%] px-4 py-3 font-medium max-sm:w-auto max-sm:px-3">
+                    <th className="w-[21.5%] px-4 py-3 font-medium max-sm:w-1/4 max-sm:px-3">
                       Projection
                     </th>
                     <th className="px-4 py-3 font-medium max-sm:hidden">

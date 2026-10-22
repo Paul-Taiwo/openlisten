@@ -25,6 +25,7 @@ export function SuggestionsInbox({
   if (data.cards.length === 0)
     return (
       <EmptyState
+        illustration="caught-up"
         title="You’re caught up"
         body="New suggestions arrive after the next weekly scan. Dismissed terms stay out of this inbox."
         action={

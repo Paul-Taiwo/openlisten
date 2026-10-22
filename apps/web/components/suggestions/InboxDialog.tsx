@@ -34,7 +34,7 @@ export function InboxDialog({
         <DialogOverlay className="bg-(--overlay)" />
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-(--width-dialog) -translate-1/2 overflow-y-auto rounded-xl bg-paper p-6 shadow-lg outline-none dark:bg-surface"
+          className="app-dialog fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-(--width-dialog) -translate-1/2 overflow-y-auto rounded-xl bg-paper p-6 shadow-lg outline-none dark:bg-surface"
         >
           <div className="mb-4 flex items-center justify-between gap-4">
             <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>

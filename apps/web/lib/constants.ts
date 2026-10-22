@@ -672,7 +672,7 @@ export const PREVIEW_MEMORY_KEY = 'web:x-preview-last';
 export const PREVIEWS_MAX = 5;
 export const PREVIEWS_WINDOW_SECONDS = 3600;
 export const SELECT_CLASS =
-  'h-[37.5px] rounded-sm border border-input bg-(--field-surface) px-3 max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]';
+  'app-select h-[42px] rounded-lg border border-input bg-(--field-surface) px-3 outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background max-sm:h-11 max-sm:text-[length:var(--text-input-mobile)]';
 export const ROUTE_KINDS = [
   { value: 'slack', label: 'Slack' },
   { value: 'discord', label: 'Discord' },

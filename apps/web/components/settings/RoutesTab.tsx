@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { routeSummary } from '../../lib/routes/routeSummary.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { RoutesData } from '../../lib/types.ts';
+import { StateIllustration } from '../StateIllustration.tsx';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
 import { RoutesNotice } from '../setup/RoutesNotice.tsx';
@@ -29,9 +30,14 @@ export function RoutesTab({
         repairs={editable ? data.routeRepairs : []}
       />
       {data.routes.length === 0 ? (
-        <p className="text-muted-foreground">
-          No routes yet. Mentions stay in the feed.
-        </p>
+        <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
+          <StateIllustration name="connect-source" centered />
+          <h2 className="settings-heading">Add your first destination</h2>
+          <p className="max-w-[52ch] text-muted-foreground">
+            Send matching mentions to Slack, Discord, Linear or a webhook. You
+            can also keep using the feed without adding a destination.
+          </p>
+        </div>
       ) : (
         <ul>
           {data.routes.map((route) => {

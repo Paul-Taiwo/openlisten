@@ -12,7 +12,7 @@ export function SettingsSaveRow({
   keys?: boolean;
 }) {
   return (
-    <div className="mt-[25px] flex items-center justify-between gap-4">
+    <div className="mt-[25px] flex flex-wrap items-center justify-between gap-4">
       <span
         aria-live="polite"
         className={
@@ -24,7 +24,7 @@ export function SettingsSaveRow({
       <Button
         type="submit"
         disabled={pending}
-        className="h-8 px-[17px] max-sm:h-11"
+        className="ml-auto h-8 px-[17px] max-sm:h-11"
       >
         {pending ? 'Saving…' : 'Save changes'}
       </Button>

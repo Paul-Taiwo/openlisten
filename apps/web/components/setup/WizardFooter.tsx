@@ -17,7 +17,7 @@ export function WizardFooter({
   const index = SETUP_STEP_IDS.indexOf(step);
   const previous = SETUP_STEP_IDS[index - 1];
   return (
-    <div className="mt-12 mb-12 flex items-center justify-between gap-3 pl-3.5 max-sm:mt-6 max-sm:pl-0">
+    <div className="mt-12 mb-12 flex items-center justify-between gap-3 max-sm:mt-6">
       {previous === undefined ? (
         <Link
           href={HOME_PATH}
