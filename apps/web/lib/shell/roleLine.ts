@@ -1,4 +1,8 @@
-import { NO_WORKSPACE_ROLE, ROLE_NAMES } from '../constants.ts';
+import {
+  NO_WORKSPACE_ROLE,
+  ROLE_NAMES,
+  SUPER_ADMIN_LABEL,
+} from '../constants.ts';
 import type { ShellIdentity } from '../types.ts';
 
 export function roleLine(identity: ShellIdentity): string {
@@ -6,5 +10,5 @@ export function roleLine(identity: ShellIdentity): string {
     identity.workspace === null
       ? NO_WORKSPACE_ROLE
       : ROLE_NAMES[identity.workspace.role];
-  return identity.operator ? `${role} · Operator` : role;
+  return identity.operator ? `${role} · ${SUPER_ADMIN_LABEL}` : role;
 }

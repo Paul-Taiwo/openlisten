@@ -3,6 +3,8 @@ import type { z } from 'zod';
 import type {
   MemberChangeResult,
   TeamDiscoveryResult,
+  McpTokenMetadata,
+  McpScope,
   BriefSchedule,
   BudgetProvider,
   Capability,
@@ -997,6 +999,45 @@ export interface StepUpGate {
   ) => Promise<boolean>;
 }
 
+export interface McpTokenView extends Omit<
+  McpTokenMetadata,
+  'createdAt' | 'expiresAt' | 'lastUsedAt' | 'revokedAt'
+> {
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+
+export interface McpTokenListItem extends McpTokenView {
+  creatorEmail: string | null;
+}
+
+export interface McpTokensData {
+  workspaceId: string;
+  issuanceEnabled: boolean;
+  scopes: readonly McpScope[];
+  lifetimes: readonly number[];
+  defaultLifetimeDays: number;
+  nameMax: number;
+  tokens: McpTokenListItem[];
+}
+
+export type McpTokenIssueActionOutcome =
+  | { status: 'issued'; token: string; metadata: McpTokenView }
+  | {
+      status:
+        | 'forbidden'
+        | 'invalid'
+        | 'password'
+        | 'rollout-disabled'
+        | 'unavailable'
+        | 'failed';
+    };
+
+export interface McpTokenRevokeActionOutcome {
+  status: 'ok' | 'invalid' | 'forbidden' | 'missing' | 'failed';
+}
 export interface OAuthApplicationView extends OAuthApplicationSummary {
   callbackUrl: string | null;
 }
@@ -1025,4 +1066,41 @@ export interface ConnectRouteInput {
   name: string;
   match: RouteMatchDraft;
   briefs: boolean;
+}
+
+export interface McpScreenProps {
+  data: McpTokensData;
+  workspaceName: string;
+  creatorEmail: string;
+  now: number;
+  issueAction: (
+    workspaceId: string,
+    form: unknown,
+    password: unknown,
+  ) => Promise<McpTokenIssueActionOutcome>;
+  revokeAction: (
+    workspaceId: string,
+    form: unknown,
+  ) => Promise<McpTokenRevokeActionOutcome>;
+}
+export interface McpCreateProps {
+  data: McpTokensData;
+  workspaceName: string;
+  pending: boolean;
+  problem: Exclude<McpTokenIssueActionOutcome['status'], 'issued'> | null;
+  onSubmit: (
+    grant: { name: string; scopes: McpScope[]; lifetimeDays: number },
+    password: string,
+  ) => Promise<void>;
+  onCancel: () => void;
+}
+export type McpScreenView = 'list' | 'create' | 'shown' | 'revoke' | 'setup';
+
+export interface McpRevokeProps {
+  token: McpTokenListItem;
+  workspaceName: string;
+  pending: boolean;
+  problem: Exclude<McpTokenRevokeActionOutcome['status'], 'ok'> | null;
+  onRevoke: () => void;
+  onCancel: () => void;
 }

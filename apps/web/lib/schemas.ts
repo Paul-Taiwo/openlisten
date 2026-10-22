@@ -1,5 +1,7 @@
 import {
   briefScheduleSchema,
+  issueMcpTokenSchema,
+  revokeMcpTokenSchema,
   KEYWORD_GROUPS,
   OUTBOUND_SCHEMES,
   SMTP_TLS_MODES,
@@ -453,6 +455,17 @@ export const previewXInputSchema = z.object({
 export const projectChangeInputSchema = z.object({
   projectId: projectIdSchema,
   change: projectChangeSchema,
+});
+
+export const mcpTokenIssueInputSchema = z
+  .object({
+    grant: issueMcpTokenSchema.omit({ workspaceId: true }),
+    password: passwordSchema,
+  })
+  .strict();
+
+export const mcpTokenRevokeInputSchema = revokeMcpTokenSchema.omit({
+  workspaceId: true,
 });
 
 export const oauthProviderSchema = z.enum(OAUTH_PROVIDERS);

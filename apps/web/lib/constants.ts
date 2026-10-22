@@ -194,7 +194,7 @@ export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
 export const HANDLE_PREFIX = '@';
 export const OUTBOUND_REFUSALS = {
   'refused-address':
-    'The network policy blocks this address. Ask the operator to review it.',
+    'The network policy blocks this address. Ask the super admin to review it.',
   'refused-unresolved':
     'This address couldn’t be found. Check the host name and try again.',
   'refused-redirect':
@@ -202,7 +202,7 @@ export const OUTBOUND_REFUSALS = {
   'refused-insecure':
     'This address doesn’t use https, so keys aren’t sent to it. Use an https address.',
   'refused-policy':
-    'The network policy couldn’t be checked. Try again in a moment. If it keeps happening, ask the operator.',
+    'The network policy couldn’t be checked. Try again in a moment. If it keeps happening, ask the super admin.',
   'refused-cancelled': 'The connection was cancelled. Try again.',
 } as const satisfies Record<OutboundRefusalOutcome, string>;
 export const SUGGEST_NOTICES = {
@@ -275,6 +275,7 @@ export const WORKSPACE_SETTINGS_SECTIONS = [
   'email',
   'defaults',
   'members',
+  'mcp',
 ] as const;
 export const SETTINGS_SECTION_IDS = [
   ...PROJECT_SETTINGS_SECTIONS,
@@ -290,6 +291,7 @@ export const SETTINGS_SECTION_NAMES = {
   email: 'Email',
   defaults: 'Defaults',
   members: 'Members',
+  mcp: 'MCP tokens',
 } as const;
 export const READ_ONLY_SETTINGS =
   'Ask a workspace admin to change these settings.';
@@ -321,7 +323,7 @@ export const MEMBER_NOTICES = {
 export const SETTINGS_UPGRADE_OPERATOR =
   'Finish the settings upgrade. Run pnpm settings:import on the server.';
 export const SETTINGS_UPGRADE_MEMBER =
-  'Settings need an upgrade. Ask the instance operator to finish it.';
+  'Settings need an upgrade. Ask the super admin to finish it.';
 export const CONFIG_UNAVAILABLE_TITLE = 'Not available right now';
 export const SETTINGS_UNREADABLE = 'Saved settings can’t be read right now.';
 export const SPEND_CAPS_UNAVAILABLE =
@@ -843,6 +845,7 @@ export const ROLE_NAMES = {
   admin: 'Admin',
   member: 'Member',
 } as const;
+export const SUPER_ADMIN_LABEL = 'Super admin';
 export const NO_WORKSPACE_ROLE = 'No workspace';
 export const SWITCH_FAILED = 'Couldn’t switch workspace. Try again.';
 export const PROJECT_SWITCH_FAILED = 'Couldn’t switch project. Try again.';
@@ -906,8 +909,7 @@ export const INSTANCE_SECTION_NAMES = {
   limits: 'Limits',
   advanced: 'Advanced',
 } as const;
-export const INSTANCE_FORBIDDEN_TITLE =
-  'Only the instance operator can open this';
+export const INSTANCE_FORBIDDEN_TITLE = 'Only the super admin can open this';
 export const INSTANCE_FORBIDDEN_BODY =
   'Ask whoever runs this Openlisten instance.';
 export const INSTANCE_CREATE_REASON =
@@ -1235,7 +1237,7 @@ export const INSTANCE_PROBLEMS = {
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   'import-required': 'Not saved. Run pnpm settings:import first.',
   unreadable: 'Not saved. The instance settings can’t be read.',
-  forbidden: 'Not saved. Only the instance operator can change these.',
+  forbidden: 'Not saved. Only the super admin can change these.',
   invalid: 'Not saved. Check the highlighted values.',
   failed: 'Not saved. Try again.',
 } as const;
@@ -1383,18 +1385,20 @@ export const NETWORK_PROBLEMS = {
     'This workspace or approval no longer exists. Reload to see the current list.',
   suspended:
     'This workspace is suspended, so no address can be approved for it.',
-  forbidden: 'Only the instance operator can change these.',
+  forbidden: 'Only the super admin can change these.',
   invalid: 'Some details couldn’t be checked. Review the form and try again.',
   failed: 'Something went wrong. Try again.',
 } as const;
 export const OLLAMA_ADDRESS_HELP =
-  'A local or private address works only after the instance operator approves it. Some addresses, like cloud metadata, can never be approved.';
+  'A local or private address works only after the super admin approves it. Some addresses, like cloud metadata, can never be approved.';
 export const IPV4_BITS = 32;
 export const IPV6_BITS = 128;
 export const NETWORK_APPROVE_ID = 'network-approve';
 export const NETWORK_LIST_ID = 'network-list';
 export const NETWORK_REMOVE_PREFIX = 'network-remove-';
 
+export const MCP_TOKEN_ACTION_FAILED_LOG = 'MCP token operation unavailable';
+export const MCP_TOKENS_UNAVAILABLE = 'MCP tokens are unavailable';
 export const OAUTH_CALLBACK_PATHS = {
   slack: '/api/destinations/oauth/slack/callback',
   discord: '/api/destinations/oauth/discord/callback',
@@ -1563,3 +1567,164 @@ export const LINEAR_TEAM_PROBLEMS = {
 } as const;
 export const ROUTE_TEST_FAILED_LOG = 'Saved destination test failed';
 export const ABANDON_FAILED_LOG = 'Destination abandonment failed';
+
+export const MCP_UI = {
+  lead: 'Connect an agent to {workspace}. Each token works only in this workspace.',
+  roleHelp:
+    'Tokens use their creator’s current workspace role. Super admin is authority over this installation, separate from Workspace owner or Workspace admin. Tokens cannot manage settings, invite members or spend from your budgets.',
+  gateTitle: 'Creating tokens is not enabled yet',
+  gateBody:
+    'Before the tenancy rollout, only a Super admin with an active Workspace owner or Workspace admin role can create tokens. You can review and revoke existing tokens here.',
+  create: 'Create token',
+  creating: 'Creating token…',
+  setup: 'Connection setup',
+  listHelp: 'Name each token for the agent that uses it.',
+  noTokens: 'No tokens yet',
+  emptyTitle: 'No agents connected yet',
+  emptyBody:
+    'Create a token with only the access your agent needs. Save it when it is shown.',
+  emptyGated:
+    'Tokens will appear here when available. Before the tenancy rollout, ask a Super admin who is also a Workspace owner or Workspace admin to create one.',
+  createTitle: 'Create a token',
+  createLead:
+    'Give your agent only the access it needs. The token is created for your account in {workspace}.',
+  name: 'Token name',
+  nameHelp: 'For example, Desktop assistant. Up to {max} characters.',
+  nameError: 'Enter a name of up to {max} characters.',
+  access: 'Access',
+  accessHelp: 'Access never exceeds your current workspace role.',
+  accessError: 'Choose at least one kind of access.',
+  lifetime: 'Expires after',
+  days: '{days} days',
+  defaultDays: '{days} days (default)',
+  lifetimeHelp:
+    'You can revoke it earlier. Tokens cannot last longer than {max} days.',
+  password: 'Your password',
+  passwordHelp:
+    'Needed to create a token. Your password is not shared with the agent.',
+  passwordRequired: 'Enter your password to create a token.',
+  cancel: 'Cancel',
+  footnote:
+    'The next screen shows the token once. Keep it in your agent’s protected credential storage.',
+  shownTitle: 'Save your token now',
+  shownLead:
+    'This is the only time Openlisten will show it. Anyone with this token can use its access in {workspace}.',
+  createdFor: 'Created for',
+  token: 'Your token',
+  tokenHelp:
+    'Keep it out of URLs, chat messages and command arguments. Openlisten stores only a digest.',
+  copy: 'Copy token',
+  copied: 'Copied',
+  copySuccess: 'Token copied. Keep it somewhere safe.',
+  copyFailure: 'Copy did not work. Select and copy the token above.',
+  saved: 'I’ve saved it',
+  revokeNew: 'Revoke this token',
+  revoke: 'Revoke',
+  revokeLabel: 'Revoke {name}',
+  revokeTitle: 'Revoke this token?',
+  revokeLead:
+    'Agents using it will lose access to {workspace} on their next call. Requests already admitted may finish.',
+  revokeHelp:
+    'You do not need your password to revoke a token. This cannot be undone.',
+  revokeSubmit: 'Revoke token',
+  revoking: 'Revoking…',
+  createdBy: 'Created by',
+  created: 'Created',
+  expires: 'Expires',
+  used: 'Last used',
+  revoked: 'Revoked',
+  active: 'Active',
+  expired: 'Expired',
+  never: 'Never',
+  unknownCreator: 'Account unavailable',
+  inactiveRevoked: 'Cannot be used again.',
+  inactiveExpired: 'No longer grants access.',
+  revokedTitle: 'Token revoked',
+  revokedBody: 'Old access has ended. Requests already admitted may finish.',
+  hiddenTitle: 'Token hidden',
+  hiddenBody:
+    'The token will not be shown again. If you did not save it, revoke it and create another.',
+  errorTitle: 'MCP tokens couldn’t be loaded',
+  errorBody: 'Check the connection and reload. Nothing has been changed.',
+  reload: 'Reload',
+  loading: 'Loading MCP tokens…',
+  issueError: 'Token not created',
+  revokeError: 'Token not revoked',
+  setupTitle: 'Connect your agent',
+  setupLead:
+    'Use a token for {workspace}. The same token works over stdio or HTTP, with the access you chose.',
+  connectionType: 'Connection type',
+  local: 'Local stdio',
+  http: 'HTTP',
+  localTitle: 'Run Openlisten on this machine',
+  localFile:
+    'Save the token in a file only your account can read and write, such as /secure/openlisten.token. Set its permissions to 0600. Keep the token out of command arguments.',
+  localConfig:
+    'Add this configuration to your MCP client. Replace the paths with the full paths on your machine.',
+  localHelp:
+    'The local process reads the install’s infrastructure settings. Diagnostics go to stderr; stdout is reserved for MCP. POSIX file ownership and permissions are checked. Windows token-file access is not supported yet.',
+  httpTitle: 'Connect over HTTP',
+  httpAddress:
+    'Ask your super admin for the MCP server’s HTTPS address. The web app and MCP server may use different addresses.',
+  httpHeader:
+    'Add the token as a Bearer authorization header in your MCP client’s protected credential settings. Keep it out of URLs.',
+  httpHelp:
+    'Each connection stays bound to its token and workspace. Revoking a token ends future access; requests already admitted may finish.',
+  back: 'Back to tokens',
+} as const;
+export const MCP_SCOPE_COPY = {
+  read: {
+    name: 'Read',
+    title: 'Read mentions and briefs',
+    body: 'Search mentions, read daily briefs and list leads.',
+  },
+  triage: {
+    name: 'Triage',
+    title: 'Triage mentions',
+    body: 'Mark mentions and their copies as handled.',
+  },
+  'linear-write': {
+    name: 'Linear issues',
+    title: 'Create Linear issues',
+    body: 'Use this workspace’s configured Linear destinations.',
+  },
+} as const;
+export const MCP_ISSUE_PROBLEMS = {
+  password:
+    'Your password didn’t match. Try again. After too many wrong tries, wait {minutes} minutes.',
+  invalid: 'Check the name, access and lifetime, then try again.',
+  forbidden:
+    'Your access changed. No token was created. Reload to check your access, then try again.',
+  'rollout-disabled': MCP_UI.gateBody,
+  unavailable:
+    'Creating tokens is unavailable right now. Ask whoever runs this instance to check its settings.',
+  failed: 'The token could not be created. Try again.',
+} as const;
+export const MCP_REVOKE_PROBLEMS = {
+  forbidden:
+    'Your access changed. Reload to check your access, then try again.',
+  invalid: 'This token could not be identified. Reload the list and try again.',
+  missing:
+    'This token is no longer available. Reload to see its current status.',
+  failed: 'Your change could not be saved. Try again.',
+} as const;
+export const MCP_STDIO_CONFIG = JSON.stringify(
+  {
+    mcpServers: {
+      openlisten: {
+        command: '/full/path/to/pnpm',
+        args: [
+          '--silent',
+          '--dir',
+          '/path/to/openlisten',
+          'mcp:stdio',
+          '--token-file',
+          '/secure/openlisten.token',
+        ],
+      },
+    },
+  },
+  null,
+  2,
+);
+export const MCP_CLOCK_INTERVAL_MS = 60000;

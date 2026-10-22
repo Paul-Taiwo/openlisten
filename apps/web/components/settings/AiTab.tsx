@@ -127,7 +127,7 @@ function AiForm({
             form.values.JEV_MODEL !== undefined &&
             !data.instance.jevModels.includes(form.values.JEV_MODEL)
               ? 'This model is no longer offered on this instance. Choose a supported one to classify with Jev again.'
-              : 'Models the instance operator offers.'
+              : 'Models the super admin offers.'
           }
         />
         <ConnectionText

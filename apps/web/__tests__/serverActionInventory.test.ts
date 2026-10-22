@@ -49,6 +49,7 @@ const admitted = (action: string): ActionEntry => ({
 });
 
 const INVENTORY: Record<string, ActionEntry> = {
+  'lib/mcp/actions/issueMcpTokenAction.ts': admitted('issueMcpTokenAction'),
   'lib/oauth/actions/startConnectAction.ts': admitted('startConnectAction'),
   'lib/oauth/actions/activateConnectAction.ts': admitted(
     'activateConnectAction',
@@ -57,6 +58,14 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/oauth/actions/loadLinearTeamsAction.ts': admitted(
     'loadLinearTeamsAction',
   ),
+  'lib/mcp/actions/revokeMcpTokenAction.ts': {
+    action: 'revokeMcpTokenAction',
+    kind: 'scoped',
+    guards: ['authorizedScope'],
+    parse: IN_ACTION,
+    origin:
+      'authorizedScope checks Origin; revocation is a security reduction that remains available when operator product settings are unhealthy',
+  },
   'lib/settings/actions/saveProjectAction.ts': admitted('saveProjectAction'),
   'lib/settings/actions/saveDefaultsAction.ts': {
     action: 'saveDefaultsAction',

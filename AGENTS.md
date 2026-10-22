@@ -74,6 +74,8 @@ Inside each `src/`, modules are grouped into feature folders named for what they
 
 In `apps/web/lib/<feature>/`, server-only reads go in `queries/getThing.ts` and Server Actions in `actions/doThingAction.ts`, with pure helpers at the feature root. A scoped action starts with `admitScopedAction` (Origin, actor, scope and capability, then one zod parse), keeps confirmation and step-up in the action, and rechecks live authority inside the mutation transaction while keeping the operation's existing locks (membership-change serialization is H5). Every new action must be added to `apps/web/__tests__/serverActionInventory.test.ts`. See docs/ARCHITECTURE.md "Web reads and actions".
 
+Emergency MCP token revocation is a narrow security-reduction exception: `revokeMcpTokenAction` uses `authorizedScope` followed by one schema parse so revocation remains available while operator product settings are unhealthy. It still checks Origin, the live session, workspace capability and transactional core authority, and remains listed with that reason in the action inventory. This exception does not permit other scoped mutations to bypass admission or health checks.
+
 ### No defensive runtime type checks
 
 Trust the TypeScript types. Do not add `typeof`, `instanceof`, `Array.isArray`, or similar runtime checks on values that are already typed, and do not write defensive guards "just in case". Validate only at real trust boundaries (incoming HTTP requests, external API responses, env vars, pack.yaml files), and do it once with a schema (zod) at that boundary. Everything inside the boundary uses the inferred types directly.

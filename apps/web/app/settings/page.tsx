@@ -6,6 +6,9 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 
+import { Suspense } from 'react';
+import { McpTokensSection } from '../../components/mcp/McpTokensSection.tsx';
+import { McpTokensLoading } from '../../components/mcp/McpTokensLoading.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
 import { AiTab } from '../../components/settings/AiTab.tsx';
 import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
@@ -76,7 +79,7 @@ export default async function SettingsPage({
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
-        {project === null && section !== 'members' ? (
+        {project === null && section !== 'members' && section !== 'mcp' ? (
           <EmptyState
             title="No project yet"
             body={
@@ -104,7 +107,13 @@ export default async function SettingsPage({
               current={section}
             />
             <div className="max-w-[760px] min-w-0">
-              <div className="mb-[22px]">
+              <div
+                className={
+                  section === 'mcp'
+                    ? 'mcp-settings-heading mb-[22px]'
+                    : 'mb-[22px]'
+                }
+              >
                 <p className="text-xs font-semibold text-muted-foreground">
                   {inProject && project !== null
                     ? `This project · ${project.product.name}`
@@ -115,7 +124,19 @@ export default async function SettingsPage({
                 </h1>
               </div>
               {editable ? null : <ScopeNote>{READ_ONLY_SETTINGS}</ScopeNote>}
-              {section === 'members' ? (
+              {section === 'mcp' ? (
+                <Suspense
+                  key={context.workspaceId}
+                  fallback={<McpTokensLoading />}
+                >
+                  <McpTokensSection
+                    workspaceId={context.workspaceId}
+                    workspaceName={workspace.name}
+                    creatorEmail={shell.identity.email}
+                    navigationKey={requested ?? ''}
+                  />
+                </Suspense>
+              ) : section === 'members' ? (
                 <MembersTab
                   invitationDays={INVITATION_TTL_DAYS}
                   key={context.workspaceId}

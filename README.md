@@ -78,12 +78,12 @@ pnpm accounts:issue bootstrap
 ```
 
 The command loads `.env` when present and prints a one-time setup link. Open it
-to create the first owner/operator account, then sign in with your email and
+to create the first owner and super admin account, then sign in with your email and
 password. For an upgraded install, use `pnpm accounts:issue legacy-claim`.
 There is no `ADMIN_PASSWORD` login. Old signed cookies are invalidated.
 
 Account offers password change and sign-out from every browser. If you cannot
-sign in, the local operator can issue a one-hour recovery link:
+sign in, the person running the server can issue a one-hour recovery link:
 
 ```bash
 pnpm accounts:issue password-reset you@example.com
@@ -94,7 +94,7 @@ reset signs that account out everywhere. These commands do not migrate or start
 the worker. Additional workspace activation remains gated until the tenancy
 isolation and outbound-network checks are complete.
 
-If failed attempts exhaust sign-in limits, a local operator can clear the current
+If failed attempts exhaust sign-in limits, the person running the server can clear the current
 account's attempt counters without changing its password or creating a session:
 
 ```bash
@@ -107,7 +107,7 @@ This is not a remote unlock endpoint. A sustained attack may exhaust the limits
 again; restrict exposure at the trusted proxy while investigating.
 
 If a workspace's saved settings can't be read, because `ENCRYPTION_KEY` was lost
-or changed or the saved data is damaged, a local operator can reset them. The
+or changed or the saved data is damaged, the person running the server can reset them. The
 command has no sign-in: shell access with the server's `.env` and database is
 the authority, and the security event records no user:
 
@@ -124,20 +124,20 @@ still has to be removed in the app.
 
 ## Use it from Claude or Codex (MCP)
 
-These instructions are for the instance operator. MCP access is scoped to a workspace token; tenant-facing issuance and the remaining M7 rollout work are still gated.
+MCP access uses a workspace token. Create and revoke tokens under **Settings → MCP tokens**.
 
 Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project in the token workspace you can leave it out. It reads infrastructure settings from the repository `.env`.
 
-**Workspace credentials.** MCP uses a database-checked token bound to one workspace and its creator's current role. The old `MCP_BEARER_TOKEN` is retired and ignored. There is no unauthenticated stdio mode. Before the tenant rollout opens, only an enabled operator with their own active admin or owner membership can issue and use a token. Web issuance remains closed.
+**Workspace credentials.** MCP uses a database-checked token bound to one workspace and its creator's current role. The old `MCP_BEARER_TOKEN` is retired and ignored. There is no unauthenticated stdio mode. Before the tenant rollout opens, only a super admin who is also an owner or admin of the workspace can create and use a token.
 
-Create an owner-only password file using an editor or password manager, then run the local operator command. Never put the password in command arguments or `.env`. Replace the example email, workspace id and paths:
+The screen is the normal way to create a token. For scripted setups, a super admin can also use the command line: create an owner-only password file using an editor or password manager, then run the command below. Never put the password in command arguments or `.env`. Replace the example email, workspace id and paths:
 
 ```bash
 chmod 600 /secure/operator-password
 pnpm mcp:issue --email operator@example.test --workspace YOUR_WORKSPACE_UUID --name desktop --scopes read,triage --password-file /secure/operator-password --out /secure/openlisten.token
 ```
 
-The command uses the operator's password, creates a temporary login and ends it in `finally`. It writes the new token once to an exclusive mode-0600 file, and prints only its id and expiry. It never overwrites an existing file. The default lifetime is 90 days; `--days` accepts 7, 30 or 90. Available scopes are `read`, `triage` and `linear-write`; none grants spend or operator powers. Remove the temporary password file after use. Both password and token files must be bounded, owner-owned regular files with no group/other permissions; symlinks are refused. These checks support POSIX systems; Windows is refused rather than claiming ACL protection.
+The command uses the super admin's password, creates a temporary login and ends it in `finally`. It writes the new token once to an exclusive mode-0600 file, and prints only its id and expiry. It never overwrites an existing file. The default lifetime is 90 days; `--days` accepts 7, 30 or 90. Available scopes are `read`, `triage` and `linear-write`; none grants spend or operator powers. Remove the temporary password file after use. Both password and token files must be bounded, owner-owned regular files with no group/other permissions; symlinks are refused. These checks support POSIX systems; Windows is refused rather than claiming ACL protection.
 
 Bad arguments exit 2; a refused or failed operation exits 1. Unused output reservations are removed. If token delivery fails after issuance, the command attempts revocation and reports the id and whether revocation succeeded. Confirmed revocation also removes the reserved output so the same path can be retried. If revocation cannot be confirmed, resolve the reported token id before retrying; the protected file is retained. Issuance needs healthy imported operator settings. This command only issues tokens; the token management screen is subsequent M7 work. The core revocation service remains available during configuration recovery.
 
@@ -192,7 +192,7 @@ Membership and ownership changes require your own password. Ownership transfer m
 
 ## Connect Slack, Discord or Linear
 
-The instance operator registers one OAuth app per provider under **Instance → Connected apps**, using the callback address shown there. Then managers can use **Connect** on **Settings → Destinations**. You can still set up any destination manually instead.
+The super admin registers one OAuth app per provider under **Instance → Connected apps**, using the callback address shown there. Then managers can use **Connect** on **Settings → Destinations**. You can still set up any destination manually instead.
 
 - **HTTPS.** Slack and Discord need `APP_URL` on HTTPS. Use your own domain or a tunnel you choose, and register its exact callback. Linear also accepts `http://localhost:<port>` for local use.
 - **Logs.** The callback address carries a one-time code in its query string. Openlisten keeps it out of its own request log. Configure any reverse proxy, load balancer or hosting access log in front of Openlisten to drop or redact the query string on `/api/destinations/oauth/`.

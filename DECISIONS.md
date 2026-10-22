@@ -772,3 +772,60 @@ exchanged again. Unknown Linear outcomes with no tokens stay unknown.
 `finishDestinationExchange` now returns what it stored (`staged`, `failed`,
 `uncertain` or `lost`), and the callback lands on that, never on the exchange
 result it held in memory.
+
+## 2026-10-22: Every user task has a screen
+
+Paul's call. Openlisten is a product people deploy themselves, so every task
+a user or operator normally needs works from the web UI. `pnpm` scripts stay
+for development, CI and break-glass recovery only. Tasks that are
+command-only today: first owner account, password recovery, sign-in unlock,
+MCP tokens (M7c), releasing quarantined work and resetting unreadable
+settings. Entry flows still need a safe trust root (a one-time setup code
+from the server log, or email reset), never a public first-visitor-wins page.
+
+## 2026-10-22: Server admins can create workspace MCP tokens before M9
+
+Paul delegated this choice to Codex. Enable web token creation before M9 only
+for an enabled server admin with their own active owner/admin membership and
+live `issue-mcp` capability in the target workspace. This matches the trusted
+operator issuance path; it does not enable tenant managers or tenant creation.
+The UI term is Server admin. Workspace owner and Workspace admin remain
+distinct workspace roles.
+
+Before M9 the Server Action selects the existing core `issueOperator` path
+from server-resolved session authority, never a posted flag. Keep Origin,
+strict input parsing, password step-up, healthy product settings, under-lock
+operator/session/membership rechecks, scope intersection, expiry and atomic
+audit. Everyone else remains rollout-disabled before password proof or
+mutation. After M9 use ordinary scoped issuance. The metadata policy and
+Create availability must agree with the server policy; hiding a button is
+not authorization. Revocation remains password-free and usable with broken
+product settings. Plaintext is still shown once and never persisted in the
+browser, URLs or logs. This supersedes the earlier rule that all web issuance,
+including operators, stays disabled until M9. It is a design decision; this
+entry does not itself change either runtime gate.
+
+## 2026-10-22: MCP token screen design and one-time reveal
+
+Keep the existing Settings shell and inline token lifecycle, with the reviewed
+22/18/15 heading hierarchy, Hanken interface, local Lato body and Plex Mono
+credentials. Shared semantic colors and controls cover light and dark mode
+and the 375/768/1440 layouts. Use Server admin for installation authority,
+distinct from Workspace owner and Workspace admin. Creation availability
+follows the server-resolved policy above, never a client issuance flag.
+
+Keep the plaintext only in ephemeral component state. Opening inline revoke
+and cancelling returns to the same shown token; cancellation is not an
+acknowledgement. Explicit acknowledgement or successful revocation clears
+it, as do navigation, workspace changes, page lifecycle and unmount. Failed
+revocation retains it for cancellation back to the reveal. List errors remain
+recoverable, while Next notFound retains its framework behavior.
+
+## 2026-10-22: The install-wide role is called Super admin
+
+Paul's call. The app shows the account that controls the whole installation
+(the `operator` flag in code) as "Super admin", Strapi's term for the same
+role. He found "operator" and "server admin" too technical. Workspace roles
+stay Owner, Admin and Member, so the account menu reads "Owner · Super
+admin". This replaces "Server admin" in the earlier M7c entries; the code
+name `operator` is unchanged.

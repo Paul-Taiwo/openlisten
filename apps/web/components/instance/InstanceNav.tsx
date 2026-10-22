@@ -22,7 +22,7 @@ export function InstanceNav({ current }: { current: InstanceSection }) {
       >
         <p className="truncate px-2.5 pb-1.5 text-xs font-semibold text-ink">
           Instance{' '}
-          <span className="text-muted-foreground">· operator only</span>
+          <span className="text-muted-foreground">· super admin only</span>
         </p>
         {INSTANCE_SECTIONS.map((id) => (
           <Link

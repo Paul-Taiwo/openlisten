@@ -716,3 +716,228 @@ button[data-slot='dialog-close'] {
 [data-slot='dialog-overlay'] {
   background: var(--overlay);
 }
+
+@font-face {
+  font-family: 'Openlisten Lato';
+  src: url('/fonts/lato-400.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@layer components {
+  .mcp-root {
+    @apply max-w-[720px] min-w-0 text-base leading-[1.6];
+    font-family: 'Openlisten Lato', var(--font-ui);
+  }
+  .mcp-settings-heading h1 {
+    @apply text-[22px] leading-7;
+  }
+  .mcp-root h2 {
+    @apply mb-3 text-[18px] leading-6 font-semibold outline-none;
+    font-family: var(--font-ui);
+  }
+  .mcp-root h3 {
+    @apply text-[15px] leading-5 font-semibold;
+    font-family: var(--font-ui);
+  }
+  .mcp-muted {
+    @apply text-muted-foreground;
+  }
+  .mcp-small {
+    @apply text-xs leading-[1.55];
+  }
+  .mcp-lead {
+    @apply mt-2 mb-6 max-w-[54ch];
+  }
+  .mcp-action[data-slot='button'] {
+    @apply h-10 px-4 text-sm font-semibold max-sm:h-11;
+    font-family: var(--font-ui);
+  }
+  .mcp-root .mcp-revoke {
+    @apply bg-transparent text-danger hover:bg-fill;
+  }
+  .mcp-list-actions {
+    @apply my-6 flex items-center justify-between gap-4 max-sm:flex-col max-sm:items-start;
+  }
+  .mcp-inline-actions,
+  .mcp-copy-row {
+    @apply flex flex-wrap items-center gap-2;
+  }
+  .mcp-token-list {
+    @apply border-t outline-none;
+  }
+  .mcp-token-row {
+    @apply border-b py-6;
+  }
+  .mcp-row-head {
+    @apply flex items-start justify-between gap-4;
+  }
+  .mcp-row-head h3 {
+    @apply mb-1 wrap-anywhere;
+  }
+  .mcp-row-head p {
+    @apply wrap-anywhere;
+  }
+  .mcp-badge {
+    @apply shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground bg-fill;
+    font-family: var(--font-ui);
+  }
+  .mcp-active {
+    @apply bg-selected text-brand;
+  }
+  .mcp-scopes {
+    @apply mt-3 mb-5 flex flex-wrap gap-1.5;
+  }
+  .mcp-dates {
+    @apply mb-4 grid grid-cols-3 gap-4 text-xs max-sm:grid-cols-2 max-sm:gap-3;
+    font-variant-numeric: tabular-nums;
+  }
+  .mcp-dates dt,
+  .mcp-facts dt {
+    @apply text-xs text-muted-foreground;
+  }
+  .mcp-dates dd {
+    @apply mt-1;
+  }
+  .mcp-inactive {
+    @apply flex min-h-10 items-center;
+  }
+  .mcp-notice {
+    @apply my-5 flex items-start gap-3 rounded-xl border bg-fill p-4;
+  }
+  .mcp-notice svg {
+    @apply mt-0.5;
+  }
+  .mcp-notice b {
+    @apply text-base font-semibold;
+    font-family: var(--font-ui);
+  }
+  .mcp-notice p {
+    @apply mt-1 text-base text-muted-foreground;
+  }
+  .mcp-notice[role='alert'] b {
+    @apply text-danger;
+  }
+  .mcp-notice[role='alert']:focus {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  .mcp-form {
+    @apply mt-6 max-w-[560px];
+  }
+  .mcp-fieldset {
+    @apply m-0 min-w-0 border-0 p-0;
+  }
+  .mcp-field {
+    @apply grid gap-2;
+  }
+  .mcp-field label,
+  .mcp-scope-options legend {
+    @apply text-base font-medium;
+    font-family: var(--font-ui);
+  }
+  .mcp-field input[data-slot='input'],
+  .mcp-field select {
+    @apply min-h-11 text-base max-sm:text-[16px];
+  }
+  .mcp-scope-options {
+    @apply my-6 min-w-0 border-0 p-0;
+  }
+  .mcp-scope-options legend {
+    @apply mb-3;
+  }
+  .mcp-scope-choice {
+    @apply -mx-3 mb-1 flex cursor-pointer items-start gap-3 rounded-xl p-3 hover:bg-hover;
+  }
+  .mcp-scope-choice input {
+    @apply mt-1 shrink-0;
+  }
+  .mcp-scope-choice b {
+    @apply text-base font-medium;
+    font-family: var(--font-ui);
+  }
+  .mcp-scope-choice span span {
+    @apply mt-[3px] block;
+  }
+  .mcp-scope-choice:has(input:focus-visible) {
+    @apply outline-2 outline-offset-1 outline-focus;
+  }
+  .mcp-lifetime {
+    @apply mb-6 max-w-[280px];
+  }
+  .mcp-actions {
+    @apply mt-6 flex flex-wrap items-center gap-3 border-t pt-6;
+  }
+  .mcp-footnote {
+    @apply mt-4 max-w-[56ch];
+  }
+  .mcp-facts {
+    @apply my-6 grid grid-cols-2 gap-x-8 gap-y-5 border-y py-5 max-sm:gap-x-4;
+  }
+  .mcp-facts dd {
+    @apply mt-2 text-base font-medium wrap-anywhere;
+  }
+  .mcp-secret-box {
+    @apply mt-6;
+  }
+  .mcp-secret-box > label {
+    @apply text-base font-medium;
+    font-family: var(--font-ui);
+  }
+  .mcp-secret-box textarea {
+    @apply mt-2 mb-2.5 block h-16 w-full resize-none rounded-xl border border-field-line bg-fill px-4 py-3 font-mono text-xs leading-5 text-ink select-all;
+  }
+  .mcp-secret-box textarea:focus-visible {
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  .mcp-copy[data-slot='button'] {
+    @apply h-8 min-w-[104px] px-3 text-xs font-semibold max-sm:h-11;
+  }
+  .mcp-tabs {
+    @apply relative my-6 grid w-[248px] max-w-full grid-cols-2 rounded-xl border bg-fill p-1;
+  }
+  .mcp-tabs::before {
+    @apply pointer-events-none absolute inset-y-1 left-1 rounded-lg bg-selected;
+    content: '';
+    width: calc((100% - 8px) / 2);
+    transition: transform 160ms ease-out;
+  }
+  .mcp-tabs:has([data-state='active'][data-orientation][value='http'])::before,
+  .mcp-tabs:has([id$='trigger-http'][data-state='active'])::before {
+    transform: translateX(100%);
+  }
+  .mcp-tabs [role='tab'] {
+    @apply relative z-10 min-h-8 rounded-lg px-3 py-1.5 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-focus data-[state=active]:font-medium data-[state=active]:text-ink max-sm:min-h-11;
+    font-family: var(--font-ui);
+  }
+  .mcp-steps {
+    @apply my-4 grid max-w-[58ch] list-decimal gap-4 pl-5;
+  }
+  .mcp-code {
+    @apply my-5 min-w-0 rounded-xl border bg-fill p-4 font-mono text-xs leading-[1.7] whitespace-pre-wrap wrap-anywhere;
+  }
+  .mcp-empty {
+    @apply flex flex-col items-center gap-3 px-4 py-10 text-center;
+  }
+  .mcp-empty h2 {
+    @apply mb-0;
+  }
+  .mcp-empty p {
+    @apply max-w-[54ch];
+  }
+  .mcp-loading {
+    @apply mt-6 grid gap-4;
+  }
+  .mcp-loading span {
+    @apply block h-16 rounded-lg bg-fill;
+  }
+}
+@media (max-width: 600px) {
+  .mcp-dates > div:last-child {
+    grid-column: 1 / -1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mcp-tabs::before {
+    transition: none;
+  }
+}
