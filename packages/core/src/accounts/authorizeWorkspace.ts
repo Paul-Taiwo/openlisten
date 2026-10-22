@@ -1,5 +1,6 @@
 import { CAPABILITY_SCOPES } from '../constants.ts';
 import { roleAllows } from './roleAllows.ts';
+import { tenancyEnabled } from './tenancyEnabled.ts';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 
 import {
@@ -25,7 +26,7 @@ export async function authorizeWorkspace(
   now: Date,
 ): Promise<WorkspaceContext | null> {
   const [membership] = await db
-    .select({ role: memberships.role })
+    .select({ role: memberships.role, operator: users.operator })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
@@ -52,6 +53,7 @@ export async function authorizeWorkspace(
       );
     if (session === undefined) return null;
   } else {
+    if (!tenancyEnabled() && !membership.operator) return null;
     if (principal.workspaceId !== workspaceId) return null;
     const [token] = await db
       .select({ scopes: mcpTokens.scopes })

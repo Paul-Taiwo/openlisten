@@ -15,6 +15,9 @@ import {
   type Db,
   type OutboundFetch,
   type TestDatabase,
+  encryptBound,
+  lockRoute,
+  routeContext,
 } from '@openlisten/core';
 import {
   createTestDatabase,
@@ -23,9 +26,12 @@ import {
 } from '@openlisten/core/testing';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import {
+  connectedLinearTransport,
+  refreshLinearGrant,
   addRoute,
   briefSchema,
   OutputRejectedError,
+  WebhookGoneError,
   type Brief,
   type EmailOptions,
 } from '@openlisten/outputs';
@@ -173,6 +179,8 @@ function fakeOutputs(fail?: (destination: string) => Error | undefined) {
       policies.push(await options.network.loadPolicy());
       return record(EMAIL_DESTINATION, brief);
     },
+    connectedLinearTransport,
+    refreshLinearGrant,
   };
   return { outputs, sent, emails, fetches, policies };
 }
@@ -218,6 +226,9 @@ function deps(
 }
 
 async function day() {
+  await db.delete(schema.routes);
+  await db.delete(schema.destinationConnections);
+  await db.delete(schema.oauthApplications);
   await db.delete(schema.projects);
   const [project] = await db
     .insert(schema.projects)
@@ -602,6 +613,143 @@ describe('daily brief', () => {
     const healthy = fakeOutputs();
     await sendDailyBriefs(deps(healthy.outputs));
     expect(healthy.sent.map((item) => item.destination)).toEqual(['slack']);
+  });
+
+  async function connectedSlack(projectId: string) {
+    const [app] = await db
+      .insert(schema.oauthApplications)
+      .values({ provider: 'slack', generation: 1, enabled: true, secrets: 'x' })
+      .returning({ id: schema.oauthApplications.id });
+    const [connection] = await db
+      .insert(schema.destinationConnections)
+      .values({
+        projectId,
+        provider: 'slack',
+        applicationId: app?.id ?? '',
+        details: 'sealed',
+      })
+      .returning({ id: schema.destinationConnections.id });
+    const routeId = await addRoute(db, key, {
+      projectId,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/c' },
+      connectionId: connection?.id,
+    });
+    return { appId: app?.id ?? '', routeId };
+  }
+
+  it('keeps a brief pending while its connected destination is paused, then sends it', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { appId, routeId } = await connectedSlack(project.id);
+    await db
+      .update(schema.oauthApplications)
+      .set({ enabled: false })
+      .where(eq(schema.oauthApplications.id, appId));
+    const paused = fakeOutputs();
+    await expect(sendDailyBriefs(deps(paused.outputs))).rejects.toThrow();
+    expect(paused.sent.map((item) => item.destination)).not.toContain('slack');
+    const row = await storedBrief(project.id);
+    expect(row?.sentTo).not.toContain(routeId);
+    expect(row?.rejectedTo).not.toContain(routeId);
+    await db
+      .update(schema.oauthApplications)
+      .set({ enabled: true })
+      .where(eq(schema.oauthApplications.id, appId));
+    const resumed = fakeOutputs();
+    await sendDailyBriefs(deps(resumed.outputs));
+    expect(resumed.sent.map((item) => item.destination)).toEqual(['slack']);
+  });
+
+  it('pauses a connected destination whose webhook is gone, keeps its brief pending and still sends elsewhere', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { routeId } = await connectedSlack(project.id);
+    await addRoute(db, key, {
+      projectId: project.id,
+      match: {},
+      output: {
+        kind: 'discord',
+        webhookUrl: 'https://discord.com/api/webhooks/1/x',
+      },
+    });
+    const gone = fakeOutputs((destination) =>
+      destination === 'slack' ? new WebhookGoneError(404) : undefined,
+    );
+    await expect(sendDailyBriefs(deps(gone.outputs))).rejects.toThrow();
+    expect(gone.sent.map((item) => item.destination)).toContain('discord');
+    const [connection] = await db
+      .select({ state: schema.destinationConnections.state })
+      .from(schema.destinationConnections);
+    expect(connection?.state).toBe('needs-reconnect');
+    const row = await storedBrief(project.id);
+    expect(row?.sentTo).not.toContain(routeId);
+    expect(row?.rejectedTo).not.toContain(routeId);
+    const again = fakeOutputs();
+    await expect(sendDailyBriefs(deps(again.outputs))).rejects.toThrow();
+    expect(again.sent.map((item) => item.destination)).not.toContain('slack');
+  });
+
+  it('still rejects a manual destination whose webhook is gone', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const routeId = await addRoute(db, key, {
+      projectId: project.id,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
+    });
+    const gone = fakeOutputs((destination) =>
+      destination === 'slack' ? new WebhookGoneError(404) : undefined,
+    );
+    await sendDailyBriefs(deps(gone.outputs));
+    expect((await storedBrief(project.id))?.rejectedTo).toContain(routeId);
+  });
+
+  it('still sends when the destination is renamed while the brief waits for its lock', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const { routeId } = await connectedSlack(project.id);
+    let renameNow: () => void = () => undefined;
+    const rename = new Promise<void>((resolve) => {
+      renameNow = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockRoute(tx, routeId);
+      locked();
+      await rename;
+      await tx
+        .update(schema.routes)
+        .set({
+          name: 'Renamed',
+          outputConfig: encryptBound(
+            JSON.stringify({
+              kind: 'slack',
+              webhookUrl: 'https://hooks.slack.com/c',
+            }),
+            key,
+            routeContext(DEFAULT_WORKSPACE_ID, routeId),
+          ),
+        })
+        .where(eq(schema.routes.id, routeId));
+    });
+    await holding;
+    const { outputs, sent } = fakeOutputs();
+    const sending = sendDailyBriefs(deps(outputs));
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [row] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if ((row?.waiting ?? 0) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    renameNow();
+    await holder;
+    await sending;
+    expect(sent.map((item) => item.destination)).toContain('slack');
   });
 
   it('briefs each mention once, including ones labelled after the last brief', async () => {

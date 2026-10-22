@@ -156,6 +156,8 @@
 
 ## 2026-10-14: MCP server (T10)
 
+The original global bearer and whole-database stdio authority below are superseded by M7 workspace tokens. Both transports now require a database-checked workspace credential; pre-M9 issuance uses `pnpm mcp:issue`.
+
 - **Tools take an optional `project` (Paul's call).** Name or id; with one project it is used automatically, with several and none given the tool errors and lists the project names. Rejected: one fixed project per server (`MCP_PROJECT`), merging all projects.
 - **Linear issues use the project's stored Linear route (Paul's call).** `create_linear_issue_from_mention` decrypts the project's Linear route config (needs `ENCRYPTION_KEY`); with no Linear route the tool says so. `team_id` may only name a team that one of the project's Linear routes already uses (Paul's call after the security review; it replaced a free override, which let a prompt-injected agent file issues in any team the key can reach). Dedupe by mention URL comes from `createLinearIssue`. Rejected: a second copy of the key in env.
 - **HTTP runs as its own small process (Paul's call).** `pnpm mcp:http` serves streamable HTTP on `MCP_HOST:MCP_PORT` (default 127.0.0.1:3333) behind `MCP_BEARER_TOKEN` (at least 32 characters, compared in constant time; the server refuses to start without it); `pnpm mcp:stdio` serves local agents. Rejected: a Next.js route, sharing the worker process.
@@ -570,6 +572,13 @@
 - The worker logs `OPERATOR_SETTINGS_INVALID` from two legitimate producers: the control pass once per instance transition, and the registry per workspace. The startup test counts only instance-level records. The cause of the one overloaded-run failure stays unconfirmed.
 - Paul's local database was upgraded and its lost-key settings reset and re-imported on 16 Oct 2026, with verified backups kept. That is an operator record, not part of the code milestone.
 
+## 16 Oct 2026: M7 token plan review calls
+
+- Preserve the settled 90-day MCP-token expiry default, with 7/30/90-day choices, maximum 90 days and no nonexpiring tokens. Plaintext tokens have the non-secret `olt_` prefix plus 32 random base64url-encoded bytes; the digest covers the entire string.
+- M7 removes the global bearer and unscoped stdio access. To preserve operator use before M9, a trusted local command may issue a scoped token only for an authenticated enabled operator's own active workspace membership, within its current role, through the same audited issuance service. Password proof is required. Web issuance and non-operator issuance remain withheld until M9; no env flag or request field selects the local issuance channel. Before M9, MCP token use also requires the creator to remain an enabled operator. An MCP principal never gains operator authority.
+- Token creation requires step-up. Revocation requires live `issue-mcp` authority and web Origin checks, without step-up, with a same-transaction audit. As an explicit security-reduction exception, revocation remains possible when operator product settings are unavailable; issuance does not bypass the import/health gate.
+- Token `lastUsedAt` updates are conditionally throttled to once per minute, separate from fresh authorization. Stdio uses a bounded protected token file, with actual POSIX ownership/permission checks and no plaintext argv/global-env fallback. Legacy global-token examples and retired-env warnings change with the transport cutover, not at the later UI slice.
+
 ## H3: db:migrate loads the infrastructure env (Codex, 16 Oct 2026)
 
 - `pnpm db:migrate` (root) and `pnpm migrate` (apps/worker) read the infrastructure keys from `<repo>/.env`, resolved from the entry module, or from `--infra-env <path>`. Exported values win, including blank ones. Only a missing file falls back to the environment; any other read error refuses. Product keys are never loaded and `process.env` is never written. Flags are checked before config, and output carries names and codes only. Rejected: passing `--env-file` to Node (it reads the whole file and cannot be tested without Paul's `.env`; the flag name also collides with Node's own), and changing only the root script.
@@ -587,6 +596,179 @@
 - Account, public, operator and read-only health-exception actions keep their explicit guards and are not forced through this helper. Actions that delegate validation to core keep that boundary. Any helper extension is proposed before use.
 - `apps/web/__tests__/serverActionInventory.test.ts` lists every action; `lib/feed` is the first folder migrated, others follow one or two per reviewed commit. Rejected: a generic action framework, route-colocated `_actions`, and a REST rewrite.
 
+## 2026-10-20: M7 review corrections and diagnostics
+
+- **Secret-safe diagnostics:** M7 logs only a schema-validated error name and bounded technical code, plus fixed operation and id fields. It never logs error messages, stacks, causes, query objects, parameters, protocol bodies or credentials. Known startup refusals are returned as explicit outcomes; unexpected failures retain name/code diagnostics. File cleanup and compensating revocation failures are reported, never silently discarded. The wider repository error audit stays separate.
+- **Validation boundaries:** web/CLI request schemas validate token-management input; the core issue/revoke service accepts the inferred parsed types. Stored JSONB scopes remain an external storage boundary and are checked when resolving authority, so damaged grants fail closed.
+- **Review scope:** uncalled web token actions/query are the gated M7c server contract, left uncommitted with the rest of M7 for review and eventual UI integration. No M7 closeout or tenant activation is implied.
+- **Audit result scope:** successful token mutations and their audit event commit together. Refused, malformed, wrong-password and unavailable attempts do not write token audit events; this matches the existing mutation audit convention. Account rate limits remain authoritative for password attempts. Expanding denied-attempt security auditing needs a separate policy covering attribution, enumeration and volume, rather than a token-only change.
+- **Transport structure:** HTTP and stdio keep small explicit entry-point bootstrap sequences. HTTP's Server-compatible close wrapper owns session draining and idle timer cleanup; existing DELETE/idle/shutdown tests cover it. Principal identity comparison is shared, but authorization is always revalidated independently.
+
+### M7 final re-review details
+
+Protected credential file I/O errors stay fail-closed and emit only the shared safe name/code diagnostic. The diagnostic may inspect exactly one `cause` for an allowlisted technical code, without serializing it or following further causes. After a token-file delivery failure, confirmed revocation also removes the exclusively reserved output so the same path can be retried. If revocation cannot be confirmed, the file is retained and the CLI reports the token id with `revoked: false`; operator resolution is still required. HTTP process shutdown is idempotent and reports close errors through the same diagnostic.
+
+## 2026-10-20: Destination Connect uses operator-owned provider apps (Paul)
+
+Paul chose option B: real OAuth Connect flows for destinations using provider apps registered and owned by the install operator. The self-hosted instance exchanges and stores each authorized grant directly; Openlisten does not host an OAuth broker, proxy users' keys or provide project-owned provider credentials. Guided manual entry remains the fallback when an app or supported callback environment is unavailable, and for generic webhooks/API-key settings without a reviewed OAuth integration. This is destination authorization, not Openlisten account login or tenant activation.
+
+Implementation has not started. The pre-code proposal, source inventory, provider-mode/PKCE caveats, refresh/disconnect model and sequencing are in docs/agents/destination-connect-plan.md for Claude's review. Storage, callback protocol and slice details there are recommendations, not additional decisions attributed to Paul. M7/M8/M9 gates are unchanged.
+
+## 2026-10-20: Destination Connect reviewed protocol and ordering
+
+Claude verified the code seams and accepted dedicated encrypted `oauth_applications` records, preserving SMTP unchanged, with purpose-bound sealing and a new application generation when the client id changes. Slack and Discord use documented confidential authorization-code flows; Linear also uses S256 PKCE. Discord PKCE stays documentation-gated. HTTPS is the default, with an exact documented loopback profile only. Operators may choose their own HTTPS domain or tunnel; Openlisten does not create one automatically.
+
+Callbacks only stage a connection. Final Save shows the provider, channel or team, affected routes and labels, with one password prompt and the live authority recheck. No password proof is persisted in intent state. Disconnect respects shared provider resources: retain Slack's scoped configuration URL for direct manual cleanup, delete only an owned Discord webhook, and revoke Linear only after grant-family isolation is proven.
+
+U1 is prototype first, with a clarify copy pass and connected, needs-reconnect, app-not-configured and paused states, each with one next action. U2 starts with contract/prototype after U1 design review and does not wait for M7c. The shared shell stays separate. Linear route-transaction/refresh work and callback log exclusion are U2 acceptance. Fixture-only evidence precedes implementation review; final M8 includes OAuth or reruns affected coverage before M9. No tenant activation or live provider testing is implied.
+
 ## 2026-10-20: Openlisten brand mark
 
 Paul selected refined concept 2, **Open signal**, as the Openlisten logo: an open listening ring with a three-bar signal, paired with the outlined Hanken Grotesk wordmark. Indigo, black and white SVG/PNG exports and the app-icon presentation live in the design workspace at `docs/agents/design/iterations/brand/final/`. The ear with social-platform silhouettes remains the editorial illustration; it is separate from the logo. Selection applies to the design prototype; production integration is a separate implementation step.
+
+## 2026-10-20: U1 Routes guidance built in the current screens
+
+Paul chose to build U1 straight into the existing Routes screens instead of prototyping first, because the design agent will rebuild the screens later anyway. The guidance brief's copy ships as written: empty state, help beside each field, "Check team" for Linear, results per destination, and saved-credential help. The U2 Connect fixtures are not part of this; they stay prototype first.
+
+## 2026-10-20: U2 starts with the concrete contract and Claude's fixture prototype
+
+After the U1 guidance changes, Paul chose to start real destination Connect work rather than add destination cards to the manual flow. This supersedes the earlier U1 prototype gate. U2 slice 1 is the official-docs-checked provider contract in docs/agents/u2-contract.md and a fixture-only prototype built by Claude for Paul's live review. Codex owns the protocol work; the design agent's later rebuild and M7c remain separate. The fixture must be reviewable without a real local account and cannot bypass production authentication or perform real consent, saves or sends. Contract/prototype review precedes production OAuth implementation. No live app registration or provider testing is implied.
+
+## 2026-10-20: "Route" is called "Destination" on screen
+
+Paul renamed routes to **destinations** in everything a user reads: the web app, the setup wizard, the README and the U2 prototype. Code, the `routes` table, URLs such as `section=routes`, the `routes:add` script and MCP tool names keep "route", because renaming them changes nothing users see and would need a migration. Alternatives considered: Alerts (the brief and Linear issues are not alerts), Notifications (reads as personal notifications) and Integrations (clashes with Connect and the server's connected apps). The form's kind selector is labelled "Send to" so it doesn't repeat the word.
+
+## 2026-10-20: U2 Connect prototype approved
+
+Paul reviewed the U2 fixture prototype (docs/agents/design/u2-connect, served locally) and approved it: "looks fine, start building". He did not list individual states, so no per-state sign-off is recorded. Codex's copy and state corrections were applied before his review. Implementation proceeds in the contract's slice order: storage and operator apps, intent and callback boundary with fixture transports, then Slack and Discord, then the Linear lifecycle, then browser and isolation evidence.
+
+## 2026-10-20: U2 webhook replacement and cleanup review calls
+
+Codex's 3b review keeps in-place Slack/Discord reconnect as a follow-up. A known unusable connected webhook still needs truthful health and delivery admission now; the recovery action disconnects it and a new Connect creates a new destination id. Existing settled deliveries and captured destinations are not replayed or retargeted. Historical application generations remain available only for their already-active connections, with final-save intent checks unchanged.
+
+Discord cleanup treats 204 as deletion and HTTP 404 with parsed Discord code 10015 as already absent; an arbitrary/malformed 404 or a permission/token error is not completion. This is a constrained cleanup policy, not a live-provider verification claim. Disconnect must coordinate with request admission across delivery paths, and unreadable local-only removal must report manual cleanup rather than remote success. All 3b deltas remain reviewed uncommitted before Connect exposure.
+
+## 2026-10-20: U2 Linear lifecycle implementation calls
+
+Linear keeps the existing output kind with separate strict manual API-key and OAuth connection-reference variants. A shared server-only credential resolver supplies raw personal-key Authorization or OAuth Bearer authorization to worker, web Test and MCP consumers; refresh credentials are never returned to clients. Refresh preparation and provider calls happen outside route transactions. A local five-minute refresh skew and thirty-minute previous-credential evidence retention do not authorize concurrent or automatic replay of a rotating refresh token. Running/uncertain refresh ownership is never taken over by age; ambiguous rotation needs safe human resolution. Known invalid-client attention is tied to the application revision used, so an old failure cannot poison newly entered credentials.
+
+Team discovery is an explicit authorized action after durable grant staging, with safe choices and sealed selection evidence, rather than provider calls during page rendering. Final Save retains its single step-up prompt and live authority checks. Linear activation remains server-gated until its consumers and disconnect/uncertainty handling are reviewed; a hidden card alone is insufficient. Remote Linear revocation remains disabled without grant-isolation evidence. These are implementation calls, not live-provider verification, U2 closeout, commit or migration authorization.
+
+## 2026-10-20: U2 Linear request barrier and recovery UX
+
+Linear uses per-GraphQL-request durable claims with owned finish/accounting, an admission-closure timestamp and retry-based busy disconnect UX. A request deadline is diagnostic; neither an expired claim nor an HTTP abort proves remote work stopped or bookkeeping drained. Running/uncertain work retains ownership and evidence, with no age takeover or automatic deletion. The narrow initial engine serializes unresolved requests per connection and runs network work outside DB transactions. Closing admission pauses new sends while existing requests drain or need explicit resolution; it is not application failure or completed disconnect.
+
+The explicit Load teams step intentionally differs from the fixture prototype's preloaded dropdown. Same-team Linear reconnect in place joins Slack/Discord in U3; U2 still requires safe disconnect and fresh Connect, with a new destination identity and no retargeting of captured or settled work. The request-wrapper/schema and consumer integration remain subject to review before Linear activation.
+
+## 2026-10-20: Linear request settlement and unresolved work
+
+Successful connected Linear requests may retain their owned request record until
+its receipt is finished before the next request, or until terminal delivery
+accounting settles in the same transaction. A lookup that finds an existing
+attachment is a terminal delivery step. Definitive intermediate rejections must
+finish before recovery reads can be admitted. An unknown mutation stops the
+workflow and remains unresolved; a recognized GraphQL error with partial data is
+not automatically proof of rejection.
+
+The initial engine keeps unresolved work blocked for explicit resolution.
+Ordinary Disconnect cannot remove a destination while request or refresh work
+remains unresolved. A separate safe resolution or acknowledged-abandonment
+protocol requires review before Linear activation opens. A lookup finding no
+issue does not prove an earlier request was never dispatched, and finding an
+issue alone does not prove attachment and delivery accounting completed. No
+age-based takeover, automatic replay or remote cancellation guarantee is added.
+
+## 2026-10-21: Linear acknowledged-abandonment direction
+
+Ordinary Disconnect still requires resolved request and refresh work. A separate
+acknowledged-abandonment flow may be offered to a live manage-routes actor with
+step-up, the rollout gate and an explicit second acknowledgment. An overdue
+request may make that choice available, but age does not prove completion or
+transfer ownership. Primary copy leaves deterministic issue ids to diagnostics.
+
+Abandonment must retain durable scoped evidence and audit the actor and unknown
+remote effects. It cannot promise cancellation of already admitted work. Late
+owned request and refresh results need a reviewed evidence path that cannot
+reopen the destination. Exact storage, credential disposition and late-result
+handling remain subject to review before this flow is built. Linear activation
+stays gated.
+
+## 2026-10-21: Linear abandonment evidence retention and scope
+
+Acknowledged abandonment uses a named thirty-day evidence-retention policy from
+its database acknowledgment time. Quarantine credentials are never used for
+requests or refresh. Late results cannot restore secrets after the original
+disposal deadline or recorded disposal. A bounded worker pass schedules physical
+deletion; no exact deletion time is promised while the worker is stopped. An
+early-disposal control is outside this slice.
+
+A closed connection with unresolved refresh work may use the acknowledged path,
+with copy about uncertain renewal rather than issue creation. Request evidence
+must also cover already admitted work that has not dispatched yet. Exact claim
+identity, quarantine storage, disposal races and late-result fencing still need
+the final contract review before abandonment is implemented. Activation remains
+gated.
+
+## 2026-10-21: Linear receipt history and activation acceptance
+
+Finished Linear request receipts have a separate named thirty-day retention
+policy. Unresolved requests and abandonment-referenced receipts are excluded;
+credential disposal does not delete their metadata or resolve unknown work.
+
+Linear activation remains gated pending a concrete operator-run acceptance
+candidate and Paul's explicit approval for provider interactions. After that
+acceptance, enabling Linear retains all existing authority and rollout gates;
+it does not enable tenant access ahead of M9. A connect/create round trip does
+not itself validate rotating refresh. No agent provider traffic or live database
+upgrade is authorized by this decision.
+
+## 2026-10-21: Linear Connect enabled
+
+Paul ran the scoped sandbox acceptance himself (one grant, team list, Check
+team, local Disconnect) and it passed. Codex accepted the evidence and cleared
+the change; Paul then chose to enable Linear. `CONNECT_ACTIVATION_PROVIDERS` is
+Slack, Discord and Linear. The server allowlist refusal stays tested with a
+local gate override. Issue creation and rotating refresh are still validated by
+fixtures only, not by a live run.
+
+## 2026-10-22: Unreadable connected removal keeps sealed evidence
+
+Codex's call on the U2 contract gap. Removing a connected destination whose
+route output or connection details can't be opened (wrong key, or no
+`ENCRYPTION_KEY`) now removes it locally instead of refusing. It still runs the
+normal lock order, post-wait authority and Linear disconnect barrier first, so
+busy and needs-resolution keep blocking. In one transaction it stores the
+original ciphertexts byte for byte in `destination_removal_evidence`, deletes
+the route, marks the connection disconnected with its live credentials
+cleared, writes a manual-only `provider_cleanup` row with no payload or target,
+audits, and returns `manual-unreadable`. Nothing is sent to the provider.
+
+Schema: `destination_removal_evidence` has one row per connection (unique
+`connection_id`, composite FK to the connection and project), `workspace_id`,
+`route_id` (no FK, the route is gone), `provider`, `application_id`, credential
+`generation`, `reason` (`no-key` or `unreadable`), `actor_user_id`,
+`removed_at`, `route_output`, and for Linear `credentials`, `access_expires_at`,
+`previous_credentials` and `previous_credentials_expires_at`. Those keep every
+id the original seal contexts need. No ciphertext is decrypted, re-encrypted or
+re-wrapped. The connection keeps its `details` column as every disconnected
+connection does, so it isn't copied. `dispose_after` is
+`DESTINATION_REMOVAL_EVIDENCE_MS` (30 days) after removal; the control pass
+nulls the ciphertexts in bounded row-locked batches and audits each disposal,
+keeping the identifiers. Rejected: a removed state on `routes` (every route
+reader would need to skip it), Linear-only handling (leaves Slack and Discord
+broken), and keeping the refusal.
+
+## 2026-10-22: Known Linear grant kept when staging fails
+
+Codex's call. When a Linear exchange returns a validated grant but the intent
+can't be staged (staging keeps failing, or the intent's own payload can't be
+opened), the grant is re-sealed under the existing intent context with the
+verifier removed and the intent is left `uncertain`, so review and activation
+never consume it. `oauth_intents.grant_dispose_after` is set to
+`OAUTH_RETAINED_GRANT_MS` (30 days) later; the control pass then re-seals the
+payload without the grant and clears the marker, in bounded row-locked
+batches, with an audit event. Nothing is revoked at Linear and nothing is
+exchanged again. Unknown Linear outcomes with no tokens stay unknown.
+`finishDestinationExchange` now returns what it stored (`staged`, `failed`,
+`uncertain` or `lost`), and the callback lands on that, never on the exchange
+result it held in memory.

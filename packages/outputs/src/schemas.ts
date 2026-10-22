@@ -2,6 +2,10 @@ import { BRIEF_MAX_ACTIONS, CORE_LABELS, SENTIMENTS } from '@openlisten/core';
 import { z } from 'zod';
 
 import {
+  LINEAR_TEAMS_PAGE,
+  OAUTH_NAME_MAX,
+  OAUTH_TOKEN_MAX,
+  OAUTH_URL_MAX,
   ROUTE_NAME_MAX_LENGTH,
   SMTP_REPLY_MAX,
   SMTP_TRANSIENT_MIN,
@@ -15,15 +19,21 @@ export const httpsUrlSchema = z.url({ protocol: /^https$/ }).refine((value) => {
   const url = URL.parse(value);
   return url === null || (url.username === '' && url.password === '');
 }, 'must not contain URL credentials');
-export const outputConfigSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('slack'), webhookUrl: httpsUrlSchema }),
-  z.object({ kind: z.literal('discord'), webhookUrl: httpsUrlSchema }),
-  z.object({
-    kind: z.literal('webhook'),
-    url: httpUrlSchema,
-    secret: z.string().min(32),
-  }),
-  z.object({
+const slackOutputSchema = z.object({
+  kind: z.literal('slack'),
+  webhookUrl: httpsUrlSchema,
+});
+const discordOutputSchema = z.object({
+  kind: z.literal('discord'),
+  webhookUrl: httpsUrlSchema,
+});
+const webhookOutputSchema = z.object({
+  kind: z.literal('webhook'),
+  url: httpUrlSchema,
+  secret: z.string().min(32),
+});
+const manualLinearOutputSchema = z
+  .object({
     kind: z.literal('linear'),
     apiKey: z
       .string()
@@ -31,7 +41,27 @@ export const outputConfigSchema = z.discriminatedUnion('kind', [
       .min(1)
       .regex(/^[\x21-\x7e]+$/),
     teamId: z.string().trim().min(1),
-  }),
+  })
+  .strict();
+const connectedLinearOutputSchema = z
+  .object({
+    kind: z.literal('linear'),
+    teamId: z.string().trim().min(1),
+    connectionId: z.uuid(),
+  })
+  .strict();
+export const manualOutputConfigSchema = z.discriminatedUnion('kind', [
+  slackOutputSchema,
+  discordOutputSchema,
+  webhookOutputSchema,
+  manualLinearOutputSchema,
+]);
+export const outputConfigSchema = z.union([
+  slackOutputSchema,
+  discordOutputSchema,
+  webhookOutputSchema,
+  manualLinearOutputSchema,
+  connectedLinearOutputSchema,
 ]);
 export const outputPatchSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('slack'), webhookUrl: z.string().optional() }),
@@ -180,3 +210,87 @@ export const routeNameSchema = z
   .min(1)
   .max(ROUTE_NAME_MAX_LENGTH)
   .nullable();
+
+const providerId = z.string().min(1).max(64);
+const providerName = z.string().max(OAUTH_NAME_MAX);
+const providerToken = z
+  .string()
+  .min(1)
+  .max(OAUTH_TOKEN_MAX)
+  .regex(/^[\x21-\x7E]+$/);
+
+export const oauthErrorSchema = z.object({ error: z.string().max(100) });
+
+export const slackOAuthResponseSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(false), error: z.string().max(100) }),
+  z.object({
+    ok: z.literal(true),
+    scope: z.string().max(OAUTH_URL_MAX),
+    team: z.object({ id: providerId, name: providerName }),
+    incoming_webhook: z.object({
+      channel: providerName,
+      channel_id: providerId,
+      configuration_url: z.string().max(OAUTH_URL_MAX),
+      url: z.string().max(OAUTH_URL_MAX),
+    }),
+  }),
+]);
+
+export const discordOAuthResponseSchema = z.object({
+  scope: z.string().max(OAUTH_URL_MAX),
+  webhook: z.object({
+    id: z.string().regex(/^[0-9]{1,20}$/),
+    token: z
+      .string()
+      .min(1)
+      .max(OAUTH_NAME_MAX)
+      .regex(/^[A-Za-z0-9_-]+$/),
+    channel_id: providerId,
+    guild_id: providerId,
+    name: providerName,
+    url: z.string().max(OAUTH_URL_MAX).optional(),
+  }),
+});
+
+export const linearOAuthResponseSchema = z.object({
+  access_token: providerToken,
+  refresh_token: providerToken,
+  token_type: z.string().regex(/^bearer$/i),
+  expires_in: z.int().positive(),
+  scope: z.union([
+    z
+      .string()
+      .max(OAUTH_URL_MAX)
+      .transform((value) => value.split(/[ ,]+/)),
+    z.array(z.string().max(100)).max(50),
+  ]),
+});
+
+export const discordErrorSchema = z.object({ code: z.int() });
+export const discordWebhookIdSchema = z.string().regex(/^[0-9]{1,20}$/);
+export const discordWebhookTokenSchema = z
+  .string()
+  .min(1)
+  .max(OAUTH_NAME_MAX)
+  .regex(/^[A-Za-z0-9_-]+$/);
+
+const linearName = z.string().min(1).max(OAUTH_NAME_MAX);
+
+export const linearTeamsSchema = z.object({
+  organization: z.object({ id: providerId, name: linearName }),
+  teams: z.object({
+    nodes: z
+      .array(z.object({ id: providerId, name: linearName }))
+      .max(LINEAR_TEAMS_PAGE),
+    pageInfo: z.discriminatedUnion('hasNextPage', [
+      z.object({
+        hasNextPage: z.literal(true),
+        endCursor: z.string().min(1).max(OAUTH_URL_MAX),
+      }),
+      z.object({
+        hasNextPage: z.literal(false),
+        endCursor: z.string().max(OAUTH_URL_MAX).nullable(),
+      }),
+    ]),
+  }),
+});

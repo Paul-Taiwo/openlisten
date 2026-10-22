@@ -10,7 +10,7 @@ import { routeParamsSchema } from '../../../lib/schemas.ts';
 import { getSettingsPage } from '../../../lib/settings/queries/getSettingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
 
-export const metadata: Metadata = { title: 'Route' };
+export const metadata: Metadata = { title: 'Destination' };
 
 export default async function RouteSettingsPage({
   searchParams,
@@ -44,6 +44,7 @@ export default async function RouteSettingsPage({
           saved={saved}
           labels={data.labels}
           canSave={data.canSave}
+          kind={params.data.kind}
         />
       </div>
     </AppShell>

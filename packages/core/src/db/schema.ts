@@ -4,6 +4,7 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
   doublePrecision,
   index,
   integer,
@@ -27,17 +28,34 @@ import {
   HELD_REASONS,
   MAX_TCP_PORT,
   MCP_SCOPES,
+  CLEANUP_MANUAL_REASONS,
+  CLEANUP_OPERATIONS,
+  CLEANUP_SOURCE_KINDS,
+  CLEANUP_STATES,
+  CLEANUP_TARGET_MAX,
+  CLEANUP_UNCERTAIN_REASON,
+  CONNECTION_REFRESH_STATES,
+  DESTINATION_REQUEST_STATES,
+  LINEAR_REFRESH_OUTCOMES,
+  LINEAR_REQUEST_OPERATIONS,
+  CONNECTION_STATES,
+  OAUTH_INTENT_STATES,
+  OAUTH_PROVIDERS,
   OUTBOUND_SCHEMES,
   OUTBOUND_SCOPE_KINDS,
   PASSWORD_RESET_PURPOSE,
   PROJECT_JOB_KINDS,
   PROJECT_RUN_DISPOSITIONS,
   PROJECT_RUN_STATES,
+  REMOVAL_EVIDENCE_REASONS,
   SMTP_TLS_MODES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
 } from '../constants.ts';
 import type {
+  LinearRefreshOutcomeKind,
+  DestinationRequestState,
+  LinearRequestOperation,
   AccountTokenPurpose,
   BatchFamily,
   BriefQuietDay,
@@ -49,6 +67,15 @@ import type {
   KeywordGroup,
   RouteMatch,
   McpScope,
+  CleanupOperation,
+  CleanupReason,
+  CleanupSourceKind,
+  CleanupState,
+  ConnectionRefreshState,
+  ConnectionState,
+  OAuthIntentState,
+  OAuthProvider,
+  RemovalEvidenceReason,
   OutboundScopeKind,
   ProjectJobKind,
   ProjectRunDisposition,
@@ -431,18 +458,549 @@ export const mentions = pgTable(
   ],
 );
 
-export const routes = pgTable('routes', {
-  id: uuid().primaryKey().defaultRandom(),
-  projectId: uuid()
-    .notNull()
-    .references(() => projects.id, { onDelete: 'cascade' }),
-  name: text(),
-  match: jsonb().$type<RouteMatch>().notNull(),
-  outputType: text().notNull(),
-  outputConfig: text().notNull(),
-  briefs: boolean().notNull().default(true),
-  createdAt: timestamp({ withTimezone: true }).defaultNow(),
-});
+export const routes = pgTable(
+  'routes',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'cascade' }),
+    name: text(),
+    match: jsonb().$type<RouteMatch>().notNull(),
+    outputType: text().notNull(),
+    outputConfig: text().notNull(),
+    briefs: boolean().notNull().default(true),
+    createdAt: timestamp({ withTimezone: true }).defaultNow(),
+    connectionId: uuid(),
+  },
+  (t) => [
+    unique('routes_id_project').on(t.id, t.projectId),
+    unique('routes_connection').on(t.connectionId),
+    foreignKey({
+      name: 'routes_connection_project',
+      columns: [t.connectionId, t.projectId],
+      foreignColumns: [
+        destinationConnections.id,
+        destinationConnections.projectId,
+      ],
+    }).onDelete('restrict'),
+  ],
+);
+
+export const oauthApplications = pgTable(
+  'oauth_applications',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    provider: text().$type<OAuthProvider>().notNull(),
+    generation: integer().notNull(),
+    revision: integer().notNull().default(1),
+    isCurrent: boolean().notNull().default(true),
+    enabled: boolean().notNull().default(false),
+    secrets: text().notNull(),
+    credentialErrorRevision: integer(),
+    credentialErrorAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_applications_provider', oneOf(t.provider, OAUTH_PROVIDERS)),
+    check('oauth_applications_generation', sql`${t.generation} >= 1`),
+    check('oauth_applications_revision', sql`${t.revision} >= 1`),
+    check(
+      'oauth_applications_credential_error',
+      sql`(${t.credentialErrorRevision} is null and ${t.credentialErrorAt} is null) or (${t.credentialErrorRevision} is not null and ${t.credentialErrorAt} is not null and ${t.credentialErrorRevision} >= 1 and ${t.credentialErrorRevision} <= ${t.revision})`,
+    ),
+    unique('oauth_applications_provider_generation').on(
+      t.provider,
+      t.generation,
+    ),
+    unique('oauth_applications_id_provider').on(t.id, t.provider),
+    uniqueIndex('oauth_applications_current')
+      .on(t.provider)
+      .where(sql`${t.isCurrent}`),
+  ],
+);
+
+export const destinationConnections = pgTable(
+  'destination_connections',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'restrict' }),
+    provider: text().$type<OAuthProvider>().notNull(),
+    applicationId: uuid().notNull(),
+    generation: integer().notNull().default(1),
+    revision: integer().notNull().default(1),
+    state: text().$type<ConnectionState>().notNull().default('active'),
+    details: text().notNull(),
+    credentials: text(),
+    accessExpiresAt: timestamp({ withTimezone: true }),
+    previousCredentials: text(),
+    previousCredentialsExpiresAt: timestamp({ withTimezone: true }),
+    refreshState: text()
+      .$type<ConnectionRefreshState>()
+      .notNull()
+      .default('idle'),
+    refreshToken: uuid(),
+    refreshStartedAt: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    disconnectedAt: timestamp({ withTimezone: true }),
+    admissionClosedAt: timestamp({ withTimezone: true }),
+    admissionClosedRevision: integer(),
+    refreshClaimRevision: integer(),
+    abandonedAt: timestamp({ withTimezone: true }),
+    abandonedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [
+    check(
+      'destination_connections_provider',
+      oneOf(t.provider, OAUTH_PROVIDERS),
+    ),
+    check('destination_connections_state', oneOf(t.state, CONNECTION_STATES)),
+    check(
+      'destination_connections_refresh_state',
+      oneOf(t.refreshState, CONNECTION_REFRESH_STATES),
+    ),
+    check('destination_connections_generation', sql`${t.generation} >= 1`),
+    check('destination_connections_revision', sql`${t.revision} >= 1`),
+    check(
+      'destination_connections_credentials_pair',
+      sql`(${t.credentials} is null) = (${t.accessExpiresAt} is null) and (${t.previousCredentials} is null) = (${t.previousCredentialsExpiresAt} is null)`,
+    ),
+    check(
+      'destination_connections_linear_credentials',
+      sql`${t.provider} <> 'linear' or ${t.state} = 'disconnected' or ${t.credentials} is not null`,
+    ),
+    check(
+      'destination_connections_webhook_only',
+      sql`${t.provider} = 'linear' or (${t.credentials} is null and ${t.previousCredentials} is null and ${t.refreshState} = 'idle')`,
+    ),
+    check(
+      'destination_connections_refresh_claim',
+      sql`(${t.refreshState} = 'idle' and ${t.refreshToken} is null and ${t.refreshStartedAt} is null) or (${t.refreshState} <> 'idle' and ${t.refreshToken} is not null and ${t.refreshStartedAt} is not null and ${t.provider} = 'linear' and ${t.state} = 'active')`,
+    ),
+    check(
+      'destination_connections_refresh_claim_revision',
+      sql`(${t.refreshState} = 'idle' and ${t.refreshClaimRevision} is null) or (${t.refreshState} <> 'idle' and ${t.refreshClaimRevision} is not null and ${t.refreshClaimRevision} >= 1)`,
+    ),
+    check(
+      'destination_connections_abandoned',
+      sql`${t.abandonedAt} is null or (${t.state} = 'disconnected' and ${t.admissionClosedAt} is not null)`,
+    ),
+    check(
+      'destination_connections_admission_closed',
+      sql`(${t.admissionClosedAt} is null) = (${t.admissionClosedRevision} is null)`,
+    ),
+    check(
+      'destination_connections_disconnected',
+      sql`(${t.state} = 'disconnected') = (${t.disconnectedAt} is not null)`,
+    ),
+    unique('destination_connections_id_project').on(t.id, t.projectId),
+    foreignKey({
+      name: 'destination_connections_application',
+      columns: [t.applicationId, t.provider],
+      foreignColumns: [oauthApplications.id, oauthApplications.provider],
+    }).onDelete('restrict'),
+    index('destination_connections_project').on(t.projectId, t.state),
+    index('destination_connections_application').on(t.applicationId, t.state),
+    index('destination_connections_uncertain')
+      .on(t.updatedAt, t.id)
+      .where(sql`${t.refreshState} = 'uncertain'`),
+  ],
+);
+
+export const destinationRequests = pgTable(
+  'destination_requests',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    owner: uuid().notNull(),
+    connectionId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    routeId: uuid().notNull(),
+    generation: integer().notNull(),
+    connectionRevision: integer().notNull(),
+    applicationId: uuid()
+      .notNull()
+      .references(() => oauthApplications.id, { onDelete: 'restrict' }),
+    operation: text().$type<LinearRequestOperation>().notNull(),
+    issueId: uuid(),
+    state: text().$type<DestinationRequestState>().notNull(),
+    admittedAt: timestamp({ withTimezone: true }).notNull(),
+    deadlineAt: timestamp({ withTimezone: true }).notNull(),
+    finishedAt: timestamp({ withTimezone: true }),
+    result: jsonb(),
+  },
+  (t) => [
+    check(
+      'destination_requests_operation',
+      oneOf(t.operation, LINEAR_REQUEST_OPERATIONS),
+    ),
+    check(
+      'destination_requests_state',
+      oneOf(t.state, DESTINATION_REQUEST_STATES),
+    ),
+    check('destination_requests_generation', sql`${t.generation} >= 1`),
+    check(
+      'destination_requests_connection_revision',
+      sql`${t.connectionRevision} >= 1`,
+    ),
+    check(
+      'destination_requests_issue',
+      sql`(${t.operation} = 'team-test') = (${t.issueId} is null)`,
+    ),
+    check(
+      'destination_requests_deadline',
+      sql`${t.deadlineAt} > ${t.admittedAt}`,
+    ),
+    check(
+      'destination_requests_finished',
+      sql`(${t.state} = 'finished') = (${t.finishedAt} is not null)`,
+    ),
+    check(
+      'destination_requests_result',
+      sql`${t.state} = 'running' or ${t.result} is not null`,
+    ),
+    foreignKey({
+      name: 'destination_requests_connection',
+      columns: [t.connectionId, t.projectId],
+      foreignColumns: [
+        destinationConnections.id,
+        destinationConnections.projectId,
+      ],
+    }).onDelete('restrict'),
+    unique('destination_requests_id_connection').on(t.id, t.connectionId),
+    uniqueIndex('destination_requests_unresolved')
+      .on(t.connectionId)
+      .where(sql`${t.state} in ('running', 'uncertain')`),
+    index('destination_requests_due')
+      .on(t.deadlineAt, t.id)
+      .where(sql`${t.state} = 'running'`),
+    index('destination_requests_retention')
+      .on(t.finishedAt, t.id)
+      .where(sql`${t.state} = 'finished'`),
+  ],
+);
+
+export const destinationAbandonments = pgTable(
+  'destination_abandonments',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    connectionId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    routeId: uuid().notNull(),
+    actorUserId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    acknowledgedAt: timestamp({ withTimezone: true }).notNull(),
+    generation: integer().notNull(),
+    connectionRevision: integer().notNull(),
+    admissionClosedRevision: integer().notNull(),
+    applicationId: uuid()
+      .notNull()
+      .references(() => oauthApplications.id, { onDelete: 'restrict' }),
+    refreshState: text().$type<ConnectionRefreshState>().notNull(),
+    refreshOwner: uuid(),
+    refreshStartedAt: timestamp({ withTimezone: true }),
+    refreshClaimRevision: integer(),
+    requestId: uuid(),
+    requestState: text().$type<DestinationRequestState>(),
+    requestOperation: text().$type<LinearRequestOperation>(),
+    requestDeadlineAt: timestamp({ withTimezone: true }),
+    lateRefreshOutcome: text().$type<LinearRefreshOutcomeKind>(),
+    lateRefreshAt: timestamp({ withTimezone: true }),
+    initialCurrent: text(),
+    initialPrevious: text(),
+    lateCurrent: text(),
+    latePrevious: text(),
+    credentialsDisposeAfter: timestamp({ withTimezone: true }).notNull(),
+    credentialsDisposedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique('destination_abandonments_connection').on(t.connectionId),
+    foreignKey({
+      name: 'destination_abandonments_connection_project',
+      columns: [t.connectionId, t.projectId],
+      foreignColumns: [
+        destinationConnections.id,
+        destinationConnections.projectId,
+      ],
+    }).onDelete('restrict'),
+    foreignKey({
+      name: 'destination_abandonments_request',
+      columns: [t.requestId, t.connectionId],
+      foreignColumns: [
+        destinationRequests.id,
+        destinationRequests.connectionId,
+      ],
+    }).onDelete('restrict'),
+    check(
+      'destination_abandonments_revisions',
+      sql`${t.generation} >= 1 and ${t.connectionRevision} >= 1 and ${t.admissionClosedRevision} >= 1`,
+    ),
+    check(
+      'destination_abandonments_refresh_state',
+      oneOf(t.refreshState, CONNECTION_REFRESH_STATES),
+    ),
+    check(
+      'destination_abandonments_refresh',
+      sql`(${t.refreshState} = 'idle' and ${t.refreshOwner} is null and ${t.refreshStartedAt} is null and ${t.refreshClaimRevision} is null) or (${t.refreshState} <> 'idle' and ${t.refreshOwner} is not null and ${t.refreshStartedAt} is not null and ${t.refreshClaimRevision} is not null and ${t.refreshClaimRevision} >= 1)`,
+    ),
+    check(
+      'destination_abandonments_request_group',
+      sql`(${t.requestId} is null and ${t.requestState} is null and ${t.requestOperation} is null and ${t.requestDeadlineAt} is null) or (${t.requestId} is not null and ${t.requestState} is not null and ${t.requestOperation} is not null and ${t.requestDeadlineAt} is not null)`,
+    ),
+    check(
+      'destination_abandonments_request_state',
+      sql`${t.requestState} is null or ${t.requestState} in ('running', 'uncertain')`,
+    ),
+    check(
+      'destination_abandonments_request_operation',
+      sql`${t.requestOperation} is null or ${oneOf(t.requestOperation, LINEAR_REQUEST_OPERATIONS)}`,
+    ),
+    check(
+      'destination_abandonments_late_outcome',
+      sql`${t.lateRefreshOutcome} is null or ${oneOf(t.lateRefreshOutcome, LINEAR_REFRESH_OUTCOMES)}`,
+    ),
+    check(
+      'destination_abandonments_late_pair',
+      sql`(${t.lateRefreshOutcome} is null) = (${t.lateRefreshAt} is null)`,
+    ),
+    check(
+      'destination_abandonments_late_needs_claim',
+      sql`${t.lateRefreshOutcome} is null or ${t.refreshState} <> 'idle'`,
+    ),
+    check(
+      'destination_abandonments_dispose_after',
+      sql`${t.credentialsDisposeAfter} > ${t.acknowledgedAt}`,
+    ),
+    check(
+      'destination_abandonments_disposed',
+      sql`${t.credentialsDisposedAt} is null or (${t.initialCurrent} is null and ${t.initialPrevious} is null and ${t.lateCurrent} is null and ${t.latePrevious} is null)`,
+    ),
+  ],
+);
+
+export const destinationRemovalEvidence = pgTable(
+  'destination_removal_evidence',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    connectionId: uuid().notNull(),
+    projectId: uuid().notNull(),
+    workspaceId: uuid()
+      .notNull()
+      .references(() => workspaces.id, { onDelete: 'restrict' }),
+    routeId: uuid().notNull(),
+    provider: text().$type<OAuthProvider>().notNull(),
+    applicationId: uuid()
+      .notNull()
+      .references(() => oauthApplications.id, { onDelete: 'restrict' }),
+    generation: integer().notNull(),
+    reason: text().$type<RemovalEvidenceReason>().notNull(),
+    actorUserId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    removedAt: timestamp({ withTimezone: true }).notNull(),
+    routeOutput: text(),
+    credentials: text(),
+    accessExpiresAt: timestamp({ withTimezone: true }),
+    previousCredentials: text(),
+    previousCredentialsExpiresAt: timestamp({ withTimezone: true }),
+    disposeAfter: timestamp({ withTimezone: true }).notNull(),
+    disposedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    unique('destination_removal_evidence_connection').on(t.connectionId),
+    foreignKey({
+      name: 'destination_removal_evidence_connection_project',
+      columns: [t.connectionId, t.projectId],
+      foreignColumns: [
+        destinationConnections.id,
+        destinationConnections.projectId,
+      ],
+    }).onDelete('restrict'),
+    check(
+      'destination_removal_evidence_provider',
+      oneOf(t.provider, OAUTH_PROVIDERS),
+    ),
+    check(
+      'destination_removal_evidence_reason',
+      oneOf(t.reason, REMOVAL_EVIDENCE_REASONS),
+    ),
+    check('destination_removal_evidence_generation', sql`${t.generation} >= 1`),
+    check(
+      'destination_removal_evidence_dispose_after',
+      sql`${t.disposeAfter} > ${t.removedAt}`,
+    ),
+    check(
+      'destination_removal_evidence_linear_only',
+      sql`${t.provider} = 'linear' or (${t.credentials} is null and ${t.previousCredentials} is null)`,
+    ),
+    check(
+      'destination_removal_evidence_expiries',
+      sql`(${t.credentials} is null or ${t.accessExpiresAt} is not null) and (${t.previousCredentials} is null or ${t.previousCredentialsExpiresAt} is not null)`,
+    ),
+    check(
+      'destination_removal_evidence_disposed',
+      sql`(${t.disposedAt} is null and ${t.routeOutput} is not null) or (${t.disposedAt} is not null and ${t.routeOutput} is null and ${t.credentials} is null and ${t.previousCredentials} is null)`,
+    ),
+  ],
+);
+
+export const providerCleanup = pgTable(
+  'provider_cleanup',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    provider: text().$type<OAuthProvider>().notNull(),
+    applicationId: uuid().notNull(),
+    projectId: uuid().references(() => projects.id, { onDelete: 'set null' }),
+    sourceKind: text().$type<CleanupSourceKind>().notNull(),
+    sourceId: uuid().notNull(),
+    sourceGeneration: integer().notNull(),
+    operation: text().$type<CleanupOperation>().notNull(),
+    state: text().$type<CleanupState>().notNull().default('pending'),
+    payload: text(),
+    executionToken: uuid(),
+    startedAt: timestamp({ withTimezone: true }),
+    attempts: integer().notNull().default(0),
+    nextAttemptAt: timestamp({ withTimezone: true }),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    reason: text().$type<CleanupReason>(),
+    target: text(),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check('provider_cleanup_provider', oneOf(t.provider, OAUTH_PROVIDERS)),
+    check(
+      'provider_cleanup_source_kind',
+      oneOf(t.sourceKind, CLEANUP_SOURCE_KINDS),
+    ),
+    check('provider_cleanup_operation', oneOf(t.operation, CLEANUP_OPERATIONS)),
+    check('provider_cleanup_state', oneOf(t.state, CLEANUP_STATES)),
+    check(
+      'provider_cleanup_source_generation',
+      sql`${t.sourceGeneration} >= 1`,
+    ),
+    check('provider_cleanup_attempts', sql`${t.attempts} >= 0`),
+    check('provider_cleanup_expiry', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'provider_cleanup_target',
+      sql`${t.target} is null or char_length(${t.target}) <= ${sql.raw(String(CLEANUP_TARGET_MAX))}`,
+    ),
+    check(
+      'provider_cleanup_operation_provider',
+      sql`(${t.operation} = 'slack-manual' and ${t.provider} = 'slack') or (${t.operation} = 'discord-webhook-delete' and ${t.provider} = 'discord') or (${t.operation} = 'linear-revoke' and ${t.provider} = 'linear')`,
+    ),
+    check(
+      'provider_cleanup_execution',
+      sql`(${t.state} in ('running', 'uncertain') and ${t.executionToken} is not null and ${t.startedAt} is not null) or (${t.state} not in ('running', 'uncertain') and ${t.executionToken} is null and ${t.startedAt} is null)`,
+    ),
+    check(
+      'provider_cleanup_finished',
+      sql`(${t.finishedAt} is not null) = (${t.state} in ('succeeded', 'manual'))`,
+    ),
+    check(
+      'provider_cleanup_next_attempt',
+      sql`${t.nextAttemptAt} is null or ${t.state} = 'pending'`,
+    ),
+    check(
+      'provider_cleanup_payload',
+      sql`(${t.state} not in ('pending', 'running', 'uncertain') or ${t.payload} is not null) and (${t.state} <> 'succeeded' or ${t.payload} is null)`,
+    ),
+    check(
+      'provider_cleanup_reason',
+      sql`(${t.state} in ('pending', 'running', 'succeeded') and ${t.reason} is null) or (${t.state} = 'manual' and ${t.reason} is not null and ${oneOf(t.reason, CLEANUP_MANUAL_REASONS)}) or (${t.state} = 'uncertain' and ${t.reason} is not null and ${oneOf(t.reason, [CLEANUP_UNCERTAIN_REASON])})`,
+    ),
+    unique('provider_cleanup_source').on(
+      t.sourceKind,
+      t.sourceId,
+      t.sourceGeneration,
+      t.operation,
+    ),
+    foreignKey({
+      name: 'provider_cleanup_application',
+      columns: [t.applicationId, t.provider],
+      foreignColumns: [oauthApplications.id, oauthApplications.provider],
+    }).onDelete('restrict'),
+    index('provider_cleanup_runnable').on(t.state, t.nextAttemptAt, t.id),
+    index('provider_cleanup_project').on(t.projectId, t.state),
+    index('provider_cleanup_application').on(t.applicationId, t.state),
+    index('provider_cleanup_deadline').on(t.expiresAt, t.id),
+  ],
+);
+
+export const oauthIntents = pgTable(
+  'oauth_intents',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    stateDigest: text().notNull().unique(),
+    applicationId: uuid()
+      .notNull()
+      .references(() => oauthApplications.id, { onDelete: 'restrict' }),
+    applicationRevision: integer().notNull(),
+    actorId: uuid().references(() => users.id, { onDelete: 'set null' }),
+    sessionId: uuid().references(() => sessions.id, { onDelete: 'set null' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => projects.id, { onDelete: 'restrict' }),
+    routeId: uuid().notNull(),
+    existingRouteId: uuid(),
+    routeFingerprint: text(),
+    redirectUri: text().notNull(),
+    state: text().$type<OAuthIntentState>().notNull().default('pending'),
+    executionToken: uuid(),
+    payload: text().notNull(),
+    expiresAt: timestamp({ withTimezone: true }).notNull(),
+    stagedExpiresAt: timestamp({ withTimezone: true }),
+    grantDisposeAfter: timestamp({ withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('oauth_intents_state', oneOf(t.state, OAUTH_INTENT_STATES)),
+    check(
+      'oauth_intents_application_revision',
+      sql`${t.applicationRevision} >= 1`,
+    ),
+    check(
+      'oauth_intents_state_digest',
+      sql`${t.stateDigest} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      'oauth_intents_route_fingerprint',
+      sql`${t.routeFingerprint} is null or ${t.routeFingerprint} ~ '^[0-9a-f]{64}$'`,
+    ),
+    check(
+      'oauth_intents_existing_route',
+      sql`(${t.existingRouteId} is null) = (${t.routeFingerprint} is null) and (${t.existingRouteId} is null or ${t.routeId} = ${t.existingRouteId})`,
+    ),
+    check(
+      'oauth_intents_execution_token',
+      sql`(${t.executionToken} is not null) = (${t.state} in ('exchanging', 'uncertain'))`,
+    ),
+    check('oauth_intents_expiry', sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      'oauth_intents_staged_expiry',
+      sql`(${t.stagedExpiresAt} is null or ${t.stagedExpiresAt} > ${t.createdAt}) and (${t.state} not in ('staged', 'activated') or ${t.stagedExpiresAt} is not null) and (${t.state} not in ('pending', 'exchanging', 'uncertain') or ${t.stagedExpiresAt} is null)`,
+    ),
+    check(
+      'oauth_intents_retained_grant',
+      sql`${t.grantDisposeAfter} is null or ${t.state} = 'uncertain'`,
+    ),
+    foreignKey({
+      name: 'oauth_intents_existing_route_project',
+      columns: [t.existingRouteId, t.projectId],
+      foreignColumns: [routes.id, routes.projectId],
+    }).onDelete('restrict'),
+    index('oauth_intents_disposition').on(t.projectId, t.state, t.expiresAt),
+    index('oauth_intents_pending').on(
+      t.actorId,
+      t.projectId,
+      t.applicationId,
+      t.state,
+    ),
+    index('oauth_intents_session').on(t.sessionId),
+  ],
+);
 
 export const batchExecutions = pgTable(
   'batch_executions',

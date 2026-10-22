@@ -1,0 +1,45 @@
+CREATE TABLE "destination_abandonments" (
+	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+	"connection_id" uuid NOT NULL,
+	"project_id" uuid NOT NULL,
+	"route_id" uuid NOT NULL,
+	"actor_user_id" uuid,
+	"acknowledged_at" timestamp with time zone NOT NULL,
+	"generation" integer NOT NULL,
+	"connection_revision" integer NOT NULL,
+	"admission_closed_revision" integer NOT NULL,
+	"application_id" uuid NOT NULL,
+	"refresh_state" text NOT NULL,
+	"refresh_owner" uuid,
+	"refresh_started_at" timestamp with time zone,
+	"refresh_claim_revision" integer,
+	"request_id" uuid,
+	"request_state" text,
+	"request_operation" text,
+	"request_deadline_at" timestamp with time zone,
+	"late_refresh_outcome" text,
+	"late_refresh_at" timestamp with time zone,
+	"initial_current" text,
+	"initial_previous" text,
+	"late_current" text,
+	"late_previous" text,
+	"credentials_dispose_after" timestamp with time zone NOT NULL,
+	"credentials_disposed_at" timestamp with time zone,
+	CONSTRAINT "destination_abandonments_connection" UNIQUE("connection_id"),
+	CONSTRAINT "destination_abandonments_revisions" CHECK ("destination_abandonments"."generation" >= 1 and "destination_abandonments"."connection_revision" >= 1 and "destination_abandonments"."admission_closed_revision" >= 1),
+	CONSTRAINT "destination_abandonments_refresh_state" CHECK ("destination_abandonments"."refresh_state" in ('idle', 'running', 'uncertain')),
+	CONSTRAINT "destination_abandonments_refresh" CHECK (("destination_abandonments"."refresh_state" = 'idle' and "destination_abandonments"."refresh_owner" is null and "destination_abandonments"."refresh_started_at" is null and "destination_abandonments"."refresh_claim_revision" is null) or ("destination_abandonments"."refresh_state" <> 'idle' and "destination_abandonments"."refresh_owner" is not null and "destination_abandonments"."refresh_started_at" is not null and "destination_abandonments"."refresh_claim_revision" is not null and "destination_abandonments"."refresh_claim_revision" >= 1)),
+	CONSTRAINT "destination_abandonments_request_group" CHECK (("destination_abandonments"."request_id" is null and "destination_abandonments"."request_state" is null and "destination_abandonments"."request_operation" is null and "destination_abandonments"."request_deadline_at" is null) or ("destination_abandonments"."request_id" is not null and "destination_abandonments"."request_state" is not null and "destination_abandonments"."request_operation" is not null and "destination_abandonments"."request_deadline_at" is not null)),
+	CONSTRAINT "destination_abandonments_request_state" CHECK ("destination_abandonments"."request_state" is null or "destination_abandonments"."request_state" in ('running', 'uncertain')),
+	CONSTRAINT "destination_abandonments_request_operation" CHECK ("destination_abandonments"."request_operation" is null or "destination_abandonments"."request_operation" in ('attachment-lookup', 'issue-lookup', 'team-test', 'issue-create', 'attachment-create')),
+	CONSTRAINT "destination_abandonments_late_outcome" CHECK ("destination_abandonments"."late_refresh_outcome" is null or "destination_abandonments"."late_refresh_outcome" in ('granted', 'grant-rejected', 'client-rejected', 'retry', 'uncertain')),
+	CONSTRAINT "destination_abandonments_late_pair" CHECK (("destination_abandonments"."late_refresh_outcome" is null) = ("destination_abandonments"."late_refresh_at" is null)),
+	CONSTRAINT "destination_abandonments_late_needs_claim" CHECK ("destination_abandonments"."late_refresh_outcome" is null or "destination_abandonments"."refresh_state" <> 'idle'),
+	CONSTRAINT "destination_abandonments_dispose_after" CHECK ("destination_abandonments"."credentials_dispose_after" > "destination_abandonments"."acknowledged_at"),
+	CONSTRAINT "destination_abandonments_disposed" CHECK ("destination_abandonments"."credentials_disposed_at" is null or ("destination_abandonments"."initial_current" is null and "destination_abandonments"."initial_previous" is null and "destination_abandonments"."late_current" is null and "destination_abandonments"."late_previous" is null))
+);
+--> statement-breakpoint
+ALTER TABLE "destination_abandonments" ADD CONSTRAINT "destination_abandonments_actor_user_id_users_id_fk" FOREIGN KEY ("actor_user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "destination_abandonments" ADD CONSTRAINT "destination_abandonments_application_id_oauth_applications_id_fk" FOREIGN KEY ("application_id") REFERENCES "public"."oauth_applications"("id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "destination_abandonments" ADD CONSTRAINT "destination_abandonments_connection_project" FOREIGN KEY ("connection_id","project_id") REFERENCES "public"."destination_connections"("id","project_id") ON DELETE restrict ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "destination_abandonments" ADD CONSTRAINT "destination_abandonments_request" FOREIGN KEY ("request_id","connection_id") REFERENCES "public"."destination_requests"("id","connection_id") ON DELETE restrict ON UPDATE no action;

@@ -1,18 +1,25 @@
 import { schema, type Db, type Project } from '@openlisten/core';
-import { eq } from 'drizzle-orm';
-import { z } from 'zod';
+import { and, eq } from 'drizzle-orm';
 
+import { MCP_PROJECT_REFUSED } from '../constants.ts';
+import { projectIdSchema } from '../schemas.ts';
 import { McpToolError } from './mcpToolError.ts';
 
 export async function resolveProject(
   db: Db,
+  workspaceId: string,
   nameOrId: string | undefined,
 ): Promise<Project> {
   const all = await db
     .select()
     .from(schema.projects)
-    .where(eq(schema.projects.draft, false));
-  const isId = z.uuid().safeParse(nameOrId).success;
+    .where(
+      and(
+        eq(schema.projects.workspaceId, workspaceId),
+        eq(schema.projects.draft, false),
+      ),
+    );
+  const isId = projectIdSchema.safeParse(nameOrId).success;
   const matches =
     nameOrId === undefined
       ? all
@@ -21,10 +28,5 @@ export async function resolveProject(
         );
   const [project] = matches;
   if (project !== undefined && matches.length === 1) return project;
-  const names = all.map((item) => item.name).join(', ') || 'none';
-  throw new McpToolError(
-    nameOrId === undefined
-      ? `Pass a project. Projects: ${names}`
-      : `No single project named ${nameOrId}. Projects: ${names}`,
-  );
+  throw new McpToolError(MCP_PROJECT_REFUSED);
 }

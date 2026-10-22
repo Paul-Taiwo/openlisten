@@ -1,0 +1,2 @@
+ALTER TABLE "oauth_intents" ADD COLUMN "grant_dispose_after" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "oauth_intents" ADD CONSTRAINT "oauth_intents_retained_grant" CHECK ("oauth_intents"."grant_dispose_after" is null or "oauth_intents"."state" = 'uncertain');

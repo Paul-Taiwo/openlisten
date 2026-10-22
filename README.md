@@ -16,7 +16,7 @@ Your keys, your data, your LLM (even a local one through Ollama). Nothing leaves
 - **AI triage:** relevance score plus labels: bug, feature_request, complaint, question, lead, praise, competitor_mention, other. Optionally uses TypeSafe's Jev for fast, cheap labels, with the LLM writing summaries for relevant mentions only.
 - **Bring your own LLM:** OpenAI, Anthropic, or Ollama (free, local).
 - **Daily brief** by email, Slack or Discord.
-- **Routing:** Slack, Discord, Linear, signed webhooks.
+- **Destinations:** Slack, Discord, Linear, signed webhooks.
 - **Spike alerts** for public pile-ons, with surge mode.
 - **MCP server** so agents can search mentions, read briefs and create Linear issues (see [Use it from Claude or Codex](#use-it-from-claude-or-codex-mcp)).
 - **Region packs:** a global core plus plug-in packs for local slang, complaint types and watchlists. The **Nigeria pack** ships first: Pidgin aware labels, local complaint types (double debit, failed transfer, pending transaction, network/USSD, unresponsive support) and a verified watchlist of Nigerian fintechs, telcos and banks.
@@ -117,57 +117,61 @@ pnpm settings:reset --workspace <workspace-id> --yes
 ```
 
 The reset clears that workspace's saved keys and defaults, seals empty settings
-with the current key and stops its X sources. Projects, history and routes stay.
+with the current key and stops its X sources. Projects, history and destinations stay.
 It refuses settings that can still be read, and it does not recover the old
-keys: owners enter them again in Settings. A saved route that can't be read
+keys: owners enter them again in Settings. A saved destination that can't be read
 still has to be removed in the app.
 
 ## Use it from Claude or Codex (MCP)
 
-These instructions are for the instance operator. They describe the current interface, which reads the whole database (stdio) or uses one instance-wide bearer token (HTTP). It is not workspace-scoped yet. Workspace-scoped MCP tokens replace it before more than one workspace is enabled.
+These instructions are for the instance operator. MCP access is scoped to a workspace token; tenant-facing issuance and the remaining M7 rollout work are still gated.
 
-Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project you can leave it out. It reads the same `.env` as the rest of Openlisten.
+Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project in the token workspace you can leave it out. It reads infrastructure settings from the repository `.env`.
 
-**Local agents (stdio).** The server runs as a child process of the client:
+**Workspace credentials.** MCP uses a database-checked token bound to one workspace and its creator's current role. The old `MCP_BEARER_TOKEN` is retired and ignored. There is no unauthenticated stdio mode. Before the tenant rollout opens, only an enabled operator with their own active admin or owner membership can issue and use a token. Web issuance remains closed.
+
+Create an owner-only password file using an editor or password manager, then run the local operator command. Never put the password in command arguments or `.env`. Replace the example email, workspace id and paths:
 
 ```bash
-pnpm --silent --dir /path/to/openlisten mcp:stdio
+chmod 600 /secure/operator-password
+pnpm mcp:issue --email operator@example.test --workspace YOUR_WORKSPACE_UUID --name desktop --scopes read,triage --password-file /secure/operator-password --out /secure/openlisten.token
 ```
 
-Claude Desktop: add this to `claude_desktop_config.json` (Settings, Developer, Edit config). Desktop does not load your shell, so use the full path to `pnpm` (`which pnpm`):
+The command uses the operator's password, creates a temporary login and ends it in `finally`. It writes the new token once to an exclusive mode-0600 file, and prints only its id and expiry. It never overwrites an existing file. The default lifetime is 90 days; `--days` accepts 7, 30 or 90. Available scopes are `read`, `triage` and `linear-write`; none grants spend or operator powers. Remove the temporary password file after use. Both password and token files must be bounded, owner-owned regular files with no group/other permissions; symlinks are refused. These checks support POSIX systems; Windows is refused rather than claiming ACL protection.
+
+Bad arguments exit 2; a refused or failed operation exits 1. Unused output reservations are removed. If token delivery fails after issuance, the command attempts revocation and reports the id and whether revocation succeeded. Confirmed revocation also removes the reserved output so the same path can be retried. If revocation cannot be confirmed, resolve the reported token id before retrying; the protected file is retained. Issuance needs healthy imported operator settings. This command only issues tokens; the token management screen is subsequent M7 work. The core revocation service remains available during configuration recovery.
+
+**Local agents (stdio).** Pass the token file path, not its contents. The server logs only to stderr; stdout stays JSON-RPC:
+
+```bash
+pnpm --silent --dir /path/to/openlisten mcp:stdio --token-file /secure/openlisten.token
+```
+
+For a desktop MCP client, use its stdio configuration with full paths. For example:
 
 ```json
 {
   "mcpServers": {
     "openlisten": {
       "command": "/full/path/to/pnpm",
-      "args": ["--silent", "--dir", "/path/to/openlisten", "mcp:stdio"]
+      "args": [
+        "--silent",
+        "--dir",
+        "/path/to/openlisten",
+        "mcp:stdio",
+        "--token-file",
+        "/secure/openlisten.token"
+      ]
     }
   }
 }
 ```
 
-Codex:
+The MCP commands and `mcp:issue` read infrastructure settings from the repository's `.env`, resolved from their entry point. Exported values win. `--infra-env /path/to/file` selects another infrastructure file; product credentials remain in workspace settings.
 
-```bash
-codex mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio
-```
+**Over HTTP.** Run `pnpm mcp:http`. It listens on `http://127.0.0.1:3333/mcp` (`MCP_HOST`, `MCP_PORT`). Configure your client's protected credential storage to send the workspace token as `Authorization: Bearer …`. Do not put it in a URL or a command argument. Keep this listener on loopback, or put TLS in front of it. HTTP sessions are bound to the issuing token, creator and workspace. Every request and tool call revalidates live authority; a session id alone grants nothing. Sessions expire after 15 idle minutes, with at most 8 per token and 256 per process. An admitted call may finish after revocation or session deletion. Host validation accepts the configured MCP host, the `APP_URL` hostname and loopback names; reverse proxies must preserve one of those Host values. Browser Origins must be in `MCP_ALLOWED_ORIGINS`. Sessions live in one process, so a proxy serving several MCP processes needs session affinity; a restart requires a fresh initialization.
 
-Claude Code:
-
-```bash
-claude mcp add openlisten -- pnpm --silent --dir /path/to/openlisten mcp:stdio
-```
-
-**Over HTTP.** Set `MCP_BEARER_TOKEN` (at least 32 characters, for example `openssl rand -hex 32`) and run `pnpm mcp:http`. It listens on `http://127.0.0.1:3333/mcp` (`MCP_HOST`, `MCP_PORT`) and rejects any request without that token.
-
-```bash
-export OPENLISTEN_MCP_TOKEN=...   # the same value as MCP_BEARER_TOKEN
-codex mcp add openlisten --url http://127.0.0.1:3333/mcp --bearer-token-env-var OPENLISTEN_MCP_TOKEN
-claude mcp add --transport http openlisten http://127.0.0.1:3333/mcp --header "Authorization: Bearer $OPENLISTEN_MCP_TOKEN"
-```
-
-Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. `mark_handled` and `create_linear_issue_from_mention` change data; Linear issues use the project's Linear route from `pnpm routes:add` and need `ENCRYPTION_KEY`.
+Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. Project names, defaults and child ids resolve only within the token workspace. `mark_handled` needs `triage`; `create_linear_issue_from_mention` needs `linear-write`, uses a routed Linear team and requires `ENCRYPTION_KEY`. Revocation, expiry, creator disablement, membership removal, demotion and workspace suspension affect the next call. An already admitted request may finish.
 
 ## Openlisten vs Octolens
 
@@ -185,6 +189,14 @@ Results include public posts written by other people. The tools tell agents to t
 Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. Until operator system email is configured, the owner copies the link and shares it directly. No email is sent. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
 
 Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. Leave is under **Account → Workspace memberships**; the final owner must transfer ownership first. Removal preserves the person's account and other workspaces. Invitations and team activation remain unavailable until the multi-tenant rollout gate is completed.
+
+## Connect Slack, Discord or Linear
+
+The instance operator registers one OAuth app per provider under **Instance → Connected apps**, using the callback address shown there. Then managers can use **Connect** on **Settings → Destinations**. You can still set up any destination manually instead.
+
+- **HTTPS.** Slack and Discord need `APP_URL` on HTTPS. Use your own domain or a tunnel you choose, and register its exact callback. Linear also accepts `http://localhost:<port>` for local use.
+- **Logs.** The callback address carries a one-time code in its query string. Openlisten keeps it out of its own request log. Configure any reverse proxy, load balancer or hosting access log in front of Openlisten to drop or redact the query string on `/api/destinations/oauth/`.
+- **Disconnecting.** Openlisten removes the destination locally and queues deletion of the Discord webhook it created; check Cleanup for the result. Slack webhooks and Linear access must be removed in Slack or Linear. **Settings → Destinations → Cleanup** lists what's left.
 
 ## Contributing
 

@@ -1,9 +1,21 @@
-import type { Db, EnvSource, InfraConfig, Logger } from '@openlisten/core';
+import type { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import type { createMcpServer } from './server/createMcpServer.ts';
+import type {
+  Db,
+  DbTransaction,
+  EnvSource,
+  InfraConfig,
+  Logger,
+  McpPrincipal,
+  WorkspaceContext,
+} from '@openlisten/core';
 import type {
   LinearIssueRequest,
   LinearIssueResult,
-  LinearOutputConfig,
+  LinearAccess,
   OutputOptions,
+  connectedLinearTransport,
+  refreshLinearGrant,
 } from '@openlisten/outputs';
 import type { z } from 'zod';
 
@@ -24,16 +36,37 @@ export type MarkHandledArgs = Args<typeof markHandledInput>;
 export type CreateLinearIssueArgs = Args<typeof createLinearIssueInput>;
 
 export interface McpDeps {
+  authenticate: (transaction?: DbTransaction) => Promise<McpPrincipal | null>;
   db: Db;
   config: InfraConfig;
   env: EnvSource;
   logger: Logger;
   createLinearIssue: (
-    output: LinearOutputConfig,
+    access: LinearAccess,
     request: LinearIssueRequest,
     options: OutputOptions,
   ) => Promise<LinearIssueResult>;
+  connectedLinearTransport: typeof connectedLinearTransport;
+  refreshLinearGrant: typeof refreshLinearGrant;
   now: () => Date;
+}
+export interface McpHttpDeps extends Omit<McpDeps, 'authenticate'> {
+  resolveToken: (
+    token: string,
+    transaction?: DbTransaction,
+  ) => Promise<McpPrincipal | null>;
+}
+export interface McpContext extends WorkspaceContext {
+  principal: McpPrincipal;
+}
+
+export interface ConnectedIssueTarget {
+  key: string;
+  routeId: string;
+  project: { id: string; workspaceId: string };
+  context: McpContext;
+  request: LinearIssueRequest;
+  timeoutMs: number;
 }
 
 export interface MentionResult {
@@ -71,4 +104,21 @@ export interface LinearIssueToolResult {
 export interface MentionsResult {
   untrusted: string;
   mentions: MentionResult[];
+}
+
+export interface McpHttpSessionOptions {
+  idleMs: number;
+  sweepMs: number;
+  maxSessions: number;
+  maxTokenSessions: number;
+}
+
+export interface McpHttpSession {
+  readonly principal: McpPrincipal;
+  server: ReturnType<typeof createMcpServer>;
+  transport: StreamableHTTPServerTransport;
+  initialized: boolean;
+  retired: boolean;
+  active: number;
+  lastUsed: number;
 }

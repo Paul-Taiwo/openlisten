@@ -11,6 +11,7 @@ import {
   type Db,
   type RouteMatch,
   type TestDatabase,
+  lockRoute,
 } from '@openlisten/core';
 import {
   createTestDatabase,
@@ -18,9 +19,11 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import {
+  connectedLinearTransport,
+  refreshLinearGrant,
   addRoute as addStoredRoute,
   OutputRejectedError,
-  createLinearIssue,
+  createManualLinearIssue,
   sendBriefEmail,
   sendBrief,
   sendDigest,
@@ -28,8 +31,9 @@ import {
   type AlertMention,
   type OutputConfig,
   type OutputOptions,
+  WebhookGoneError,
 } from '@openlisten/outputs';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -103,10 +107,10 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
       });
       return Promise.resolve();
     },
-    createLinearIssue: (output, request) => {
-      const error = fail?.(output.kind);
+    createLinearIssue: (access, request) => {
+      const error = fail?.('linear');
       if (error !== undefined) return Promise.reject(error);
-      sent.push({ kind: output.kind, mentionIds: [request.mention.id] });
+      sent.push({ kind: 'linear', mentionIds: [request.mention.id] });
       return Promise.resolve({
         created: true,
         issueUrl: `https://linear.app/issue/${request.mention.id}`,
@@ -115,6 +119,8 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
     sendSpikeAlert: () => Promise.reject(new Error('unexpected spike alert')),
     sendBrief: () => Promise.reject(new Error('unexpected brief')),
     sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
+    connectedLinearTransport,
+    refreshLinearGrant,
   };
   return { outputs, sent };
 }
@@ -518,6 +524,93 @@ describe('alertsJob', () => {
     ]);
   });
 
+  it('sends nothing when the destination is removed while the send waits for its lock', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeId = await addRoute({}, slack);
+    const { outputs, sent } = fakeOutputs();
+    let removeNow: () => void = () => undefined;
+    const removal = new Promise<void>((resolve) => {
+      removeNow = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockRoute(tx, routeId);
+      locked();
+      await removal;
+      await tx.delete(schema.routes).where(eq(schema.routes.id, routeId));
+    });
+    await holding;
+    const job = alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [row] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if ((row?.waiting ?? 0) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    removeNow();
+    await holder;
+    await job;
+    expect(sent).toEqual([]);
+    expect(await deliveriesFor(routeId)).toEqual([]);
+    expect(await settledAt(mention)).toBeNull();
+  });
+
+  it('marks a connected destination as needing reconnect when its webhook is gone, keeping the mention pending', async () => {
+    const { project, insert } = await setup();
+    const mention = await insert({});
+    const [app] = await db
+      .insert(schema.oauthApplications)
+      .values({ provider: 'slack', generation: 1, enabled: true, secrets: 'x' })
+      .returning({ id: schema.oauthApplications.id });
+    const [connection] = await db
+      .insert(schema.destinationConnections)
+      .values({
+        projectId: project.id,
+        provider: 'slack',
+        applicationId: app?.id ?? '',
+        details: 'sealed',
+      })
+      .returning({ id: schema.destinationConnections.id });
+    const routeId = await addStoredRoute(db, key, {
+      projectId: project.id,
+      match: {},
+      output: slack,
+      connectionId: connection?.id,
+    });
+    const { outputs } = fakeOutputs(() => new WebhookGoneError(404));
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    const [state] = await db
+      .select({ state: schema.destinationConnections.state })
+      .from(schema.destinationConnections);
+    expect(state?.state).toBe('needs-reconnect');
+    expect(await deliveriesFor(routeId)).toEqual([]);
+    expect(await settledAt(mention)).toBeNull();
+    expect(await failuresOf(mention)).toBe(0);
+  });
+
+  it('still fails a manual destination whose webhook is gone, as before', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeId = await addRoute({}, slack);
+    const { outputs } = fakeOutputs(() => new WebhookGoneError(404));
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    expect(await deliveriesFor(routeId)).toMatchObject([{ status: 'failed' }]);
+  });
+
   it('stops before the next Linear issue once ownership is lost and releases the batch', async () => {
     const { project, insert, addRoute } = await setup();
     const owned = { alertsBatchId: BATCH_ID, alertsQueuedAt: new Date() };
@@ -596,9 +689,9 @@ describe('alertsJob', () => {
           await transport(output.kind, options.fetch);
           return outputs.sendDigest(output, digest, options);
         },
-        createLinearIssue: async (output, request, options) => {
-          await transport(output.kind, options.fetch);
-          return outputs.createLinearIssue(output, request, options);
+        createLinearIssue: async (access, request, options) => {
+          await transport('linear', options.fetch);
+          return outputs.createLinearIssue(access, request, options);
         },
       }),
       BATCH_ID,
@@ -637,10 +730,12 @@ describe('alertsJob', () => {
           alertsJob(
             deps({
               sendDigest,
-              createLinearIssue,
+              createLinearIssue: createManualLinearIssue,
               sendSpikeAlert,
               sendBrief,
               sendBriefEmail,
+              connectedLinearTransport,
+              refreshLinearGrant,
             }),
             BATCH_ID,
             { projectId: project.id, mentionIds: [mention] },

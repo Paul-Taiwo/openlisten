@@ -6,17 +6,19 @@ import {
   MAX_POLL_INTERVAL_MINUTES,
   routeMatchSchema,
   MIN_POLL_INTERVAL_MINUTES,
+  OAUTH_PROVIDERS,
   xHandleSchema,
 } from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
 import {
-  outputConfigSchema,
+  manualOutputConfigSchema,
   outputPatchSchema,
   ROUTE_NAME_MAX_LENGTH,
 } from '@openlisten/outputs';
 import { z } from 'zod';
 
 import {
+  LINEAR_TEAM_ID_MAX,
   BUDGET_PROVIDERS,
   INSTANCE_FIELD_MAX_LENGTH,
   INSTANCE_SECTIONS,
@@ -41,6 +43,7 @@ import {
   SOURCE_TYPES,
   THEMES,
   NETWORK_RISKS,
+  OAUTH_CALLBACK_PARAM_MAX,
 } from './constants.ts';
 import { usableTerm } from './setup/usableTerm.ts';
 
@@ -63,6 +66,18 @@ export const projectParamSchema = z.object({
 
 export const routeParamsSchema = projectParamSchema.extend({
   route: z.uuid().optional(),
+  kind: z
+    .enum(['slack', 'discord', 'linear', 'webhook'])
+    .optional()
+    .catch(undefined),
+});
+
+export const abandonParamsSchema = projectParamSchema.extend({
+  route: z.uuid(),
+});
+
+export const connectParamsSchema = projectParamSchema.extend({
+  intent: z.uuid(),
 });
 
 export const settingsParamsSchema = projectParamSchema.extend({
@@ -71,6 +86,32 @@ export const settingsParamsSchema = projectParamSchema.extend({
     .nullable()
     .default('project')
     .catch(null),
+  connect: z
+    .enum(['denied', 'expired', 'failed', 'uncertain', 'refused'])
+    .optional()
+    .catch(undefined),
+  removed: z
+    .enum([
+      'disconnected',
+      'manual-slack',
+      'manual',
+      'manual-linear',
+      'abandoned',
+      'abandoned-check',
+      'abandoned-renewal',
+    ])
+    .optional()
+    .catch(undefined),
+  cleanupBefore: z
+    .string()
+    .regex(/^[0-9]{1,15}_[^_]+$/)
+    .transform((value) => {
+      const [time, id] = value.split('_');
+      return { createdAt: new Date(Number(time)), id };
+    })
+    .pipe(z.object({ createdAt: z.date(), id: z.uuid() }))
+    .optional()
+    .catch(undefined),
 });
 
 export const feedParamsSchema = z.object({
@@ -247,7 +288,7 @@ export const routeInputSchema = z.object({
     .trim()
     .max(ROUTE_NAME_MAX_LENGTH)
     .transform((value) => (value === '' ? null : value)),
-  output: outputConfigSchema,
+  output: manualOutputConfigSchema,
   match: routeMatchSchema,
   briefs: z.boolean(),
 });
@@ -279,9 +320,15 @@ export const saveRoutesInputSchema = z.object({
   projectId: projectIdSchema,
   save: routesSaveSchema,
 });
+export const testSavedRouteInputSchema = z.object({
+  projectId: projectIdSchema,
+  routeId: z.uuid(),
+  password: optionalPasswordSchema,
+});
+
 export const testRouteInputSchema = z.object({
   projectId: projectIdSchema,
-  output: outputConfigSchema,
+  output: manualOutputConfigSchema,
   password: optionalPasswordSchema,
 });
 
@@ -407,3 +454,38 @@ export const projectChangeInputSchema = z.object({
   projectId: projectIdSchema,
   change: projectChangeSchema,
 });
+
+export const oauthProviderSchema = z.enum(OAUTH_PROVIDERS);
+
+export const startConnectInputSchema = z
+  .object({ provider: oauthProviderSchema })
+  .strict();
+
+export const connectCallbackQuerySchema = z.object({
+  state: z.string().min(1).max(OAUTH_CALLBACK_PARAM_MAX),
+  code: z.string().min(1).max(OAUTH_CALLBACK_PARAM_MAX).optional(),
+  error: z.string().max(OAUTH_CALLBACK_PARAM_MAX).optional(),
+  iss: z.string().max(OAUTH_CALLBACK_PARAM_MAX).optional(),
+});
+
+export const abandonInputSchema = z.object({
+  projectId: projectIdSchema,
+  routeId: z.uuid(),
+  password: optionalPasswordSchema,
+  acknowledged: z.literal(true),
+});
+
+export const loadLinearTeamsInputSchema = z.object({
+  intentId: z.uuid(),
+  more: z.boolean(),
+});
+
+export const activateConnectInputSchema = z.object({
+  projectId: projectIdSchema,
+  intentId: z.uuid(),
+  teamId: z.string().min(1).max(LINEAR_TEAM_ID_MAX).nullable(),
+  route: routeInputSchema.omit({ output: true }),
+  password: optionalPasswordSchema,
+});
+
+export const cancelConnectInputSchema = z.object({ intentId: z.uuid() });

@@ -1,6 +1,8 @@
 import { createQueues, type Db, type Logger } from '@openlisten/core';
 import {
-  createLinearIssue,
+  connectedLinearTransport,
+  refreshLinearGrant,
+  createManualLinearIssue,
   sendBrief,
   sendBriefEmail,
   sendDigest,
@@ -24,10 +26,12 @@ export function processorDeps(options: {
     queues: createQueues(options.redis, options.prefix),
     outputs: {
       sendDigest,
-      createLinearIssue,
+      createLinearIssue: createManualLinearIssue,
       sendSpikeAlert,
       sendBrief,
       sendBriefEmail,
+      connectedLinearTransport,
+      refreshLinearGrant,
     },
     contended: new Set(),
   });

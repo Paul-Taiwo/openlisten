@@ -11,6 +11,7 @@ import {
   operatorLimitChoicesSchema,
   operatorLimitsSchema,
   packCodes,
+  readOAuthApplications,
   readOperatorSettings,
   schema,
 } from '@openlisten/core';
@@ -21,6 +22,8 @@ import {
   INSTANCE_LIMIT_FIELDS,
   INSTANCE_PRICE_GROUPS,
 } from '../constants.ts';
+import { callbackUrl } from '../oauth/callbackUrl.ts';
+import { serverConfig } from '../server/serverConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import type { CountRow, InstanceData, InstanceSection } from '../types.ts';
 import { instanceFields } from './instanceFields.ts';
@@ -62,6 +65,16 @@ export async function instanceData(
         status,
         members: total(members, id),
         projects: total(owned, id),
+      })),
+    };
+  }
+  if (section === 'connected-apps') {
+    const apps = await readOAuthApplications(db, process.env);
+    return {
+      section,
+      apps: apps.map((app) => ({
+        ...app,
+        callbackUrl: callbackUrl(app.provider, serverConfig().APP_URL),
       })),
     };
   }

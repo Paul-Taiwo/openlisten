@@ -1,7 +1,11 @@
 'use server';
 
 import { refusalOutcome, workspaceFetch } from '@openlisten/core';
-import { checkLinearTeam, sendDigest } from '@openlisten/outputs';
+import {
+  checkLinearTeam,
+  manualLinearTransport,
+  sendDigest,
+} from '@openlisten/outputs';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { recheckScope } from '../../auth/recheckScope.ts';
@@ -72,7 +76,14 @@ export async function testRouteAction(
   };
   try {
     if (config.kind === 'linear')
-      return (await checkLinearTeam(config, options)) ? 'ok' : 'failed';
+      return (await checkLinearTeam(
+        manualLinearTransport(
+          { teamId: config.teamId, authorization: config.apiKey },
+          options,
+        ),
+      ))
+        ? 'ok'
+        : 'failed';
     await sendDigest(
       config,
       {

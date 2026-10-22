@@ -1,9 +1,9 @@
+import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
 import { RELEVANCE_MAX } from '@openlisten/core';
 import { z } from 'zod';
 
 import {
   BEARER_HEADER,
-  MCP_TOKEN_MIN_LENGTH,
   QUERY_MAX_LENGTH,
   REQUEST_URL_BASE,
   SEARCH_DEFAULT_LIMIT,
@@ -16,6 +16,7 @@ const project = z
   .min(1)
   .optional()
   .describe('Project name or id; optional when there is only one project');
+export const projectIdSchema = z.uuid();
 const since = z.iso
   .datetime({ offset: true })
   .optional()
@@ -98,4 +99,9 @@ export const requestPathSchema = z
 
 export const originHeaderSchema = z.string().optional();
 
-export const mcpTokenSchema = z.string().min(MCP_TOKEN_MIN_LENGTH);
+export const sessionHeaderSchema = z.uuid().optional();
+export const hostHeaderSchema = z.string().regex(/^[a-zA-Z0-9.:[\]-]+$/);
+
+export const protocolHeaderSchema = z
+  .enum(SUPPORTED_PROTOCOL_VERSIONS)
+  .optional();

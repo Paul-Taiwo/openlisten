@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import type {
   MemberChangeResult,
+  TeamDiscoveryResult,
   BriefSchedule,
   BudgetProvider,
   Capability,
@@ -19,6 +20,12 @@ import type {
   WorkspaceState,
   StepUpProof,
   OperatorChange,
+  OAuthApplicationOutcome,
+  OAuthApplicationSummary,
+  OAuthProvider,
+  CleanupView,
+  CleanupCursor,
+  ConnectStartOutcome,
   OutboundRefusalOutcome,
   OutboundScheme,
   SmtpTlsMode,
@@ -627,7 +634,19 @@ export type RoutesSave = z.input<typeof routesSaveSchema>;
 export type RouteChange = z.input<typeof routeChangeSchema>;
 export type RouteChangeFields = z.infer<typeof routeChangeSchema>;
 export type RouteSaveOutcome =
-  'ok' | 'invalid' | 'password' | 'no-key' | 'missing' | 'failed';
+  | 'ok'
+  | 'invalid'
+  | 'password'
+  | 'no-key'
+  | 'missing'
+  | 'manual'
+  | 'manual-slack'
+  | 'manual-linear'
+  | 'manual-unreadable'
+  | 'unreadable'
+  | 'busy'
+  | 'needs-resolution'
+  | 'failed';
 export type RoutePlan =
   | { status: 'unchanged' | 'missing' | 'invalid' }
   | { status: 'changed'; update: RouteUpdate };
@@ -646,6 +665,67 @@ export interface SavedRoute {
   minRelevance: number | null;
   source: string | null;
   briefs: boolean;
+  connection: ConnectionView | null;
+}
+
+export interface ConnectionView {
+  provider: OAuthProvider;
+  account: string;
+  target: string;
+  health:
+    | 'connected'
+    | 'needs-reconnect'
+    | 'paused-app'
+    | 'unreadable'
+    | 'disconnect-pending'
+    | 'needs-resolution';
+  closed: boolean;
+  configurationUrl: string | null;
+}
+
+export interface AbandonReview {
+  routeId: string;
+  name: string | null;
+  projectName: string;
+  account: string;
+  target: string;
+  kind: 'request' | 'check' | 'refresh';
+  reference: { requestId: string; issueId: string | null } | null;
+}
+export interface AbandonReviewProps {
+  projectId: string;
+  review: AbandonReview;
+}
+export type AbandonActionOutcome =
+  | 'ok'
+  | 'invalid'
+  | 'password'
+  | 'no-key'
+  | 'missing'
+  | 'not-closed'
+  | 'not-unresolved'
+  | 'unreadable'
+  | 'failed';
+
+export interface ConnectionHealthState {
+  readable: boolean;
+  unresolved: boolean;
+  closed: boolean;
+  reconnect: boolean;
+  usable: boolean;
+}
+
+export interface LinearTeamCheckProps {
+  projectId: string;
+  routeId: string;
+  password: string;
+  disabled: boolean;
+}
+
+export interface ConnectCard {
+  provider: OAuthProvider;
+  availability:
+    'ready' | 'needs-https' | 'app-missing' | 'app-attention' | 'unsupported';
 }
 
 export type RoutesBlocked =
@@ -658,10 +738,20 @@ export interface RoutesData {
   routeRepairs: RouteRepair[];
   routes: SavedRoute[];
   labels: LabelOption[];
+  connect: ConnectCard[];
+  operator: boolean;
+  cleanup: CleanupView[];
+  cleanupNext: CleanupCursor | null;
 }
 
 export type RoutesSaveOutcome =
-  'ok' | 'password' | 'invalid' | 'no-key' | 'failed' | 'finished';
+  | 'ok'
+  | 'password'
+  | 'invalid'
+  | 'no-key'
+  | 'failed'
+  | 'finished'
+  | 'connected';
 
 export type RouteTestOutcome =
   | 'ok'
@@ -771,6 +861,7 @@ export type InstanceData =
       fields: InstanceField[];
       jevModels: InstanceField;
     }
+  | { section: 'connected-apps'; apps: OAuthApplicationView[] }
   | ({ section: 'network' } & NetworkData);
 
 export interface NetworkData {
@@ -904,4 +995,34 @@ export interface StepUpGate {
     db: Db | DbTransaction,
     capabilities: Capability[],
   ) => Promise<boolean>;
+}
+
+export interface OAuthApplicationView extends OAuthApplicationSummary {
+  callbackUrl: string | null;
+}
+export type OAuthApplicationActionOutcome =
+  OAuthApplicationOutcome | 'forbidden' | 'invalid' | 'failed';
+export type StartConnectOutcome =
+  ConnectStartOutcome | { status: 'refused' | 'failed' };
+export type ConnectResult =
+  'denied' | 'expired' | 'failed' | 'uncertain' | 'refused';
+export type ConnectSaveOutcome =
+  | Exclude<
+      RouteSaveOutcome,
+      | 'manual'
+      | 'manual-slack'
+      | 'manual-linear'
+      | 'manual-unreadable'
+      | 'unreadable'
+      | 'busy'
+      | 'needs-resolution'
+    >
+  | 'unavailable'
+  | 'changed'
+  | 'stale-teams';
+export type LinearTeamsOutcome = TeamDiscoveryResult['status'] | 'failed';
+export interface ConnectRouteInput {
+  name: string;
+  match: RouteMatchDraft;
+  briefs: boolean;
 }

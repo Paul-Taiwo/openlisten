@@ -1,6 +1,11 @@
 'use server';
 
-import { lockSettings, schema } from '@openlisten/core';
+import {
+  lockSettings,
+  removeDestination,
+  schema,
+  type DbTransaction,
+} from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
@@ -11,6 +16,7 @@ import { serverConfig } from '../../server/serverConfig.ts';
 import { currentState } from '../../server/currentState.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
+import { connectedRemovalAuthority } from '../../oauth/connectedRemovalAuthority.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../../types.ts';
 import { recoverable } from '../recoverable.ts';
@@ -54,6 +60,9 @@ export async function saveRoutesAction(
   if (add !== null && scope.state !== 'ready') return 'failed';
   const gate = await stepUpGate(context, password);
   if (!gate.proven) return 'password';
+  const live = connectedRemovalAuthority(context, workspaceId);
+  const authorizeConnected = async (tx: DbTransaction) =>
+    (await gate.holds(tx, ['manage-routes'])) && (await live(tx));
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
@@ -61,16 +70,35 @@ export async function saveRoutesAction(
     const project = await lockProject(tx, context, input.projectId, true);
     if (project === null) return 'finished';
     if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
-    if (removable.length > 0)
-      await tx.delete(routes).where(
-        and(
-          eq(routes.projectId, input.projectId),
-          inArray(
-            routes.id,
-            removable.map((route) => route.id),
-          ),
-        ),
-      );
+    const selected =
+      removable.length === 0
+        ? []
+        : await tx
+            .select({ id: routes.id, connectionId: routes.connectionId })
+            .from(routes)
+            .where(
+              and(
+                eq(routes.projectId, input.projectId),
+                inArray(
+                  routes.id,
+                  removable.map(({ id }) => id),
+                ),
+              ),
+            );
+    if (selected.some(({ connectionId }) => connectionId !== null))
+      return 'connected';
+    for (const route of selected) {
+      const removal = await removeDestination(tx, key, {
+        routeId: route.id,
+        projectId: input.projectId,
+        workspaceId,
+        actorId: context.principal.userId,
+        now: new Date(),
+        authorizeConnected,
+      });
+      if (removal !== 'removed' && removal !== 'missing')
+        throw new Error('A manual destination was not removed');
+    }
     if (add !== null && key !== undefined)
       await addRoute(tx, key, {
         projectId: input.projectId,

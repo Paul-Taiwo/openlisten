@@ -134,6 +134,16 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Scoped, digest-stored workspace tokens for HTTP and stdio MCP, limited by the creator's current role, with HTTP sessions bound to their token. Remove the global token and whole-database stdio mode.
 **Acceptance:** the M7 done criteria in docs/TENANCY.md.
 
+### [ ] U1. Explain and guide settings connections
+
+**Prompt:** Start with the Routes empty state and destination setup, then sources, AI and email: explain purpose, optionality, requirements, safe defaults and next actions. Offer guided manual credentials when OAuth is unavailable; distinguish Connect, Add API key and Add webhook honestly. Preserve capabilities, step-up, confirmations, budgets and existing behavior. No automatic enabling, test sends or shared-shell redesign. Coordinate separately with M7c.
+**Acceptance:** reviewed desktop/mobile/keyboard states show why setup is needed and how to finish it, including connected, needs-reconnect, app-not-configured and paused states with one next action each, plus localhost fallback. Paul chose direct implementation in the current Routes screens instead of a U1 prototype; clarify copy review still applies. No credential leakage or changed execution defaults. U1 guidance precedes U2.
+
+### [ ] U2. Connect destinations with operator-owned OAuth apps
+
+**Prompt:** Paul's option B: Slack, Discord and Linear Connect using provider apps owned by the install operator, with no hosted credential broker. Review docs/agents/destination-connect-plan.md before implementation. Include encrypted operator app settings, session/project-bound one-use state, provider-specific redirects/PKCE, staged review and stepped-up activation, fixed-public-endpoint network policy, safe callback logs, Linear rotating refresh across worker/web/MCP, granular disconnect and truthful reconnect states. Preserve manual routes and keep tenant activation closed.
+**Acceptance:** fixture-only provider tests and real scoped DB/concurrency/upgrade tests prove callback/refresh/disconnect isolation and no token/log/cache leakage; an unavailable grant pauses only its route, and no per-route operation revokes a shared installation. Prototype and paired UI verification pass, including connection health and operator-chosen HTTPS setup guidance. Paul chose to start U2 after the direct U1 guidance changes; concrete contract and Claude's fixture-only prototype are reviewed before OAuth implementation, without depending on M7c; route-transaction/refresh rework and callback log exclusion are in scope. M7c remains separate; complete or re-run the affected independent M8 suite after OAuth changes and before M9.
+
 ### [ ] M8. Isolation suite
 
 **Owner:** Codex; Claude reviews.
@@ -195,6 +205,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Acceptance:** a decision with tests for the chosen limits, or a recorded finding that per-token limiting is sufficient.
 
 ## After v1 (backlog)
+
+### [ ] U3. Reconnect OAuth destinations in place
+
+**Prompt:** Follow-up to U2's disconnect-and-new-Connect recovery for Slack, Discord and Linear. Design same-channel or same-organization/team identity verification and a new credential generation under the existing intent/step-up protocol. A different channel/team remains a new destination id. Do not share or revoke provider installations implicitly.
+**Acceptance:** fixture races prove old requests cannot overwrite a replacement, the verified channel or organization/team is unchanged, and settled deliveries or captured brief/spike destinations are not replayed or retargeted. This does not block U2 or M8; truthful unavailable-grant health, safe disconnect/restart and delivery admission remain U2 requirements.
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
 

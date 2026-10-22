@@ -1,3 +1,5 @@
+import { LINEAR_PAYLOAD_VERSION } from '@openlisten/core';
+
 import {
   LINEAR_ATTACHMENTS_QUERY,
   LINEAR_RECOVERY_QUERY,
@@ -16,38 +18,52 @@ import { markdownSafeUrl } from '../text/markdownSafeUrl.ts';
 import { splitText } from '../text/splitText.ts';
 import { escapeLinearMarkdown } from './escapeLinearMarkdown.ts';
 import type {
-  LinearOutputConfig,
+  LinearIssue,
   LinearIssueRequest,
   LinearIssueResult,
-  OutputOptions,
+  LinearTransport,
 } from '../types.ts';
 import { linearIssueId } from './linearIssueId.ts';
-import { linearRequest } from './linearRequest.ts';
+import { LinearUncertainError } from './linearUncertainError.ts';
+import { LinearWithdrawnError } from './linearWithdrawnError.ts';
 
 export async function createLinearIssue(
-  output: LinearOutputConfig,
+  transport: LinearTransport,
   request: LinearIssueRequest,
-  options: OutputOptions,
 ): Promise<LinearIssueResult> {
   const { project, mention } = request;
-  const attached = await linearRequest(
-    output,
+  const id = linearIssueId(transport.teamId, mention.url);
+  const evidence = (issue: LinearIssue | undefined) =>
+    issue === undefined ? null : { id: issue.id, url: issue.url };
+  const attached = await transport.send(
+    'attachment-lookup',
+    id,
     LINEAR_ATTACHMENTS_QUERY,
     { url: mention.url },
     linearAttachmentsSchema,
-    options,
+    (value) => ({
+      version: LINEAR_PAYLOAD_VERSION,
+      operation: 'attachment-lookup',
+      outcome: 'ok',
+      linked: evidence(value.attachmentsForURL.nodes[0]?.issue),
+    }),
   );
   const linked = attached.attachmentsForURL.nodes[0]?.issue;
   if (linked !== undefined) return { created: false, issueUrl: linked.url };
 
-  const id = linearIssueId(output.teamId, mention.url);
   const recover = async () => {
-    const found = await linearRequest(
-      output,
+    const found = await transport.send(
+      'issue-lookup',
+      id,
       LINEAR_RECOVERY_QUERY,
       { id },
       linearRecoverySchema,
-      options,
+      (value) => ({
+        version: LINEAR_PAYLOAD_VERSION,
+        operation: 'issue-lookup',
+        outcome: 'ok',
+        issue: evidence(value.issues.nodes[0]),
+      }),
     );
     return found.issues.nodes[0];
   };
@@ -55,13 +71,14 @@ export async function createLinearIssue(
   let created = false;
   if (issue === undefined) {
     try {
-      const result = await linearRequest(
-        output,
+      const result = await transport.send(
+        'issue-create',
+        id,
         LINEAR_CREATE_MUTATION,
         {
           input: {
             id,
-            teamId: output.teamId,
+            teamId: transport.teamId,
             title:
               splitText(
                 `[${project.name}] ${mention.summary ?? mention.text}`
@@ -82,23 +99,34 @@ export async function createLinearIssue(
           },
         },
         linearCreateSchema,
-        options,
+        (value) => ({
+          version: LINEAR_PAYLOAD_VERSION,
+          operation: 'issue-create',
+          outcome: 'ok',
+          issue: {
+            id: value.issueCreate.issue.id,
+            url: value.issueCreate.issue.url,
+          },
+        }),
       );
       ({ issue } = result.issueCreate);
       created = true;
     } catch (error) {
       if (
-        error instanceof OutputRejectedError &&
-        error.status !== 400 &&
-        error.status !== 409
+        error instanceof LinearUncertainError ||
+        error instanceof LinearWithdrawnError ||
+        (error instanceof OutputRejectedError &&
+          error.status !== 400 &&
+          error.status !== 409)
       )
         throw error;
       issue = await recover();
       if (issue === undefined) throw error;
     }
   }
-  await linearRequest(
-    output,
+  await transport.send(
+    'attachment-create',
+    id,
     LINEAR_ATTACH_MUTATION,
     {
       input: {
@@ -108,7 +136,11 @@ export async function createLinearIssue(
       },
     },
     linearAttachSchema,
-    options,
+    () => ({
+      version: LINEAR_PAYLOAD_VERSION,
+      operation: 'attachment-create',
+      outcome: 'ok',
+    }),
   );
   return { created, issueUrl: issue.url };
 }

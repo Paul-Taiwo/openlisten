@@ -195,13 +195,27 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
         'insecure',
         `${url.protocol} is not allowed`,
       );
+    const providerOAuth = purpose === 'provider-oauth';
+    if (
+      providerOAuth &&
+      (url.protocol !== 'https:' ||
+        url.port !== '' ||
+        url.username !== '' ||
+        url.password !== '')
+    )
+      throw new OutboundRefusedError(
+        'insecure',
+        'provider requests use https on port 443 only',
+      );
     const cleartextCredentials =
       url.protocol === 'http:' && purpose === 'credentialed';
-    const exceptions = cleartextCredentials
-      ? snapshot.exceptions.filter(
-          ({ address }) => classifyAddress(address) === 'exception',
-        )
-      : snapshot.exceptions;
+    const exceptions = providerOAuth
+      ? []
+      : cleartextCredentials
+        ? snapshot.exceptions.filter(
+            ({ address }) => classifyAddress(address) === 'exception',
+          )
+        : snapshot.exceptions;
     const exception = isException(url, exceptions);
     const host = bareHost(url.hostname);
     if (isIP(host) !== 0) {

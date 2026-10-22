@@ -1,11 +1,15 @@
 'use server';
 
-import { lockSettings, schema } from '@openlisten/core';
+import {
+  lockSettings,
+  removeDestination,
+  type DbTransaction,
+} from '@openlisten/core';
 import { addRoute, updateRoute } from '@openlisten/outputs';
-import { and, eq } from 'drizzle-orm';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { connectedRemovalAuthority } from '../../oauth/connectedRemovalAuthority.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import { saveRouteInputSchema } from '../../schemas.ts';
 import { serverConfig } from '../../server/serverConfig.ts';
@@ -16,8 +20,6 @@ import type { RouteChange, RouteSaveOutcome } from '../../types.ts';
 import { planRouteUpdate } from '../planRouteUpdate.ts';
 import { recoverable } from '../recoverable.ts';
 import { routeUntouched } from '../routeUntouched.ts';
-
-const { routes } = schema;
 
 export async function saveRouteAction(
   projectId: string,
@@ -53,6 +55,9 @@ export async function saveRouteAction(
   }
   const gate = await stepUpGate(context, input.password);
   if (!gate.proven) return 'password';
+  const live = connectedRemovalAuthority(context, workspaceId);
+  const authorizeConnected = async (tx: DbTransaction) =>
+    (await gate.holds(tx, ['manage-routes'])) && (await live(tx));
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
@@ -61,13 +66,16 @@ export async function saveRouteAction(
     if (project === null) return 'failed';
     if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (request.op === 'remove') {
-      const removed = await tx
-        .delete(routes)
-        .where(
-          and(eq(routes.id, request.id), eq(routes.projectId, input.projectId)),
-        )
-        .returning({ id: routes.id });
-      return removed.length === 0 ? 'missing' : 'ok';
+      const removal = await removeDestination(tx, key, {
+        routeId: request.id,
+        projectId: input.projectId,
+        workspaceId,
+        actorId: context.principal.userId,
+        now: new Date(),
+        authorizeConnected,
+      });
+      if (removal === 'refused') return 'failed';
+      return removal === 'removed' ? 'ok' : removal;
     }
     if (key === undefined) return 'no-key';
     if (request.op === 'add') {

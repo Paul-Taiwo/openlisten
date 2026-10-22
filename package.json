@@ -7,6 +7,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "mcp:issue": "node --import tsx packages/core/src/scripts/mcpIssue.ts",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",

@@ -64,6 +64,50 @@ export const SENTIMENTS = ['positive', 'neutral', 'negative', 'angry'] as const;
 
 export const BATCH_FAMILIES = ['classify', 'alerts'] as const;
 export const EXECUTION_STATES = ['running', 'finished', 'uncertain'] as const;
+export const OAUTH_PROVIDERS = ['slack', 'discord', 'linear'] as const;
+export const CONNECTION_STATES = [
+  'active',
+  'needs-reconnect',
+  'disconnected',
+] as const;
+export const CONNECTION_REFRESH_STATES = [
+  'idle',
+  'running',
+  'uncertain',
+] as const;
+export const CLEANUP_SOURCE_KINDS = ['intent', 'connection'] as const;
+export const CLEANUP_OPERATIONS = [
+  'slack-manual',
+  'discord-webhook-delete',
+  'linear-revoke',
+] as const;
+export const CLEANUP_STATES = [
+  'pending',
+  'running',
+  'succeeded',
+  'manual',
+  'uncertain',
+] as const;
+export const CLEANUP_MANUAL_REASONS = [
+  'manual-required',
+  'shared-authorization',
+  'scope-unavailable',
+  'expired',
+  'attempts-exhausted',
+  'provider-refused',
+] as const;
+export const CLEANUP_UNCERTAIN_REASON = 'ambiguous-result';
+export const CLEANUP_TARGET_MAX = 512;
+export const OAUTH_INTENT_STATES = [
+  'pending',
+  'exchanging',
+  'staged',
+  'activated',
+  'cancelled',
+  'expired',
+  'failed',
+  'uncertain',
+] as const;
 export const HELD_REASONS = ['quarantined', 'uncertain'] as const;
 export const PROJECT_JOB_KINDS = [
   'build',
@@ -144,6 +188,119 @@ export const SETTINGS_SECRET_PURPOSE = 'openlisten:settings';
 export const WORKSPACE_SETTINGS_PURPOSE = 'openlisten:workspace-settings';
 export const ROUTE_SECRET_PURPOSE = 'openlisten:route';
 export const INSTANCE_SECRETS_PURPOSE = 'openlisten:instance-settings';
+export const OAUTH_APPLICATION_PURPOSE = 'openlisten:oauth-application';
+export const OAUTH_APPLICATION_LOCK_PREFIX = 'oauth-applications:';
+export const OAUTH_CLIENT_ID_MAX = 255;
+export const OAUTH_CLIENT_SECRET_MAX = 512;
+export const OAUTH_APPLICATION_SAVED = 'oauth-application.save';
+export const OAUTH_APPLICATION_TARGET = 'oauth-application';
+export const OAUTH_INTENT_PURPOSE = 'openlisten:oauth-intent';
+export const OAUTH_INTENT_PAYLOAD_VERSION = 1;
+export const OAUTH_STATE_BYTES = 32;
+export const OAUTH_VERIFIER_BYTES = 32;
+export const OAUTH_AUTHORIZE_MS = 10 * 60_000;
+export const OAUTH_STAGED_MS = 30 * 60_000;
+export const OAUTH_RETAINED_GRANT_MS = 30 * 24 * 60 * 60_000;
+export const OAUTH_PENDING_MAX = 5;
+export const OAUTH_INTENT_LOCK_PREFIX = 'oauth-intents:';
+export const OAUTH_REQUEST_TIMEOUT_MS = 10_000;
+export const DISCORD_ISSUER = 'https://discord.com';
+export const DESTINATION_DETAILS_PURPOSE = 'openlisten:destination-details';
+export const DESTINATION_CREDENTIALS_PURPOSE =
+  'openlisten:destination-credentials';
+export const DESTINATION_PREVIOUS_CREDENTIALS_PURPOSE =
+  'openlisten:destination-previous-credentials';
+export const DESTINATION_CONNECTION_LOCK_PREFIX = 'destination-connection:';
+export const LINEAR_PAYLOAD_VERSION = 1;
+export const MILLISECONDS_PER_SECOND = 1000;
+export const LINEAR_REFRESH_SKEW_MS = 5 * 60_000;
+export const LINEAR_PREVIOUS_CREDENTIALS_MS = 30 * 60_000;
+export const LINEAR_TEAM_SELECTION_MAX_AGE_MS = 5 * 60_000;
+export const LINEAR_TEAMS_LISTED_MAX = 500;
+export const LINEAR_FINISH_ATTEMPTS = 3;
+export const LINEAR_PREVIOUS_PRUNE_BATCH = 100;
+export const LINEAR_REQUEST_MARGIN_MS = 5000;
+export const LINEAR_GRANT_REJECTED_STATUS = 401;
+export const LINEAR_ABANDONED_EVIDENCE_MS = 30 * 24 * 60 * 60_000;
+export const ABANDONED_EVIDENCE_PRUNE_BATCH = 100;
+export const LINEAR_RECEIPT_RETENTION_MS = 30 * 24 * 60 * 60_000;
+export const LINEAR_RECEIPT_PRUNE_BATCH = 500;
+export const DESTINATION_REMOVAL_EVIDENCE_MS = 30 * 24 * 60 * 60_000;
+export const REMOVAL_EVIDENCE_PRUNE_BATCH = 100;
+export const REMOVAL_EVIDENCE_REASONS = ['no-key', 'unreadable'] as const;
+export const DESTINATION_ABANDONED_PURPOSE =
+  'openlisten:destination-abandoned-credentials';
+export const ABANDONED_EVIDENCE_ROLES = [
+  'initial-current',
+  'initial-previous',
+  'late-current',
+  'late-previous',
+] as const;
+export const LINEAR_REFRESH_OUTCOMES = [
+  'granted',
+  'grant-rejected',
+  'client-rejected',
+  'retry',
+  'uncertain',
+] as const;
+export const LINEAR_READ_OPERATIONS = [
+  'attachment-lookup',
+  'issue-lookup',
+  'team-test',
+] as const;
+export const LINEAR_MUTATION_OPERATIONS = [
+  'issue-create',
+  'attachment-create',
+] as const;
+export const LINEAR_REQUEST_OPERATIONS = [
+  ...LINEAR_READ_OPERATIONS,
+  ...LINEAR_MUTATION_OPERATIONS,
+] as const;
+export const DESTINATION_REQUEST_STATES = [
+  'running',
+  'finished',
+  'uncertain',
+] as const;
+export const LINEAR_HOST = 'linear.app';
+export const PROVIDER_CLEANUP_PURPOSE = 'openlisten:provider-cleanup';
+export const PROVIDER_CLEANUP_DEADLINE_MS = 24 * 60 * 60_000;
+export const OAUTH_EXPIRY_BATCH = 50;
+export const RETAINED_GRANT_PRUNE_BATCH = 100;
+export const PROVIDER_CLEANUP_BATCH = 3;
+export const PROVIDER_CLEANUP_INSPECTIONS = 50;
+export const PROVIDER_CLEANUP_LISTED = 20;
+export const PROVIDER_CLEANUP_MAX_ATTEMPTS = 5;
+export const PROVIDER_CLEANUP_BACKOFF_MS = 60_000;
+export const DESTINATION_CONNECTED = 'destination.connect';
+export const DESTINATION_TARGET = 'route';
+export const DESTINATION_DISCONNECTED = 'destination.disconnect';
+export const DESTINATION_ABANDONED = 'destination.abandoned';
+export const DESTINATION_EVIDENCE_DISPOSED = 'destination.evidence-disposed';
+export const DESTINATION_REMOVED_UNREADABLE = 'destination.removed-unreadable';
+export const CONNECT_GRANT_DISPOSED = 'destination.connect-grant-disposed';
+export const DESTINATION_REMOVAL_EVIDENCE_DISPOSED =
+  'destination.removal-evidence-disposed';
+export const DISCORD_WEBHOOK_PATH =
+  /^\/api\/webhooks\/([0-9]{1,20})\/([A-Za-z0-9_-]+)$/;
+export const OAUTH_CLEANUP_OPERATIONS = {
+  slack: 'slack-manual',
+  discord: 'discord-webhook-delete',
+  linear: 'linear-revoke',
+} as const;
+export const OAUTH_AUTHORIZE = {
+  slack: {
+    url: 'https://slack.com/oauth/v2/authorize',
+    scope: 'incoming-webhook',
+  },
+  discord: {
+    url: 'https://discord.com/oauth2/authorize',
+    scope: 'webhook.incoming',
+  },
+  linear: {
+    url: 'https://linear.app/oauth/authorize',
+    scope: 'read,issues:create',
+  },
+} as const;
 export const MAX_TCP_PORT = 65535;
 export const LEGACY_SETTINGS_PROVENANCE = 'instance-settings';
 export const DELIVERY_STATUSES = [
@@ -178,6 +335,23 @@ export const ACCOUNT_TOKEN_PURPOSES = [
   PASSWORD_RESET_PURPOSE,
 ] as const;
 export const MCP_SCOPES = ['read', 'triage', 'linear-write'] as const;
+export const MCP_TOKEN_PREFIX = 'olt_';
+export const MCP_TOKEN_BYTES = 32;
+export const MCP_TOKEN_ENCODED_LENGTH = Math.ceil((MCP_TOKEN_BYTES * 8) / 6);
+export const MCP_TOKEN_NAME_MAX = 80;
+export const MCP_TOKEN_LIFETIMES = [7, 30, 90] as const;
+export const MCP_TOKEN_DEFAULT_DAYS = 90;
+export const MCP_TOKEN_LAST_USED_MS = 60_000;
+export const MCP_TOKEN_LOCK_PREFIX = 'mcp-tokens:';
+export const MCP_TOKEN_ISSUED = 'mcp-token.issue';
+export const MCP_TOKEN_REVOKED = 'mcp-token.revoke';
+export const MCP_TOKEN_TARGET = 'mcp-token';
+export const MCP_PASSWORD_FILE_BYTES = 1024;
+export const MCP_CLI_FAILED =
+  'MCP token was not issued. Check the arguments, protected files, operator account and workspace settings.';
+export const MCP_CLI_ISSUED = 'MCP token saved to the protected output file';
+export const MCP_CLI_DELIVERY_FAILED =
+  'MCP token file could not be written. Revocation was requested; check the token id before retrying.';
 export const INSTANCE_SECRETS_CONTEXT = `${INSTANCE_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const LEGACY_SETTINGS_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const INFRA_CONFIG_KEYS = [
@@ -191,7 +365,6 @@ export const INFRA_CONFIG_KEYS = [
   'MCP_HOST',
   'MCP_PORT',
   'MCP_ALLOWED_ORIGINS',
-  'MCP_BEARER_TOKEN',
   'ENCRYPTION_KEY',
 ] as const;
 export const OPERATOR_CONFIG_KEYS = [
@@ -330,8 +503,12 @@ export const SECRET_SETTINGS_KEYS = [
   'SMTP_PASSWORD',
 ] as const;
 export const RETIRED_SETTINGS_KEYS = ['SMTP_SECURE'] as const;
+export const RETIRED_ENV_KEYS = [
+  ...RETIRED_SETTINGS_KEYS,
+  'MCP_BEARER_TOKEN',
+] as const;
 export const RETIRED_ENV_NOTICE =
-  'Retired settings in .env are ignored and can be removed. Brief email TLS now follows the SMTP port.';
+  'Retired settings in .env are ignored and can be removed. Brief email TLS follows the SMTP port. MCP_BEARER_TOKEN is retired; use workspace tokens from pnpm mcp:issue.';
 export const SETTINGS_KEYS = [
   ...WORKSPACE_CONFIG_KEYS,
   ...PRICE_CONFIG_KEYS,
@@ -507,6 +684,7 @@ export const OUTBOUND_PURPOSES = [
   'public-read',
   'credentialed',
   'delivery',
+  'provider-oauth',
 ] as const;
 export const OUTBOUND_READ_METHODS = ['GET', 'HEAD'] as const;
 export const OUTBOUND_REFUSAL_KINDS = [
@@ -534,3 +712,47 @@ export const NETWORK_EXCEPTION_LABEL_MAX = 80;
 export const HOST_NAME_CHARACTERS = /^[^\s/\\@*%?#[\]:]+$/;
 export const IPV4_MAPPED_PREFIX = '::ffff:';
 export const BYTE_MASK = 0xff;
+
+export const OWNER_ONLY_FILE_MODE = 0o600;
+export const GROUP_WORLD_FILE_MODE = 0o077;
+export const FAILURE_EXIT_CODE = 1;
+export const SAFE_ERROR_NAMES = [
+  'Error',
+  'TypeError',
+  'RangeError',
+  'SyntaxError',
+  'ZodError',
+  'PostgresError',
+  'DrizzleQueryError',
+  'AbortError',
+] as const;
+export const MCP_CLI_CLEANUP_FAILED = 'MCP token file cleanup failed';
+export const MCP_CLI_REVOKE_FAILED = 'MCP token delivery compensation failed';
+
+export const SAFE_NODE_ERROR_CODES = [
+  'EACCES',
+  'EADDRINUSE',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ENOENT',
+  'ENOTDIR',
+  'EISDIR',
+  'EEXIST',
+  'EPERM',
+  'EBADF',
+  'EIO',
+  'ENOSPC',
+  'ETIMEDOUT',
+  'EPIPE',
+  'ERR_INVALID_ARG_TYPE',
+  'ERR_SERVER_NOT_RUNNING',
+  'EOPENLISTENENVGUARD',
+] as const;
+
+export const MCP_CLI_FILE_FAILED = 'MCP token file delivery failed';
+
+export const MCP_CLI_LOGGER_NAME = 'mcp-issue';
+export const MCP_TOKEN_LISTED = 'mcp-token.list';
+export const MCP_TOKEN_CREATE_FAILED = 'MCP token was not created';
+export const PROTECTED_FILE_READ_FAILED =
+  'Protected credential file could not be read';

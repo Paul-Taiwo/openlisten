@@ -1,4 +1,4 @@
-import { OutputRejectedError } from '@openlisten/outputs';
+import { OutputRejectedError, WebhookGoneError } from '@openlisten/outputs';
 
 import type { DeliveryFailure } from '../types.ts';
 
@@ -8,5 +8,6 @@ export function deliveryFailure(error: unknown): DeliveryFailure {
     status: definitive ? 'failed' : 'retrying',
     lastError: error instanceof Error ? error.message : String(error),
     definitive,
+    gone: error instanceof WebhookGoneError,
   };
 }

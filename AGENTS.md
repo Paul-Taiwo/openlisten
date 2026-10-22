@@ -100,6 +100,7 @@ pnpm db:generate     # drizzle-kit: write a migration after a schema change
 pnpm db:migrate      # apply migrations; reads only the infrastructure keys from the root .env, exported values win (the worker also applies them on boot)
 pnpm db:seed         # invented demo project, sources and mentions for local UI work
 pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
+pnpm mcp:issue --email <email> --workspace <id> --name <name> --scopes read --password-file <path> --out <path>   # operator-only workspace token; owner-only files
 pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (operator)
 pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (operator)
 pnpm --filter @openlisten/web dev      # web locally

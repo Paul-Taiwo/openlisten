@@ -1,5 +1,8 @@
 import {
   loadNetworkPolicy,
+  lockRoute,
+  currentRoute,
+  markNeedsReconnect,
   schema,
   stoppableFetch,
   stoppedWork,
@@ -10,7 +13,13 @@ import { readRouteOutput, type Brief } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { DELIVERY_STOPPED_LOG, EMAIL_DESTINATION } from '../constants.ts';
+import {
+  BRIEF_DESTINATION_PAUSED,
+  BRIEF_DESTINATION_PAUSED_LOG,
+  WEBHOOK_GONE_LOG,
+  DELIVERY_STOPPED_LOG,
+  EMAIL_DESTINATION,
+} from '../constants.ts';
 import type { BriefDeps, BriefSend, RouteOutcome } from '../types.ts';
 import { countedFetch } from '../runtime/countedFetch.ts';
 import { appended } from './appended.ts';
@@ -72,31 +81,10 @@ export async function deliverBrief(
               },
       };
     }
-    const route = reachable.get(destination);
-    const output =
-      route === undefined || key === undefined || workspaceId === null
-        ? null
-        : readRouteOutput(route, key, workspaceId, logger);
-    return {
-      destination,
-      send:
-        output === null || output.kind === 'linear' || workspaceId === null
-          ? null
-          : (tx) =>
-              deps.outputs.sendBrief(output, brief, {
-                ...options,
-                fetch: stoppableFetch(
-                  countedFetch(
-                    workspaceFetch(tx, workspaceId, 'delivery'),
-                    deps.onRequest,
-                  ),
-                  deps.signal,
-                ),
-              }),
-    };
+    return { destination, send: null };
   });
 
-  for (const { destination, send } of sends) {
+  for (const { destination, send: planned } of sends) {
     if (deps.signal.aborted) break;
     await db.transaction(async (tx) => {
       const [row] = await tx
@@ -118,6 +106,42 @@ export async function deliverBrief(
           .where(eq(briefs.id, briefId));
         outcome.failed += 1;
       };
+      let send = planned;
+      let connectionId: string | null = null;
+      const snapshot = reachable.get(destination);
+      if (
+        destination !== EMAIL_DESTINATION &&
+        snapshot !== undefined &&
+        key !== undefined &&
+        workspaceId !== null
+      ) {
+        await lockRoute(tx, snapshot.id);
+        const fresh = await currentRoute(tx, snapshot);
+        if (fresh.status === 'paused') {
+          outcome.retry ??= new Error(BRIEF_DESTINATION_PAUSED);
+          logger.info({ briefId, destination }, BRIEF_DESTINATION_PAUSED_LOG);
+          return;
+        }
+        if (fresh.status === 'current') ({ connectionId } = fresh.route);
+        const output =
+          fresh.status === 'current'
+            ? readRouteOutput(fresh.route, key, workspaceId, logger)
+            : null;
+        send =
+          output === null || output.kind === 'linear'
+            ? null
+            : (sending) =>
+                deps.outputs.sendBrief(output, brief, {
+                  ...options,
+                  fetch: stoppableFetch(
+                    countedFetch(
+                      workspaceFetch(sending, workspaceId, 'delivery'),
+                      deps.onRequest,
+                    ),
+                    deps.signal,
+                  ),
+                });
+      }
       if (send === null) {
         await reject();
         logger.warn(
@@ -135,7 +159,13 @@ export async function deliverBrief(
           logger.info({ briefId, destination }, DELIVERY_STOPPED_LOG);
           return;
         }
-        const { definitive } = deliveryFailure(error);
+        const { definitive, gone } = deliveryFailure(error);
+        if (gone && connectionId !== null) {
+          await markNeedsReconnect(tx, connectionId, deps.now());
+          outcome.retry ??= new Error(BRIEF_DESTINATION_PAUSED);
+          logger.warn({ briefId, destination }, WEBHOOK_GONE_LOG);
+          return;
+        }
         if (definitive) await reject();
         else {
           outcome.retry ??= new Error('Brief delivery failed', {

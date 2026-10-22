@@ -92,7 +92,7 @@ export function RoutesStep({
     >
       <SetupCard
         title="Send useful mentions where you work"
-        lead="Add an output now or use the feed alone. Each route can receive the daily brief; Linear creates mention issues."
+        lead="Add an output now or use the feed alone. Slack, Discord and webhooks can also receive the daily brief. Linear creates an issue for each mention."
       >
         <RoutesNotice blocked={data.blocked} repairs={data.routeRepairs} />
         {data.routes.length === 0 ? null : (
@@ -147,7 +147,7 @@ export function RoutesStep({
             <SetupField
               id="routes-password"
               label="Your password"
-              help="Needed to add or remove routes, and to test an address other than Slack, Discord or Linear."
+              help="Needed to add or remove destinations, and to test an address other than Slack, Discord or Linear."
               type="password"
               autoComplete="current-password"
               value={password}
@@ -171,7 +171,7 @@ export function RoutesStep({
                 }}
                 className="h-8 text-xs text-brand max-sm:h-11"
               >
-                Discard route
+                Discard destination
               </Button>
             ) : null}
           </div>

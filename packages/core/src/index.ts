@@ -1,4 +1,7 @@
 export { createMembers } from './accounts/createMembers.ts';
+export { createMcpTokens } from './accounts/createMcpTokens.ts';
+export { readProtectedFile } from './accounts/readProtectedFile.ts';
+export { bootstrapConfigEnv } from './config/bootstrapConfigEnv.ts';
 export { createAccounts } from './accounts/createAccounts.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
 export { roleAllows } from './accounts/roleAllows.ts';
@@ -17,6 +20,8 @@ export { createQueues } from './queues/createQueues.ts';
 export { createRedis } from './queues/createRedis.ts';
 export {
   rawMentionSchema,
+  issueMcpTokenSchema,
+  revokeMcpTokenSchema,
   errorCodeSchema,
   httpsOriginSchema,
   memberChangeSchema,
@@ -26,6 +31,10 @@ export {
 } from './schemas.ts';
 export {
   DEFAULT_OUTBOUND_PORTS,
+  MCP_SCOPES,
+  MCP_TOKEN_DEFAULT_DAYS,
+  MCP_TOKEN_LIFETIMES,
+  MCP_TOKEN_NAME_MAX,
   SETTINGS_ROW_ID,
   MAX_TCP_PORT,
   NETWORK_EXCEPTION_LABEL_MAX,
@@ -107,6 +116,36 @@ export { loadBootstrapConfigFile } from './config/loadBootstrapConfigFile.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
 export { readOperatorSettings } from './settings/readOperatorSettings.ts';
+export { openOAuthApplication } from './oauth/openOAuthApplication.ts';
+export { readOAuthApplications } from './oauth/readOAuthApplications.ts';
+export { saveOAuthApplication } from './oauth/saveOAuthApplication.ts';
+export { startDestinationConnect } from './oauth/startDestinationConnect.ts';
+export { claimDestinationCallback } from './oauth/claimDestinationCallback.ts';
+export { finishDestinationExchange } from './oauth/finishDestinationExchange.ts';
+export { openOAuthIntent } from './oauth/openOAuthIntent.ts';
+export { cancelDestinationConnect } from './oauth/cancelDestinationConnect.ts';
+export { consumeStagedConnect } from './oauth/consumeStagedConnect.ts';
+export { expireDestinationIntents } from './oauth/expireDestinationIntents.ts';
+export { discoverLinearTeams } from './oauth/discoverLinearTeams.ts';
+export { pruneLinearPrevious } from './oauth/pruneLinearPrevious.ts';
+export { abandonDestination } from './oauth/abandonDestination.ts';
+export { pruneAbandonedEvidence } from './oauth/pruneAbandonedEvidence.ts';
+export { pruneRemovalEvidence } from './oauth/pruneRemovalEvidence.ts';
+export { pruneRetainedGrants } from './oauth/pruneRetainedGrants.ts';
+export { pruneFinishedRequests } from './oauth/pruneFinishedRequests.ts';
+export { resolveLinearAccess } from './oauth/resolveLinearAccess.ts';
+export { admitLinearRequest } from './oauth/admitLinearRequest.ts';
+export { connectedLinearBinding } from './oauth/connectedLinearBinding.ts';
+export { finishLinearRequest } from './oauth/finishLinearRequest.ts';
+export { readStagedConnect } from './oauth/readStagedConnect.ts';
+export { removeDestination } from './oauth/removeDestination.ts';
+export { claimProviderCleanup } from './oauth/claimProviderCleanup.ts';
+export { readProviderCleanup } from './oauth/readProviderCleanup.ts';
+export { finishProviderCleanup } from './oauth/finishProviderCleanup.ts';
+export { lockRoute } from './routes/lockRoute.ts';
+export { currentRoute } from './routes/currentRoute.ts';
+export { markNeedsReconnect } from './routes/markNeedsReconnect.ts';
+export { openConnectionDetails } from './oauth/openConnectionDetails.ts';
 export { importSettings } from './settings/importSettings.ts';
 export { splitSettings } from './settings/splitSettings.ts';
 export { resolveConfig } from './config/resolveConfig.ts';
@@ -157,9 +196,11 @@ export {
   operatorLimitsSchema,
   operatorLimitChoicesSchema,
   systemEmailSchema,
+  oauthApplicationChangeSchema,
   regionPackSchema,
   routeMatchSchema,
   xHandleSchema,
+  linearReceiptSchema,
 } from './schemas.ts';
 export { loadPacks } from './packs/loadPacks.ts';
 export { packCodes } from './packs/packCodes.ts';
@@ -205,6 +246,11 @@ export type {
   AccountSession,
   AccountsOptions,
   McpPrincipal,
+  McpScope,
+  McpTokensOptions,
+  McpTokenMetadata,
+  McpTokenIssueOutcome,
+  McpTokenRevokeOutcome,
   SessionPrincipal,
   Principal,
   WorkspaceContext,
@@ -268,6 +314,62 @@ export type {
   Source,
   Spend,
   TestDatabase,
+  OAuthProvider,
+  OAuthApplicationOutcome,
+  OAuthApplicationSummary,
+  ConnectClaim,
+  ConnectClaimOutcome,
+  ConnectExchangeResult,
+  ConnectStartOutcome,
+  StagedConnection,
+  StagedConnectView,
+  ConnectedOutput,
+  LinearAccessResult,
+  AbandonOutcome,
+  AbandonRequest,
+  LinearAdmission,
+  LinearAdmissionRequest,
+  LinearClaim,
+  LinearFinish,
+  LinearPermit,
+  LinearReceipt,
+  LinearRequestOperation,
+  LinearRefreshGrant,
+  LinearRefreshOutcome,
+  LinearTeamsPage,
+  TeamDiscoveryResult,
+  CleanupClaim,
+  CleanupFinish,
+  CleanupView,
+  CleanupCursor,
+  CleanupPage,
+  ConnectionDetails,
 } from './types.ts';
 
 export { memberCapability } from './accounts/memberCapability.ts';
+
+export { safeErrorDiagnostic } from './logger/safeErrorDiagnostic.ts';
+export {
+  DESTINATION_ABANDONED,
+  DESTINATION_CONNECTION_LOCK_PREFIX,
+  LINEAR_GRANT_REJECTED_STATUS,
+  LINEAR_PAYLOAD_VERSION,
+  LINEAR_READ_OPERATIONS,
+  OAUTH_APPLICATION_SAVED,
+  OAUTH_PROVIDERS,
+  OAUTH_REQUEST_TIMEOUT_MS,
+  PROVIDER_CLEANUP_BATCH,
+  PROVIDER_CLEANUP_INSPECTIONS,
+} from './constants.ts';
+export {
+  OWNER_ONLY_FILE_MODE,
+  GROUP_WORLD_FILE_MODE,
+  FAILURE_EXIT_CODE,
+} from './constants.ts';
+
+export {
+  MCP_CLI_LOGGER_NAME,
+  MCP_TOKEN_LISTED,
+  MCP_TOKEN_ISSUED,
+  MCP_TOKEN_REVOKED,
+} from './constants.ts';

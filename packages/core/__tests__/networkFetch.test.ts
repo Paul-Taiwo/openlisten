@@ -123,6 +123,55 @@ describe('createPolicyFetch', () => {
     expect((await allowed(url)).status).toBe(OK);
   });
 
+  it('never applies an exception to a provider OAuth request, so an excepted provider host resolving private is refused before connecting', async () => {
+    const scope = workspace();
+    answers.set('provider.test', at(LOOPBACK));
+    const excepted = [
+      { ...exceptionFor(scope, 'provider.test', 443, 'https') },
+      { ...exceptionFor(scope, LOOPBACK, 443, 'https') },
+    ];
+    const before = served.count;
+    for (const url of ['https://provider.test/oauth', `https://${LOOPBACK}/`]) {
+      const refused: unknown = await policy(
+        scope,
+        excepted,
+        'provider-oauth',
+      )(url).catch((reason: unknown) => reason);
+      expect(refused).toMatchObject({ kind: 'address', dispatched: false });
+    }
+    answers.set('provider.test', at(METADATA));
+    expect(
+      await policy(
+        scope,
+        [],
+        'provider-oauth',
+      )('https://provider.test/').catch((reason: unknown) => reason),
+    ).toMatchObject({ kind: 'address', dispatched: false });
+    expect(served.count).toBe(before);
+    answers.delete('provider.test');
+  });
+
+  it('refuses provider OAuth requests that are not https on port 443 or carry URL credentials', async () => {
+    for (const url of [
+      `http://${LOOPBACK}:${String(httpPort)}/`,
+      `https://pinned.test:${String(tlsPort)}/`,
+    ])
+      expect(
+        await policy(
+          workspace(),
+          [],
+          'provider-oauth',
+        )(url).catch((reason: unknown) => reason),
+      ).toMatchObject({ kind: 'insecure', dispatched: false });
+    await expect(
+      policy(
+        workspace(),
+        [],
+        'provider-oauth',
+      )('https://user:pass@provider.test/'),
+    ).rejects.toThrow();
+  });
+
   it('refuses a literal metadata address before connecting', async () => {
     await expect(
       policy(workspace(), [])(`http://${METADATA}/latest/meta-data/`),

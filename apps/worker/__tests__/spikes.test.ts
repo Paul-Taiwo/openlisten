@@ -11,6 +11,7 @@ import {
   type Db,
   type OutboundFetch,
   type TestDatabase,
+  lockRoute,
 } from '@openlisten/core';
 import {
   createTestDatabase,
@@ -18,11 +19,14 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import {
+  connectedLinearTransport,
+  refreshLinearGrant,
   addRoute,
   spikeAlertSchema,
+  WebhookGoneError,
   type SpikeAlert,
 } from '@openlisten/outputs';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -121,6 +125,8 @@ function fakeOutputs(fail?: () => Error | undefined) {
     },
     sendBrief: () => Promise.reject(new Error('unexpected brief')),
     sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
+    connectedLinearTransport,
+    refreshLinearGrant,
   };
   return { outputs, alerts, fetches };
 }
@@ -140,6 +146,9 @@ function deps(outputs: OutputClient): SpikeDeps {
 }
 
 async function project(founderHandles: string[] = [], packs: string[] = []) {
+  await db.delete(schema.routes);
+  await db.delete(schema.destinationConnections);
+  await db.delete(schema.oauthApplications);
   await db.delete(schema.projects);
   const [row] = await db
     .insert(schema.projects)
@@ -300,6 +309,153 @@ describe('spike detection', () => {
       detected: 0,
       sent: 1,
     });
+  });
+});
+
+describe('spike delivery admission', () => {
+  it('sends nothing and keeps the delivery pending when the connection pauses while the send waits', async () => {
+    const zuripay = await project();
+    await zuripay.mentions(6, (index) => minutesAgo(index));
+    const [app] = await db
+      .insert(schema.oauthApplications)
+      .values({ provider: 'slack', generation: 1, enabled: true, secrets: 'x' })
+      .returning({ id: schema.oauthApplications.id });
+    const [connection] = await db
+      .insert(schema.destinationConnections)
+      .values({
+        projectId: zuripay.id,
+        provider: 'slack',
+        applicationId: app?.id ?? '',
+        details: 'sealed',
+      })
+      .returning({ id: schema.destinationConnections.id });
+    const routeId = await addRoute(db, key, {
+      projectId: zuripay.id,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      connectionId: connection?.id,
+    });
+    const flaky = fakeOutputs(() => new Error('socket hang up'));
+    await expect(checkSpikes(deps(flaky.outputs))).rejects.toThrow();
+    let pauseNow: () => void = () => undefined;
+    const pause = new Promise<void>((resolve) => {
+      pauseNow = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockRoute(tx, routeId);
+      locked();
+      await pause;
+      await tx
+        .update(schema.oauthApplications)
+        .set({ enabled: false })
+        .where(eq(schema.oauthApplications.id, app?.id ?? ''));
+    });
+    await holding;
+    const { outputs, alerts } = fakeOutputs();
+    const checking = checkSpikes(deps(outputs));
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [row] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if ((row?.waiting ?? 0) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    pauseNow();
+    await holder;
+    await checking;
+    expect(alerts).toEqual([]);
+    const [delivery] = await db
+      .select({ status: schema.spikeDeliveries.status })
+      .from(schema.spikeDeliveries)
+      .where(eq(schema.spikeDeliveries.routeId, routeId));
+    expect(delivery?.status).not.toBe('sent');
+    expect(delivery?.status).not.toBe('failed');
+  });
+});
+
+describe('spike delivery health', () => {
+  function kinded(goneKind: string) {
+    const sent: string[] = [];
+    const base = fakeOutputs();
+    const outputs: OutputClient = {
+      ...base.outputs,
+      sendSpikeAlert: (output) => {
+        if (output.kind === goneKind)
+          return Promise.reject(new WebhookGoneError(404));
+        sent.push(output.kind);
+        return Promise.resolve();
+      },
+    };
+    return { outputs, sent };
+  }
+
+  async function statusOf(routeId: string) {
+    const [delivery] = await db
+      .select({ status: schema.spikeDeliveries.status })
+      .from(schema.spikeDeliveries)
+      .where(eq(schema.spikeDeliveries.routeId, routeId));
+    return delivery?.status;
+  }
+
+  it('pauses a connected destination whose webhook is gone, keeps its spike pending and still alerts elsewhere', async () => {
+    const zuripay = await project();
+    await zuripay.mentions(6, (index) => minutesAgo(index));
+    const [app] = await db
+      .insert(schema.oauthApplications)
+      .values({ provider: 'slack', generation: 1, enabled: true, secrets: 'x' })
+      .returning({ id: schema.oauthApplications.id });
+    const [connection] = await db
+      .insert(schema.destinationConnections)
+      .values({
+        projectId: zuripay.id,
+        provider: 'slack',
+        applicationId: app?.id ?? '',
+        details: 'sealed',
+      })
+      .returning({ id: schema.destinationConnections.id });
+    const connected = await addRoute(db, key, {
+      projectId: zuripay.id,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      connectionId: connection?.id,
+    });
+    const healthy = await addRoute(db, key, {
+      projectId: zuripay.id,
+      match: {},
+      output: {
+        kind: 'discord',
+        webhookUrl: 'https://discord.com/api/webhooks/1/x',
+      },
+    });
+    const first = kinded('slack');
+    await checkSpikes(deps(first.outputs));
+    expect(first.sent).toEqual(['discord']);
+    expect(await statusOf(healthy)).toBe('sent');
+    const pending = await statusOf(connected);
+    expect(pending === 'sent' || pending === 'failed').toBe(false);
+    const [state] = await db
+      .select({ state: schema.destinationConnections.state })
+      .from(schema.destinationConnections);
+    expect(state?.state).toBe('needs-reconnect');
+    const second = kinded('none');
+    await checkSpikes(deps(second.outputs));
+    expect(second.sent).toEqual([]);
+  });
+
+  it('still fails a manual destination whose webhook is gone', async () => {
+    const zuripay = await project();
+    await zuripay.mentions(6, (index) => minutesAgo(index));
+    const manual = await addRoute(db, key, {
+      projectId: zuripay.id,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
+    });
+    await checkSpikes(deps(kinded('slack').outputs));
+    expect(await statusOf(manual)).toBe('failed');
   });
 });
 

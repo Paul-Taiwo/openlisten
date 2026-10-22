@@ -48,12 +48,13 @@ describe('workspaceFetch', () => {
     'refuses a loopback destination for %s work without connecting',
     async (purpose) => {
       const fetch = workspaceFetch(db, DEFAULT_WORKSPACE_ID, purpose);
+      const kind = purpose === 'provider-oauth' ? 'insecure' : 'address';
       await expect(
         fetch(`https://localhost:${String(port)}/`),
-      ).rejects.toMatchObject({ kind: 'address' });
+      ).rejects.toMatchObject({ kind });
       await expect(
         fetch(`http://127.0.0.1:${String(port)}/`),
-      ).rejects.toMatchObject({ kind: 'address' });
+      ).rejects.toMatchObject({ kind });
       expect(hits.count).toBe(0);
     },
   );

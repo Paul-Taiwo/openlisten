@@ -80,7 +80,7 @@ export function ReadyStep({
     ...(routes.length === 0
       ? [
           {
-            title: 'No routes',
+            title: 'No destinations',
             detail: 'Mentions stay in the feed',
             note: null,
             step: 'routes' as const,

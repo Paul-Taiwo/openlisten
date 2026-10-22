@@ -38,12 +38,14 @@ import type {
   EmailOptions,
   LinearIssueRequest,
   LinearIssueResult,
-  LinearOutputConfig,
+  LinearAccess,
   OutputConfig,
   OutputOptions,
   SmtpConfig,
   SpikeAlert,
   SpikeSurge,
+  connectedLinearTransport,
+  refreshLinearGrant,
 } from '@openlisten/outputs';
 import type { FetchResult } from '@openlisten/sources';
 import type { Job, Queue, Worker } from 'bullmq';
@@ -230,10 +232,12 @@ export interface OutputClient {
     options: OutputOptions,
   ): Promise<void>;
   createLinearIssue(
-    output: LinearOutputConfig,
+    access: LinearAccess,
     request: LinearIssueRequest,
     options: OutputOptions,
   ): Promise<LinearIssueResult>;
+  connectedLinearTransport: typeof connectedLinearTransport;
+  refreshLinearGrant: typeof refreshLinearGrant;
   sendSpikeAlert(
     output: DigestOutputConfig,
     alert: SpikeAlert,
@@ -280,6 +284,17 @@ export interface RouteDelivery {
   now: () => Date;
 }
 
+export interface ConnectedLinearDelivery {
+  deps: AlertsDeps;
+  claim: BatchClaim;
+  route: Route;
+  project: AlertProject;
+  mentions: AlertMention[];
+  workspaceId: string;
+  key: string;
+  now: () => Date;
+}
+
 export interface RouteOutcome extends AlertsOutcome {
   retry: Error | null;
 }
@@ -287,6 +302,7 @@ export interface RouteOutcome extends AlertsOutcome {
 export interface AlertRouteOutcome extends RouteOutcome {
   retry: ProviderOutcomeError | null;
   stopped: boolean;
+  paused: boolean;
 }
 
 export interface DeliveryRecord {
@@ -358,6 +374,7 @@ export interface DeliveryFailure {
   status: Extract<DeliveryStatus, 'failed' | 'retrying'>;
   lastError: string;
   definitive: boolean;
+  gone: boolean;
 }
 
 export interface SuggestDeps {

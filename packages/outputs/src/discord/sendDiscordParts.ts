@@ -1,5 +1,5 @@
 import { DISCORD_CONTENT_LIMIT } from '../constants.ts';
-import { checkOutputResponse } from '../http/checkOutputResponse.ts';
+import { checkWebhookResponse } from '../http/checkWebhookResponse.ts';
 import { fetchOutput } from '../http/fetchOutput.ts';
 import { discordResponseSchema } from '../schemas.ts';
 import type { OutputConfig, OutputOptions } from '../types.ts';
@@ -33,7 +33,7 @@ export async function sendDiscordParts(
       },
       options,
     );
-    checkOutputResponse(response);
+    await checkWebhookResponse('discord', response);
     discordResponseSchema.parse(await response.json());
   }
 }

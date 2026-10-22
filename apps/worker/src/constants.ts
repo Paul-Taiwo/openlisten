@@ -170,3 +170,9 @@ export const CLASSIFICATION_OFF_LOG =
   'Settings applied; classification is off and mentions wait until Jev or an LLM is configured';
 export const PACKS_UNAVAILABLE_LOG =
   'A region pack this workspace uses cannot be loaded; its work is paused';
+export const BRIEF_DESTINATION_PAUSED_LOG =
+  'Brief destination is paused; will retry';
+export const BRIEF_DESTINATION_PAUSED = 'Brief destination is paused';
+export const PROVIDER_CLEANUP_FAILED_LOG = 'Provider cleanup did not complete';
+export const WEBHOOK_GONE_LOG =
+  'Connected webhook is gone; destination needs reconnect';

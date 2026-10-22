@@ -1,9 +1,9 @@
 import { sql } from 'drizzle-orm';
 
-import type { Transaction } from '../types.ts';
+import type { DbTransaction } from '../types.ts';
 
 export async function lockRoute(
-  tx: Transaction,
+  tx: DbTransaction,
   routeId: string,
 ): Promise<void> {
   await tx.execute(

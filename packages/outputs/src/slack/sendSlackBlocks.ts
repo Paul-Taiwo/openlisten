@@ -1,5 +1,5 @@
 import { SLACK_BLOCK_LIMIT } from '../constants.ts';
-import { checkOutputResponse } from '../http/checkOutputResponse.ts';
+import { checkWebhookResponse } from '../http/checkWebhookResponse.ts';
 import { fetchOutput } from '../http/fetchOutput.ts';
 import { slackResponseSchema } from '../schemas.ts';
 import type { OutputConfig, OutputOptions, SlackBlock } from '../types.ts';
@@ -23,7 +23,7 @@ export async function sendSlackBlocks(
       },
       options,
     );
-    checkOutputResponse(response);
+    await checkWebhookResponse('slack', response);
     slackResponseSchema.parse((await response.text()).trim());
   }
 }

@@ -11,13 +11,22 @@ import {
   rebuildBudgetCounters,
   runMigrations,
   operatorConfig,
+  expireDestinationIntents,
+  pruneAbandonedEvidence,
+  pruneFinishedRequests,
+  pruneLinearPrevious,
+  pruneRemovalEvidence,
+  pruneRetainedGrants,
 } from '@openlisten/core';
 import {
-  createLinearIssue,
+  connectedLinearTransport,
+  createManualLinearIssue,
+  refreshLinearGrant,
   sendBrief,
   sendBriefEmail,
   sendDigest,
   sendSpikeAlert,
+  deleteDiscordWebhook,
 } from '@openlisten/outputs';
 import { Worker, type Queue } from 'bullmq';
 
@@ -43,6 +52,7 @@ import { alertsFamily } from './dispatch/alertsFamily.ts';
 import { classifyFamily } from './dispatch/classifyFamily.ts';
 import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
 import { recoverBatches } from './recovery/recoverBatches.ts';
+import { runProviderCleanup } from './cleanup/runProviderCleanup.ts';
 import { pruneHistory } from './retention/pruneHistory.ts';
 import { pruneOutstanding } from './retention/pruneOutstanding.ts';
 import { createProcessorDeps } from './runtime/createProcessorDeps.ts';
@@ -116,7 +126,9 @@ const registry = createRuntimeRegistry({
 });
 const outputs = {
   sendDigest,
-  createLinearIssue,
+  createLinearIssue: createManualLinearIssue,
+  connectedLinearTransport,
+  refreshLinearGrant,
   sendSpikeAlert,
   sendBrief,
   sendBriefEmail,
@@ -191,6 +203,19 @@ async function controlPass() {
     logger,
   });
   await pruneHistory(db, now());
+  await expireDestinationIntents(db, process.env, now());
+  await pruneLinearPrevious(db, now());
+  await pruneAbandonedEvidence(db);
+  await pruneRemovalEvidence(db);
+  await pruneRetainedGrants(db, process.env);
+  await pruneFinishedRequests(db);
+  await runProviderCleanup({
+    db,
+    env: process.env,
+    now,
+    logger,
+    deleteWebhook: deleteDiscordWebhook,
+  });
   const [scheduled] = await Promise.all([
     syncSchedules(db, pollQueue, registry, now(), logger),
     dispatchClassify(

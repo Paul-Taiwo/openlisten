@@ -4,6 +4,7 @@ import { and, eq } from 'drizzle-orm';
 import { UNTRUSTED_NOTE } from '../constants.ts';
 import type { BriefResult, GetBriefArgs, McpDeps } from '../types.ts';
 import { resolveProject } from './resolveProject.ts';
+import { requireMcpCapability } from './requireMcpCapability.ts';
 import { workspaceConfig } from './workspaceConfig.ts';
 
 const { briefs } = schema;
@@ -12,7 +13,12 @@ export async function getBrief(
   deps: McpDeps,
   args: GetBriefArgs,
 ): Promise<BriefResult> {
-  const project = await resolveProject(deps.db, args.project);
+  const context = await requireMcpCapability(deps, 'read');
+  const project = await resolveProject(
+    deps.db,
+    context.workspaceId,
+    args.project,
+  );
   const date =
     args.date ??
     localDate(

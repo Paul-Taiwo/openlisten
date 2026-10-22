@@ -1,4 +1,4 @@
-import { schema } from '@openlisten/core';
+import { currentRoute, lockRoute, schema } from '@openlisten/core';
 import { readRouteOutput } from '@openlisten/outputs';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 
@@ -12,7 +12,6 @@ import { claimBatch } from '../execution/claimBatch.ts';
 import { claimFence } from '../execution/claimFence.ts';
 import { finishBatch } from '../execution/finishBatch.ts';
 import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
-import { lockRoute } from '../locks/lockRoute.ts';
 import type {
   AlertsDeps,
   AlertsJob,
@@ -20,12 +19,14 @@ import type {
   JobAttempt,
   Transaction,
 } from '../types.ts';
+import { deliverConnectedLinear } from './deliverConnectedLinear.ts';
 import { deliverRoute } from './deliverRoute.ts';
+import { settledMentionIds } from './settledMentionIds.ts';
 import { labelledMentions } from '../mentions/labelledMentions.ts';
 import { matchesRoute } from './matchesRoute.ts';
 import { routeEligible } from './routeEligible.ts';
 
-const { deliveries, mentions, projects, routes } = schema;
+const { mentions, projects, routes } = schema;
 
 export async function alertsJob(
   deps: AlertsDeps,
@@ -146,44 +147,59 @@ export async function alertsJob(
         unavailable = true;
         continue;
       }
-      const result = await db.transaction(async (tx) => {
-        await lockRoute(tx, route.id);
-        const [held] = await tx.execute<{ owned: boolean }>(
-          sql`select ${claimFence(claim)} as owned`,
-        );
-        if (held?.owned !== true) return null;
-        const settled = new Set(
-          (
-            await tx
-              .select({ mentionId: deliveries.mentionId })
-              .from(deliveries)
-              .where(
-                and(
-                  eq(deliveries.routeId, route.id),
-                  inArray(
-                    deliveries.mentionId,
-                    matching.map((mention) => mention.id),
-                  ),
-                  inArray(deliveries.status, ['sent', 'failed']),
-                ),
-              )
-          ).map((row) => row.mentionId),
-        );
-        return deliverRoute({
+      const ids = matching.map((mention) => mention.id);
+      let connected = null;
+      if (output.kind === 'linear' && 'connectionId' in output) {
+        const settledIds = await settledMentionIds(db, route.id, ids);
+        connected = await deliverConnectedLinear({
           deps,
-          tx,
+          claim,
           route,
-          output,
           project,
           workspaceId: live.workspaceId,
-          mentions: matching.filter((mention) => !settled.has(mention.id)),
+          key,
+          mentions: matching.filter((mention) => !settledIds.has(mention.id)),
           now,
         });
-      });
+      }
+      const result =
+        connected ??
+        (await db.transaction(async (tx) => {
+          await lockRoute(tx, route.id);
+          const [held] = await tx.execute<{ owned: boolean }>(
+            sql`select ${claimFence(claim)} as owned`,
+          );
+          if (held?.owned !== true) return null;
+          const fresh = await currentRoute(tx, route);
+          if (fresh.status !== 'current') return 'stale' as const;
+          const freshOutput = readRouteOutput(
+            fresh.route,
+            key,
+            live.workspaceId,
+            logger,
+          );
+          if (freshOutput === null) return 'stale' as const;
+          const settled = await settledMentionIds(tx, route.id, ids);
+          return deliverRoute({
+            deps,
+            tx,
+            route: fresh.route,
+            output: freshOutput,
+            project,
+            workspaceId: live.workspaceId,
+            mentions: matching.filter((mention) => !settled.has(mention.id)),
+            now,
+          });
+        }));
       if (result === null) {
         outcome.stopped = true;
         break;
       }
+      if (result === 'stale') {
+        unavailable = true;
+        continue;
+      }
+      if (result.paused) unavailable = true;
       outcome.sent += result.sent;
       outcome.failed += result.failed;
       const { retry: routeRetry } = result;

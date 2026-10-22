@@ -4,6 +4,7 @@ import { and, desc, eq, gte, or, sql } from 'drizzle-orm';
 import { UNTRUSTED_NOTE } from '../constants.ts';
 import type { McpDeps, MentionsResult, SearchMentionsArgs } from '../types.ts';
 import { resolveProject } from './resolveProject.ts';
+import { requireMcpCapability } from './requireMcpCapability.ts';
 import { toMentionResult } from './toMentionResult.ts';
 
 const { mentions } = schema;
@@ -12,7 +13,12 @@ export async function searchMentions(
   deps: McpDeps,
   args: SearchMentionsArgs,
 ): Promise<MentionsResult> {
-  const project = await resolveProject(deps.db, args.project);
+  const context = await requireMcpCapability(deps, 'read');
+  const project = await resolveProject(
+    deps.db,
+    context.workspaceId,
+    args.project,
+  );
   const parent = CORE_LABELS.find((core) => core === args.label);
   const rows = await deps.db
     .select()

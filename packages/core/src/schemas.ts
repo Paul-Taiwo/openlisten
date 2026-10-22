@@ -1,6 +1,24 @@
 import { z } from 'zod';
 
 import {
+  LINEAR_MUTATION_OPERATIONS,
+  LINEAR_PAYLOAD_VERSION,
+  LINEAR_READ_OPERATIONS,
+  LINEAR_REQUEST_OPERATIONS,
+  LINEAR_TEAMS_LISTED_MAX,
+  MCP_SCOPES,
+  OAUTH_CLIENT_ID_MAX,
+  OAUTH_INTENT_PAYLOAD_VERSION,
+  OAUTH_CLIENT_SECRET_MAX,
+  OAUTH_PROVIDERS,
+  MCP_TOKEN_PREFIX,
+  SAFE_ERROR_NAMES,
+  SAFE_NODE_ERROR_CODES,
+  UNKNOWN_ERROR_CODE,
+  MCP_TOKEN_ENCODED_LENGTH,
+  MCP_TOKEN_NAME_MAX,
+  MCP_TOKEN_LIFETIMES,
+  MCP_TOKEN_DEFAULT_DAYS,
   MAX_TCP_PORT,
   OUTBOUND_SCHEMES,
   WORKSPACE_PLAIN_KEYS,
@@ -73,6 +91,32 @@ import { canonicalHost } from './network/canonicalHost.ts';
 import { classifyAddress } from './network/classifyAddress.ts';
 import { exceptionRange } from './network/exceptionRange.ts';
 import { timeZones } from './dates/timeZones.ts';
+
+export const mcpTokenValueSchema = z
+  .string()
+  .regex(
+    new RegExp(
+      `^${MCP_TOKEN_PREFIX}[A-Za-z0-9_-]{${String(MCP_TOKEN_ENCODED_LENGTH)}}$`,
+    ),
+  );
+export const mcpTokenScopesSchema = z
+  .array(z.enum(MCP_SCOPES))
+  .min(1)
+  .max(MCP_SCOPES.length)
+  .refine((scopes) => new Set(scopes).size === scopes.length);
+export const issueMcpTokenSchema = z
+  .object({
+    workspaceId: z.uuid(),
+    name: z.string().trim().min(1).max(MCP_TOKEN_NAME_MAX),
+    scopes: mcpTokenScopesSchema,
+    lifetimeDays: z
+      .union(MCP_TOKEN_LIFETIMES.map((days) => z.literal(days)))
+      .default(MCP_TOKEN_DEFAULT_DAYS),
+  })
+  .strict();
+export const revokeMcpTokenSchema = z
+  .object({ workspaceId: z.uuid(), tokenId: z.uuid() })
+  .strict();
 
 export const rawMentionSchema = z.object({
   sourceType: z.string().min(1),
@@ -328,7 +372,6 @@ export const configSchema = z.object({
     z.email().optional(),
   ),
   BRIEF_TO: commaList(z.email()),
-  MCP_BEARER_TOKEN: optionalSourceCredential,
   APP_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000'),
   TRUSTED_PROXY: z.stringbool().default(false),
   MCP_HOST: z.string().min(1).default('127.0.0.1'),
@@ -786,6 +829,13 @@ export const accountEmailSchema = z
   .toLowerCase()
   .max(ACCOUNT_EMAIL_MAX_LENGTH)
   .pipe(z.email());
+export const operatorMcpTokenSchema = issueMcpTokenSchema
+  .extend({
+    email: accountEmailSchema,
+    passwordFile: z.string().min(1),
+    outputFile: z.string().min(1),
+  })
+  .strict();
 export const accountPasswordSchema = z
   .string()
   .min(PASSWORD_MIN_LENGTH)
@@ -1006,3 +1056,264 @@ export const settingsResetArgsSchema = z
   .strict()
   .refine((args) => args['dry-run'] !== args.yes);
 export const errorCodeSchema = z.object({ code: z.string() });
+
+export const safeErrorDiagnosticSchema = z.object({
+  name: z.enum(SAFE_ERROR_NAMES).catch('Error'),
+  code: z
+    .union([
+      z.enum(SAFE_NODE_ERROR_CODES),
+      z.string().regex(/^(?:[0-9]{2}|XX|P0|F0|HV)[0-9A-Z]{3}$/),
+    ])
+    .catch(UNKNOWN_ERROR_CODE),
+});
+
+export const safeErrorCauseSchema = z.object({
+  cause: safeErrorDiagnosticSchema,
+});
+
+const oauthClientIdSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(OAUTH_CLIENT_ID_MAX)
+  .regex(/^[\x21-\x7e]+$/);
+const oauthClientSecretSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(OAUTH_CLIENT_SECRET_MAX)
+  .regex(/^[\x21-\x7e]+$/);
+
+export const oauthApplicationSecretsSchema = z
+  .object({
+    clientId: oauthClientIdSchema,
+    clientSecret: oauthClientSecretSchema,
+  })
+  .strict();
+
+export const oauthApplicationChangeSchema = z
+  .object({
+    provider: z.enum(OAUTH_PROVIDERS),
+    applicationId: z.uuid().nullable(),
+    revision: z.int().min(1).nullable(),
+    clientId: oauthClientIdSchema.nullable(),
+    clientSecret: oauthClientSecretSchema.nullable(),
+    enabled: z.boolean(),
+  })
+  .strict();
+
+const stagedText = z
+  .string()
+  .min(1)
+  .max(OAUTH_CLIENT_SECRET_MAX * 8);
+const stagedName = z.string().max(OAUTH_CLIENT_ID_MAX);
+const linearToken = stagedText.regex(/^[\x21-\x7e]+$/);
+const linearScopes = z.array(stagedName).max(50);
+const linearIdentity = z.string().min(1).max(OAUTH_CLIENT_ID_MAX);
+const linearTeam = z
+  .object({ id: linearIdentity, name: linearIdentity })
+  .strict();
+
+export const linearTeamDiscoverySchema = z
+  .object({
+    organizationId: linearIdentity,
+    organizationName: linearIdentity,
+    teams: z.array(linearTeam).max(LINEAR_TEAMS_LISTED_MAX),
+    next: z
+      .string()
+      .min(1)
+      .max(OAUTH_CLIENT_SECRET_MAX * 8)
+      .nullable(),
+    loadedAt: z.iso.datetime(),
+  })
+  .strict();
+
+export const linearCredentialsSchema = z
+  .object({
+    version: z.literal(LINEAR_PAYLOAD_VERSION),
+    accessToken: linearToken,
+    refreshToken: linearToken,
+    scopes: linearScopes,
+  })
+  .strict();
+
+export const linearPreviousCredentialsSchema = linearCredentialsSchema
+  .extend({ accessExpiresAt: z.iso.datetime() })
+  .strict();
+
+export const linearRouteOutputSchema = z.union([
+  z
+    .object({
+      kind: z.literal('linear'),
+      apiKey: z.string().min(1),
+      teamId: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('linear'),
+      teamId: z.string().min(1),
+      connectionId: z.uuid(),
+    })
+    .strict(),
+]);
+
+export const stagedConnectionSchema = z.discriminatedUnion('provider', [
+  z
+    .object({
+      provider: z.literal('slack'),
+      webhookUrl: stagedText,
+      channelId: stagedName,
+      channelName: stagedName,
+      teamId: stagedName,
+      teamName: stagedName,
+      configurationUrl: stagedText.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      provider: z.literal('discord'),
+      webhookUrl: stagedText,
+      webhookId: stagedName,
+      webhookToken: stagedText,
+      channelId: stagedName,
+      guildId: stagedName,
+      name: stagedName,
+    })
+    .strict(),
+  z
+    .object({
+      provider: z.literal('linear'),
+      accessToken: linearToken,
+      refreshToken: linearToken,
+      accessExpiresAt: z.iso.datetime(),
+      scopes: linearScopes,
+      teams: linearTeamDiscoverySchema.nullable(),
+    })
+    .strict(),
+]);
+
+export const oauthIntentPayloadSchema = z
+  .object({
+    version: z.literal(OAUTH_INTENT_PAYLOAD_VERSION),
+    verifier: z.string().min(1).max(OAUTH_CLIENT_ID_MAX).nullable(),
+    staged: stagedConnectionSchema.nullable(),
+  })
+  .strict();
+
+export const connectionDetailsSchema = z.discriminatedUnion('provider', [
+  z
+    .object({
+      provider: z.literal('slack'),
+      teamId: stagedName,
+      teamName: stagedName,
+      channelId: stagedName,
+      channelName: stagedName,
+      configurationUrl: stagedText.nullable(),
+    })
+    .strict(),
+  z
+    .object({
+      provider: z.literal('discord'),
+      guildId: stagedName,
+      channelId: stagedName,
+      webhookId: stagedName,
+      name: stagedName,
+    })
+    .strict(),
+  z
+    .object({
+      version: z.literal(LINEAR_PAYLOAD_VERSION),
+      provider: z.literal('linear'),
+      organizationId: linearIdentity,
+      organizationName: linearIdentity,
+      teamId: linearIdentity,
+      teamName: linearIdentity,
+    })
+    .strict(),
+]);
+
+export const cleanupPayloadSchema = z.discriminatedUnion('operation', [
+  z
+    .object({
+      operation: z.literal('slack-manual'),
+      configurationUrl: stagedText,
+    })
+    .strict(),
+  z
+    .object({
+      operation: z.literal('discord-webhook-delete'),
+      webhookId: z.string().regex(/^[0-9]{1,20}$/),
+      webhookToken: z
+        .string()
+        .min(1)
+        .max(OAUTH_CLIENT_ID_MAX)
+        .regex(/^[A-Za-z0-9_-]+$/),
+    })
+    .strict(),
+]);
+
+export const webhookOutputSchema = z.object({
+  kind: z.enum(['slack', 'discord']),
+  webhookUrl: z.string(),
+});
+
+const linearIssueEvidence = z
+  .object({
+    id: z.string().min(1).max(OAUTH_CLIENT_ID_MAX),
+    url: z
+      .url({ protocol: /^https$/, hostname: /^linear\.app$/ })
+      .max(OAUTH_CLIENT_SECRET_MAX * 8)
+      .refine((value) => {
+        const url = new URL(value);
+        return url.username === '' && url.password === '' && url.port === '';
+      }),
+  })
+  .strict();
+const receipt = <T extends z.ZodRawShape>(shape: T) =>
+  z.object({ version: z.literal(LINEAR_PAYLOAD_VERSION), ...shape }).strict();
+
+export const linearReceiptSchema = z.union([
+  receipt({
+    operation: z.literal('attachment-lookup'),
+    outcome: z.literal('ok'),
+    linked: linearIssueEvidence.nullable(),
+  }),
+  receipt({
+    operation: z.literal('issue-lookup'),
+    outcome: z.literal('ok'),
+    issue: linearIssueEvidence.nullable(),
+  }),
+  receipt({
+    operation: z.literal('issue-create'),
+    outcome: z.literal('ok'),
+    issue: linearIssueEvidence,
+  }),
+  receipt({
+    operation: z.literal('attachment-create'),
+    outcome: z.literal('ok'),
+  }),
+  receipt({
+    operation: z.literal('team-test'),
+    outcome: z.literal('ok'),
+    found: z.boolean(),
+  }),
+  receipt({
+    operation: z.enum(LINEAR_REQUEST_OPERATIONS),
+    outcome: z.literal('unsent'),
+  }),
+  receipt({
+    operation: z.enum(LINEAR_READ_OPERATIONS),
+    outcome: z.literal('read-failed'),
+    status: z.int().min(100).max(599).nullable(),
+  }),
+  receipt({
+    operation: z.enum(LINEAR_MUTATION_OPERATIONS),
+    outcome: z.literal('rejected'),
+    status: z.int().min(400).max(499),
+  }),
+  receipt({
+    operation: z.enum(LINEAR_MUTATION_OPERATIONS),
+    outcome: z.literal('unknown'),
+  }),
+]);

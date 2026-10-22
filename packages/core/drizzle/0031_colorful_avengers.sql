@@ -1,0 +1,2 @@
+ALTER TABLE "provider_cleanup" ADD COLUMN "target" text;--> statement-breakpoint
+ALTER TABLE "provider_cleanup" ADD CONSTRAINT "provider_cleanup_target" CHECK ("provider_cleanup"."target" is null or char_length("provider_cleanup"."target") <= 512);

@@ -1,6 +1,7 @@
 import type {
   Capability,
   KeywordGroup,
+  OAuthProvider,
   OutboundRefusalOutcome,
   SettingsKey,
   SmtpTlsMode,
@@ -151,7 +152,7 @@ export const SETUP_STEP_NAMES = {
   region: 'Region',
   connections: 'Connections',
   cost: 'Cost',
-  routes: 'Routes',
+  routes: 'Destinations',
   ready: 'Ready',
 } as const;
 export const KEYWORD_GROUP_NAMES = {
@@ -282,7 +283,7 @@ export const SETTINGS_SECTION_IDS = [
 export const SETTINGS_SECTION_NAMES = {
   project: 'Project',
   sources: 'Sources',
-  routes: 'Routes',
+  routes: 'Destinations',
   brief: 'Brief',
   connections: 'Connections',
   ai: 'AI',
@@ -309,7 +310,7 @@ export const MEMBER_NOTICES = {
     body: 'Polling, classification and alerts are paused until it’s finished.',
   },
   'routes-unreadable': {
-    title: 'A saved route can’t be read',
+    title: 'A saved destination can’t be read',
     body: 'Polling, classification and alerts are paused. Only a workspace admin can remove it.',
   },
   suspended: {
@@ -687,31 +688,89 @@ export const TEST_MESSAGE_TEXT =
   'This is a test message from Openlisten setup. It is not a real mention.';
 export const TEST_MESSAGE_URL = 'https://openlisten.invalid/test';
 export const TEST_PROJECT_NAME = 'Openlisten test';
+export const LINEAR_DISCONNECT_BUSY =
+  'Disconnect requested. New sends are paused. A request to Linear is still finishing, so try Disconnect again in a moment.';
+export const LINEAR_DISCONNECT_UNRESOLVED =
+  'Not disconnected. A request to Linear may not have finished, so this destination can’t be disconnected safely yet. New sends are paused.';
 export const ROUTE_PROBLEMS = {
-  password: `Not saved. Route changes need your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
-  invalid: 'Not saved. Check the route details.',
-  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env and restart to save routes.',
+  password: `Not saved. Destination changes need your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  invalid: 'Not saved. Check the destination details.',
+  'no-key':
+    'Not saved. Set ENCRYPTION_KEY in .env and restart to save destinations.',
   failed: 'Not saved. Try again.',
   finished: 'Not saved. This setup has already been finished.',
-  incomplete: 'This route isn’t finished. Fill in the rest or discard it.',
+  incomplete:
+    'This destination isn’t finished. Fill in the rest or discard it.',
+  connected:
+    'Not saved. Connected destinations can’t be removed during setup. Disconnect them in Settings, Destinations.',
 } as const;
+export const DISCONNECT_HELP = {
+  discord:
+    'Disconnecting stops new sends and removes this destination. Openlisten will try to delete its Discord webhook. Check Cleanup for the result. A send already in progress may finish.',
+  slack:
+    'Disconnecting stops new sends and removes this destination. The webhook stays in Slack until you remove it there. A send already in progress may finish.',
+  linear:
+    'Disconnecting stops new sends and removes this destination once any request in progress has finished. It does not revoke access in Linear. Revoking the app in Linear may affect other destinations.',
+} as const;
+export const DISCONNECT_UNREADABLE_HELP =
+  'Its saved connection can’t be read with the current encryption key. Disconnecting removes it from Openlisten only. Nothing is cleaned up in the app, and Openlisten keeps a locked copy of the unreadable details for 30 days before deleting it.';
+export const UNREADABLE_REMOVED_NOTICE =
+  'Removed from Openlisten. Its saved connection couldn’t be read, so nothing was cleaned up in the app. Check its access there yourself. The unreadable details are kept locked for 30 days, then deleted.';
+export const LINEAR_REMOVED_NOTICE =
+  'Removed from Openlisten. Openlisten did not revoke access in Linear. Review the app’s access in Linear before revoking it. Other destinations may depend on it.';
 export const ROUTE_EDIT_PROBLEMS = {
   password: ROUTE_PROBLEMS.password,
-  invalid: 'Not saved. Check the route details.',
+  invalid: 'Not saved. Check the destination details.',
   'no-key': ROUTE_PROBLEMS['no-key'],
-  missing: 'Not saved. This route no longer exists. Go back to Routes.',
+  missing:
+    'Not saved. This destination no longer exists. Go back to Destinations.',
   failed: ROUTE_PROBLEMS.failed,
   incomplete: 'Fill in the destination before saving.',
+  manual:
+    'Removed from Openlisten. Openlisten can’t confirm it created this webhook, so delete it in Discord yourself.',
+  'manual-slack':
+    'Removed from Openlisten. Remove the webhook in Slack to finish cleanup.',
+  unreadable:
+    'Not removed. Its webhook can’t be read with the current encryption key. Restore the original ENCRYPTION_KEY, then try again.',
+  'manual-linear': LINEAR_REMOVED_NOTICE,
+  'manual-unreadable': UNREADABLE_REMOVED_NOTICE,
+  busy: LINEAR_DISCONNECT_BUSY,
+  'needs-resolution': LINEAR_DISCONNECT_UNRESOLVED,
+} as const;
+export const ROUTE_TEST_HINTS = {
+  slack: 'Sends a real message to this channel. Does not save the destination.',
+  discord:
+    'Sends a real message to this channel. Does not save the destination.',
+  webhook:
+    'Sends a real test request to this address. Does not save the destination. Needs your password.',
+  linear:
+    'Checks access to the team. Creates no issue and does not save the destination.',
+} as const satisfies Record<RouteDraft['kind'], string>;
+export const ROUTE_TEST_INCOMPLETE =
+  'Complete the destination details before testing.';
+export const ROUTE_SAVED_DESTINATION_HELP =
+  'Already saved. Leave this field blank to keep it.';
+export const LINEAR_CHECK_RESULTS = {
+  pending: 'Checking team…',
+  ok: 'Team access confirmed.',
 } as const;
 export const ROUTE_TEST_RESULTS = {
-  pending: 'Sending…',
-  ok: 'Test sent.',
-  failed: 'Couldn’t send. Check the details and try again.',
-  invalid: 'Check the route details first.',
+  pending: 'Sending test message…',
+  ok: 'Test message sent.',
+  failed: 'The test failed. Check the destination details and try again.',
+  invalid: 'Check the destination details first.',
   busy: 'Wait a few seconds between tests.',
   password: 'Enter your password to test this address.',
-  unavailable: 'Routes can’t be tested right now.',
+  unavailable: 'Destinations can’t be tested right now.',
   ...OUTBOUND_REFUSALS,
+} as const;
+export const SAVED_TEAM_CHECK_HINT =
+  'Checks that Openlisten can still reach this team. Creates nothing in Linear.';
+export const SAVED_TEAM_CHECK_RESULTS = {
+  ...ROUTE_TEST_RESULTS,
+  ...LINEAR_CHECK_RESULTS,
+  failed: 'The check failed. The team may have been removed or access revoked.',
+  password: 'Enter your password to check this team.',
 } as const;
 export const DEFAULT_MIN_RELEVANCE = 70;
 export const EMPTY_ROUTE: RouteDraft = {
@@ -761,20 +820,20 @@ export const ROUTES_NOTICES: Record<
   { title: string; body: string }
 > = {
   'no-key': {
-    title: 'Routes can’t be added or edited yet',
-    body: 'Set ENCRYPTION_KEY in .env and restart. You can still remove a saved route with your password.',
+    title: 'Destinations can’t be added or edited yet',
+    body: 'Set ENCRYPTION_KEY in .env and restart. You can still remove a manually added destination with your password. Connected destinations need the original key to be removed.',
   },
   'settings-unreadable': {
-    title: 'Routes can’t be added or edited right now',
+    title: 'Destinations can’t be added or edited right now',
     body: 'Settings need attention. Ask whoever runs this server to review the settings.',
   },
   'routes-unreadable': {
-    title: 'A saved route can’t be read',
-    body: 'Remove it with your password, in the project it belongs to. Adding and editing routes is paused until then.',
+    title: 'A saved destination can’t be read',
+    body: 'If it was added manually, remove it with your password in the project it belongs to. If it was connected, restore the original ENCRYPTION_KEY first. Adding and editing destinations is paused until then.',
   },
   suspended: {
     title: 'This workspace is suspended',
-    body: 'Routes can’t be changed.',
+    body: 'Destinations can’t be changed.',
   },
 };
 
@@ -830,6 +889,7 @@ export const INSTANCE_PATH = '/instance';
 export const INSTANCE_SECTIONS = [
   'workspaces',
   'system-email',
+  'connected-apps',
   'network',
   'packs',
   'prices',
@@ -839,6 +899,7 @@ export const INSTANCE_SECTIONS = [
 export const INSTANCE_SECTION_NAMES = {
   workspaces: 'Workspaces',
   'system-email': 'System email',
+  'connected-apps': 'Connected apps',
   network: 'Network exceptions',
   packs: 'Region packs',
   prices: 'Prices',
@@ -1196,6 +1257,8 @@ export const INSTANCE_SECTION_LEADS = {
     'Workspaces on this instance. Listing one gives you no access to its posts or keys.',
   'system-email':
     'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
+  'connected-apps':
+    'Register an app with Slack, Discord or Linear so people in every workspace can connect destinations in one click. Without an app, people can still add destinations manually.',
   network:
     'Workspaces can reach public addresses on standard ports. Add an exception for a private service or a different port.',
   packs: 'Region packs that projects on this instance can choose.',
@@ -1331,3 +1394,172 @@ export const IPV6_BITS = 128;
 export const NETWORK_APPROVE_ID = 'network-approve';
 export const NETWORK_LIST_ID = 'network-list';
 export const NETWORK_REMOVE_PREFIX = 'network-remove-';
+
+export const OAUTH_CALLBACK_PATHS = {
+  slack: '/api/destinations/oauth/slack/callback',
+  discord: '/api/destinations/oauth/discord/callback',
+  linear: '/api/destinations/oauth/linear/callback',
+} as const satisfies Record<OAuthProvider, string>;
+export const OAUTH_PROVIDER_NAMES = {
+  slack: 'Slack',
+  discord: 'Discord',
+  linear: 'Linear',
+} as const satisfies Record<OAuthProvider, string>;
+export const OAUTH_APPLICATION_STATUS = {
+  missing: 'Not set up',
+  ready: 'Ready',
+  off: 'Turned off',
+  locked: 'Can’t be read',
+  invalid: 'Needs attention',
+} as const;
+export const OAUTH_APPLICATION_FAILED_LOG =
+  'OAuth application save unavailable';
+export const OAUTH_APPLICATION_PROBLEMS = {
+  password: INSTANCE_PROBLEMS.password,
+  conflict: 'Not saved. This app changed somewhere else. Reload to see it.',
+  'no-key': INSTANCE_PROBLEMS['no-key'],
+  incomplete: 'Not saved. Enter both the client ID and the client secret.',
+  unreadable:
+    'Not saved. The saved app can’t be read. Enter its client ID and secret again.',
+  forbidden: INSTANCE_PROBLEMS.forbidden,
+  invalid: 'Not saved. Check the client ID and secret.',
+  failed: INSTANCE_PROBLEMS.failed,
+} as const;
+export const OAUTH_CALLBACK_PARAM_MAX = 2048;
+export const CONNECT_FAILED_LOG = 'Destination connect unavailable';
+export const CONNECT_FINISH_ATTEMPTS = 3;
+export const CONNECT_RESULT_PARAM = 'connect';
+export const MILLISECONDS_PER_SECOND = 1000;
+export const CONNECT_PROVIDER_NAMES = {
+  slack: 'Slack',
+  discord: 'Discord',
+  linear: 'Linear',
+} as const;
+export const CONNECT_SAVE_PROBLEMS = {
+  password: 'Not saved. Check your password.',
+  invalid: 'Not saved. Check the details.',
+  'no-key': 'Not saved. Set ENCRYPTION_KEY in .env and restart.',
+  missing:
+    'This review has expired or was already used. Nothing was saved. Start again from Destinations.',
+  unavailable:
+    'Not saved. Connect isn’t available right now. Ask whoever runs this server to check the app.',
+  changed:
+    'Not saved. Your workspace or this server’s address changed since you connected. Cancel, then start again.',
+  failed: 'Not saved. Try again.',
+  'stale-teams':
+    'Not saved. The team list is out of date. Load teams again, then save.',
+  team: 'Not saved. Choose a team first.',
+  cancel: 'Couldn’t cancel this review. Try again, or return to Destinations.',
+  'cancel-missing':
+    'This review is no longer available. Go back to Destinations to check its status.',
+} as const;
+export const CONNECT_REVIEW_PATH = '/settings/connect';
+export const CONNECT_CARD_LEADS = {
+  slack: 'Post matching mentions to a Slack channel.',
+  discord: 'Post matching mentions to a Discord channel.',
+  linear: 'Create a Linear issue for each matching mention.',
+} as const satisfies Record<OAuthProvider, string>;
+export const WEBHOOK_CARD_LEAD =
+  'Send each matching mention to your own address, signed so your receiver can verify it.';
+export const CONNECT_RESULT_NOTICES = {
+  denied:
+    'The provider didn’t give access, so nothing changed. Try again, or set the destination up manually.',
+  expired:
+    'This connection request expired, so nothing changed. Start again when you’re ready.',
+  failed:
+    'Openlisten couldn’t finish connecting. Nothing was saved here. Try again, or set the destination up manually.',
+  uncertain:
+    'Openlisten couldn’t confirm whether connecting finished. Nothing was saved here. Check the channel’s integrations and remove any new Openlisten webhook.',
+  refused:
+    'Connecting was refused. Check you’re signed in to the right workspace, then try again.',
+} as const;
+export const REMOVAL_NOTICES = {
+  disconnected:
+    'Disconnected. Discord webhook cleanup is queued. Check Cleanup for the result.',
+  'manual-slack':
+    'Removed from Openlisten. Remove the webhook in Slack to finish cleanup.',
+  manual:
+    'Removed from Openlisten. Openlisten can’t confirm it created this webhook, so delete it in Discord yourself.',
+  'manual-linear': LINEAR_REMOVED_NOTICE,
+  'manual-unreadable': UNREADABLE_REMOVED_NOTICE,
+  abandoned:
+    'Removed from Openlisten. Linear may still create or update an issue from work that had already started. Check this team in Linear. Openlisten did not revoke access in Linear.',
+  'abandoned-check':
+    'Removed from Openlisten. Openlisten did not revoke access in Linear.',
+  'abandoned-renewal':
+    'Removed from Openlisten. Openlisten couldn’t confirm its last Linear sign-in renewal. Openlisten did not revoke access in Linear.',
+} as const;
+export const ABANDON_COPY = {
+  request:
+    'A request to Linear was already allowed to go out, and Openlisten can’t tell what happened to it. If you disconnect now, Linear may still create an issue or add to an existing one, and Openlisten may not find out. Check this team in Linear afterwards.',
+  check:
+    'A check with Linear didn’t finish, and Openlisten can’t tell how it ended. A check only reads from Linear, so it can’t create or change an issue.',
+  refresh:
+    'Openlisten was renewing its Linear sign-in and can’t tell if that finished. Linear may have issued a new sign-in that Openlisten never stored.',
+} as const;
+export const ABANDON_NOTICE_PARAM = {
+  request: 'abandoned',
+  check: 'abandoned-check',
+  refresh: 'abandoned-renewal',
+} as const;
+export const ABANDON_ACKNOWLEDGE = {
+  request: 'I understand Linear may still create or update an issue.',
+  check: 'I understand Openlisten can’t confirm how the check ended.',
+  refresh: 'I understand Openlisten can’t confirm the sign-in renewal.',
+} as const;
+export const ABANDON_RECORD =
+  'This doesn’t revoke access in Linear. Openlisten keeps a locked copy of the Linear sign-in as a record and schedules it for deletion after 30 days.';
+export const ABANDON_PROBLEMS = {
+  invalid: 'Tick the box to confirm, then try again.',
+  password: 'Not disconnected. Check your password.',
+  'no-key':
+    'Not disconnected. Set ENCRYPTION_KEY in .env and restart, then try again.',
+  missing: 'This destination no longer exists. Go back to Destinations.',
+  'not-closed':
+    'Not disconnected. Use Disconnect on the destination first. This option only applies when a request can’t be confirmed.',
+  'not-unresolved':
+    'Nothing is waiting on Linear any more. Go back and use Disconnect.',
+  unreadable:
+    'Not disconnected. The stored Linear sign-in can’t be read with the current encryption key, so Openlisten can’t keep a record of it.',
+  failed: 'Not disconnected. Try again.',
+} as const;
+export const CONNECTION_HEALTH = {
+  connected: 'Connected to',
+  'needs-reconnect':
+    'This connection needs authorization again. This destination is paused. Disconnect it, then connect again.',
+  'paused-app':
+    'The server’s app needs attention. This destination can’t send right now.',
+  unreadable: 'Its details can’t be read with the current encryption key.',
+  'disconnect-pending':
+    'Disconnect requested. New sends are paused while a request finishes. Try Disconnect again in a moment.',
+  'needs-resolution':
+    'A request to Linear may not have finished. This destination is paused and can’t be disconnected yet.',
+} as const;
+export const CONNECT_START_PROBLEMS = {
+  'no-key': 'Connect needs ENCRYPTION_KEY set on this server.',
+  unavailable:
+    'Connect isn’t available right now. You can set this destination up manually.',
+  busy: 'You already have several connections open. Finish or cancel one, or wait a few minutes.',
+  refused: 'You can’t connect destinations in this project.',
+  failed: 'Connect didn’t start. Try again.',
+} as const;
+export const CONNECT_ACTIVATION_PROVIDERS: readonly OAuthProvider[] = [
+  'slack',
+  'discord',
+  'linear',
+];
+export const LINEAR_TEAM_ID_MAX = 256;
+export const LINEAR_TEAM_PROBLEMS = {
+  failed: 'Couldn’t load teams from Linear. Try again.',
+  expired:
+    'Linear access for this review has expired. Cancel, then connect again.',
+  missing:
+    'This review has expired or was already used. Start again from Destinations.',
+  unavailable:
+    'Connect isn’t available right now. Ask whoever runs this server to check the app.',
+  changed: 'This review changed while teams were loading. Load teams again.',
+  'too-many':
+    'This Linear account has more teams than Openlisten can show. Choose one of these.',
+} as const;
+export const ROUTE_TEST_FAILED_LOG = 'Saved destination test failed';
+export const ABANDON_FAILED_LOG = 'Destination abandonment failed';

@@ -3,7 +3,8 @@ import { z } from 'zod';
 
 import {
   checkLinearTeam,
-  createLinearIssue,
+  createManualLinearIssue,
+  manualLinearTransport,
   OutputRejectedError,
 } from '../src/index.ts';
 import { linearIssueId } from '../src/linear/linearIssueId.ts';
@@ -11,9 +12,8 @@ import type { LinearIssueRequest } from '../src/types.ts';
 import { digest, jsonResponse, recordingFetch, clock } from './helpers.ts';
 
 const output = {
-  kind: 'linear' as const,
-  apiKey: 'fake-linear-key',
   teamId: 'team-1',
+  authorization: 'fake-linear-key',
 };
 function request(): LinearIssueRequest {
   const input = digest();
@@ -35,7 +35,7 @@ describe('Linear URL dedupe', () => {
       jsonResponse({ data: { attachmentsForURL: { nodes: [{ issue }] } } }),
     );
     expect(
-      await createLinearIssue(output, request(), {
+      await createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -46,7 +46,7 @@ describe('Linear URL dedupe', () => {
       variables: { url: request().mention.url },
     });
     expect(calls[0]?.init).toMatchObject({
-      headers: { Authorization: output.apiKey },
+      headers: { Authorization: output.authorization },
       redirect: 'error',
     });
     expect(String(calls[0]?.body.query)).toContain('includeArchived: true');
@@ -65,7 +65,7 @@ describe('Linear URL dedupe', () => {
       ),
     );
     expect(
-      await createLinearIssue(output, input, {
+      await createManualLinearIssue(output, input, {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -105,7 +105,7 @@ describe('Linear URL dedupe', () => {
         ][index],
       ),
     );
-    await createLinearIssue(output, input, {
+    await createManualLinearIssue(output, input, {
       fetch,
       now: clock,
       timeoutMs: 1000,
@@ -145,10 +145,14 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     await expect(
-      createLinearIssue(output, input, { fetch, now: clock, timeoutMs: 1000 }),
+      createManualLinearIssue(output, input, {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      }),
     ).rejects.toThrow('socket closed');
     expect(
-      await createLinearIssue(output, input, {
+      await createManualLinearIssue(output, input, {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -174,7 +178,7 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     expect(
-      await createLinearIssue(output, request(), {
+      await createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -211,12 +215,12 @@ describe('Linear URL dedupe', () => {
       return jsonResponse(attached);
     });
     const results = await Promise.all([
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
       }),
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -252,7 +256,7 @@ describe('Linear URL dedupe', () => {
         ][index],
       ),
     );
-    await createLinearIssue(output, input, {
+    await createManualLinearIssue(output, input, {
       fetch,
       now: clock,
       timeoutMs: 1000,
@@ -275,12 +279,15 @@ describe('Linear errors', () => {
     const { fetch } = recordingFetch(() =>
       jsonResponse({
         errors: [
-          { message: 'must not log ' + output.apiKey, extensions: { code } },
+          {
+            message: 'must not log ' + output.authorization,
+            extensions: { code },
+          },
         ],
       }),
     );
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -288,12 +295,12 @@ describe('Linear errors', () => {
     ).rejects.toMatchObject({ name: 'OutputRejectedError', status: expected });
     expect(fetch).toHaveBeenCalledTimes(1);
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
       }),
-    ).rejects.not.toThrow(output.apiKey);
+    ).rejects.not.toThrow(output.authorization);
   });
   it.each([
     { type: 'authentication error', status: 401 },
@@ -307,7 +314,7 @@ describe('Linear errors', () => {
       }),
     );
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -326,7 +333,7 @@ describe('Linear errors', () => {
       ),
     );
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -347,7 +354,7 @@ describe('Linear errors', () => {
         ),
       );
       await expect(
-        createLinearIssue(output, request(), {
+        createManualLinearIssue(output, request(), {
           fetch,
           now: clock,
           timeoutMs: 1000,
@@ -361,7 +368,7 @@ describe('Linear errors', () => {
     async (status) => {
       const { fetch } = recordingFetch(() => new Response('nope', { status }));
       await expect(
-        createLinearIssue(output, request(), {
+        createManualLinearIssue(output, request(), {
           fetch,
           now: clock,
           timeoutMs: 1000,
@@ -388,7 +395,7 @@ describe('Linear errors', () => {
   ])('keeps malformed/ambiguous GraphQL responses retryable', async (body) => {
     const { fetch } = recordingFetch(() => jsonResponse(body));
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -407,7 +414,7 @@ describe('Linear errors', () => {
       ),
     );
     await expect(
-      createLinearIssue(output, request(), {
+      createManualLinearIssue(output, request(), {
         fetch,
         now: clock,
         timeoutMs: 1000,
@@ -422,11 +429,13 @@ describe('checkLinearTeam', () => {
       jsonResponse({ data: { team: { id: 'team-1' } } }),
     );
     expect(
-      await checkLinearTeam(output, {
-        fetch: found.fetch,
-        now: clock,
-        timeoutMs: 1000,
-      }),
+      await checkLinearTeam(
+        manualLinearTransport(output, {
+          fetch: found.fetch,
+          now: clock,
+          timeoutMs: 1000,
+        }),
+      ),
     ).toBe(true);
     expect(found.calls).toHaveLength(1);
     expect(JSON.stringify(found.calls[0])).not.toContain('Create');
@@ -434,11 +443,13 @@ describe('checkLinearTeam', () => {
       jsonResponse({ data: { team: null } }),
     );
     expect(
-      await checkLinearTeam(output, {
-        fetch: missing.fetch,
-        now: clock,
-        timeoutMs: 1000,
-      }),
+      await checkLinearTeam(
+        manualLinearTransport(output, {
+          fetch: missing.fetch,
+          now: clock,
+          timeoutMs: 1000,
+        }),
+      ),
     ).toBe(false);
   });
 });

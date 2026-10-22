@@ -49,6 +49,14 @@ const admitted = (action: string): ActionEntry => ({
 });
 
 const INVENTORY: Record<string, ActionEntry> = {
+  'lib/oauth/actions/startConnectAction.ts': admitted('startConnectAction'),
+  'lib/oauth/actions/activateConnectAction.ts': admitted(
+    'activateConnectAction',
+  ),
+  'lib/oauth/actions/cancelConnectAction.ts': admitted('cancelConnectAction'),
+  'lib/oauth/actions/loadLinearTeamsAction.ts': admitted(
+    'loadLinearTeamsAction',
+  ),
   'lib/settings/actions/saveProjectAction.ts': admitted('saveProjectAction'),
   'lib/settings/actions/saveDefaultsAction.ts': {
     action: 'saveDefaultsAction',
@@ -113,7 +121,13 @@ const INVENTORY: Record<string, ActionEntry> = {
   ),
   'lib/routes/actions/saveRoutesAction.ts': admitted('saveRoutesAction'),
   'lib/routes/actions/saveRouteAction.ts': admitted('saveRouteAction'),
+  'lib/routes/actions/abandonDestinationAction.ts': admitted(
+    'abandonDestinationAction',
+  ),
   'lib/routes/actions/testRouteAction.ts': admitted('testRouteAction'),
+  'lib/routes/actions/testSavedRouteAction.ts': admitted(
+    'testSavedRouteAction',
+  ),
   'lib/budget/actions/editCapAction.ts': admitted('editCapAction'),
   'lib/workspaces/selectWorkspace.ts': {
     action: 'selectWorkspace',
@@ -146,6 +160,13 @@ const INVENTORY: Record<string, ActionEntry> = {
   },
   'lib/instance/saveInstanceAction.ts': {
     action: 'saveInstanceAction',
+    kind: 'operator',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'lib/oauth/actions/saveOAuthApplicationAction.ts': {
+    action: 'saveOAuthApplicationAction',
     kind: 'operator',
     guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
     parse: IN_ACTION,

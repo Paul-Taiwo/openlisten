@@ -43,9 +43,9 @@ export function ConnectionsNotices({
   if (data.status === 'routes-unreadable')
     return (
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
-        <b className="font-medium">A saved route can’t be read</b>
+        <b className="font-medium">A saved destination can’t be read</b>
         <p className="mt-1 text-muted-foreground">
-          Remove it in the routes of the project it belongs to. Polling,
+          Remove it in the destinations of the project it belongs to. Polling,
           classification and alerts are paused until then.
         </p>
         <RouteRepairLinks repairs={data.routeRepairs} />

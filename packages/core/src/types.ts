@@ -22,7 +22,21 @@ import type {
   LOG_LEVELS,
   QUEUE_NAMES,
   BATCH_FAMILIES,
+  CLEANUP_MANUAL_REASONS,
+  CLEANUP_OPERATIONS,
+  CLEANUP_SOURCE_KINDS,
+  CLEANUP_STATES,
+  CLEANUP_UNCERTAIN_REASON,
+  ABANDONED_EVIDENCE_ROLES,
+  REMOVAL_EVIDENCE_REASONS,
+  CONNECTION_REFRESH_STATES,
+  DESTINATION_REQUEST_STATES,
+  LINEAR_REFRESH_OUTCOMES,
+  LINEAR_REQUEST_OPERATIONS,
+  CONNECTION_STATES,
   EXECUTION_STATES,
+  OAUTH_INTENT_STATES,
+  OAUTH_PROVIDERS,
   HELD_REASONS,
   PROJECT_JOB_KINDS,
   PROJECT_RUN_DISPOSITIONS,
@@ -40,8 +54,23 @@ import type { createDb } from './db/createDb.ts';
 import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
   policySnapshotSchema,
+  issueMcpTokenSchema,
+  operatorMcpTokenSchema,
+  revokeMcpTokenSchema,
+  safeErrorDiagnosticSchema,
   networkExceptionApprovalSchema,
   networkExceptionRemovalSchema,
+  oauthApplicationChangeSchema,
+  oauthApplicationSecretsSchema,
+  oauthIntentPayloadSchema,
+  stagedConnectionSchema,
+  connectionDetailsSchema,
+  cleanupPayloadSchema,
+  linearCredentialsSchema,
+  linearReceiptSchema,
+  linearPreviousCredentialsSchema,
+  linearRouteOutputSchema,
+  linearTeamDiscoverySchema,
   systemEmailSchema,
   memberChangeSchema,
   briefScheduleSchema,
@@ -68,6 +97,21 @@ export type Sentiment = (typeof SENTIMENTS)[number];
 export type QueueName = (typeof QUEUE_NAMES)[number];
 export type BatchFamily = (typeof BATCH_FAMILIES)[number];
 export type ExecutionState = (typeof EXECUTION_STATES)[number];
+export type OAuthProvider = (typeof OAUTH_PROVIDERS)[number];
+export type ConnectionState = (typeof CONNECTION_STATES)[number];
+export type ConnectionRefreshState = (typeof CONNECTION_REFRESH_STATES)[number];
+export type DestinationRequestState =
+  (typeof DESTINATION_REQUEST_STATES)[number];
+export type AbandonedEvidenceRole = (typeof ABANDONED_EVIDENCE_ROLES)[number];
+export type LinearRefreshOutcomeKind = (typeof LINEAR_REFRESH_OUTCOMES)[number];
+export type LinearRequestOperation = (typeof LINEAR_REQUEST_OPERATIONS)[number];
+export type CleanupSourceKind = (typeof CLEANUP_SOURCE_KINDS)[number];
+export type RemovalEvidenceReason = (typeof REMOVAL_EVIDENCE_REASONS)[number];
+export type CleanupOperation = (typeof CLEANUP_OPERATIONS)[number];
+export type CleanupState = (typeof CLEANUP_STATES)[number];
+export type CleanupReason =
+  (typeof CLEANUP_MANUAL_REASONS)[number] | typeof CLEANUP_UNCERTAIN_REASON;
+export type OAuthIntentState = (typeof OAUTH_INTENT_STATES)[number];
 export type HeldReason = (typeof HELD_REASONS)[number];
 export type ProjectJobKind = (typeof PROJECT_JOB_KINDS)[number];
 export type ProjectRunState = (typeof PROJECT_RUN_STATES)[number];
@@ -79,7 +123,7 @@ export type Config = z.infer<typeof configSchema>;
 export type InfraConfig = Pick<Config, (typeof INFRA_CONFIG_KEYS)[number]>;
 export type EnvSource = Record<string, string | undefined>;
 export type BootstrapFileResult =
-  | { status: 'ok'; config: InfraConfig }
+  | { status: 'ok'; config: InfraConfig; retiredKeys: string[] }
   | { status: 'unreadable'; code: string }
   | { status: 'invalid'; problems: string };
 export type RegionPack = z.infer<typeof regionPackSchema>;
@@ -380,6 +424,31 @@ export interface AccountsOptions {
   now: () => Date;
   namespace: string;
 }
+export interface McpTokensOptions extends AccountsOptions {
+  env: EnvSource;
+  logger?: Logger;
+}
+export interface McpTokenMetadata {
+  id: string;
+  workspaceId: string;
+  createdBy: string;
+  name: string;
+  scopes: McpScope[];
+  createdAt: Date;
+  expiresAt: Date;
+  lastUsedAt: Date | null;
+  revokedAt: Date | null;
+}
+export type McpTokenIssueOutcome =
+  | { status: 'issued'; token: string; metadata: McpTokenMetadata }
+  | {
+      status: 'refused' | 'password' | 'unavailable' | 'rollout-disabled';
+    };
+export type McpTokenRevokeOutcome = 'refused' | 'missing' | 'ok';
+export type OperatorMcpTokenOutcome =
+  | { status: 'issued'; tokenId: string; expiresAt: Date }
+  | { status: 'failed' }
+  | { status: 'delivery-failed'; tokenId: string; revoked: boolean };
 export interface AccountSession {
   token: string;
   expiresAt: Date;
@@ -518,4 +587,257 @@ export interface PolicyFetchOptions {
   purpose?: OutboundPurpose;
   resolve?: OutboundResolver;
   ca?: string;
+}
+
+export type McpTokenGrant = z.infer<typeof issueMcpTokenSchema>;
+export type McpTokenRevocation = z.infer<typeof revokeMcpTokenSchema>;
+export type SafeErrorDiagnostic = z.infer<typeof safeErrorDiagnosticSchema>;
+
+export type OperatorMcpTokenRequest = z.infer<typeof operatorMcpTokenSchema>;
+
+export type OAuthApplicationSecrets = z.infer<
+  typeof oauthApplicationSecretsSchema
+>;
+export type OAuthApplicationChange = z.infer<
+  typeof oauthApplicationChangeSchema
+>;
+export interface OAuthApplicationSummary {
+  provider: OAuthProvider;
+  applicationId: string | null;
+  revision: number | null;
+  enabled: boolean;
+  credentialError: boolean;
+  status: 'missing' | 'saved' | 'locked' | 'invalid';
+}
+export type OAuthApplicationOutcome =
+  | 'ok'
+  | 'no-key'
+  | 'password'
+  | 'conflict'
+  | 'incomplete'
+  | 'confirm'
+  | 'unreadable';
+export type StagedConnection = z.infer<typeof stagedConnectionSchema>;
+export type OAuthIntentPayload = z.infer<typeof oauthIntentPayloadSchema>;
+export type ConnectStartOutcome =
+  | { status: 'started'; url: string }
+  | { status: 'no-key' | 'unavailable' | 'busy' | 'refused' };
+export interface ConnectClaim {
+  intentId: string;
+  projectId: string;
+  workspaceId: string;
+  provider: OAuthProvider;
+  executionToken: string;
+  redirectUri: string;
+  clientId: string;
+  clientSecret: string;
+  verifier: string | null;
+}
+export type ConnectClaimOutcome =
+  | { status: 'claimed'; claim: ConnectClaim }
+  | { status: 'refused' | 'expired' | 'denied' | 'failed' };
+export type ConnectExchangeResult =
+  | { kind: 'staged'; staged: StagedConnection }
+  | { kind: 'rejected' }
+  | { kind: 'uncertain' }
+  | { kind: 'unstored'; staged: StagedConnection };
+export type ConnectionDetails = z.infer<typeof connectionDetailsSchema>;
+export type CleanupPayload = z.infer<typeof cleanupPayloadSchema>;
+export type LinearCredentials = z.infer<typeof linearCredentialsSchema>;
+export type LinearPreviousCredentials = z.infer<
+  typeof linearPreviousCredentialsSchema
+>;
+export type LinearRouteOutput = z.infer<typeof linearRouteOutputSchema>;
+export type LinearReceipt = z.infer<typeof linearReceiptSchema>;
+export interface LinearPermit {
+  requestId: string;
+  owner: string;
+  routeId: string;
+  connectionId: string;
+  generation: number;
+  operation: LinearRequestOperation;
+  dispatchBy: Date;
+  authorization: string;
+}
+export type LinearAdmission =
+  | { status: 'admitted'; permit: LinearPermit }
+  | { status: 'withdrawn'; reason: LinearUnavailableReason };
+export type LinearFinish =
+  'finished' | 'fenced' | 'uncertain' | 'lost' | 'reconnect';
+export interface AbandonRequest {
+  routeId: string;
+  projectId: string;
+  workspaceId: string;
+  actorId: string;
+  acknowledged: boolean;
+  authorizeConnected: (tx: DbTransaction) => Promise<boolean>;
+}
+export type AbandonOutcome =
+  | 'abandoned'
+  | 'unacknowledged'
+  | 'missing'
+  | 'refused'
+  | 'not-closed'
+  | 'not-unresolved'
+  | 'unreadable';
+export interface LinearAdmissionRequest {
+  binding: LinearClaim['binding'];
+  authorization: string;
+  expiresAt: Date;
+  operation: LinearRequestOperation;
+  issueId: string | null;
+  timeoutMs: number;
+  authorize: (tx: DbTransaction) => Promise<boolean>;
+}
+export type LinearTeamDiscovery = z.infer<typeof linearTeamDiscoverySchema>;
+export interface LinearTeamsPage {
+  organization: { id: string; name: string };
+  teams: { id: string; name: string }[];
+  next: string | null;
+}
+export interface LinearRefreshGrant {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}
+export type LinearRefreshOutcome =
+  | {
+      kind: 'granted';
+      accessToken: string;
+      refreshToken: string;
+      expiresInSeconds: number;
+      scopes: string[];
+    }
+  | { kind: 'grant-rejected' | 'client-rejected' | 'retry' | 'uncertain' };
+export type LinearUnavailableReason =
+  | 'gone'
+  | 'workspace'
+  | 'scope'
+  | 'unreadable'
+  | 'paused-app'
+  | 'app-attention'
+  | 'reconnect'
+  | 'refresh-busy'
+  | 'refresh-uncertain'
+  | 'evidence-retained'
+  | 'retry'
+  | 'short-lifetime'
+  | 'lost'
+  | 'admission-closed'
+  | 'request-busy'
+  | 'abandoned';
+export interface LinearBinding {
+  routeId: string;
+  projectId: string;
+  workspaceId: string;
+  teamId: string;
+  connectionId: string | null;
+  applicationId: string | null;
+  generation: number | null;
+  revision: number | null;
+  applicationRevision: number | null;
+}
+export interface LinearClaim {
+  binding: LinearBinding & {
+    connectionId: string;
+    applicationId: string;
+    generation: number;
+    revision: number;
+    applicationRevision: number;
+  };
+  owner: string;
+  grant: LinearRefreshGrant;
+  current: LinearCredentials;
+  currentExpiresAt: Date;
+}
+export interface LinearAccessRequest {
+  routeId: string;
+  projectId: string;
+  workspaceId: string;
+  now: () => Date;
+  authorize: (tx: DbTransaction) => Promise<boolean>;
+}
+export type LinearAccessResult =
+  | {
+      status: 'ready';
+      authorization: string;
+      expiresAt: Date | null;
+      binding: LinearBinding;
+    }
+  | { status: 'unavailable'; reason: LinearUnavailableReason };
+export interface StagedIntentRequest {
+  intentId: string;
+  projectId: string;
+  workspaceId: string;
+  actorId: string;
+  sessionId: string;
+  selectedWorkspaceId: string;
+  redirectUriFor: (provider: OAuthProvider) => string | null;
+  now: Date;
+}
+export type ConnectedOutput =
+  | { kind: 'slack' | 'discord'; webhookUrl: string }
+  | { kind: 'linear'; teamId: string; connectionId: string };
+export type TeamDiscoveryResult =
+  | {
+      status: 'ok';
+      organizationName: string;
+      teams: { id: string; name: string }[];
+      more: boolean;
+    }
+  | {
+      status:
+        | 'missing'
+        | 'unavailable'
+        | 'changed'
+        | 'expired'
+        | 'complete'
+        | 'too-many';
+    };
+export interface StagedConnectView {
+  intentId: string;
+  provider: OAuthProvider;
+  account: string;
+  target: string;
+  expiresAt: Date;
+  linearTeams: {
+    teams: { id: string; name: string }[];
+    more: boolean;
+    fresh: boolean;
+  } | null;
+}
+export type ConnectActivation =
+  | { status: 'activated'; routeId: string; connectionId: string }
+  | {
+      status: 'missing' | 'expired' | 'unavailable' | 'unsupported' | 'changed';
+    };
+export interface CleanupClaim {
+  id: string;
+  workspaceId: string;
+  executionToken: string;
+  attempts: number;
+  webhookId: string;
+  webhookToken: string;
+}
+export type CleanupFinish =
+  | { kind: 'succeeded' }
+  | { kind: 'retry' }
+  | { kind: 'manual'; reason: 'provider-refused' | 'scope-unavailable' }
+  | { kind: 'uncertain' };
+export interface CleanupView {
+  id: string;
+  provider: OAuthProvider;
+  state: CleanupState;
+  reason: CleanupReason | null;
+  configurationUrl: string | null;
+  target: string | null;
+  createdAt: Date;
+}
+export interface CleanupCursor {
+  createdAt: Date;
+  id: string;
+}
+export interface CleanupPage {
+  items: CleanupView[];
+  next: CleanupCursor | null;
 }

@@ -1,10 +1,11 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_WORKSPACE_ID,
   createDb,
   createRedis,
   decryptBound,
+  encryptBound,
   encryptSecret,
   routeContext,
   loadBootstrapConfig,
@@ -19,10 +20,12 @@ import {
 import {
   createTestDatabase,
   initializeSettings,
+  seedLinearRoute,
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -36,6 +39,7 @@ import {
   ROUTE_TESTS_KEY,
   TEST_MESSAGE_TEXT,
 } from '../lib/constants.ts';
+import { oauthApplicationContext } from '../../../packages/core/src/crypto/oauthApplicationContext.ts';
 import { routeDraft } from '../lib/routes/routeDraft.ts';
 import { routeMatch } from '../lib/routes/routeMatch.ts';
 import { routeOutput } from '../lib/routes/routeOutput.ts';
@@ -102,7 +106,15 @@ vi.mock('@openlisten/outputs', async (importOriginal) => ({
   sendDigest: mockSendDigest,
 }));
 
-const { instanceSettings, projects, routes, workspaces } = schema;
+const {
+  destinationConnections,
+  instanceSettings,
+  oauthApplications,
+  projects,
+  providerCleanup,
+  routes,
+  workspaces,
+} = schema;
 const SLACK = {
   kind: 'slack' as const,
   webhookUrl: 'https://hooks.slack.com/services/test',
@@ -143,6 +155,9 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', randomBytes(32).toString('base64'));
+  await db.delete(routes);
+  await db.delete(destinationConnections);
+  await db.delete(oauthApplications);
   await db.delete(projects);
   await redis.del(
     ROUTE_TESTS_KEY,
@@ -240,6 +255,53 @@ describe('saveRoutesAction', () => {
     ).toBe('ok');
     expect(await saved()).toEqual([]);
     expect(await saved(other.id)).toHaveLength(1);
+  });
+
+  it('refuses a selection with a connected destination and removes nothing', async () => {
+    await saveRoutesAction(draftId, save());
+    const [manual] = await saved();
+    if (manual === undefined) throw new Error('route missing');
+    const [app] = await db
+      .insert(oauthApplications)
+      .values({
+        provider: 'discord',
+        generation: 1,
+        enabled: true,
+        secrets: 'sealed',
+      })
+      .returning({ id: oauthApplications.id });
+    if (app === undefined) throw new Error('app missing');
+    const [connection] = await db
+      .insert(destinationConnections)
+      .values({
+        projectId: draftId,
+        provider: 'discord',
+        applicationId: app.id,
+        details: 'sealed',
+      })
+      .returning({ id: destinationConnections.id });
+    if (connection === undefined) throw new Error('connection missing');
+    const [linked] = await db
+      .insert(routes)
+      .values({
+        projectId: draftId,
+        match: {},
+        outputType: 'discord',
+        outputConfig: 'sealed',
+        connectionId: connection.id,
+      })
+      .returning({ id: routes.id });
+    if (linked === undefined) throw new Error('route missing');
+    expect(
+      await saveRoutesAction(
+        draftId,
+        save({ add: null, remove: [manual.id, linked.id] }),
+      ),
+    ).toBe('connected');
+    expect((await saved()).map(({ id }) => id).sort()).toEqual(
+      [manual.id, linked.id].sort(),
+    );
+    expect(await db.select().from(providerCleanup)).toEqual([]);
   });
 
   it('asks nothing for a save with no change', async () => {
@@ -639,6 +701,7 @@ describe('route helpers', () => {
       minRelevance: null,
       source: null,
       briefs: true,
+      connection: null,
     };
     expect(routeMatch(routeDraft(saved))).toEqual({});
     expect(routeMatch(routeDraft({ ...saved, minRelevance: 0 }))).toEqual({
@@ -697,6 +760,7 @@ describe('route helpers', () => {
           minRelevance: 50,
           source: null,
           briefs: false,
+          connection: null,
         },
         [],
       ).title,
@@ -806,5 +870,56 @@ describe('route actions while the workspace is not ready', () => {
       'ok',
     );
     expect(await routeIds()).toEqual([]);
+  });
+});
+
+describe('getRoutes connection health', () => {
+  afterEach(async () => {
+    await db.delete(schema.destinationRequests);
+    await db.delete(routes);
+    await db.delete(schema.destinationConnections);
+    await db.delete(schema.oauthApplications);
+  });
+
+  it('shows a running refresh as transient, but as needing resolution once Disconnect has closed admission', async () => {
+    const secret = randomBytes(32).toString('base64');
+    vi.stubEnv('ENCRYPTION_KEY', secret);
+    const appId = randomUUID();
+    await db.insert(schema.oauthApplications).values({
+      id: appId,
+      provider: 'linear',
+      generation: 1,
+      enabled: true,
+      secrets: encryptBound(
+        JSON.stringify({ clientId: 'invented', clientSecret: 'invented' }),
+        secret,
+        oauthApplicationContext('linear', appId),
+      ),
+    });
+    const { routeId, connectionId } = await seedLinearRoute(db, secret, {
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      projectId: draftId,
+      applicationId: appId,
+      accessExpiresAt: new Date(Date.now() + 3_600_000),
+    });
+    const health = async () =>
+      (await getRoutes(ownerContext, { id: draftId, packs: [] })).routes.find(
+        (route) => route.id === routeId,
+      )?.connection?.health;
+    await db
+      .update(schema.destinationConnections)
+      .set({
+        refreshState: 'running',
+        refreshToken: randomUUID(),
+        refreshStartedAt: new Date(),
+        refreshClaimRevision: 1,
+      })
+      .where(eq(schema.destinationConnections.id, connectionId));
+    expect(await health()).toBe('connected');
+    await db
+      .update(schema.destinationConnections)
+      .set({ admissionClosedAt: new Date(), admissionClosedRevision: 2 })
+      .where(eq(schema.destinationConnections.id, connectionId));
+    expect(await health()).toBe('needs-resolution');
   });
 });

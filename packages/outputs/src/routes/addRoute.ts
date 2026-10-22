@@ -19,7 +19,7 @@ export async function addRoute(
   encryptionKey: string,
   route: NewRoute,
 ): Promise<string> {
-  const id = randomUUID();
+  const id = route.id ?? randomUUID();
   const [project] = await db
     .select({ workspaceId: schema.projects.workspaceId })
     .from(schema.projects)
@@ -42,6 +42,7 @@ export async function addRoute(
         routeContext(project.workspaceId, id),
       ),
       briefs: route.briefs,
+      connectionId: route.connectionId,
     })
     .returning({ id: schema.routes.id });
   if (!row) throw new Error('Route was not saved');

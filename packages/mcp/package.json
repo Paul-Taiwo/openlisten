@@ -8,8 +8,8 @@
   },
   "scripts": {
     "typecheck": "tsc -p .",
-    "stdio": "tsx --env-file-if-exists=../../.env src/stdio.ts",
-    "http": "tsx --env-file-if-exists=../../.env src/http.ts"
+    "stdio": "tsx src/stdio.ts",
+    "http": "tsx src/http.ts"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.1",

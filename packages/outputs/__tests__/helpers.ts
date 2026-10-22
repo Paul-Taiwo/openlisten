@@ -14,6 +14,14 @@ export interface RecordedCall {
   body: Record<string, unknown>;
 }
 
+function formOrJson(body: string): Record<string, unknown> {
+  try {
+    return z.record(z.string(), z.unknown()).parse(JSON.parse(body));
+  } catch {
+    return Object.fromEntries(new URLSearchParams(body));
+  }
+}
+
 export function recordingFetch(
   respond: (call: RecordedCall, index: number) => Response | Promise<Response>,
 ) {
@@ -27,9 +35,7 @@ export function recordingFetch(
           .toString(),
       ),
       init,
-      body: z
-        .record(z.string(), z.unknown())
-        .parse(JSON.parse(z.string().parse(init.body))),
+      body: formOrJson(z.string().parse(init.body)),
     };
     calls.push(call);
     return respond(call, calls.length - 1);

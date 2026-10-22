@@ -1,0 +1,7 @@
+ALTER TABLE "destination_connections" ADD COLUMN "refresh_claim_revision" integer;--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD COLUMN "abandoned_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD COLUMN "abandoned_by" uuid;--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD CONSTRAINT "destination_connections_abandoned_by_users_id_fk" FOREIGN KEY ("abandoned_by") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "destination_requests" ADD CONSTRAINT "destination_requests_id_connection" UNIQUE("id","connection_id");--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD CONSTRAINT "destination_connections_refresh_claim_revision" CHECK (("destination_connections"."refresh_state" = 'idle' and "destination_connections"."refresh_claim_revision" is null) or ("destination_connections"."refresh_state" <> 'idle' and "destination_connections"."refresh_claim_revision" is not null and "destination_connections"."refresh_claim_revision" >= 1));--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD CONSTRAINT "destination_connections_abandoned" CHECK ("destination_connections"."abandoned_at" is null or ("destination_connections"."state" = 'disconnected' and "destination_connections"."admission_closed_at" is not null));

@@ -3,7 +3,7 @@ import 'server-only';
 import { routeMatchSchema, schema, type Db } from '@openlisten/core';
 import {
   mergeRouteOutput,
-  outputConfigSchema,
+  manualOutputConfigSchema,
   readRouteOutput,
 } from '@openlisten/outputs';
 import { isDeepStrictEqual } from 'node:util';
@@ -27,14 +27,18 @@ export async function planRouteUpdate(
     .where(and(eq(routes.id, change.id), eq(routes.projectId, projectId)));
   if (row === undefined) return { status: 'missing' };
   const saved = readRouteOutput(row, key, workspaceId, serverLogger());
-  const replacement = outputConfigSchema.safeParse(change.output);
+  const replacement = manualOutputConfigSchema.safeParse(change.output);
   const output =
     saved !== null
       ? mergeRouteOutput(saved, change.output)
       : replacement.success
         ? replacement.data
         : null;
-  if (output === null) return { status: 'invalid' };
+  if (
+    output === null ||
+    (row.connectionId !== null && !isDeepStrictEqual(output, saved))
+  )
+    return { status: 'invalid' };
   const update = {
     name: change.name,
     match: routeMatchSchema.parse(change.match),

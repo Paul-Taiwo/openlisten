@@ -1,6 +1,11 @@
 import type { Socket } from 'node:net';
 
 import type {
+  DbTransaction,
+  LinearAdmissionRequest,
+  LinearFinish,
+  LinearReceipt,
+  LinearRequestOperation,
   OutboundFetch,
   OutboundResolver,
   OutboundScope,
@@ -9,6 +14,7 @@ import type { z } from 'zod';
 
 import type {
   alertMentionSchema,
+  manualOutputConfigSchema,
   outputConfigSchema,
   outputPatchSchema,
   linearIssueSchema,
@@ -22,6 +28,31 @@ import type {
 export type OutputConfig = z.infer<typeof outputConfigSchema>;
 export type DigestOutputConfig = Exclude<OutputConfig, { kind: 'linear' }>;
 export type LinearOutputConfig = Extract<OutputConfig, { kind: 'linear' }>;
+export type ManualOutputConfig = z.infer<typeof manualOutputConfigSchema>;
+export interface LinearAccess {
+  teamId: string;
+  authorization: string;
+}
+export interface LinearTransport {
+  teamId: string;
+  send<T>(
+    operation: LinearRequestOperation,
+    issueId: string | null,
+    query: string,
+    variables: Record<string, unknown>,
+    schema: z.ZodType<T>,
+    receipt: (value: T) => LinearReceipt,
+  ): Promise<T>;
+}
+export type ConnectedLinearAccess = Pick<
+  LinearAdmissionRequest,
+  'binding' | 'authorization' | 'expiresAt' | 'authorize'
+>;
+export interface ConnectedLinearTransport extends LinearTransport {
+  settle(
+    record: ((tx: DbTransaction) => Promise<'recorded' | 'fenced'>) | null,
+  ): Promise<LinearFinish | 'idle'>;
+}
 export type LinearIssue = z.infer<typeof linearIssueSchema>;
 
 export interface AlertProject {
@@ -61,6 +92,8 @@ export interface RouteUpdate {
 }
 
 export interface NewRoute {
+  id?: string;
+  connectionId?: string;
   projectId: string;
   name?: string | null;
   match: unknown;
@@ -123,4 +156,46 @@ export interface EmailOptions {
   timeoutMs: number;
   network: SmtpNetwork;
   transport?: EmailTransport;
+}
+export interface OAuthCodeExchange {
+  clientId: string;
+  clientSecret: string;
+  code: string;
+  redirectUri: string;
+}
+export interface LinearCodeExchange extends OAuthCodeExchange {
+  codeVerifier: string;
+}
+export interface SlackGrant {
+  webhookUrl: string;
+  channelId: string;
+  channelName: string;
+  teamId: string;
+  teamName: string;
+  configurationUrl: string | null;
+}
+export interface DiscordGrant {
+  webhookUrl: string;
+  webhookId: string;
+  webhookToken: string;
+  channelId: string;
+  guildId: string;
+  name: string;
+}
+export interface LinearGrant {
+  accessToken: string;
+  refreshToken: string;
+  expiresInSeconds: number;
+  scopes: string[];
+}
+export type OAuthRejection = 'grant' | 'client';
+export interface LinearRefresh {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+}
+export interface LinearTeamsPage {
+  organization: { id: string; name: string };
+  teams: { id: string; name: string }[];
+  next: string | null;
 }

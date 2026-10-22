@@ -15,7 +15,11 @@ import {
   testConfig,
   testEnv,
 } from '@openlisten/core/testing';
-import { addRoute } from '@openlisten/outputs';
+import {
+  connectedLinearTransport,
+  refreshLinearGrant,
+  addRoute,
+} from '@openlisten/outputs';
 import { Job, Queue, Worker } from 'bullmq';
 import { eq, inArray } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -181,6 +185,8 @@ describe('legacy alert batches after the upgrade', () => {
       sendSpikeAlert: () => Promise.reject(new Error('unexpected')),
       sendBrief: () => Promise.reject(new Error('unexpected')),
       sendBriefEmail: () => Promise.reject(new Error('unexpected')),
+      connectedLinearTransport,
+      refreshLinearGrant,
     };
     const batchId = randomUUID();
     const redispatched = [completed.id, failed.id, missing.id, partial.id];

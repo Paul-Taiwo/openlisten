@@ -17,10 +17,12 @@ describe('public subpaths', () => {
     [
       '@openlisten/core/testing',
       [
+        'createSingleConnectionDb',
         'createTestDatabase',
         'deniedPolicyFetch',
         'initializeSettings',
         'noExceptionsPolicy',
+        'seedLinearRoute',
         'testConfig',
         'testEnv',
       ],

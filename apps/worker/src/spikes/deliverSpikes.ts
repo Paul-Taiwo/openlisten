@@ -3,13 +3,19 @@ import {
   stoppableFetch,
   stoppedWork,
   workspaceFetch,
+  lockRoute,
+  currentRoute,
+  markNeedsReconnect,
 } from '@openlisten/core';
 import { readRouteOutput, spikeAlertSchema } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
-import { DELIVERY_STOPPED_LOG, STORED_ALERT_INVALID } from '../constants.ts';
-import { lockRoute } from '../locks/lockRoute.ts';
+import {
+  DELIVERY_STOPPED_LOG,
+  STORED_ALERT_INVALID,
+  WEBHOOK_GONE_LOG,
+} from '../constants.ts';
 import { countedFetch } from '../runtime/countedFetch.ts';
 import type { RouteOutcome, SpikeDeps } from '../types.ts';
 import { recordSpikeDelivery } from './recordSpikeDelivery.ts';
@@ -54,6 +60,15 @@ export async function deliverSpikes(
     const alert = spikeAlertSchema.safeParse(spike.alert);
     await db.transaction(async (tx) => {
       await lockRoute(tx, route.id);
+      const fresh = await currentRoute(tx, route);
+      if (fresh.status !== 'current') return;
+      const freshOutput = readRouteOutput(
+        fresh.route,
+        key,
+        workspaceId,
+        logger,
+      );
+      if (freshOutput === null || freshOutput.kind === 'linear') return;
       const [current] = await tx
         .select({ status: spikeDeliveries.status })
         .from(spikeDeliveries)
@@ -82,7 +97,7 @@ export async function deliverSpikes(
       }
       if (deps.signal.aborted) return;
       try {
-        await deps.outputs.sendSpikeAlert(output, alert.data, {
+        await deps.outputs.sendSpikeAlert(freshOutput, alert.data, {
           timeoutMs: config.OUTPUT_REQUEST_TIMEOUT_MS,
           fetch: stoppableFetch(
             countedFetch(
@@ -101,7 +116,15 @@ export async function deliverSpikes(
           );
           return;
         }
-        const { status, lastError, definitive } = deliveryFailure(error);
+        const { status, lastError, definitive, gone } = deliveryFailure(error);
+        if (gone && fresh.route.connectionId !== null) {
+          await markNeedsReconnect(tx, fresh.route.connectionId, now);
+          logger.warn(
+            { spikeId: spike.id, routeId: route.id },
+            WEBHOOK_GONE_LOG,
+          );
+          return;
+        }
         await recordSpikeDelivery(tx, {
           ...record,
           status,

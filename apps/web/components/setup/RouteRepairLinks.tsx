@@ -9,7 +9,7 @@ export function RouteRepairLinks({ repairs }: { repairs: RouteRepair[] }) {
       {repairs.map((repair) => (
         <li key={repair.url}>
           <Link href={repair.url} className="font-semibold">
-            Open routes in {repair.name}
+            Open destinations in {repair.name}
           </Link>
         </li>
       ))}

@@ -49,9 +49,13 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { section, project: requested } = settingsParamsSchema.parse(
-    await searchParams,
-  );
+  const {
+    section,
+    project: requested,
+    connect,
+    removed,
+    cleanupBefore,
+  } = settingsParamsSchema.parse(await searchParams);
   if (section === null) notFound();
   const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
   const settings = await getSettingsPage(
@@ -154,10 +158,16 @@ export default async function SettingsPage({
                     <RoutesTab
                       projectId={project.id}
                       editable={editable}
-                      data={await getRoutes(context, {
-                        id: project.id,
-                        packs: project.packs.map((pack) => pack.id),
-                      })}
+                      connect={connect}
+                      removed={removed}
+                      data={await getRoutes(
+                        context,
+                        {
+                          id: project.id,
+                          packs: project.packs.map((pack) => pack.id),
+                        },
+                        cleanupBefore ?? null,
+                      )}
                     />
                   ) : null}
                   {section === 'brief' && ready !== null ? (
