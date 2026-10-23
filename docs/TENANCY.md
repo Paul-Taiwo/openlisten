@@ -108,7 +108,7 @@ Budgets stay per project, with workspace defaults; no workspace-wide cap in v1. 
 - Every queued project, source, mention or route id is resolved back to its workspace when the job runs; a workspace id in a job payload is never trusted. Disabled or deleted workspaces are refused. Removing a member does not stop polling the member started; suspending a workspace does.
 - The settings lock becomes per workspace. Clearing the X token stops only that workspace's X sources. Suggestions, briefs, outboxes, preview memory and cache, dedupe, counts and evidence never share results across workspaces. Operator-wide concurrency plus bounded per-workspace in-flight work prevents one workspace starving others.
 - The worker resolves every job's workspace from persisted data (source, then project, then workspace with its live status) and never from the job payload. Each workspace gets its own runtime, cached by workspace, the stored contents of its settings and routes, the stored operator settings and the network policy revision, and live availability is rechecked on every use. Only running runtimes are cached. A suspended or missing workspace's jobs are skipped without consuming durable work, which becomes eligible again on resume. A locked, unreadable (settings or routes) or operator-invalid state defers work with a bounded deferral count per job, separate from provider attempts; a job that reaches the bound releases its batch so the work is batched again later. Fairness uses owner-token leases per workspace and queue, fleet-wide queue concurrency and per-workspace admission in dispatch (M6b).
-- MCP over HTTP **and** stdio needs a database-checked token bound to a workspace and its creator, stored as a digest, shown once, with read, triage and Linear-write scopes. Its effective rights never exceed the creator's current role; removal, demotion, disabling and revocation apply to the next call. Each HTTP transport session is bound to the verified token, principal and workspace; reconnects and every tool call recheck that binding, revocation and current membership, and reusing a session id with a different token never inherits the first token's context or rights. The old whole-database stdio mode and the global bearer token end in M7. Until M9, web and non-operator token issuance stay closed; a trusted local command may issue only for an authenticated enabled operator's own active workspace membership, within its role and with its password proof. Token use before M9 requires that creator to remain an enabled operator. This preserves scoped operator MCP access without enabling tenant activation. Tokens expire after 90 days by default, with 7/30/90-day choices and no nonexpiring option. Creation requires step-up; audited revocation requires live issue-mcp authority without step-up and remains available as a security reduction when operator product settings are unavailable. Neither the token nor its principal gains operator rights.
+- MCP over HTTP **and** stdio needs a database-checked token bound to a workspace and its creator, stored as a digest, shown once, with read, triage and Linear-write scopes. Its effective rights never exceed the creator's current role; removal, demotion, disabling and revocation apply to the next call. Each HTTP transport session is bound to the verified token, principal and workspace; reconnects and every tool call recheck that binding, revocation and current membership, and reusing a session id with a different token never inherits the first token's context or rights. The old whole-database stdio mode and the global bearer token end in M7. Until M9, tenant token issuance stays closed; Settings and the trusted local command may issue only for an authenticated enabled Super admin (the internal `operator` flag) with their own active owner/admin workspace membership, within its role and with its password proof. The web action selects the existing core operator issuance path from server-resolved authority; no client-selected issuance mode opens tenant access. Token use before M9 requires that creator to remain an enabled operator. This preserves scoped operator MCP access without enabling tenant activation. Tokens expire after 90 days by default, with 7/30/90-day choices and no nonexpiring option. Creation requires step-up; audited revocation requires live issue-mcp authority without step-up and remains available as a security reduction when operator product settings are unavailable. Neither the token nor its principal gains operator rights.
 
 ## Upgrade and encryption
 
@@ -161,6 +161,34 @@ Until M9's reviewed code change opens it:
 - **M9:** no old auth, env or global path remains (searched and tested); typecheck, lint and tests pass; an offline upgrade of a populated copy succeeds; docs are current; the create-workspace gate opens without bypassing any check.
 
 Each slice ships its own isolation tests. The author never approves their own slice: the reviewer runs the review, security pass and full checks before any commit. Shared root files (schema, types, constants) are edited in ownership windows recorded in SYNC.md. Nothing is pushed without Paul's instruction. T12 (Docker and docs) waits for M9.
+
+### M7 closeout (23 October 2026)
+
+M7 is complete in `bd38de1` (core, operator CLI and transports) and
+`4e0fd57` (Settings token screen). Claude reviewed and verified the exact
+M7c committed snapshot: typecheck/lint pass, 159 files and 1994 tests pass.
+Owner reconciliation is recorded in `docs/agents/m7-contract-reconciliation.md`
+and SYNC; no new full-suite run was needed for this documentation closeout.
+
+- [x] HTTP and stdio accept only database-checked scoped workspace tokens.
+- [x] Each call intersects stored scope with the creator's live membership and
+      role; revocation, removal, demotion and disablement refuse subsequent calls.
+- [x] HTTP sessions bind token id, principal and workspace; reuse with another
+      token never inherits context or rights, including GET/POST/DELETE admission.
+- [x] No global bearer or whole-database stdio mode remains.
+- [x] The accepted Settings UI creates, shows once, lists and revokes tokens;
+      password-free emergency revoke still works with unhealthy product settings.
+
+The UI evidence includes 132 prototype/component-fixture pairs, Paul's real
+creation acceptance, an isolated real-action create/navigation walkthrough,
+and the owner's final invented-callback list-row Revoke/Cancel/confirm check.
+Fixture callbacks prove UI wiring, not real DB mutation; core/web/transport
+integration tests cover that boundary. Paul confirmed the token exposed in
+chat was revoked. No credential value is retained in this closeout.
+
+No in-flight cancellation or exactly-once guarantee is implied. M8's
+independent adversarial suite, M9 cutover and tenant activation remain open.
+Nothing here authorizes a push, live migration or worker startup.
 
 ## Design
 

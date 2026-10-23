@@ -128,11 +128,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Acceptance:** the M6 done criteria in docs/TENANCY.md.
 **Done (16 Oct 2026):** code complete in `18ff085` (M6a), `c5c7e59` (M6b-1), `80a724d` (M6b-2), `e2cd234` (M6b-3) and `1f07344`. Fairness is non-preemptive. Suspending a workspace stops new admitted work and requests; a request already admitted may finish and settle, and a queued batch may be released without its work being done. It does not cancel a provider call in flight. This does not close M7 or M8, enable M9, or migrate or import any existing install's database.
 
-### [ ] M7. Workspace MCP tokens
+### [x] M7. Workspace MCP tokens
 
 **Owner:** Codex; Claude reviews.
 **Prompt:** Scoped, digest-stored workspace tokens for HTTP and stdio MCP, limited by the creator's current role, with HTTP sessions bound to their token. Remove the global token and whole-database stdio mode.
 **Acceptance:** the M7 done criteria in docs/TENANCY.md.
+**Done (23 Oct 2026):** core/transport/operator issuance shipped in `bd38de1`; the accepted Settings token UI and Super admin web issuance shipped locally in `4e0fd57`. Claude verified the exact M7c committed snapshot: typecheck/lint pass and 159 files / 1994 tests pass. Owner reconciliation and the final fixture-only list-row revoke check are in `docs/agents/m7-contract-reconciliation.md` and SYNC. Before M9 only enabled Super admins with their own active owner/admin workspace membership may create/use tokens; tenant activation remains closed. This does not complete M8/M9 or authorize pushing the local M7c commit.
 
 ### [ ] U1. Explain and guide settings connections
 
