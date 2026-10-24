@@ -5,13 +5,7 @@ describe('public subpaths', () => {
   it.each([
     [
       '@openlisten/core/config',
-      [
-        'RETIRED_ENV_NOTICE',
-        'leftoverEnvKeys',
-        'loadBootstrapConfig',
-        'loadConfig',
-        'retiredEnvKeys',
-      ],
+      ['leftoverEnvKeys', 'loadBootstrapConfig', 'loadConfig'],
     ],
     ['@openlisten/core/logger', ['createLogger']],
     [

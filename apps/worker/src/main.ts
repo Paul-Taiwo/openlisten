@@ -5,8 +5,6 @@ import {
   createQueues,
   createRedis,
   leftoverEnvKeys,
-  RETIRED_ENV_NOTICE,
-  retiredEnvKeys,
   loadBootstrapConfig,
   rebuildBudgetCounters,
   runMigrations,
@@ -36,7 +34,6 @@ import { processBriefs } from './briefs/processBriefs.ts';
 import { processClassify } from './classify/processClassify.ts';
 import {
   ENV_KEYS_IGNORED,
-  IMPORT_REQUIRED,
   FLEET_LIMITS_MISSING_LOG,
   OPERATOR_SETTINGS_INVALID,
   REGISTRY_MAX_WORKSPACES,
@@ -87,18 +84,12 @@ const db = createDb(bootstrap.DATABASE_URL);
 await runSetupCheck(db, process.env, logger, now());
 const instance = await operatorConfig(db, process.env);
 if (instance.status !== 'ok') {
-  logger.fatal(
-    instance.status === 'import-required'
-      ? IMPORT_REQUIRED
-      : OPERATOR_SETTINGS_INVALID,
-  );
+  logger.fatal(OPERATOR_SETTINGS_INVALID);
   process.exit(1);
 }
 const { config } = instance;
 const ignored = leftoverEnvKeys(process.env);
 if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
-const retired = retiredEnvKeys(process.env);
-if (retired.length > 0) logger.warn({ keys: retired }, RETIRED_ENV_NOTICE);
 const loaded = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
   logger.fatal({ err: error }, String(error));
   process.exit(1);
@@ -153,12 +144,7 @@ async function controlPass() {
   contended.clear();
   const operator = await operatorConfig(db, process.env);
   if (operator.status !== 'ok') {
-    if (operatorState.available)
-      logger.error(
-        operator.status === 'import-required'
-          ? IMPORT_REQUIRED
-          : OPERATOR_SETTINGS_INVALID,
-      );
+    if (operatorState.available) logger.error(OPERATOR_SETTINGS_INVALID);
     operatorState.available = false;
     return { status: 'operator-unavailable' };
   }

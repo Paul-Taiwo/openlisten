@@ -26,7 +26,6 @@ import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { keywordChoices } from '../../lib/setup/keywordChoices.ts';
 import { setupDraft } from '../../lib/setup/setupDraft.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
-import { settingsUpgrade } from '../../lib/shell/settingsUpgrade.ts';
 import { termRules } from '../../lib/setup/termRules.ts';
 
 export const metadata: Metadata = { title: 'Setup' };
@@ -93,11 +92,7 @@ export default async function SetupPage({
           returnTo={from ?? 'cost'}
         />
       )}
-      {needsConfig && ready === null ? (
-        <ConfigUnavailable
-          upgrade={await settingsUpgrade(scope.actor.operator)}
-        />
-      ) : null}
+      {needsConfig && ready === null ? <ConfigUnavailable /> : null}
       {step === 'cost' && ready !== null ? (
         <CostStep draftId={draft.id} data={await getCost(ready, draft.id)} />
       ) : null}

@@ -5,16 +5,11 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
-import {
-  DEFAULT_WORKSPACE_ID,
-  LEGACY_SETTINGS_CONTEXT,
-  LEGACY_SETTINGS_PROVENANCE,
-} from '../src/constants.ts';
+import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { decryptBound } from '../src/crypto/decryptBound.ts';
 import { routeContext } from '../src/crypto/routeContext.ts';
 import { workspaceSettingsContext } from '../src/crypto/workspaceSettingsContext.ts';
 import { encryptBound } from '../src/crypto/encryptBound.ts';
-import { encryptSecret } from '../src/crypto/encryptSecret.ts';
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import {
@@ -30,7 +25,6 @@ import { readSettings } from '../src/settings/readSettings.ts';
 import { resetSettings } from '../src/settings/resetSettings.ts';
 import { sealSettings } from '../src/settings/sealSettings.ts';
 import { settingsRevision } from '../src/settings/settingsRevision.ts';
-import { rebindWorkspace } from '../src/settings/rebindWorkspace.ts';
 import { workspaceState } from '../src/settings/workspaceState.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
@@ -435,20 +429,8 @@ describe('settings', () => {
   });
 });
 
-describe('workspace binding and the legacy re-bind', () => {
-  const LEGACY_AT = new Date('2026-09-01T08:00:00Z');
+describe('workspace binding', () => {
   const OTHER = '00000000-0000-4000-8000-0000000000aa';
-
-  async function storeLegacy(value: string) {
-    await db.insert(workspaceSettings).values({
-      workspaceId: WS,
-      value,
-      revision: 5,
-      updatedAt: LEGACY_AT,
-      legacyContext: LEGACY_SETTINGS_PROVENANCE,
-    });
-    return value;
-  }
 
   async function storedRow(workspaceId = WS) {
     const [row] = await db
@@ -510,7 +492,6 @@ describe('workspace binding and the legacy re-bind', () => {
     expect(() =>
       decryptBound(sealed, KEY, workspaceSettingsContext(OTHER)),
     ).toThrow();
-    expect(() => decryptBound(sealed, KEY, LEGACY_SETTINGS_CONTEXT)).toThrow();
     await db.insert(workspaces).values({ id: OTHER, name: 'Other' });
     await db.insert(workspaceSettings).values({
       workspaceId: OTHER,
@@ -530,166 +511,15 @@ describe('workspace binding and the legacy re-bind', () => {
     expect((await storedRow())?.value).toBe(sealed);
   });
 
-  it('reads a copied legacy row as unreadable until it is re-bound', async () => {
-    await storeLegacy(
-      encryptBound(
-        JSON.stringify({ GITHUB_TOKEN: 'gh' }),
-        KEY,
-        LEGACY_SETTINGS_CONTEXT,
-      ),
-    );
-    expect(await readSettings(db, KEY, WS)).toEqual({
-      status: 'unreadable',
-      revision: 5,
-    });
-    expect(await workspaceState(db, KEY, WS, validRoute)).toBe(
-      'settings-unreadable',
-    );
-  });
-
-  it.each([
-    [
-      'a v2 instance row',
-      () =>
-        encryptBound(
-          JSON.stringify({
-            GITHUB_TOKEN: 'gh',
-            BLUESKY_HANDLE: 'me.bsky.social',
-          }),
-          KEY,
-          LEGACY_SETTINGS_CONTEXT,
-        ),
-    ],
-    [
-      'a v1 row',
-      () =>
-        encryptSecret(
-          JSON.stringify({
-            GITHUB_TOKEN: 'gh',
-            BLUESKY_HANDLE: 'me.bsky.social',
-          }),
-          KEY,
-        ),
-    ],
-  ])(
-    're-binds %s once, keeping values, revision and time',
-    async (label, legacy) => {
-      await storeLegacy(legacy());
-      const outcomes = await Promise.all([
-        rebindWorkspace(db, env, WS, validRoute),
-        rebindWorkspace(db, env, WS, validRoute),
-      ]);
-      expect(outcomes, label).toEqual(['ok', 'ok']);
-      const row = await storedRow();
-      expect(row).toMatchObject({
-        revision: 5,
-        updatedAt: LEGACY_AT,
-        legacyContext: null,
-      });
-      expect(await readSettings(db, KEY, WS)).toEqual({
-        status: 'ok',
-        secrets: { GITHUB_TOKEN: 'gh' },
-        options: { BLUESKY_HANDLE: 'me.bsky.social' },
-        revision: 5,
-      });
-      expect(await rebindWorkspace(db, env, WS, validRoute)).toBe('ok');
-      expect((await storedRow())?.value).toBe(row?.value);
-      expect(await workspaceState(db, KEY, WS, validRoute)).toBe('ready');
-    },
-  );
-
-  it('leaves a corrupt, invalid, foreign-key, unknown-format or keyless row untouched', async () => {
-    const cases: [string, NodeJS.ProcessEnv, string][] = [
-      [encryptSecret('not json', KEY), env, 'unreadable'],
-      [
-        encryptSecret(JSON.stringify({ DATABASE_URL: 'postgres://x/db' }), KEY),
-        env,
-        'unreadable',
-      ],
-      [
-        encryptSecret(
-          JSON.stringify({ GITHUB_TOKEN: 'gh' }),
-          randomBytes(32).toString('base64'),
-        ),
-        env,
-        'unreadable',
-      ],
-      ['v3.a.b.c', env, 'unreadable'],
-      [
-        encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh' }), KEY),
-        { ...env, ENCRYPTION_KEY: undefined },
-        'no-key',
-      ],
-    ];
-    for (const [value, rebindEnv, outcome] of cases) {
-      await db.delete(workspaceSettings);
-      await storeLegacy(value);
-      expect(await rebindWorkspace(db, rebindEnv, WS, validRoute)).toBe(
-        outcome,
-      );
-      expect(await storedRow()).toMatchObject({
-        value,
-        revision: 5,
-        updatedAt: LEGACY_AT,
-        legacyContext: LEGACY_SETTINGS_PROVENANCE,
-      });
-      expect(
-        await workspaceState(db, rebindEnv.ENCRYPTION_KEY, WS, validRoute),
-      ).toBe(outcome === 'no-key' ? 'locked' : 'settings-unreadable');
-    }
-  });
-
-  it('re-binds a legacy route to its workspace and id, and keeps a corrupt one', async () => {
-    const config = JSON.stringify({ kind: 'webhook', url: 'https://x.test' });
-    const good = await newRoute(encryptSecret(config, KEY));
-    const broken = await newRoute(
-      encryptSecret(config, randomBytes(32).toString('base64')),
-    );
-    const brokenBefore = await routeConfig(broken);
-    expect(await rebindWorkspace(db, env, WS, validRoute)).toBe('unreadable');
-    expect(
-      decryptBound(
-        (await routeConfig(good)) ?? '',
-        KEY,
-        routeContext(WS, good),
-      ),
-    ).toBe(config);
-    const rebound = (await routeConfig(good)) ?? '';
-    expect(() =>
-      decryptBound(rebound, KEY, routeContext(WS, broken)),
-    ).toThrow();
-    expect(await routeConfig(broken)).toBe(brokenBefore);
-    expect(await workspaceState(db, KEY, WS, validRoute)).toBe(
-      'routes-unreadable',
-    );
-    await db.delete(routes).where(eq(routes.id, broken));
-    expect(await workspaceState(db, KEY, WS, validRoute)).toBe('ready');
-  });
-
-  it.each([
-    ['null', 'null'],
-    ['an empty object', '{}'],
-    ['settings JSON', JSON.stringify({ GITHUB_TOKEN: 'gh' })],
-  ])(
-    'keeps a legacy route whose payload is %s and never calls it ready',
-    async (label, payload) => {
-      const id = await newRoute(encryptSecret(payload, KEY));
-      const before = await routeConfig(id);
-      expect(await rebindWorkspace(db, env, WS, validRoute), label).toBe(
-        'unreadable',
-      );
-      expect(await routeConfig(id)).toBe(before);
-      expect(await workspaceState(db, KEY, WS, validRoute)).toBe(
-        'routes-unreadable',
-      );
-    },
-  );
-
   it('authenticates bound routes against their own workspace and id', async () => {
     const config = JSON.stringify({ kind: 'webhook', url: 'https://x.test' });
-    const first = await newRoute(encryptSecret(config, KEY));
-    const second = await newRoute(encryptSecret(config, KEY));
-    expect(await rebindWorkspace(db, env, WS, validRoute)).toBe('ok');
+    const first = await newRoute('unsealed');
+    const second = await newRoute('unsealed');
+    for (const id of [first, second])
+      await db
+        .update(routes)
+        .set({ outputConfig: encryptBound(config, KEY, routeContext(WS, id)) })
+        .where(eq(routes.id, id));
     expect(await workspaceState(db, KEY, WS, validRoute)).toBe('ready');
     const valid = (await routeConfig(first)) ?? '';
     const parts = valid.split('.');
@@ -718,7 +548,6 @@ describe('workspace binding and the legacy re-bind', () => {
         .update(routes)
         .set({ outputConfig: value })
         .where(eq(routes.id, first));
-      expect(await rebindWorkspace(db, env, WS, validRoute), label).toBe('ok');
       expect(await routeConfig(first), label).toBe(value);
       expect(await workspaceState(db, KEY, WS, validRoute), label).toBe(
         'routes-unreadable',

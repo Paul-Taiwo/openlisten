@@ -5,7 +5,6 @@ import { and, count, eq } from 'drizzle-orm';
 
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
-import { settingsUpgrade } from './settingsUpgrade.ts';
 import type {
   ProjectChoice,
   ShellData,
@@ -21,13 +20,10 @@ export async function shellData(
   now: Date,
 ): Promise<ShellData> {
   const db = serverDb();
-  const [[user], upgrade] = await Promise.all([
-    db
-      .select({ email: users.email })
-      .from(users)
-      .where(eq(users.id, scope.actor.userId)),
-    settingsUpgrade(scope.actor.operator),
-  ]);
+  const [user] = await db
+    .select({ email: users.email })
+    .from(users)
+    .where(eq(users.id, scope.actor.userId));
   if (user === undefined) throw new Error('Account unavailable');
   const identity: ShellIdentity = {
     email: user.email,
@@ -41,7 +37,6 @@ export async function shellData(
   if (current === null || scope.workspace === null) {
     return {
       identity,
-      upgrade,
       projects: list,
       project: null,
       packNames: [],
@@ -78,7 +73,6 @@ export async function shellData(
   ]);
   return {
     identity,
-    upgrade,
     projects: list,
     project: { id: current.id, name: current.name },
     packNames: packs

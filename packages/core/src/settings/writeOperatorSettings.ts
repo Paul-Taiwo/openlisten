@@ -42,11 +42,14 @@ export async function writeOperatorSettings(
       .from(instanceSettings)
       .where(eq(instanceSettings.id, SETTINGS_ROW_ID))
       .for('update');
-    if (row === undefined || row.envImportedAt === null)
-      return { status: 'import-required' };
-    const stored = operatorSettingsSchema.safeParse(parseJson(row.value));
+    const current = row ?? {
+      value: JSON.stringify(operatorSettingsSchema.parse({})),
+      secrets: null,
+      revision: 0,
+    };
+    const stored = operatorSettingsSchema.safeParse(parseJson(current.value));
     if (!stored.success) return { status: 'unreadable' };
-    if (row.revision !== change.revision) return { status: 'conflict' };
+    if (current.revision !== change.revision) return { status: 'conflict' };
     const requested =
       Object.keys(change.set).length > 0 ||
       change.clear.length > 0 ||
@@ -83,23 +86,30 @@ export async function writeOperatorSettings(
     if (problems.length > 0) return { status: 'invalid', keys: problems };
     const secrets =
       change.email === null
-        ? row.secrets
+        ? current.secrets
         : change.email.settings === null
           ? null
           : newPassword === null || key === undefined
-            ? row.secrets
+            ? current.secrets
             : encryptBound(
                 JSON.stringify({ emailPassword: newPassword }),
                 key,
                 INSTANCE_SECRETS_CONTEXT,
               );
     const value = JSON.stringify(next.data);
-    if (value === JSON.stringify(stored.data) && secrets === row.secrets)
+    if (value === JSON.stringify(stored.data) && secrets === current.secrets)
       return { status: 'ok' };
+
+    const saved = {
+      value,
+      secrets,
+      revision: current.revision + 1,
+      updatedAt: now,
+    };
     await tx
-      .update(instanceSettings)
-      .set({ value, secrets, revision: row.revision + 1, updatedAt: now })
-      .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+      .insert(instanceSettings)
+      .values({ id: SETTINGS_ROW_ID, ...saved })
+      .onConflictDoUpdate({ target: instanceSettings.id, set: saved });
     return { status: 'ok' };
   });
 }

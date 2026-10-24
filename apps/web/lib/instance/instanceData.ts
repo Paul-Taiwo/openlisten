@@ -40,7 +40,7 @@ function bounds(key: (typeof INSTANCE_LIMIT_FIELDS)[number]['key']): string {
 
 export async function instanceData(
   section: InstanceSection,
-): Promise<InstanceData | 'import-required' | 'unreadable'> {
+): Promise<InstanceData | 'unreadable'> {
   const db = serverDb();
   if (section === 'workspaces') {
     const [rows, members, owned] = await Promise.all([
@@ -131,7 +131,6 @@ export async function instanceData(
     readOperatorSettings(db),
     operatorConfig(db, process.env),
   ]);
-  if (state.status === 'pending') return 'import-required';
   if (state.status === 'invalid' || effective.status !== 'ok')
     return 'unreadable';
   const { settings, revision } = state;

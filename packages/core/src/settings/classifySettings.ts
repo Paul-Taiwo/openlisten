@@ -17,8 +17,6 @@ export async function classifySettings(
     readSettings(db, key, workspaceId),
   ]);
   const { revision } = stored;
-  if (operator.status === 'pending')
-    return { status: 'import-required', revision, problems: [] };
   if (key === undefined && stored.status !== 'none')
     return { status: 'locked', revision, problems: [] };
   if (stored.status === 'unreadable' || operator.status === 'invalid')

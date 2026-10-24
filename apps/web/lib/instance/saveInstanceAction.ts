@@ -62,7 +62,6 @@ export async function saveInstanceAction(
   const parts = instanceChange(parsed.data, await packCodes());
   if ('invalid' in parts) return { status: 'invalid', keys: parts.invalid };
   const state = await readOperatorSettings(db);
-  if (state.status === 'pending') return { status: 'import-required' };
   if (state.status === 'invalid') return { status: 'unreadable' };
   if (!acknowledged.data && parsed.data.section === 'limits') {
     const stored = state.settings.limits;

@@ -8,14 +8,16 @@ import {
   QUEUE_NAMES,
   createDb,
   createRedis,
-  importSettings,
   loadBootstrapConfig,
   runMigrations,
   schema,
   writeSettings,
-  type EnvSource,
 } from '@openlisten/core';
-import { createTestDatabase, testEnv } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  initializeSettings,
+  testEnv,
+} from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
 import { afterAll, afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -117,16 +119,11 @@ const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
   return { child, exited, output: () => output, prefix, stop };
 };
 
-async function importedDatabase(env: EnvSource) {
+async function freshDatabase(values: Record<string, string> = {}) {
   const testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   const db = createDb(testDb.url);
-  const outcome = await importSettings(
-    db,
-    { ...env, DATABASE_URL: testDb.url },
-    { dryRun: false, now: new Date(), limits: {} },
-  );
-  if (outcome.status !== 'done') throw new Error(outcome.status);
+  await initializeSettings(db, testEnv(), values);
   return { testDb, db };
 }
 
@@ -173,17 +170,17 @@ describe('worker startup', () => {
     expect(output()).toContain('DATABASE_URL is missing');
   });
 
-  it('exits until the settings import has run', async () => {
+  it('starts a fresh install on default settings', async () => {
     const testDb = await createTestDatabase();
     try {
       const { REDIS_URL } = loadBootstrapConfig();
-      const { exited, output } = startWorker({
+      const { child, exited, output } = startWorker({
         DATABASE_URL: testDb.url,
         REDIS_URL,
-        REGION_PACKS: 'ng',
       });
-      expect(await exited).not.toBe(0);
-      expect(output()).toContain('pnpm settings:import');
+      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      child.kill('SIGTERM');
+      expect(await exited).toBe(0);
     } finally {
       await stopWorkers();
       await testDb.drop();
@@ -192,10 +189,7 @@ describe('worker startup', () => {
 
   it('exits with a clear error when an active region pack is invalid', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await importedDatabase({
-      REDIS_URL,
-      REGION_PACKS: 'zz',
-    });
+    const { testDb, db } = await freshDatabase({ REGION_PACKS: 'zz' });
     try {
       const { exited, output } = startWorker({
         DATABASE_URL: testDb.url,
@@ -212,10 +206,7 @@ describe('worker startup', () => {
 
   it('applies migrations, uses stored settings over env, and exits cleanly on SIGTERM', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await importedDatabase({
-      REDIS_URL,
-      REGION_PACKS: 'ng',
-    });
+    const { testDb, db } = await freshDatabase({ REGION_PACKS: 'ng' });
     try {
       const { child, exited, output } = startWorker({
         DATABASE_URL: testDb.url,
@@ -240,10 +231,7 @@ describe('worker startup', () => {
   it('starts with several workspaces and pauses only the one that cannot be read', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
     const key = randomBytes(32).toString('base64');
-    const { testDb, db } = await importedDatabase({
-      REDIS_URL,
-      ENCRYPTION_KEY: key,
-    });
+    const { testDb, db } = await freshDatabase();
     try {
       const [broken] = await db
         .insert(schema.workspaces)
@@ -277,11 +265,7 @@ describe('worker startup', () => {
   it('applies saved settings on the next sync tick and pauses on unreadable ones', async () => {
     const key = randomBytes(32).toString('base64');
     const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await importedDatabase({
-      REDIS_URL,
-      ENCRYPTION_KEY: key,
-      SCHEDULE_SYNC_SECONDS: '1',
-    });
+    const { testDb, db } = await freshDatabase({ SCHEDULE_SYNC_SECONDS: '1' });
     try {
       const env = {
         DATABASE_URL: testDb.url,
@@ -296,7 +280,7 @@ describe('worker startup', () => {
           db,
           { ...testEnv(), ...env },
           DEFAULT_WORKSPACE_ID,
-          { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 1 },
+          { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
           new Date(),
           allow,
         ),
@@ -322,11 +306,7 @@ describe('worker startup', () => {
   it('keeps running while instance settings are invalid after boot, and resumes once they are fixed', async () => {
     const key = randomBytes(32).toString('base64');
     const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await importedDatabase({
-      REDIS_URL,
-      ENCRYPTION_KEY: key,
-      SCHEDULE_SYNC_SECONDS: '1',
-    });
+    const { testDb, db } = await freshDatabase({ SCHEDULE_SYNC_SECONDS: '1' });
     const applied = (text: string) =>
       text.split(CLASSIFICATION_OFF_LOG).length - 1;
     try {
@@ -367,9 +347,7 @@ describe('worker startup', () => {
 
   it('runs concurrent workers in their own queue namespaces and leaves nothing behind when stopped', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
-    const databases = await Promise.all(
-      [0, 1].map(() => importedDatabase({ REDIS_URL })),
-    );
+    const databases = await Promise.all([0, 1].map(() => freshDatabase()));
     const schedulers = async (prefix: string) => {
       const queue = new Queue('poll-source', { connection: redis, prefix });
       const ids = (await queue.getJobSchedulers()).map(({ key }) => key);

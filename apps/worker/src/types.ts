@@ -467,7 +467,6 @@ export type DeferReason =
   | 'locked'
   | 'settings-unreadable'
   | 'routes-unreadable'
-  | 'import-required'
   | 'operator-invalid'
   | 'invalid'
   | 'packs'

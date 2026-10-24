@@ -401,55 +401,6 @@ describe('get_brief', () => {
   });
 });
 
-describe('before the settings import', () => {
-  it('still reads a dated brief but refuses writes and undated briefs', async () => {
-    const fresh = await createTestDatabase();
-    await runMigrations(fresh.url);
-    const freshDb = createDb(fresh.url);
-    try {
-      await seedIdentity(freshDb, DEFAULT_WORKSPACE_ID, token);
-      const [row] = await freshDb
-        .insert(schema.projects)
-        .values({
-          workspaceId: DEFAULT_WORKSPACE_ID,
-          name: 'Zuripay',
-          description: 'payments app',
-        })
-        .returning({ id: schema.projects.id });
-      if (row === undefined) throw new Error('no project');
-      const [mention] = await freshDb
-        .insert(schema.mentions)
-        .values({
-          projectId: row.id,
-          sourceType: 'hn',
-          externalId: 'pre-import',
-          url: 'https://news.ycombinator.com/item?id=1',
-          text: 'Invented post',
-          createdAt: now,
-          contentHash: 'pre-import',
-        })
-        .returning({ id: schema.mentions.id });
-      if (mention === undefined) throw new Error('no mention');
-      const options = { db: freshDb };
-      expect(
-        (await call('get_brief', { date: '2026-10-13' }, options)).json(),
-      ).toMatchObject({ found: false });
-      const undated = await call('get_brief', {}, options);
-      expect(undated.isError).toBe(true);
-      expect(undated.text).toContain('pnpm settings:import');
-      const handled = await call('mark_handled', { id: mention.id }, options);
-      expect(handled.isError).toBe(true);
-      const [stored] = await freshDb
-        .select({ handled: schema.mentions.handled })
-        .from(schema.mentions);
-      expect(stored?.handled).toBe(false);
-    } finally {
-      await freshDb.$client.end();
-      await fresh.drop();
-    }
-  });
-});
-
 describe('with invalid operator settings', () => {
   it('refuses mark_handled and leaves the mention unhandled', async () => {
     const zuripay = await project();
@@ -1690,10 +1641,6 @@ describe('authenticated stdio process', () => {
         expect(refused.content[0]?.text).toContain(MCP_AUTH_REFUSED);
         expect(running.diagnostics()).not.toContain(token);
         expect(running.diagnostics()).not.toContain(key);
-        expect(running.diagnostics()).toContain('MCP_BEARER_TOKEN');
-        expect(running.diagnostics()).toContain(
-          'use workspace tokens from pnpm mcp:issue',
-        );
         expect(running.diagnostics()).not.toContain(
           'invented-retired-global-token-never-authorizes',
         );
@@ -1804,8 +1751,6 @@ describe('authenticated stdio process', () => {
           running.client.connect(running.transport, { timeout: 5000 }),
         ).rejects.toThrow();
         expect(running.diagnostics()).toContain('MCP startup refused');
-        expect(running.diagnostics()).toContain('MCP_BEARER_TOKEN');
-        expect(running.diagnostics()).toContain('pnpm mcp:issue');
         expect(running.diagnostics()).not.toContain(token);
         expect(running.diagnostics()).not.toContain(
           'invented-retired-global-token-never-authorizes',
@@ -1961,8 +1906,6 @@ describe('MCP entry-point cleanup and retirement notices', () => {
             ? 'MCP server ready on stdio'
             : 'MCP server ready over HTTP',
         );
-        expect(diagnostics).toContain('MCP_BEARER_TOKEN');
-        expect(diagnostics).toContain('pnpm mcp:issue');
         expect(diagnostics).not.toContain('invented-file-retired-token');
         expect(diagnostics).not.toContain(token);
         await closed;

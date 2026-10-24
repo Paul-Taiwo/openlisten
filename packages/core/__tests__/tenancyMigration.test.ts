@@ -10,10 +10,10 @@ import postgres from 'postgres';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  BOUND_SECRET_VERSION,
   DEFAULT_WORKSPACE_ID,
-  LEGACY_SETTINGS_CONTEXT,
-  LEGACY_SETTINGS_PROVENANCE,
   MIGRATIONS_FOLDER,
+  SETTINGS_SECRET_PURPOSE,
 } from '../src/constants.ts';
 import { encryptBound } from '../src/crypto/encryptBound.ts';
 import { encryptSecret } from '../src/crypto/encryptSecret.ts';
@@ -21,18 +21,16 @@ import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import {
   projects,
-  routes,
   settings,
   sources,
   workspaceSettings,
   workspaces,
 } from '../src/db/schema.ts';
-import { readSettings } from '../src/settings/readSettings.ts';
-import { rebindWorkspace } from '../src/settings/rebindWorkspace.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
-import { testEnv } from '../src/testing/testEnv.ts';
 import type { TestDatabase } from '../src/types.ts';
 
+const LEGACY_SETTINGS_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:instance`;
+const LEGACY_SETTINGS_PROVENANCE = 'instance-settings';
 const KEY = randomBytes(32).toString('base64');
 const BEFORE_TENANCY = 18;
 const AFTER_EXPANSION = 19;
@@ -160,18 +158,6 @@ describe('tenancy upgrade', () => {
         .from(settings)
         .where(eq(settings.id, 'instance'));
       expect(original?.value).toBe(legacy.settingsValue);
-      const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
-      expect(
-        await rebindWorkspace(db, env, DEFAULT_WORKSPACE_ID, () => true),
-      ).toBe('ok');
-      expect(await readSettings(db, KEY, DEFAULT_WORKSPACE_ID)).toEqual({
-        status: 'ok',
-        secrets: { GITHUB_TOKEN: 'gh-legacy' },
-        options: {},
-        revision: 7,
-      });
-      const [route] = await db.select().from(routes);
-      expect(route?.outputConfig.startsWith('v2.')).toBe(true);
     } finally {
       await db.$client.end();
     }

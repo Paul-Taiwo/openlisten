@@ -62,8 +62,7 @@ export default async function BudgetPage({
   const paused =
     scope.state !== 'ready' ||
     health.status === 'damaged' ||
-    health.status === 'locked' ||
-    health.status === 'import-required';
+    health.status === 'locked';
   const draftCards =
     draftId === null || ready === null
       ? []
@@ -101,7 +100,7 @@ export default async function BudgetPage({
         {ready === null && current !== null ? (
           <RecordedSpendView data={await recordedSpend(current.id, now)} />
         ) : ready === null ? (
-          <ConfigUnavailable upgrade={shell.upgrade} />
+          <ConfigUnavailable />
         ) : current === null || data === null || empty ? (
           <EmptyState
             illustration="first-listen"

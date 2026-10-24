@@ -9,7 +9,6 @@ import {
 import { errorCodeSchema } from '../schemas.ts';
 import type { BootstrapFileResult, EnvSource } from '../types.ts';
 import { loadBootstrapConfig } from './loadBootstrapConfig.ts';
-import { retiredEnvKeys } from './retiredEnvKeys.ts';
 
 export async function loadBootstrapConfigFile(
   path: string,
@@ -28,11 +27,7 @@ export async function loadBootstrapConfigFile(
     INFRA_CONFIG_KEYS.map((key) => [key, env[key] ?? file[key]]),
   );
   try {
-    return {
-      status: 'ok',
-      config: loadBootstrapConfig(merged),
-      retiredKeys: retiredEnvKeys({ ...file, ...env }),
-    };
+    return { status: 'ok', config: loadBootstrapConfig(merged) };
   } catch (error) {
     return {
       status: 'invalid',

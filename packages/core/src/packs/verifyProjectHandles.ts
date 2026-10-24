@@ -28,7 +28,7 @@ export async function verifyProjectHandles({
   const effective = await effectiveConfig(db, env, project.workspaceId);
   if (effective.status !== 'ok')
     throw new Error(
-      `The project's workspace settings can't be used (${effective.status}). Run pnpm settings:import or fix them in the app.`,
+      `The project's workspace settings can't be used (${effective.status}). Fix them in the app.`,
     );
   const { config, limits } = effective;
   if (config.X_BEARER_TOKEN === undefined)

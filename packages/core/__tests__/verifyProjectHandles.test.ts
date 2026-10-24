@@ -81,8 +81,7 @@ afterAll(async () => {
 });
 
 describe('verifyProjectHandles', () => {
-  it('refuses before the settings import, then without a saved token, before any lookup', async () => {
-    await expect(verify(db)).rejects.toThrow('import-required');
+  it('refuses without a saved token, before any lookup', async () => {
     await initializeSettings(db, env);
     await expect(verify(db)).rejects.toThrow('X bearer token');
     expect(mockCheck).not.toHaveBeenCalled();

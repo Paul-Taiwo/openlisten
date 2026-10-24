@@ -2,7 +2,6 @@ import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
   DEFAULT_WORKSPACE_ID,
-  LEGACY_SETTINGS_PROVENANCE,
   SETTINGS_ROW_ID,
   createDb,
   createLogger,
@@ -267,25 +266,27 @@ describe('runtime registry', () => {
     expect(ready).not.toContain(routed);
   });
 
-  it('re-binds legacy settings the first time it builds that workspace', async () => {
+  it('treats a row still carrying the old legacy marker as unreadable', async () => {
     const legacy = await workspace('Legacy');
     await db.insert(workspaceSettings).values({
       workspaceId: legacy,
       value: encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh-legacy' }), KEY),
       revision: 3,
       updatedAt: new Date('2026-09-01T08:00:00Z'),
-      legacyContext: LEGACY_SETTINGS_PROVENANCE,
+      legacyContext: 'instance-settings',
     });
-    const runtime = runtimeOf(await registry.forWorkspace(legacy));
-    expect(runtime.config.GITHUB_TOKEN).toBe('gh-legacy');
+    expect(await registry.forWorkspace(legacy)).toMatchObject({
+      kind: 'defer',
+      reason: 'settings-unreadable',
+    });
   });
 
-  it('defers every workspace before the settings import', async () => {
+  it('runs a fresh install on default settings', async () => {
     const fresh = await createTestDatabase();
     await runMigrations(fresh.url);
     const freshDb = createDb(fresh.url);
     try {
-      const before = createRuntimeRegistry({
+      const registryOnFresh = createRuntimeRegistry({
         db: freshDb,
         env,
         logger: silent,
@@ -293,10 +294,9 @@ describe('runtime registry', () => {
         encryptionKey: KEY,
         maxWorkspaces: REGISTRY_MAX_WORKSPACES,
       });
-      expect(await before.forWorkspace(DEFAULT_WORKSPACE_ID)).toMatchObject({
-        kind: 'defer',
-        reason: 'import-required',
-      });
+      expect(
+        await registryOnFresh.forWorkspace(DEFAULT_WORKSPACE_ID),
+      ).not.toMatchObject({ kind: 'defer', reason: 'operator-invalid' });
     } finally {
       await freshDb.$client.end();
       await fresh.drop();
@@ -379,10 +379,7 @@ describe('runtime registry cache health', () => {
     const damages: [
       Partial<typeof instanceSettings.$inferInsert>,
       DeferReason,
-    ][] = [
-      [{ value: '{"broken"' }, 'operator-invalid'],
-      [{ envImportedAt: null }, 'import-required'],
-    ];
+    ][] = [[{ value: '{"broken"' }, 'operator-invalid']];
     for (const [damage, reason] of damages) {
       await db
         .update(instanceSettings)
@@ -396,7 +393,7 @@ describe('runtime registry cache health', () => {
       expect(await registry.ready()).toEqual([]);
       await db
         .update(instanceSettings)
-        .set({ value: saved.value, envImportedAt: saved.envImportedAt })
+        .set({ value: saved.value })
         .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
       expect(runtimeOf(await registry.forWorkspace(other)).workspaceId).toBe(
         other,

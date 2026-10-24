@@ -31,15 +31,6 @@ export function ConnectionsNotices({
         </p>
       </div>
     );
-  if (data.status === 'import-required')
-    return (
-      <div role="status" className="mb-5 rounded-md bg-fill p-4">
-        <b className="font-medium">Settings need an upgrade</b>
-        <p className="mt-1 text-muted-foreground">
-          Saving is paused until it’s finished.
-        </p>
-      </div>
-    );
   if (data.status === 'routes-unreadable')
     return (
       <div role="status" className="mb-5 rounded-md bg-fill p-4">

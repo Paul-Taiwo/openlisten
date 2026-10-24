@@ -20,7 +20,6 @@ import {
   INSTANCE_SECTION_NAMES,
   SETTINGS_PATH,
   SETTINGS_UNREADABLE,
-  SETTINGS_UPGRADE_OPERATOR,
 } from '../../lib/constants.ts';
 import { instanceData } from '../../lib/instance/instanceData.ts';
 import { instanceParamsSchema } from '../../lib/schemas.ts';
@@ -78,11 +77,9 @@ export default async function InstancePage({
                 {INSTANCE_SECTION_LEADS[section]}
               </p>
             </div>
-            {data === 'import-required' || data === 'unreadable' ? (
+            {data === 'unreadable' ? (
               <p role="status" className="rounded-md bg-fill p-4">
-                {data === 'import-required'
-                  ? SETTINGS_UPGRADE_OPERATOR
-                  : SETTINGS_UNREADABLE}
+                {SETTINGS_UNREADABLE}
               </p>
             ) : data.section === 'workspaces' ? (
               <WorkspacesTable rows={data.rows} />

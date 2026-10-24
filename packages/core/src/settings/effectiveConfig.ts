@@ -17,7 +17,6 @@ export async function effectiveConfig(
   workspaceId: string,
 ): Promise<EffectiveConfig> {
   const operator = await readOperatorSettings(db);
-  if (operator.status === 'pending') return { status: 'import-required' };
   if (
     operator.status === 'invalid' ||
     operatorProblems(operator.settings).length > 0

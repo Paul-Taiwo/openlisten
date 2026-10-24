@@ -122,29 +122,17 @@ describe('operator CLIs', () => {
     });
   });
 
-  it('write nothing before the settings import', async () => {
-    const { db, env, projectId } = await database();
-    for (const { code, output } of await attempt(env, projectId)) {
-      expect(code).not.toBe(0);
-      expect(output).toContain('pnpm settings:import');
-    }
-    expect(await state(db, projectId)).toEqual({
-      founders: ['zuri_ceo'],
-      routes: 0,
-    });
-  }, 30_000);
-
   it('write nothing while operator settings are invalid, and write once they are healthy', async () => {
     const { db, env, projectId } = await database();
     await initializeSettings(db, env);
     const [healthy] = await db.select().from(schema.instanceSettings);
-    if (healthy === undefined) throw new Error('settings were not imported');
+    if (healthy === undefined) throw new Error('no settings row');
     await db.update(schema.instanceSettings).set({
       value: JSON.stringify({ values: { OUTPUT_REQUEST_TIMEOUT_MS: 'soon' } }),
     });
     for (const { code, output } of await attempt(env, projectId)) {
       expect(code).not.toBe(0);
-      expect(output).toContain('Instance settings are invalid');
+      expect(output).toContain('Admin settings are invalid');
     }
     expect(await state(db, projectId)).toEqual({
       founders: ['zuri_ceo'],

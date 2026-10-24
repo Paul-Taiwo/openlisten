@@ -232,10 +232,7 @@ describe('membership server boundaries', () => {
     });
     expect((await db.select().from(invitations))[0]?.acceptedAt).toBeNull();
   });
-  it.each([
-    ['before the settings import', { envImportedAt: null }],
-    ['while operator settings are invalid', { value: '{"values":7}' }],
-  ])(
+  it.each([['while operator settings are invalid', { value: '{"values":7}' }]])(
     'refuses invite and Leave %s but still allows reads',
     async (label, broken) => {
       const [instance] = await db.select().from(instanceSettings);
@@ -268,7 +265,6 @@ describe('membership server boundaries', () => {
       } finally {
         await db.update(instanceSettings).set({
           value: instance.value,
-          envImportedAt: instance.envImportedAt,
         });
       }
       expect((await leave()).status).toBe('ok');

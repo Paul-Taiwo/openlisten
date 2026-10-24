@@ -2,12 +2,10 @@ import { randomBytes } from 'node:crypto';
 
 import {
   DEFAULT_WORKSPACE_ID,
-  LEGACY_SETTINGS_PROVENANCE,
   createDb,
   createRedis,
   encryptSecret,
   loadBootstrapConfig,
-  readSettings,
   runMigrations,
   schema,
   sealSettings,
@@ -176,34 +174,6 @@ describe('saveConnectionsAction', () => {
       { type: 'hn', enabled: false },
     ]);
     expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
-  });
-
-  it('re-binds a copied legacy row before the first save merges into it', async () => {
-    globalThis.openlistenClients = undefined;
-    await db.insert(workspaceSettings).values({
-      workspaceId: DEFAULT_WORKSPACE_ID,
-      value: encryptSecret(JSON.stringify({ GITHUB_TOKEN: 'gh-legacy' }), KEY),
-      revision: 3,
-      updatedAt: new Date(),
-      legacyContext: LEGACY_SETTINGS_PROVENANCE,
-    });
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(
-      await saveConnectionsAction(
-        draftId,
-        form({
-          revision: 3,
-          set: { BLUESKY_HANDLE: 'me.bsky.social' },
-          password: 'right',
-        }),
-      ),
-    ).toBe('ok');
-    expect(await readSettings(db, KEY, DEFAULT_WORKSPACE_ID)).toEqual({
-      status: 'ok',
-      secrets: { GITHUB_TOKEN: 'gh-legacy' },
-      options: { BLUESKY_HANDLE: 'me.bsky.social' },
-      revision: 4,
-    });
   });
 
   it('saves nothing at all when a key change has no valid password', async () => {

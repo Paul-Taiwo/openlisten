@@ -302,7 +302,6 @@ export const OAUTH_AUTHORIZE = {
   },
 } as const;
 export const MAX_TCP_PORT = 65535;
-export const LEGACY_SETTINGS_PROVENANCE = 'instance-settings';
 export const DELIVERY_STATUSES = [
   'pending',
   'sent',
@@ -328,7 +327,7 @@ export const SETTINGS_ROW_ID = 'instance';
 export const DEFAULT_WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
 export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
 export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
-export const CLAIM_TOKEN_PURPOSES = ['bootstrap', 'legacy-claim'] as const;
+export const CLAIM_TOKEN_PURPOSES = ['bootstrap'] as const;
 export const PASSWORD_RESET_PURPOSE = 'password-reset';
 export const ACCOUNT_TOKEN_PURPOSES = [
   ...CLAIM_TOKEN_PURPOSES,
@@ -353,7 +352,6 @@ export const MCP_CLI_ISSUED = 'MCP token saved to the protected output file';
 export const MCP_CLI_DELIVERY_FAILED =
   'MCP token file could not be written. Revocation was requested; check the token id before retrying.';
 export const INSTANCE_SECRETS_CONTEXT = `${INSTANCE_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
-export const LEGACY_SETTINGS_CONTEXT = `${SETTINGS_SECRET_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const INFRA_CONFIG_KEYS = [
   'DATABASE_URL',
   'REDIS_URL',
@@ -503,12 +501,6 @@ export const SECRET_SETTINGS_KEYS = [
   'SMTP_PASSWORD',
 ] as const;
 export const RETIRED_SETTINGS_KEYS = ['SMTP_SECURE'] as const;
-export const RETIRED_ENV_KEYS = [
-  ...RETIRED_SETTINGS_KEYS,
-  'MCP_BEARER_TOKEN',
-] as const;
-export const RETIRED_ENV_NOTICE =
-  'Retired settings in .env are ignored and can be removed. Brief email TLS follows the SMTP port. MCP_BEARER_TOKEN is retired; use workspace tokens from pnpm mcp:issue.';
 export const SETTINGS_KEYS = [
   ...WORKSPACE_CONFIG_KEYS,
   ...PRICE_CONFIG_KEYS,

@@ -1,11 +1,9 @@
 import { eq } from 'drizzle-orm';
 
-import { LEGACY_SETTINGS_PROVENANCE } from '../constants.ts';
 import { workspaceSettings } from '../db/schema.ts';
 import { workspaceOptionsSchema } from '../schemas.ts';
 import type { Db, DbTransaction, ResetEligibility } from '../types.ts';
 import { invalidSettings } from './invalidSettings.ts';
-import { openLegacySettings } from './openLegacySettings.ts';
 import { openSecrets } from './openSecrets.ts';
 
 export async function resetEligibility(
@@ -22,11 +20,7 @@ export async function resetEligibility(
     status: 'eligible',
     revision: row.revision,
   };
-  if (row.legacyContext !== null)
-    return row.legacyContext === LEGACY_SETTINGS_PROVENANCE &&
-      openLegacySettings(row.value, key) !== null
-      ? { status: 'legacy' }
-      : eligible;
+  if (row.legacyContext !== null) return eligible;
   const secrets = openSecrets(row.value, key, workspaceId);
   const options = workspaceOptionsSchema.safeParse(row.options);
   if (secrets === null || !options.success) return eligible;

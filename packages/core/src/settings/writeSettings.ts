@@ -35,7 +35,6 @@ export async function writeSettings(
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const operator = await readOperatorSettings(tx);
-    if (operator.status === 'pending') return 'import-required';
     if (
       operator.status === 'invalid' ||
       operatorProblems(operator.settings).length > 0

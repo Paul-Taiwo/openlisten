@@ -87,7 +87,6 @@ export {
   INVALID_ARGS_EXIT_CODE,
   UNKNOWN_ERROR_CODE,
   UNREADABLE_SETTINGS,
-  LEGACY_SETTINGS_PROVENANCE,
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
   SENTIMENTS,
@@ -100,7 +99,6 @@ export {
   X_HANDLE_CHARACTERS,
   X_HANDLE_PATTERN,
   X_RECENT_SEARCH_MINUTES,
-  RETIRED_ENV_NOTICE,
 } from './constants.ts';
 export { BudgetExceededError } from './budget/budgetExceededError.ts';
 export { budgetMonth } from './budget/budgetMonth.ts';
@@ -148,13 +146,11 @@ export { lockRoute } from './routes/lockRoute.ts';
 export { currentRoute } from './routes/currentRoute.ts';
 export { markNeedsReconnect } from './routes/markNeedsReconnect.ts';
 export { openConnectionDetails } from './oauth/openConnectionDetails.ts';
-export { importSettings } from './settings/importSettings.ts';
 export { splitSettings } from './settings/splitSettings.ts';
 export { resolveConfig } from './config/resolveConfig.ts';
 export { limitViolations } from './config/limitViolations.ts';
 export { sourceInterval } from './config/sourceInterval.ts';
 export { leftoverEnvKeys } from './config/leftoverEnvKeys.ts';
-export { retiredEnvKeys } from './config/retiredEnvKeys.ts';
 export { capRule } from './budget/capRule.ts';
 export { operatorConfig } from './settings/operatorConfig.ts';
 export { writeOperatorSettings } from './settings/writeOperatorSettings.ts';
@@ -179,7 +175,6 @@ export { refusalOutcome } from './network/refusalOutcome.ts';
 export { refusedBeforeDispatch } from './network/refusedBeforeDispatch.ts';
 export { sealSettings } from './settings/sealSettings.ts';
 export { settingsRevision } from './settings/settingsRevision.ts';
-export { rebindWorkspace } from './settings/rebindWorkspace.ts';
 export { unreadableRoutes } from './settings/unreadableRoutes.ts';
 export { workspaceState } from './settings/workspaceState.ts';
 export { workspaceSettingsContext } from './crypto/workspaceSettingsContext.ts';
@@ -309,7 +304,6 @@ export type {
   RouteValidator,
   UnreadableRoute,
   WorkspaceState,
-  WorkspaceRebind,
   SettingsValues,
   SettingsWriteOutcome,
   StoredSettings,

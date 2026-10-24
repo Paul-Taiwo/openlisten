@@ -135,10 +135,8 @@ export const BRIEF_SWITCH = ['on', 'off'] as const;
 export const MS_PER_DAY = 86_400_000;
 export const ISO_DATE_LENGTH = 10;
 export const HANDLE_PREFIX = '@';
-export const IMPORT_REQUIRED =
-  'Finish the settings upgrade. Run pnpm settings:import on the server.';
 export const OPERATOR_SETTINGS_INVALID =
-  'Instance settings are invalid. Fix them before the worker can run.';
+  'Admin settings are invalid. Fix them before the worker can run.';
 export const ENV_KEYS_IGNORED =
   'Product settings in .env are ignored. Remove them; the app manages them now.';
 export const REGISTRY_MAX_WORKSPACES = 256;

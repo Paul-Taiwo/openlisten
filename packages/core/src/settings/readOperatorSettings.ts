@@ -13,8 +13,14 @@ export async function readOperatorSettings(
     .select()
     .from(instanceSettings)
     .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
-  if (row === undefined || row.envImportedAt === null)
-    return { status: 'pending' };
+  if (row === undefined)
+    return {
+      status: 'ok',
+      settings: operatorSettingsSchema.parse({}),
+      revision: 0,
+      emailPasswordSaved: false,
+    };
+
   const parsed = operatorSettingsSchema.safeParse(parseJson(row.value));
   return parsed.success
     ? {

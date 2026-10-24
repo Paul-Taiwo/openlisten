@@ -201,12 +201,24 @@ describe('configured setup secrets', () => {
       now: () => T0,
       namespace,
     });
-    await accounts.issueToken({ purpose: 'legacy-claim' });
+    const link = await accounts.issueToken({ purpose: 'bootstrap' });
+    if (link === null) throw new Error('No command-line claim issued');
+    const [leftover] = (await stored()).tokens;
+    expect(leftover).toMatchObject({
+      tokenDigest: accountDigest(link),
+      consumedAt: null,
+      revokedAt: null,
+    });
+    expect(leftover?.expiresAt.getTime()).toBeLessThanOrEqual(at(2).getTime());
     const value = secret();
 
     expect(await ensure(configured(value), 2)).toMatchObject({
       kind: 'waiting',
     });
+    const after = (await stored()).tokens;
+    expect(
+      after.find((row) => row.tokenDigest === accountDigest(link)),
+    ).toMatchObject({ revokedAt: at(2), consumedAt: null });
     expect(await claim(value, 3)).toBe(true);
   });
 

@@ -1,11 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import {
-  HOME_PATH,
-  SETTINGS_UPGRADE_MEMBER,
-  SETTINGS_UPGRADE_OPERATOR,
-} from '../../lib/constants.ts';
+import { HOME_PATH } from '../../lib/constants.ts';
 import { currentTheme } from '../../lib/theme/currentTheme.ts';
 import type { ShellData } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -69,17 +65,6 @@ export async function AppShell({
             />
           </div>
         </header>
-        {shell.upgrade === null ? null : (
-          <p
-            role="status"
-            className="flex items-center gap-2 border-b bg-fill px-4 py-2.5 text-sm sm:px-6"
-          >
-            <Icon name="warning" className="shrink-0 text-(--warning)" />
-            {shell.upgrade === 'operator'
-              ? SETTINGS_UPGRADE_OPERATOR
-              : SETTINGS_UPGRADE_MEMBER}
-          </p>
-        )}
         <main className="flex min-h-0 grow flex-col">{children}</main>
       </div>
       {shell.identity.workspace === null ? null : (

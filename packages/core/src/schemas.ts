@@ -878,7 +878,6 @@ export const accountLoginSchema = z.object({
 });
 export const issueAccountTokenSchema = z.discriminatedUnion('purpose', [
   z.object({ purpose: z.literal('bootstrap') }),
-  z.object({ purpose: z.literal('legacy-claim') }),
   z.object({ purpose: z.literal('password-reset'), email: accountEmailSchema }),
 ]);
 

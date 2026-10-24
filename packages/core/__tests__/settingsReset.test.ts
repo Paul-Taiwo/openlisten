@@ -10,8 +10,6 @@ import { z } from 'zod';
 import {
   DEFAULT_WORKSPACE_ID,
   INVALID_ARGS_EXIT_CODE,
-  LEGACY_SETTINGS_CONTEXT,
-  LEGACY_SETTINGS_PROVENANCE,
   WORKSPACE_SETTINGS_RESET,
   WORKSPACE_SETTINGS_TARGET,
 } from '../src/constants.ts';
@@ -22,7 +20,6 @@ import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import {
   instanceSettings,
-  mentions,
   projects,
   routes,
   securityEvents,
@@ -30,9 +27,7 @@ import {
   workspaceSettings,
   workspaces,
 } from '../src/db/schema.ts';
-import { importSettings } from '../src/settings/importSettings.ts';
 import { lockSettings } from '../src/settings/lockSettings.ts';
-import { readSettings } from '../src/settings/readSettings.ts';
 import { resetEligibility } from '../src/settings/resetEligibility.ts';
 import { resetSettings } from '../src/settings/resetSettings.ts';
 import { sealSettings } from '../src/settings/sealSettings.ts';
@@ -179,12 +174,12 @@ describe('resetEligibility', () => {
         }),
     ],
     [
-      'a legacy row the current key cannot open',
+      'a row still carrying the old legacy marker',
       () =>
         store(
-          encryptBound('{}', OLD_KEY, LEGACY_SETTINGS_CONTEXT),
+          encryptBound('{}', OLD_KEY, 'old-context'),
           {},
-          LEGACY_SETTINGS_PROVENANCE,
+          'instance-settings',
         ),
     ],
   ])('allows a reset of %s', async (label, seed) => {
@@ -195,21 +190,10 @@ describe('resetEligibility', () => {
     });
   });
 
-  it('refuses a missing row, a healthy row and a legacy row the current key can open', async () => {
+  it('refuses a missing row and a healthy row', async () => {
     expect((await resetEligibility(db, KEY, WS)).status).toBe('missing');
     await store(sealSettings({ GITHUB_TOKEN: 'gh' }, KEY, WS));
     expect((await resetEligibility(db, KEY, WS)).status).toBe('healthy');
-    await db.delete(workspaceSettings);
-    await store(
-      encryptBound(
-        JSON.stringify({ GITHUB_TOKEN: 'gh' }),
-        KEY,
-        LEGACY_SETTINGS_CONTEXT,
-      ),
-      {},
-      LEGACY_SETTINGS_PROVENANCE,
-    );
-    expect((await resetEligibility(db, KEY, WS)).status).toBe('legacy');
   });
 
   it('keeps a healthy workspace row ineligible while the operator settings are invalid', async () => {
@@ -425,71 +409,5 @@ describe('pnpm settings:reset', () => {
     expect(await exitOf(['--workspace', WS, '--yes'])).toBe(1);
     expect(await exitOf(['--workspace', OTHER, '--dry-run'])).toBe(1);
     expect(await db.select().from(securityEvents)).toHaveLength(1);
-  });
-});
-
-describe('reset before the first import', () => {
-  let fresh: TestDatabase;
-  let freshDb: Db;
-
-  beforeAll(async () => {
-    fresh = await createTestDatabase();
-    await runMigrations(fresh.url);
-    freshDb = createDb(fresh.url);
-  });
-
-  afterAll(async () => {
-    await freshDb.$client.end();
-    await fresh.drop();
-  });
-
-  it('lets the import seal .env keys under the new key, keeping projects and history', async () => {
-    await freshDb.insert(workspaceSettings).values({
-      workspaceId: WS,
-      value: encryptBound('{}', OLD_KEY, LEGACY_SETTINGS_CONTEXT),
-      revision: 3,
-      updatedAt: NOW,
-      legacyContext: LEGACY_SETTINGS_PROVENANCE,
-    });
-    const [project] = await freshDb
-      .insert(projects)
-      .values({ workspaceId: WS, name: 'Zuripay', description: 'payments' })
-      .returning({ id: projects.id });
-    if (project === undefined) throw new Error('no project');
-    const [mention] = await freshDb
-      .insert(mentions)
-      .values({
-        projectId: project.id,
-        sourceType: 'hn',
-        externalId: randomUUID(),
-        url: 'https://news.ycombinator.com/item?id=1',
-        text: 'zuripay debit me twice',
-        createdAt: NOW,
-        contentHash: randomUUID(),
-      })
-      .returning({ id: mentions.id });
-    const env = { ...testEnv(), ENCRYPTION_KEY: KEY, GITHUB_TOKEN: 'gh' };
-    const options = { dryRun: false, now: NOW, limits: {} };
-    expect((await importSettings(freshDb, env, options)).status).toBe(
-      'refused',
-    );
-
-    expect(await resetSettings(freshDb, KEY, WS, 3, NOW)).toBe('ok');
-    const [pending] = await freshDb.select().from(instanceSettings);
-    expect(pending?.envImportedAt ?? null).toBeNull();
-    expect((await importSettings(freshDb, env, options)).status).toBe('done');
-
-    expect(await readSettings(freshDb, KEY, WS)).toMatchObject({
-      status: 'ok',
-      secrets: { GITHUB_TOKEN: 'gh' },
-    });
-    const [imported] = await freshDb.select().from(instanceSettings);
-    expect(imported?.envImportedAt).not.toBeNull();
-    expect(await freshDb.select({ id: projects.id }).from(projects)).toEqual([
-      project,
-    ]);
-    expect(await freshDb.select({ id: mentions.id }).from(mentions)).toEqual([
-      mention,
-    ]);
   });
 });

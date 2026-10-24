@@ -124,7 +124,7 @@ export type Config = z.infer<typeof configSchema>;
 export type InfraConfig = Pick<Config, (typeof INFRA_CONFIG_KEYS)[number]>;
 export type EnvSource = Record<string, string | undefined>;
 export type BootstrapFileResult =
-  | { status: 'ok'; config: InfraConfig; retiredKeys: string[] }
+  | { status: 'ok'; config: InfraConfig }
   | { status: 'unreadable'; code: string }
   | { status: 'invalid'; problems: string };
 export type RegionPack = z.infer<typeof regionPackSchema>;
@@ -240,10 +240,8 @@ export type StoredSettings =
       revision: number;
     }
   | { status: 'none' | 'unreadable'; revision: number };
-export type WorkspaceRebind = 'ok' | 'no-key' | 'unreadable';
 export type ResetEligibility =
-  | { status: 'eligible'; revision: number }
-  | { status: 'missing' | 'healthy' | 'legacy' };
+  { status: 'eligible'; revision: number } | { status: 'missing' | 'healthy' };
 export type SettingsResetOutcome = 'ok' | 'conflict' | 'not-eligible';
 export type RouteValidator = (value: unknown) => boolean;
 export interface UnreadableRoute {
@@ -282,13 +280,7 @@ export interface OperatorChange {
 }
 export type OperatorWriteOutcome =
   | {
-      status:
-        | 'ok'
-        | 'import-required'
-        | 'unreadable'
-        | 'conflict'
-        | 'password'
-        | 'no-key';
+      status: 'ok' | 'unreadable' | 'conflict' | 'password' | 'no-key';
     }
   | { status: 'invalid'; keys: string[] };
 export interface LimitImpact {
@@ -303,7 +295,6 @@ export type ResolvedConfig =
   | { status: 'ok'; config: Config; limits: OperatorLimits; exceeded: string[] }
   | { status: 'invalid'; problems: string[] };
 export type OperatorState =
-  | { status: 'pending' }
   | { status: 'invalid'; revision: number }
   | {
       status: 'ok';
@@ -313,30 +304,8 @@ export type OperatorState =
     };
 export type OperatorConfig =
   | { status: 'ok'; config: Config; limits: OperatorLimits }
-  | { status: 'import-required' }
   | { status: 'operator-invalid' };
 export type WorkspaceConfig = Extract<EffectiveConfig, { revision: number }>;
-export interface ImportPlan {
-  operator: string[];
-  limits: string[];
-  workspaces: PlannedKeys[];
-}
-export interface PlannedKeys {
-  id: string;
-  secrets: string[];
-  options: string[];
-}
-export interface ImportOptions {
-  dryRun: boolean;
-  now: Date;
-  limits: OperatorSettings['limits'];
-}
-export interface PlannedWorkspace {
-  id: string;
-  secrets: WorkspaceSecrets;
-  options: WorkspaceOptions;
-  revision: number;
-}
 export interface SplitSettings {
   secrets: WorkspaceSecrets;
   options: WorkspaceOptions;
@@ -345,15 +314,6 @@ export interface LimitedConfig {
   config: Config;
   limits: OperatorLimits;
 }
-export type ImportOutcome =
-  | { status: 'done' | 'planned'; plan: ImportPlan }
-  | { status: 'already' }
-  | {
-      status: 'refused';
-      reason: 'no-key' | 'unreadable' | 'invalid' | 'limits';
-      workspaceId: string | null;
-      keys: string[];
-    };
 export type EffectiveConfig =
   | {
       status: 'ok';
@@ -361,7 +321,6 @@ export type EffectiveConfig =
       limits: OperatorLimits;
       revision: number;
     }
-  | { status: 'import-required' }
   | { status: 'operator-invalid' }
   | { status: 'unreadable' | 'invalid'; revision: number; problems: string[] };
 export interface SettingsChange {
@@ -375,7 +334,6 @@ export type SettingsWriteOutcome =
   | 'unreadable'
   | 'invalid'
   | 'limit'
-  | 'import-required'
   | 'password'
   | 'failed'
   | 'no-key';
@@ -395,7 +353,7 @@ export interface SettingsWriteSteps {
   approve?: (tx: DbTransaction, change: SettingsTransition) => Promise<boolean>;
 }
 export interface SettingsHealth {
-  status: 'ok' | 'no-key' | 'locked' | 'damaged' | 'import-required';
+  status: 'ok' | 'no-key' | 'locked' | 'damaged';
   revision: number;
   problems: string[];
 }

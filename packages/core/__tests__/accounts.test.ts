@@ -618,7 +618,7 @@ describe('account lifecycle', () => {
     const created = await accounts.bootstrap(input);
     expect(created).toBe(true);
     expect(await accounts.bootstrap(input)).toBe(false);
-    expect(await accounts.issueToken({ purpose: 'legacy-claim' })).toBeNull();
+    expect(await accounts.issueToken({ purpose: 'bootstrap' })).toBeNull();
     const signed = await accounts.login({
       email: 'owner@example.test',
       password: input.password,

@@ -97,7 +97,6 @@ beforeEach(async () => {
     .update(instanceSettings)
     .set({
       value: JSON.stringify({ values: {}, limits: {} }),
-      envImportedAt: AT,
     })
     .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
   userId = randomUUID();
@@ -245,9 +244,9 @@ describe('workspace MCP token service', () => {
     expect(await db.select().from(mcpTokens)).toEqual([]);
   });
 
-  it('requires healthy imported operator settings to issue, but not to revoke', async () => {
+  it('requires valid operator settings to issue, but not to revoke', async () => {
     const value = issued(await tokens.issueOperator(session, request(), proof));
-    await db.update(instanceSettings).set({ envImportedAt: null });
+    await db.update(instanceSettings).set({ value: '{"values":7}' });
     expect(await tokens.issueOperator(session, request(), proof)).toEqual({
       status: 'unavailable',
     });

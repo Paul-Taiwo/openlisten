@@ -308,10 +308,6 @@ export const MEMBER_NOTICES = {
     title: 'Saved keys are locked',
     body: 'Polling, classification and alerts are paused. Ask whoever runs this server to restore the encryption key.',
   },
-  'import-required': {
-    title: 'Settings need an upgrade',
-    body: 'Polling, classification and alerts are paused until it’s finished.',
-  },
   'routes-unreadable': {
     title: 'A saved destination can’t be read',
     body: 'Polling, classification and alerts are paused. Only a workspace admin can remove it.',
@@ -321,10 +317,6 @@ export const MEMBER_NOTICES = {
     body: 'Polling, classification and alerts are stopped. Ask your super admin to resume it.',
   },
 } as const;
-export const SETTINGS_UPGRADE_OPERATOR =
-  'Finish the settings upgrade. Run pnpm settings:import on the server.';
-export const SETTINGS_UPGRADE_MEMBER =
-  'Settings need an upgrade. Ask the super admin to finish it.';
 export const CONFIG_UNAVAILABLE_TITLE = 'Not available right now';
 export const SETTINGS_UNREADABLE = 'Saved settings can’t be read right now.';
 export const SPEND_CAPS_UNAVAILABLE =
@@ -587,7 +579,6 @@ export const CONNECTION_PROBLEMS = {
   unreadable: 'Not saved. Clear the saved keys and defaults first.',
   failed: 'Not saved. Try again.',
   limit: 'Not saved. A value is outside the allowed limit.',
-  'import-required': 'Not saved. Settings need an upgrade first.',
 } as const;
 export const CONNECTION_TESTS_KEY = 'web:connection-tests';
 export const CONNECTION_TESTS_MAX = 10;
@@ -900,7 +891,7 @@ export const CONFIG_READABLE_STATES: readonly WorkspaceState[] = [
   'routes-unreadable',
 ];
 export const ENV_KEYS_UNUSED =
-  'Product settings in .env are not used at runtime. Run pnpm settings:import before removing legacy settings.';
+  'Product settings in .env are ignored. Set them in the app instead.';
 export const INSTANCE_PATH = '/instance';
 export const INSTANCE_SECTIONS = [
   'workspaces',
@@ -1247,7 +1238,6 @@ export const INSTANCE_PROBLEMS = {
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them.',
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
-  'import-required': 'Not saved. Run pnpm settings:import first.',
   unreadable: 'Not saved. The admin settings can’t be read.',
   forbidden: 'Not saved. Only the super admin can change these.',
   invalid: 'Not saved. Check the highlighted values.',
@@ -1264,7 +1254,6 @@ export const DEFAULTS_PROBLEMS = {
   unreadable: 'Not saved. Saved settings can’t be read right now.',
   failed: 'Not saved. Try again.',
   limit: OUTSIDE_LIMIT,
-  'import-required': 'Not saved. Settings need an upgrade first.',
 } as const;
 export const INSTANCE_SECTION_LEADS = {
   workspaces:

@@ -34,8 +34,6 @@ export const MCP_STDIO_READY = 'MCP server ready on stdio';
 export const MCP_HTTP_READY = 'MCP server ready over HTTP';
 export const MCP_HTTP_FAILED = 'MCP HTTP server failed';
 export const MCP_SHUTDOWN_FAILED = 'MCP shutdown could not finish cleanly';
-export const IMPORT_REQUIRED_MESSAGE =
-  'Settings need an upgrade. Ask the instance operator to run pnpm settings:import.';
 export const SETTINGS_UNUSABLE_MESSAGE =
   'This workspace’s saved settings can’t be used yet. Open Openlisten to check them.';
 export const OPERATOR_SETTINGS_MESSAGE =

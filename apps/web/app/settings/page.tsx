@@ -158,7 +158,7 @@ export default async function SettingsPage({
                   section === 'brief' ||
                   section === 'defaults' ? (
                     ready === null ? (
-                      <ConfigUnavailable upgrade={shell.upgrade} />
+                      <ConfigUnavailable />
                     ) : null
                   ) : null}
                   {section === 'sources' && ready !== null ? (

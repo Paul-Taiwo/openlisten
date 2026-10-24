@@ -1,7 +1,6 @@
 import {
   effectiveConfig,
   loadPacks,
-  rebindWorkspace,
   schema,
   workspaceState,
   type RegionPack,
@@ -12,7 +11,6 @@ import { eq } from 'drizzle-orm';
 import {
   CLASSIFICATION_OFF_LOG,
   CLASSIFICATION_ON_LOG,
-  IMPORT_REQUIRED,
   KEYS_LOCKED_LOG,
   OPERATOR_SETTINGS_INVALID,
   PACKS_UNAVAILABLE_LOG,
@@ -111,7 +109,6 @@ export function createRuntimeRegistry(
       'settings-unreadable': SETTINGS_UNREADABLE_LOG,
       'routes-unreadable': SETTINGS_UNREADABLE_LOG,
       invalid: SETTINGS_UNREADABLE_LOG,
-      'import-required': IMPORT_REQUIRED,
       'operator-invalid': OPERATOR_SETTINGS_INVALID,
       packs: PACKS_UNAVAILABLE_LOG,
       'no-classifier': CLASSIFICATION_OFF_LOG,
@@ -123,7 +120,6 @@ export function createRuntimeRegistry(
     workspaceId: string,
     tuple: WorkspaceTuple,
   ): Promise<WorkspaceAdmission> => {
-    await rebindWorkspace(db, env, workspaceId, validRouteOutput);
     const state = await workspaceState(
       db,
       encryptionKey,

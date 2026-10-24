@@ -897,3 +897,30 @@ instance" now say "your super admin" or drop the word. The code keeps its
 `operator` flag, the `/instance` route and the `instance-*` CSS names. Super
 admins should be able to make other people super admins from the app; there is
 no way to do that yet, so it is a follow-up card.
+
+## 2026-10-24: No upgrade paths before release
+
+Paul's call. Nobody runs Openlisten outside this repository yet, so the
+upgrade-only machinery is unnecessary complication: the settings import step
+and its read-only gate, the legacy first-account claim, and old-env-key
+warnings. A new install should start with default settings and be usable
+right after first-account setup. Roadmap card P1 removes them, after A1 and
+before the operator/instance code rename. Codex reviews the removal.
+
+## 2026-10-24: Fresh settings defaults and a narrow legacy-purpose migration
+
+Codex's P1 ruling supersedes M5a's no-default-before-import gate: an absent
+Admin settings row uses validated built-in defaults without a write, at
+revision zero. The first changed authorized save upserts under the existing
+settings lock with revision conflict checks. Existing invalid or unreadable
+data never falls back to defaults. Infrastructure-only env loading, workspace
+readiness, budget/consent checks, encryption binding and the M9 gate remain.
+
+Paul chose to retain consumed legacy-claim token history as bootstrap history.
+One drizzle-kit custom data migration is approved before the generated purpose
+constraint change: serialize account-token writes, refuse any unconsumed
+legacy-claim row, and relabel consumed rows only. Preserve ids, digests, times,
+consumption, completion state and existing audit events. No hardcoded row
+count or automatic disposal of active grants. This is a narrow data migration
+exception, not permission to hand-edit generated schema migrations or apply
+it to the main database without Paul's instruction.

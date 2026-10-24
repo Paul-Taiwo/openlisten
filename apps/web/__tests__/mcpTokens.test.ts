@@ -190,7 +190,6 @@ beforeEach(async () => {
     .update(instanceSettings)
     .set({
       value: JSON.stringify({ values: {}, limits: {} }),
-      envImportedAt: new Date(),
     })
     .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
   const owner = await person();

@@ -8,7 +8,6 @@ import {
   createRedis,
   loadBootstrapConfigFile,
   FAILURE_EXIT_CODE,
-  RETIRED_ENV_NOTICE,
   safeErrorDiagnostic,
 } from '@openlisten/core';
 import {
@@ -52,10 +51,8 @@ async function main() {
     process.exitCode = FAILURE_EXIT_CODE;
     return;
   }
-  const { config, retiredKeys } = loaded;
+  const { config } = loaded;
   logger.level = config.LOG_LEVEL;
-  if (retiredKeys.length > 0)
-    logger.warn({ keys: retiredKeys }, RETIRED_ENV_NOTICE);
   const db = createDb(config.DATABASE_URL);
   const redis = createRedis(config.REDIS_URL);
   const env = bootstrapConfigEnv(config);

@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -12,7 +13,10 @@ import {
   sources,
   workspaceSettings,
 } from '../src/db/schema.ts';
-import { operatorLimitsSchema } from '../src/schemas.ts';
+import {
+  operatorLimitsSchema,
+  operatorSettingsSchema,
+} from '../src/schemas.ts';
 import { limitImpact } from '../src/settings/limitImpact.ts';
 import { readOperatorSettings } from '../src/settings/readOperatorSettings.ts';
 import { writeOperatorSettings } from '../src/settings/writeOperatorSettings.ts';
@@ -45,6 +49,8 @@ function change(overrides: Partial<OperatorChange>): OperatorChange {
   };
 }
 
+const OVERLAP_WAIT_MS = 500;
+
 async function row() {
   const [found] = await db
     .select()
@@ -72,18 +78,16 @@ afterAll(async () => {
 });
 
 describe('writeOperatorSettings', () => {
-  it('refuses before the import and on a stale revision, writing nothing', async () => {
-    expect(
-      await writeOperatorSettings(
-        db,
-        env,
-        change({ set: { X_MAX_RESULTS: '50' } }),
-        NOW,
-        allow,
-      ),
-    ).toEqual({ status: 'import-required' });
-    await initializeSettings(db, env);
-    const before = await row();
+  it('reads default settings on a fresh install with no row', async () => {
+    expect(await readOperatorSettings(db)).toEqual({
+      status: 'ok',
+      settings: operatorSettingsSchema.parse({}),
+      revision: 0,
+      emailPasswordSaved: false,
+    });
+  });
+
+  it('creates the row on the first save and refuses a stale revision, writing nothing', async () => {
     expect(
       await writeOperatorSettings(
         db,
@@ -92,8 +96,52 @@ describe('writeOperatorSettings', () => {
         NOW,
         allow,
       ),
+    ).toEqual({ status: 'ok' });
+    const before = await row();
+    expect(before.revision).toBe(1);
+
+    expect(
+      await writeOperatorSettings(
+        db,
+        env,
+        change({ revision: 0, set: { X_MAX_RESULTS: '60' } }),
+        NOW,
+        allow,
+      ),
     ).toEqual({ status: 'conflict' });
     expect(await row()).toEqual(before);
+  });
+
+  it('lets only one of two concurrent first saves win', async () => {
+    let arrived = 0;
+    const meet = async () => {
+      arrived += 1;
+      const deadline = Date.now() + OVERLAP_WAIT_MS;
+      while (arrived < 2 && Date.now() < deadline) await sleep(10);
+      return true;
+    };
+    const results = await Promise.all(
+      ['50', '60'].map((value) =>
+        writeOperatorSettings(
+          db,
+          env,
+          change({ revision: 0, set: { X_MAX_RESULTS: value } }),
+          NOW,
+          meet,
+        ),
+      ),
+    );
+
+    expect(results.map((result) => result.status).sort()).toEqual([
+      'conflict',
+      'ok',
+    ]);
+    const saved = await row();
+    expect(saved.revision).toBe(1);
+    const winner = results[0]?.status === 'ok' ? '50' : '60';
+    expect(JSON.parse(saved.value)).toMatchObject({
+      values: { X_MAX_RESULTS: winner },
+    });
   });
 
   it('asks for the password before validating, and names invalid keys without writing', async () => {

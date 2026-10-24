@@ -37,7 +37,6 @@ import {
 } from '../src/constants.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { loadBootstrapConfig } from '../src/config/loadBootstrapConfig.ts';
-import { retiredEnvKeys } from '../src/config/retiredEnvKeys.ts';
 import { createDb } from '../src/db/createDb.ts';
 import {
   mcpTokens,
@@ -238,9 +237,8 @@ async function command(args: string[]) {
 }
 
 describe('operator MCP issuance and protected credentials', () => {
-  it('retires the global bearer by name without keeping its value in bootstrap config', () => {
+  it('keeps a stray global bearer out of bootstrap config', () => {
     const source = testEnv({ MCP_BEARER_TOKEN: 'invented-retired-secret' });
-    expect(retiredEnvKeys(source)).toEqual(['MCP_BEARER_TOKEN']);
     expect(loadBootstrapConfig(source)).not.toHaveProperty('MCP_BEARER_TOKEN');
   });
   it('reads only bounded owner-only regular files and refuses links and unsafe modes', async () => {

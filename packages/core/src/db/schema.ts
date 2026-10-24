@@ -136,7 +136,6 @@ export const instanceSettings = pgTable('instance_settings', {
   secrets: text(),
   revision: integer().notNull(),
   updatedAt: timestamp({ withTimezone: true }).notNull(),
-  envImportedAt: timestamp({ withTimezone: true }),
 });
 
 export const workspaces = pgTable(

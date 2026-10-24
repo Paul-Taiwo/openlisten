@@ -281,6 +281,20 @@
       "when": 1792785064644,
       "tag": "0039_cynical_lethal_legion",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1792873111916,
+      "tag": "0040_relabel_legacy_claims",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1792873121376,
+      "tag": "0041_charming_madrox",
+      "breakpoints": true
     }
   ]
 }

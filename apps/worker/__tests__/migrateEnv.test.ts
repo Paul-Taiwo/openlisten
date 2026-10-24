@@ -226,7 +226,6 @@ describe('loadBootstrapConfigFile', () => {
     const loaded = await loadBootstrapConfigFile(file, {});
     if (loaded.status !== 'ok') throw new Error(loaded.status);
     expect(loaded.config).not.toHaveProperty('GITHUB_TOKEN');
-    expect(loaded.retiredKeys).toEqual(['MCP_BEARER_TOKEN']);
     expect(JSON.stringify(loaded)).not.toContain('invented-retired-key');
     expect(JSON.stringify(loaded.config)).not.toContain('invented-product-key');
   });

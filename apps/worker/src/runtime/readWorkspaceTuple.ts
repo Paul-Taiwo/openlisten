@@ -15,7 +15,7 @@ export async function readWorkspaceTuple(
       status: workspaces.status,
       networkRevision: workspaces.networkPolicyRevision,
       settings: sql<string>`md5(concat_ws('|', ${workspaceSettings.revision}, ${workspaceSettings.value}, ${workspaceSettings.options}, ${workspaceSettings.legacyContext}))`,
-      operator: sql<string>`coalesce((select md5(concat_ws('|', ${instanceSettings.revision}, ${instanceSettings.value}, ${instanceSettings.secrets}, ${instanceSettings.envImportedAt})) from ${instanceSettings} where ${instanceSettings.id} = ${SETTINGS_ROW_ID}), '')`,
+      operator: sql<string>`coalesce((select md5(concat_ws('|', ${instanceSettings.revision}, ${instanceSettings.value}, ${instanceSettings.secrets})) from ${instanceSettings} where ${instanceSettings.id} = ${SETTINGS_ROW_ID}), '')`,
       routes: sql<string>`(select md5(coalesce(string_agg(${routes.id}::text || ${routes.outputConfig}, ',' order by ${routes.id}), '')) from ${routes} inner join ${projects} on ${projects.id} = ${routes.projectId} where ${projects.workspaceId} = ${workspaces.id})`,
     })
     .from(workspaces)

@@ -108,7 +108,6 @@ vi.mock('@openlisten/outputs', async (importOriginal) => ({
 
 const {
   destinationConnections,
-  instanceSettings,
   oauthApplications,
   projects,
   providerCleanup,
@@ -555,19 +554,6 @@ describe('saveRouteAction on a live project', () => {
 });
 
 describe('testRouteAction', () => {
-  it('sends nothing before the settings import', async () => {
-    const [instance] = await db.select().from(instanceSettings);
-    await db.update(instanceSettings).set({ envImportedAt: null });
-    try {
-      expect(await testRouteAction(draftId, SLACK, null)).toBe('unavailable');
-      expect(mockSendDigest).not.toHaveBeenCalled();
-    } finally {
-      await db
-        .update(instanceSettings)
-        .set({ envImportedAt: instance?.envImportedAt ?? null });
-    }
-  });
-
   it('sends only the fixed test text, once per window', async () => {
     mockSendDigest.mockResolvedValue(undefined);
     expect(await testRouteAction(draftId, SLACK, null)).toBe('ok');

@@ -89,7 +89,6 @@ export interface ReadyConfig {
 
 export interface ShellData {
   identity: ShellIdentity;
-  upgrade: 'operator' | 'member' | null;
   projects: ShellProject[];
   project: ShellProject | null;
   packNames: string[];
@@ -379,13 +378,7 @@ export interface SettingsScope {
 }
 
 export type ConnectionsStatus =
-  | 'ok'
-  | 'unreadable'
-  | 'no-key'
-  | 'locked'
-  | 'import-required'
-  | 'routes-unreadable'
-  | 'suspended';
+  'ok' | 'unreadable' | 'no-key' | 'locked' | 'routes-unreadable' | 'suspended';
 
 export interface ConnectionsData {
   projectId: string;
@@ -555,8 +548,7 @@ export type SaveConnectionsOutcome =
   | 'no-key'
   | 'unreadable'
   | 'failed'
-  | 'limit'
-  | 'import-required';
+  | 'limit';
 
 export type CheckOutcome =
   | 'ok'
@@ -949,7 +941,6 @@ export type InstanceOutcome =
         | 'password'
         | 'conflict'
         | 'no-key'
-        | 'import-required'
         | 'unreadable'
         | 'forbidden'
         | 'failed';

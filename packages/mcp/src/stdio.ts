@@ -10,7 +10,6 @@ import {
   FAILURE_EXIT_CODE,
   loadBootstrapConfigFile,
   readProtectedFile,
-  RETIRED_ENV_NOTICE,
   safeErrorDiagnostic,
 } from '@openlisten/core';
 import {
@@ -54,10 +53,8 @@ async function main() {
     process.exitCode = FAILURE_EXIT_CODE;
     return;
   }
-  const { config, retiredKeys } = loaded;
+  const { config } = loaded;
   logger.level = config.LOG_LEVEL;
-  if (retiredKeys.length > 0)
-    logger.warn({ keys: retiredKeys }, RETIRED_ENV_NOTICE);
   const token =
     values['token-file'] === undefined
       ? null

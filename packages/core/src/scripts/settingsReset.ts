@@ -71,8 +71,6 @@ try {
         missing: 'This workspace has no saved settings. Nothing was changed.',
         healthy:
           'Saved settings can be read with the current key, so they were not reset. Nothing was changed.',
-        legacy:
-          'Saved settings are in the old format and can be read with the current key. Upgrade them with pnpm settings:import instead. Nothing was changed.',
       }[eligibility.status],
     );
     process.exitCode = 1;

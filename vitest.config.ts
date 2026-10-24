@@ -9,7 +9,6 @@ import {
   OPERATOR_CONFIG_KEYS,
   PRICE_CONFIG_KEYS,
   RETIRED_SETTINGS_KEYS,
-  RETIRED_ENV_KEYS,
   WORKSPACE_CONFIG_KEYS,
 } from './packages/core/src/constants.ts';
 
@@ -25,7 +24,6 @@ for (const key of [
   ...PRICE_CONFIG_KEYS,
   ...WORKSPACE_CONFIG_KEYS,
   ...RETIRED_SETTINGS_KEYS,
-  ...RETIRED_ENV_KEYS,
 ]) {
   if (TEST_CONNECTION_KEYS.includes(key)) process.env[key] ??= local[key];
   else Reflect.deleteProperty(process.env, key);
