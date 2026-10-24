@@ -19,5 +19,13 @@ export async function register() {
     if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_UNUSED);
     const retired = retiredEnvKeys(process.env);
     if (retired.length > 0) logger.warn({ keys: retired }, RETIRED_ENV_NOTICE);
+
+    const { createDb, runSetupCheck } = await import('@openlisten/core');
+    const db = createDb(loadBootstrapConfig().DATABASE_URL);
+    try {
+      await runSetupCheck(db, process.env, logger, new Date());
+    } finally {
+      await db.$client.end();
+    }
   }
 }

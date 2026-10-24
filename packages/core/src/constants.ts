@@ -550,6 +550,39 @@ export const ACCOUNT_SESSION_DAYS = 7;
 export const ACCOUNT_SESSION_MS =
   ACCOUNT_SESSION_DAYS * MINUTES_PER_DAY * SECONDS_PER_MINUTE * MS_PER_SECOND;
 export const ACCOUNT_LINK_MS = SECONDS_PER_HOUR * MS_PER_SECOND;
+export const SETUP_CODE_MS = 24 * ACCOUNT_LINK_MS;
+export const SETUP_SECRET_MS = 24 * ACCOUNT_LINK_MS;
+export const SETUP_SECRET_VERSION_MAX = 2_147_483_647;
+export const SETUP_SECRET_KEYS = [
+  'SETUP_SECRET',
+  'SETUP_SECRET_VERSION',
+] as const;
+export const SETUP_PAGE_PATH = '/bootstrap';
+export const MISSING_SCHEMA_CODES = ['42P01', '42703'] as const;
+export const SETUP_NOTICES = {
+  issued: 'Openlisten setup: open the setup page and enter this setup code',
+  live: 'Openlisten setup: a setup code is already live. Use the code from the earlier log, or restart after it expires',
+  waiting: 'Openlisten setup: waiting for the configured setup secret',
+  deferred:
+    'Openlisten setup: a setup code is still live. Restart Openlisten after it expires to use the configured setup secret',
+  expired:
+    'Openlisten setup: the configured setup secret has expired. Set a fresh SETUP_SECRET and a higher SETUP_SECRET_VERSION',
+  used: 'Openlisten setup: the configured setup secret was already used or revoked. Set a fresh SETUP_SECRET and a higher SETUP_SECRET_VERSION',
+  reused:
+    'Openlisten setup: this SETUP_SECRET was used before. Set a fresh SETUP_SECRET and a higher SETUP_SECRET_VERSION',
+  missing:
+    'Openlisten setup: SETUP_SECRET is missing from the configuration, so setup is unavailable',
+  stale: 'Openlisten setup: an older SETUP_SECRET_VERSION was refused',
+  conflict:
+    'Openlisten setup: SETUP_SECRET changed without a higher SETUP_SECRET_VERSION',
+  invalidSecret: 'Openlisten setup: SETUP_SECRET is not a valid setup secret',
+  invalidVersion:
+    'Openlisten setup: SETUP_SECRET_VERSION must be a whole number from 1 to 2147483647',
+  complete: 'Openlisten setup is complete. Remove these settings',
+  notMigrated:
+    'Openlisten setup check skipped: the database is not migrated yet',
+  failed: 'Openlisten setup check failed',
+} as const;
 export const BOOTSTRAP_LOCK = 'accounts:bootstrap';
 export const AUTH_RATE_WINDOW_SECONDS = 15 * 60;
 export const AUTH_RATE_GLOBAL_MAX = 100;

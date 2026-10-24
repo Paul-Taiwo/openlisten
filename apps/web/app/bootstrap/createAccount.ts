@@ -3,6 +3,7 @@
 import { logAccountFailure } from '../../lib/accounts/logAccountFailure.ts';
 import { actionOrigin } from '../../lib/auth/actionOrigin.ts';
 import { clientAddress } from '../../lib/auth/clientAddress.ts';
+import { SETUP_COPY } from '../../lib/constants.ts';
 import { serverAccounts } from '../../lib/server/serverAccounts.ts';
 import type { AccountActionState } from '../../lib/types.ts';
 
@@ -12,8 +13,7 @@ export async function createAccount(
 ): Promise<AccountActionState> {
   if (!(await actionOrigin()))
     return {
-      error:
-        'The account could not be created. Check your setup link and try again.',
+      error: SETUP_COPY.failed,
       completed: false,
     };
   const created = await serverAccounts()
@@ -30,8 +30,7 @@ export async function createAccount(
   return created
     ? { error: null, completed: true }
     : {
-        error:
-          'The account could not be created. Check your setup link and try again.',
+        error: SETUP_COPY.failed,
         completed: false,
       };
 }

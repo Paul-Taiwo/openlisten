@@ -63,7 +63,7 @@ export function AccountMenu({
           </DropdownMenu.Item>
           {identity.operator ? (
             <DropdownMenu.Item asChild className="account-menu-item">
-              <Link href={INSTANCE_PATH}>Instance</Link>
+              <Link href={INSTANCE_PATH}>Admin</Link>
             </DropdownMenu.Item>
           ) : null}
           <form action={logout}>

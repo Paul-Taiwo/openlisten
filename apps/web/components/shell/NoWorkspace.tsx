@@ -23,7 +23,7 @@ export async function NoWorkspace({ title }: { title: string }) {
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
         <EmptyState
           title="You’re not in a workspace"
-          body="Your account has no workspace yet. Ask whoever runs this Openlisten instance to add you."
+          body="Your account has no workspace yet. Ask your super admin to add you."
           action={
             <Button asChild className="h-9 max-sm:h-11">
               <Link href={ACCOUNT_PATH}>Open your account</Link>

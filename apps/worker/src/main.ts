@@ -10,6 +10,7 @@ import {
   loadBootstrapConfig,
   rebuildBudgetCounters,
   runMigrations,
+  runSetupCheck,
   operatorConfig,
   expireDestinationIntents,
   pruneAbandonedEvidence,
@@ -83,6 +84,7 @@ logger.info('Migrations applied');
 const now = () => new Date();
 const redis = createRedis(bootstrap.REDIS_URL);
 const db = createDb(bootstrap.DATABASE_URL);
+await runSetupCheck(db, process.env, logger, now());
 const instance = await operatorConfig(db, process.env);
 if (instance.status !== 'ok') {
   logger.fatal(

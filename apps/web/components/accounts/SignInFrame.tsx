@@ -30,10 +30,6 @@ export function SignInFrame({ children }: { children: ReactNode }) {
             <br />
             The context to know what’s next.
           </p>
-          <div className="signin-art-footer">
-            <span>Open source. Self-hosted.</span>
-            <span>Your keys. Your control.</span>
-          </div>
         </section>
         <section className="signin-content">{children}</section>
       </div>

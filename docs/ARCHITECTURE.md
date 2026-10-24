@@ -131,7 +131,7 @@ link with `pnpm accounts:issue bootstrap`, `pnpm accounts:issue legacy-claim`,
 or `pnpm accounts:issue password-reset user@example.com`. Links carry tokens
 in the fragment, never a server query string; tokens are deliberately shown
 once on stdout by that command, never application logs. Issuance is not exposed
-as an anonymous HTTP endpoint. The command loads the root .env when present, with exported environment values taking precedence; it never migrates or starts consumers.
+as an anonymous HTTP endpoint. Without the command, `runSetupCheck` runs at worker start (after migrations) and in the web's Node instrumentation. Under the same lock it never replaces or extends a live claim, issues a 24-hour (`SETUP_CODE_MS`) bootstrap code only when none is live, and logs that code in one fixed notice only after the transaction commits. An optional `SETUP_SECRET` (the token format) with `SETUP_SECRET_VERSION` (1 to 2147483647) is stored as a claim digest instead and never logged; `instance_state.setup_secret_version` and `setup_secret_digest` record the highest accepted version so an older or missing configuration can't rotate back or fall back to a logged code, and only a higher version with a never-used secret rotates. Claim digests are kept as reuse history. A completed bootstrap ignores both settings. Only SQLSTATE 42P01/42703 count as "not migrated yet". The command loads the root .env when present, with exported environment values taking precedence; it never migrates or starts consumers.
 
 The web provides `/login`, `/bootstrap`, `/reset` and authenticated `/account`.
 Signed-out pages reuse one approved login frame; Account stays inside the app

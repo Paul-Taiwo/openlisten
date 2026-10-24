@@ -107,8 +107,22 @@ export const instanceState = pgTable(
     id: text().primaryKey(),
     bootstrapCompletedAt: timestamp({ withTimezone: true }),
     networkPolicyRevision: integer().notNull().default(0),
+    setupSecretVersion: integer(),
+    setupSecretDigest: text(),
   },
   (t) => [
+    check(
+      'instance_state_setup_secret_pair',
+      sql`(${t.setupSecretVersion} is null) = (${t.setupSecretDigest} is null)`,
+    ),
+    check(
+      'instance_state_setup_secret_version',
+      sql`${t.setupSecretVersion} is null or ${t.setupSecretVersion} >= 1`,
+    ),
+    check(
+      'instance_state_setup_secret_digest',
+      sql`${t.setupSecretDigest} is null or ${t.setupSecretDigest} ~ '^[0-9a-f]{64}$'`,
+    ),
     check(
       'instance_state_network_policy_revision',
       sql`${t.networkPolicyRevision} >= 0`,

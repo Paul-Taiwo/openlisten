@@ -19,7 +19,7 @@ export function SettingsSaveRow({
           failed ? 'text-xs text-danger' : 'text-xs text-muted-foreground'
         }
       >
-        {message ?? (keys ? 'Keys are encrypted in your instance.' : null)}
+        {message ?? (keys ? 'Keys are stored encrypted.' : null)}
       </span>
       <Button
         type="submit"

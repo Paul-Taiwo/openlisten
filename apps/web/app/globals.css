@@ -412,14 +412,6 @@
   font-size: 12px;
   line-height: 1.75;
 }
-.signin-art-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  padding-top: 28px;
-  font-size: 10px;
-  color: #697598;
-}
 .signin-art::after {
   content: '';
   position: absolute;
@@ -473,10 +465,6 @@
   .signin-art {
     padding-inline: 23px;
   }
-  .signin-art-footer {
-    flex-direction: column;
-    gap: 2px;
-  }
 }
 @media (max-width: 600px) {
   .signin-page {
@@ -511,9 +499,6 @@
     position: relative;
     max-width: 160px;
     font-size: 11px;
-  }
-  .signin-art-footer {
-    display: none;
   }
   .signin-content {
     padding: 29px 24px 30px;

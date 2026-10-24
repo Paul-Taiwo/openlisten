@@ -4,15 +4,23 @@ import { z } from 'zod';
 import { register } from '../instrumentation.ts';
 import { ENV_KEYS_UNUSED } from '../lib/constants.ts';
 
-const { fatal, warn } = vi.hoisted(() => ({ fatal: vi.fn(), warn: vi.fn() }));
+const { fatal, warn, mockRunSetupCheck } = vi.hoisted(() => ({
+  fatal: vi.fn(),
+  warn: vi.fn(),
+  mockRunSetupCheck: vi.fn(),
+}));
 vi.mock('../../../packages/core/src/logger/createLogger.ts', () => ({
   createLogger: () => ({ fatal, warn }),
+}));
+vi.mock('../../../packages/core/src/accounts/runSetupCheck.ts', () => ({
+  runSetupCheck: mockRunSetupCheck,
 }));
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
   fatal.mockReset();
   warn.mockReset();
+  mockRunSetupCheck.mockReset();
 });
 function environment(databaseUrl: string) {
   vi.stubEnv('NEXT_RUNTIME', 'nodejs');
@@ -34,6 +42,7 @@ describe('web startup validation', () => {
     expect(keys).toContain('LLM_PROVIDER');
     expect(warn.mock.calls[0]?.[1]).toBe(ENV_KEYS_UNUSED);
     expect(JSON.stringify(warn.mock.calls[0])).not.toContain('not-a-provider');
+    expect(mockRunSetupCheck).toHaveBeenCalledOnce();
   });
   it('fails startup when infrastructure env is invalid', async () => {
     environment('not-a-url');
@@ -43,5 +52,6 @@ describe('web startup validation', () => {
     await expect(register()).rejects.toThrow('startup rejected');
     expect(exit).toHaveBeenCalledWith(1);
     expect(fatal).toHaveBeenCalled();
+    expect(mockRunSetupCheck).not.toHaveBeenCalled();
   });
 });

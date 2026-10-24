@@ -274,6 +274,13 @@
       "when": 1792669934555,
       "tag": "0038_clever_venom",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1792785064644,
+      "tag": "0039_cynical_lethal_legion",
+      "breakpoints": true
     }
   ]
 }

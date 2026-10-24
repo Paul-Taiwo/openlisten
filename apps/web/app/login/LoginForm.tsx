@@ -1,17 +1,25 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState, useState } from 'react';
 
 import { PasswordField } from '../../components/accounts/PasswordField.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Input } from '../../components/ui/input.tsx';
 import { Label } from '../../components/ui/label.tsx';
+import { BOOTSTRAP_PATH, SETUP_COPY } from '../../lib/constants.ts';
 import type { AccountFormRules, LoginState } from '../../lib/types.ts';
 import { login } from './login.ts';
 
 const initialState: LoginState = { error: null };
 
-export function LoginForm({ rules }: { rules: AccountFormRules }) {
+export function LoginForm({
+  rules,
+  setupPending,
+}: {
+  rules: AccountFormRules;
+  setupPending: boolean;
+}) {
   const [state, action, pending] = useActionState(login, initialState);
   const [email, setEmail] = useState('');
   return (
@@ -63,8 +71,18 @@ export function LoginForm({ rules }: { rules: AccountFormRules }) {
         <strong className="block font-medium text-ink">
           Need a password reset?
         </strong>
-        Ask your instance administrator for a reset link.
+        Ask your super admin for a reset link.
       </p>
+      {setupPending && (
+        <p className="account-reset-help">
+          <strong className="block font-medium text-ink">
+            {SETUP_COPY.signInPrompt}
+          </strong>
+          <Link href={BOOTSTRAP_PATH} className="account-return">
+            {SETUP_COPY.signInLink}
+          </Link>
+        </p>
+      )}
     </form>
   );
 }

@@ -26,7 +26,7 @@ import { instanceData } from '../../lib/instance/instanceData.ts';
 import { instanceParamsSchema } from '../../lib/schemas.ts';
 import { roleLine } from '../../lib/shell/roleLine.ts';
 
-export const metadata: Metadata = { title: 'Instance' };
+export const metadata: Metadata = { title: 'Admin' };
 
 export default async function InstancePage({
   searchParams,

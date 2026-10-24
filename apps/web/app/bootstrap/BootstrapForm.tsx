@@ -8,7 +8,12 @@ import { Button } from '../../components/ui/button.tsx';
 import { Input } from '../../components/ui/input.tsx';
 import { Label } from '../../components/ui/label.tsx';
 import { useAccountLink } from '../../hooks/accounts/useAccountLink.ts';
-import { ACCOUNT_INITIAL_STATE, LOGIN_PATH } from '../../lib/constants.ts';
+import {
+  ACCOUNT_INITIAL_STATE,
+  LOGIN_PATH,
+  SETUP_CODE_PASTE_SPACE,
+  SETUP_COPY,
+} from '../../lib/constants.ts';
 import type { AccountFormRules } from '../../lib/types.ts';
 import { createAccount } from './createAccount.ts';
 
@@ -32,25 +37,21 @@ export function BootstrapForm({ rules }: { rules: AccountFormRules }) {
     );
   return (
     <form action={action} aria-busy={pending}>
-      <h1 className="account-title">Set up your account</h1>
-      <p className="account-lead">
-        This account will own the first workspace and manage this instance.
-      </p>
+      <h1 className="account-title">{SETUP_COPY.title}</h1>
+      <p className="account-lead">{SETUP_COPY.lead}</p>
       <div className="account-fields">
         <PasswordField
           key={link.token ?? 'manual'}
           name="token"
-          label="Setup token"
+          label={SETUP_COPY.codeLabel}
           autoComplete="off"
-          maxLength={rules.tokenLength}
+          maxLength={rules.tokenLength + SETUP_CODE_PASTE_SPACE}
           defaultValue={link.token ?? ''}
           invalid={state.error !== null}
           describedBy={state.error === null ? undefined : 'bootstrap-error'}
         />
         <p className="text-xs leading-relaxed text-muted-foreground">
-          Open the link printed by <code>pnpm accounts:issue bootstrap</code>,
-          or paste its token. On an existing install, use{' '}
-          <code>pnpm accounts:issue legacy-claim</code>.
+          {SETUP_COPY.codeHelp}
         </p>
         <div className="account-field">
           <Label htmlFor="email">Email</Label>
@@ -82,7 +83,7 @@ export function BootstrapForm({ rules }: { rules: AccountFormRules }) {
         disabled={pending || !link.loaded}
         className="account-submit"
       >
-        {pending ? 'Creating account…' : 'Create owner account'}
+        {pending ? SETUP_COPY.pending : SETUP_COPY.submit}
       </Button>
       <Link href={LOGIN_PATH} className="account-return">
         Back to sign in

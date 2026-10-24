@@ -207,7 +207,7 @@ export function MobileMenu({
                   setOpen(false);
                 }}
               >
-                Instance
+                Admin
               </Link>
             ) : null}
             <form

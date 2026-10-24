@@ -1,12 +1,8 @@
-import { randomBytes } from 'node:crypto';
-
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 
 import {
   ACCOUNT_LINK_MS,
   ACCOUNT_SESSION_MS,
-  ACCOUNT_TOKEN_BYTES,
-  BOOTSTRAP_LOCK,
   DEFAULT_WORKSPACE_ID,
   CLAIM_TOKEN_PURPOSES,
   SETTINGS_ROW_ID,
@@ -37,11 +33,11 @@ import type {
   StepUpProof,
 } from '../types.ts';
 import { accountDigest } from './accountDigest.ts';
+import { accountTokenValue } from './accountTokenValue.ts';
+import { lockBootstrap } from './lockBootstrap.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { tenancyEnabled } from './tenancyEnabled.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
-
-const tokenValue = () => randomBytes(ACCOUNT_TOKEN_BYTES).toString('base64url');
 
 export function createAccounts(
   options: AccountsOptions,
@@ -50,23 +46,6 @@ export function createAccounts(
   const { db, now } = options;
   const limiter = createAccountLimiter(options);
   let dummyHash: Promise<string> | undefined;
-
-  async function bootstrapLock(tx: DbTransaction) {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${BOOTSTRAP_LOCK}, 0))`,
-    );
-    await tx
-      .insert(instanceState)
-      .values({ id: SETTINGS_ROW_ID })
-      .onConflictDoNothing();
-    const [state] = await tx
-      .select()
-      .from(instanceState)
-      .where(eq(instanceState.id, SETTINGS_ROW_ID))
-      .for('update');
-    if (state === undefined) throw new Error('Instance state is missing');
-    return state;
-  }
 
   async function event(tx: DbTransaction, operation: string, userId: string) {
     await tx.insert(securityEvents).values({
@@ -84,7 +63,7 @@ export function createAccounts(
     if (!parsed.success) return null;
     const request = parsed.data;
     return db.transaction(async (tx) => {
-      const state = await bootstrapLock(tx);
+      const state = await lockBootstrap(tx);
       if (request.purpose === 'password-reset') {
         const [user] = await tx
           .select()
@@ -102,7 +81,7 @@ export function createAccounts(
               isNull(accountTokens.revokedAt),
             ),
           );
-        const token = tokenValue();
+        const token = accountTokenValue();
         await tx.insert(accountTokens).values({
           purpose: 'password-reset',
           userId: user.id,
@@ -124,7 +103,7 @@ export function createAccounts(
             inArray(accountTokens.purpose, CLAIM_TOKEN_PURPOSES),
           ),
         );
-      const token = tokenValue();
+      const token = accountTokenValue();
       await tx.insert(accountTokens).values({
         purpose: request.purpose,
         tokenDigest: accountDigest(token),
@@ -156,7 +135,7 @@ export function createAccounts(
     if (candidate === undefined) return false;
     const passwordHash = await passwords.hash(password);
     const created = await db.transaction(async (tx) => {
-      const state = await bootstrapLock(tx);
+      const state = await lockBootstrap(tx);
       if (state.bootstrapCompletedAt !== null) return false;
       const [claim] = await tx
         .select()
@@ -214,10 +193,12 @@ export function createAccounts(
       .select()
       .from(users)
       .where(sql`lower(${users.email}) = ${email}`);
-    dummyHash ??= passwords.hash(tokenValue()).catch((error: unknown) => {
-      dummyHash = undefined;
-      throw error;
-    });
+    dummyHash ??= passwords
+      .hash(accountTokenValue())
+      .catch((error: unknown) => {
+        dummyHash = undefined;
+        throw error;
+      });
     const dummy = await dummyHash;
     const valid = await passwords.verify(
       password,
@@ -236,7 +217,7 @@ export function createAccounts(
         (!tenancyEnabled() && !user.operator)
       )
         return null;
-      const token = tokenValue();
+      const token = accountTokenValue();
       const expiresAt = new Date(now().getTime() + ACCOUNT_SESSION_MS);
       await tx.insert(sessions).values({
         tokenDigest: accountDigest(token),

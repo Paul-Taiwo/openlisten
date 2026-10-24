@@ -40,6 +40,7 @@ import {
   ACCOUNT_ADDRESS_MAX_LENGTH,
   ACCOUNT_EMAIL_MAX_LENGTH,
   ACCOUNT_TOKEN_LENGTH,
+  SETUP_SECRET_VERSION_MAX,
   PASSWORD_MIN_LENGTH,
   PASSWORD_MAX_LENGTH,
   PASSWORD_HASH_VERSION,
@@ -844,8 +845,23 @@ export const opaqueTokenSchema = z
   .string()
   .length(ACCOUNT_TOKEN_LENGTH)
   .regex(/^[A-Za-z0-9_-]+$/);
+export const setupEnvSchema = z.object({
+  SETUP_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
+  SETUP_SECRET_VERSION: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
+});
+export const setupSecretVersionSchema = z
+  .string()
+  .regex(/^[1-9][0-9]*$/)
+  .transform(Number)
+  .pipe(z.number().int().max(SETUP_SECRET_VERSION_MAX));
 export const bootstrapAccountSchema = z.object({
-  token: opaqueTokenSchema,
+  token: z.string().trim().pipe(opaqueTokenSchema),
   email: accountEmailSchema,
   password: accountPasswordSchema,
   address: z

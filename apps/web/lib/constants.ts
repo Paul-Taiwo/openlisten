@@ -15,6 +15,7 @@ export const SECONDS_PER_MINUTE = 60;
 export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
 export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_PATH = '/login';
+export const BOOTSTRAP_PATH = '/bootstrap';
 export const HOME_PATH = '/';
 export const FORWARDED_FOR_HEADER = 'x-forwarded-for';
 export const HTTPS_PROTOCOL = 'https:';
@@ -317,7 +318,7 @@ export const MEMBER_NOTICES = {
   },
   suspended: {
     title: 'This workspace is suspended',
-    body: 'Polling, classification and alerts are stopped. Ask whoever runs this Openlisten instance to resume it.',
+    body: 'Polling, classification and alerts are stopped. Ask your super admin to resume it.',
   },
 } as const;
 export const SETTINGS_UPGRADE_OPERATOR =
@@ -474,7 +475,7 @@ export const DEFAULTS_GROUPS = [
         key: 'BRIEF_MIN_RELEVANCE',
         label: 'Include mentions from relevance',
         type: 'number',
-        help: 'Instance limit: 0 to 100.',
+        help: 'Allowed: 0 to 100.',
       },
       {
         key: 'BRIEF_MAX_MENTIONS',
@@ -585,7 +586,7 @@ export const CONNECTION_PROBLEMS = {
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   unreadable: 'Not saved. Clear the saved keys and defaults first.',
   failed: 'Not saved. Try again.',
-  limit: 'Not saved. A value is outside the limit the instance allows.',
+  limit: 'Not saved. A value is outside the allowed limit.',
   'import-required': 'Not saved. Settings need an upgrade first.',
 } as const;
 export const CONNECTION_TESTS_KEY = 'web:connection-tests';
@@ -658,10 +659,9 @@ export const PREVIEW_PROBLEMS = {
   busy: 'You’ve run the preview several times in the last hour. Try again later.',
   ...OUTBOUND_REFUSALS,
 } as const;
-export const OUTSIDE_LIMIT =
-  'Not saved. A value is outside the limit the instance allows.';
+export const OUTSIDE_LIMIT = 'Not saved. A value is outside the allowed limit.';
 export const CAP_ABOVE_LIMIT =
-  'Not saved. That cap is above the most this instance allows per project.';
+  'Not saved. That cap is above the most allowed per project.';
 export const COST_PROBLEMS = {
   finished: 'Not saved. This setup has already been finished.',
   password: `Not saved. Raising a cap needs your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
@@ -850,6 +850,20 @@ export const NO_WORKSPACE_ROLE = 'No workspace';
 export const SWITCH_FAILED = 'Couldn’t switch workspace. Try again.';
 export const PROJECT_SWITCH_FAILED = 'Couldn’t switch project. Try again.';
 export const ACCOUNT_INITIAL_STATE = { error: null, completed: false };
+export const SETUP_CODE_PASTE_SPACE = 16;
+export const SETUP_COPY = {
+  title: 'Set up Openlisten',
+  lead: 'Create the first account to get started.',
+  codeLabel: 'Setup code',
+  codeHelp:
+    'Find it in your server log, or use the setup secret from your host.',
+  submit: 'Create account',
+  pending: 'Creating account…',
+  failed:
+    'That code didn’t work. If it expired, restart the server for a new one, or ask your host for a new setup secret.',
+  signInPrompt: 'First time here?',
+  signInLink: 'Set up Openlisten',
+} as const;
 export const PROJECT_SETTINGS_CAPABILITIES: Capability[] = [
   'manage-project',
   'manage-settings',
@@ -859,8 +873,7 @@ export const PAID_PROJECT_CAPABILITIES: Capability[] = [
   'spend',
 ];
 
-export const TEAM_ACCESS_DISABLED =
-  'Team access isn’t enabled on this instance yet.';
+export const TEAM_ACCESS_DISABLED = 'Team access isn’t turned on yet.';
 export const INVITE_REPLACEMENT = 'Creating a new link cancels the old one.';
 export const MEMBERSHIP_BUTTONS = {
   invite: 'Create invite link',
@@ -910,13 +923,12 @@ export const INSTANCE_SECTION_NAMES = {
   advanced: 'Advanced',
 } as const;
 export const INSTANCE_FORBIDDEN_TITLE = 'Only the super admin can open this';
-export const INSTANCE_FORBIDDEN_BODY =
-  'Ask whoever runs this Openlisten instance.';
+export const INSTANCE_FORBIDDEN_BODY = 'Ask your super admin.';
 export const INSTANCE_CREATE_REASON =
   'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
 export const INSTANCE_EMAIL_STATUS =
   'Not used yet. Invitations are copied as links.';
-export const INSTANCE_PASSWORD_HELP = 'Needed to save instance settings.';
+export const INSTANCE_PASSWORD_HELP = 'Needed to save admin settings.';
 export const INSTANCE_FIELD_MAX_LENGTH = 2048;
 export const JEV_MODELS_SEPARATOR = /[\s,]+/;
 export const INSTANCE_PRICE_GROUPS = [
@@ -1236,7 +1248,7 @@ export const INSTANCE_PROBLEMS = {
     'Not saved. These settings changed somewhere else. Reload to see them.',
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   'import-required': 'Not saved. Run pnpm settings:import first.',
-  unreadable: 'Not saved. The instance settings can’t be read.',
+  unreadable: 'Not saved. The admin settings can’t be read.',
   forbidden: 'Not saved. Only the super admin can change these.',
   invalid: 'Not saved. Check the highlighted values.',
   failed: 'Not saved. Try again.',
@@ -1256,20 +1268,20 @@ export const DEFAULTS_PROBLEMS = {
 } as const;
 export const INSTANCE_SECTION_LEADS = {
   workspaces:
-    'Workspaces on this instance. Listing one gives you no access to its posts or keys.',
+    'All workspaces. Listing one gives you no access to its posts or keys.',
   'system-email':
     'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
   'connected-apps':
     'Register an app with Slack, Discord or Linear so people in every workspace can connect destinations in one click. Without an app, people can still add destinations manually.',
   network:
     'Workspaces can reach public addresses on standard ports. Add an exception for a private service or a different port.',
-  packs: 'Region packs that projects on this instance can choose.',
+  packs: 'Region packs your projects can choose.',
   prices:
     'Defaults for budget estimates. Workspaces can enter what they actually pay, including zero. Clear a field to use the built-in default.',
   limits:
     'The most any workspace or project can set. Lowering a limit keeps their saved values but holds them at the limit.',
   advanced:
-    'Limits and timings for the whole instance. Most installs never change these.',
+    'Limits and timings for every workspace. Most installs never change these.',
 } as const;
 export const SYSTEM_EMAIL_FIELDS = [
   { name: 'host', label: 'SMTP host', type: 'text' },
@@ -1697,7 +1709,7 @@ export const MCP_ISSUE_PROBLEMS = {
     'Your access changed. No token was created. Reload to check your access, then try again.',
   'rollout-disabled': MCP_UI.gateBody,
   unavailable:
-    'Creating tokens is unavailable right now. Ask whoever runs this instance to check its settings.',
+    'Creating tokens is unavailable right now. Ask your super admin to check the admin settings.',
   failed: 'The token could not be created. Try again.',
 } as const;
 export const MCP_REVOKE_PROBLEMS = {

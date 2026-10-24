@@ -17,7 +17,7 @@ export function InstanceNav({ current }: { current: InstanceSection }) {
   return (
     <>
       <nav
-        aria-label="Instance sections"
+        aria-label="Admin sections"
         className="sticky top-6 hidden gap-0.5 self-start wide:grid"
       >
         <p className="truncate px-2.5 pb-1.5 text-xs font-semibold text-ink">

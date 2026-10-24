@@ -67,20 +67,24 @@ The file takes any of the operator limits: `X_MONTHLY_CAP_MAX_USD`,
 
 ## First account and account recovery
 
-Apply the database migrations with `pnpm db:migrate`. It reads only the
-infrastructure keys (such as `DATABASE_URL` and `REDIS_URL`) from the root
-`.env`, and values exported in your shell win; `--infra-env <path>` reads
-another file instead. Then run from the
-repository root:
+Apply the database migrations with `pnpm db:migrate` (the worker also does
+this when it starts). It reads only the infrastructure keys (such as
+`DATABASE_URL` and `REDIS_URL`) from the root `.env`, and values exported in
+your shell win; `--infra-env <path>` reads another file instead.
 
-```bash
-pnpm accounts:issue bootstrap
-```
+When the web app or worker first starts on an install with no owner yet, it
+writes a one-time setup code to its log, next to the message "Openlisten
+setup". Open `/bootstrap`, enter the code, then choose your email and
+password. That account becomes the workspace owner and the super admin. The
+code expires 24 hours after it was issued; restart after that for a new one.
+Anyone who can read that log line can claim the install, so keep your logs
+private.
 
-The command loads `.env` when present and prints a one-time setup link. Open it
-to create the first owner and super admin account, then sign in with your email and
-password. For an upgraded install, use `pnpm accounts:issue legacy-claim`.
-There is no `ADMIN_PASSWORD` login. Old signed cookies are invalidated.
+Managed hosts can set `SETUP_SECRET` (32 random bytes in base64url) and
+`SETUP_SECRET_VERSION` instead, so no code is logged. To replace the secret,
+set a fresh one and a higher version. Once setup is done, these settings are
+ignored and can be removed. `pnpm accounts:issue bootstrap` still prints a
+setup link if you need one immediately. There is no `ADMIN_PASSWORD` login.
 
 Account offers password change and sign-out from every browser. If you cannot
 sign in, the person running the server can issue a one-hour recovery link:
@@ -192,7 +196,7 @@ Membership and ownership changes require your own password. Ownership transfer m
 
 ## Connect Slack, Discord or Linear
 
-The super admin registers one OAuth app per provider under **Instance → Connected apps**, using the callback address shown there. Then managers can use **Connect** on **Settings → Destinations**. You can still set up any destination manually instead.
+The super admin registers one OAuth app per provider under **Admin → Connected apps**, using the callback address shown there. Then managers can use **Connect** on **Settings → Destinations**. You can still set up any destination manually instead.
 
 - **HTTPS.** Slack and Discord need `APP_URL` on HTTPS. Use your own domain or a tunnel you choose, and register its exact callback. Linear also accepts `http://localhost:<port>` for local use.
 - **Logs.** The callback address carries a one-time code in its query string. Openlisten keeps it out of its own request log. Configure any reverse proxy, load balancer or hosting access log in front of Openlisten to drop or redact the query string on `/api/destinations/oauth/`.

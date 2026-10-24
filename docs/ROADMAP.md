@@ -135,6 +135,21 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Acceptance:** the M7 done criteria in docs/TENANCY.md.
 **Done (23 Oct 2026):** core/transport/operator issuance shipped in `bd38de1`; the accepted Settings token UI and Super admin web issuance shipped locally in `4e0fd57`. Claude verified the exact M7c committed snapshot: typecheck/lint pass and 159 files / 1994 tests pass. Owner reconciliation and the final fixture-only list-row revoke check are in `docs/agents/m7-contract-reconciliation.md` and SYNC. Before M9 only enabled Super admins with their own active owner/admin workspace membership may create/use tokens; tenant activation remains closed. This does not complete M8/M9 or authorize pushing the local M7c commit.
 
+### [ ] A1. First server-admin setup in the browser
+
+**Prompt:** After M7c, replace required `accounts:issue bootstrap` use with a first-account setup screen protected by a deployment-held one-time code. Default: a code in the startup/deployment logs. Optional: an operator-supplied setup secret through deployment configuration. Email and the final password are entered in the browser, never automatic environment-created account credentials. Reuse the existing bootstrap lock, completion marker and purpose-bound token primitives; preserve existing-install/legacy-claim protection and the M9 tenant gate. Specify expiry, operator-controlled rotation, restart and multi-replica behavior before implementation. No first-visitor-wins claim or permanent setup-password login.
+**Acceptance:** a fresh self-hosted install can create its first server admin through the screen without running an account script; missing/invalid/expired/replayed secrets and concurrent claims cannot create accounts; only one claim succeeds atomically; completed bootstrap stays closed across restarts and account removal; configured secrets are not logged and generated codes appear only in the explicit startup notice, never URLs/request logs/audit; fixtures cover stale/legacy installs and replica races. Reviewed desktop/mobile/keyboard, loading/error/expiry/success flows; normal repo checks pass. No live-account reset or tenant rollout implied.
+
+### [ ] A2. Password recovery and sign-in unlock in the UI
+
+**Prompt:** Give recovery and unlock browser flows after A1, preserving account/session safeguards. Use system SMTP when configured, plus an audited, stepped-up server-admin recovery UI when it is not. Workspace ownership alone does not authorize a global account reset or disclosure of another account's reset bearer. Separately design deployment-controlled last-resort recovery when no server admin can sign in; never reopen bootstrap or reuse its consumed secret. Keep CLI recovery optional for break-glass use.
+**Acceptance:** reviewed no-SMTP and SMTP recovery/unlock flows, safe recipient and role rules, short-lived single-use reset grants, session revocation/password-change semantics, no account enumeration or public rate-limit bypass, scoped targeted unlock with audit, and explicit last-server-admin recovery trust root; fixtures prove replay, privilege, cross-workspace/global-account and concurrency refusals. Existing membership and M9 gates remain closed until their own acceptance.
+
+### [ ] A3. Add and remove super admins in the UI
+
+**Prompt:** Today only first-account setup makes someone a Super admin (the `operator` flag), and nothing in the app or CLI can grant or remove it. Let a Super admin promote another signed-up account to Super admin, and demote one, from the Admin area, with step-up, audit, and a rule that the last Super admin can't remove themselves.
+**Acceptance:** reviewed screens for promote, demote and last-admin refusal; tests for authority, step-up, audit and the last-admin guard; no change to workspace roles.
+
 ### [ ] U1. Explain and guide settings connections
 
 **Prompt:** Start with the Routes empty state and destination setup, then sources, AI and email: explain purpose, optionality, requirements, safe defaults and next actions. Offer guided manual credentials when OAuth is unavailable; distinguish Connect, Add API key and Add webhook honestly. Preserve capabilities, step-up, confirmations, budgets and existing behavior. No automatic enabling, test sends or shared-shell redesign. Coordinate separately with M7c.

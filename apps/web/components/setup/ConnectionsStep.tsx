@@ -85,7 +85,7 @@ export function ConnectionsStep({
     >
       <SetupCard
         title="Connect your sources and AI"
-        lead="Use your own keys. Secrets stay encrypted in your instance. You can skip optional connections and add them later."
+        lead="Use your own keys. Secrets are stored encrypted. You can skip optional connections and add them later."
       >
         <ConnectionsNotices data={data} />
         <div className="grid gap-4">

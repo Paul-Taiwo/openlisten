@@ -7,6 +7,7 @@ import type {
   OUTBOUND_PURPOSES,
   OUTBOUND_SCHEMES,
   ACCOUNT_TOKEN_PURPOSES,
+  SETUP_NOTICES,
   BRIEF_QUIET_DAY_MODES,
   CAPABILITIES,
   CORE_LABELS,
@@ -417,6 +418,13 @@ export interface WorkspaceContext {
   principal: Principal;
   workspaceId: string;
   role: WorkspaceRole;
+}
+export interface SetupNotice {
+  kind: keyof typeof SETUP_NOTICES;
+  code: string | null;
+  issuedAt: Date | null;
+  expiresAt: Date | null;
+  keys: readonly string[];
 }
 export interface AccountsOptions {
   db: Db;

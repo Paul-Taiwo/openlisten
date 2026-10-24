@@ -3,6 +3,7 @@ export { createMcpTokens } from './accounts/createMcpTokens.ts';
 export { readProtectedFile } from './accounts/readProtectedFile.ts';
 export { bootstrapConfigEnv } from './config/bootstrapConfigEnv.ts';
 export { createAccounts } from './accounts/createAccounts.ts';
+export { runSetupCheck } from './accounts/runSetupCheck.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
 export { roleAllows } from './accounts/roleAllows.ts';
 export { createPasswordHasher } from './accounts/createPasswordHasher.ts';
@@ -36,6 +37,7 @@ export {
   MCP_TOKEN_LIFETIMES,
   MCP_TOKEN_NAME_MAX,
   SETTINGS_ROW_ID,
+  SETUP_PAGE_PATH,
   MAX_TCP_PORT,
   NETWORK_EXCEPTION_LABEL_MAX,
   OUTBOUND_SCHEMES,

@@ -1,0 +1,5 @@
+ALTER TABLE "instance_state" ADD COLUMN "setup_secret_version" integer;--> statement-breakpoint
+ALTER TABLE "instance_state" ADD COLUMN "setup_secret_digest" text;--> statement-breakpoint
+ALTER TABLE "instance_state" ADD CONSTRAINT "instance_state_setup_secret_pair" CHECK (("instance_state"."setup_secret_version" is null) = ("instance_state"."setup_secret_digest" is null));--> statement-breakpoint
+ALTER TABLE "instance_state" ADD CONSTRAINT "instance_state_setup_secret_version" CHECK ("instance_state"."setup_secret_version" is null or "instance_state"."setup_secret_version" >= 1);--> statement-breakpoint
+ALTER TABLE "instance_state" ADD CONSTRAINT "instance_state_setup_secret_digest" CHECK ("instance_state"."setup_secret_digest" is null or "instance_state"."setup_secret_digest" ~ '^[0-9a-f]{64}$');

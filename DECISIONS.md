@@ -783,6 +783,38 @@ MCP tokens (M7c), releasing quarantined work and resetting unreadable
 settings. Entry flows still need a safe trust root (a one-time setup code
 from the server log, or email reset), never a public first-visitor-wins page.
 
+## 2026-10-22: First-account setup uses a deployment-held one-time code
+
+Paul delegated this choice to Codex under the rule that every user task has a
+screen. Choose a browser setup form protected by a one-time setup code from
+the deployment logs, with an optional deployment-supplied setup secret for
+managed installs. This is option B with the setup-secret part of C. Do not
+create an admin automatically from environment email/password values or add a
+permanent admin password to `.env`. The person enters email and their own
+password in the setup screen. Deployment-secret configuration is an initial
+infrastructure trust root, not ongoing account authentication.
+
+Reuse the existing purpose-bound account-token, password, bootstrap-lock and
+completion-marker machinery where applicable. Persist only a digest of the
+setup secret, apply expiry and rate limits, and consume it atomically with
+the first server-admin account and default-workspace ownership. A public
+visitor cannot claim the install without that secret. GET never consumes it.
+The default code appears only in a deliberate startup notice, never a URL,
+audit payload or ordinary request log. Configured secrets are not logged.
+Define restart, expiry and multi-replica code issuance before implementation;
+HTTP visitors cannot rotate codes or create new setup grants. Completed
+bootstrap never reopens merely because accounts disappear, a deployment
+secret remains configured or the app restarts. Existing-install and legacy
+claim protections remain. This does not open tenant creation before M9.
+
+Password recovery and sign-in unlock are a separate UI follow-up. Workspace
+ownership alone must not permit resetting a person's global account. SMTP
+recovery must use the operator's system mail and verified recipient; without
+SMTP, an authenticated server admin needs an audited, stepped-up recovery UI.
+Recovery when no server admin can sign in needs a separately specified,
+operator-controlled deployment recovery grant. Never reuse the consumed
+first-setup code as a permanent recovery backdoor.
+
 ## 2026-10-22: Server admins can create workspace MCP tokens before M9
 
 Paul delegated this choice to Codex. Enable web token creation before M9 only
@@ -829,3 +861,39 @@ role. He found "operator" and "server admin" too technical. Workspace roles
 stay Owner, Admin and Member, so the account menu reads "Owner · Super
 admin". This replaces "Server admin" in the earlier M7c entries; the code
 name `operator` is unchanged.
+
+## 2026-10-23: Setup grants have fixed expiry and monotonic configured rotation
+
+Codex's A1 contract ruling: generate setup codes only at Node web runtime or
+post-migration worker startup, serialized by the existing bootstrap lock.
+Preserve live codes and their original deadlines across restarts/replicas.
+The deliberately secret-bearing startup notice is emitted only after commit.
+Use a setup-specific 24-hour lifetime; password-reset and CLI-link lifetimes
+are unchanged. Never mint or rotate from an HTTP visit or action.
+
+Optional SETUP_SECRET uses the existing 43-character base64url token format
+(random 32 bytes), not arbitrary 32-character passwords. Do not group or strip
+hyphens, since they are valid token data. SETUP_SECRET_VERSION and persisted
+configured mode/version/digest make rotation monotonic: same version/value
+preserves; conflicting or stale versions refuse; an explicitly higher version
+with a fresh secret rotates. A replica missing configuration cannot revert to
+a generated code. Configured grants do not receive sliding expiry or automatic
+same-secret revival; expiry needs a fresh secret and higher version. Completion
+always closes setup, regardless of configured values or account removal.
+
+Startup issuance applies to fresh and upgraded installs whose durable bootstrap
+marker is incomplete; do not infer install type from product/user counts. A code
+in deployment logs grants first-Super-admin authority, so log access must be
+restricted; it is not assumed equivalent to ownership of the server. Configured
+secrets never appear in logs, including validation failures. Exact lifecycle
+schema and transitions require review before generation/implementation.
+
+## 2026-10-23: No "instance" or "operator" in the app
+
+Paul's call. The first account is the Super admin, and the area only Super
+admins see is called "Admin" (the account menu link, page title and section
+label). Messages that said "this instance" or "whoever runs this Openlisten
+instance" now say "your super admin" or drop the word. The code keeps its
+`operator` flag, the `/instance` route and the `instance-*` CSS names. Super
+admins should be able to make other people super admins from the app; there is
+no way to do that yet, so it is a follow-up card.
