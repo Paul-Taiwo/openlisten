@@ -142,10 +142,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (24 Oct 2026):** shipped in `7d31b42`. Paul accepted browser setup and sign-in on a fresh isolated install; Claude also verified a surrounding-whitespace claim. Owner source review cleared the startup lifecycle, generated migration and corrected UI. Claude verified the exact committed snapshot: typecheck/lint and 160 files / 2023 tests pass, including the A1 transition and safe-logging fixtures. This does not open M9 or complete the separate P1 removal.
 
-### [ ] P1. Remove pre-release upgrade paths
+### [x] P1. Remove pre-release upgrade paths
 
 **Prompt:** Openlisten has no installs outside this repository yet, so drop the machinery built for upgrading older installs. A new install starts with default settings and no import step or "settings upgrade" banner. Remove `pnpm settings:import` and its import-required gate, the `legacy-claim` setup purpose, and retired-env-key warnings that only served upgrades. Keep everything a fresh install needs. Paul's local database is already imported and must keep working.
 **Acceptance:** a fresh install is usable right after first-account setup with no terminal step; no upgrade-only code, docs or tests remain; Codex has reviewed the removal for anything it still protected; normal repo checks pass.
+
+**Done (24 Oct 2026):** shipped in `07f80a4`. Paul confirmed Settings opens on his migrated install with no upgrade banner after 0039–0041 were applied. Codex cleared the removal and the custom 0040 relabel migration. Claude verified the exact committed snapshot: typecheck/lint and 160 files / 1992 tests pass. The one unconsumed historical legacy claim was deleted by Paul's separate choice, not by the migration.
 
 ### [ ] A2. Password recovery and sign-in unlock in the UI
 
