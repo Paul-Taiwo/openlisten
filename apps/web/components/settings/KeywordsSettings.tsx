@@ -10,10 +10,10 @@ import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   KeywordChoice,
   ProjectChange,
-  ProjectSaveOutcome,
   TermRules,
 } from '../../lib/types.ts';
 import { KeywordsEditor } from '../setup/KeywordsEditor.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { SettingsEditor } from './SettingsEditor.tsx';
 import { XQueryPanel } from './XQueryPanel.tsx';
 
@@ -34,10 +34,7 @@ export function KeywordsSettings({
 }) {
   const router = useRouter();
   const [choices, setChoices] = useState(initial);
-  const [problem, setProblem] = useState<Exclude<
-    ProjectSaveOutcome,
-    'ok'
-  > | null>(null);
+  const report = useSaveResult(PROJECT_SAVE_PROBLEMS);
   const [pending, startTransition] = useTransition();
   const change = useMemo<ProjectChange>(
     () => ({ kind: 'keywords', choices }),
@@ -48,7 +45,6 @@ export function KeywordsSettings({
       projectId={projectId}
       title="Edit keywords"
       lead="Keep the terms that name your product clearly. Founder handles need your confirmation."
-      problem={problem === null ? null : PROJECT_SAVE_PROBLEMS[problem]}
       pending={pending}
       saveDisabled={false}
       onSubmit={(event) => {
@@ -58,10 +54,8 @@ export function KeywordsSettings({
           const result = await saveProjectAction(projectId, change).catch(
             () => 'failed' as const,
           );
-          if (result !== 'ok') {
-            setProblem(result);
-            return;
-          }
+          report(result);
+          if (result !== 'ok') return;
           router.push(settingsUrl(projectId, 'project'));
         });
       }}
@@ -70,7 +64,6 @@ export function KeywordsSettings({
         choices={choices}
         onChange={(next) => {
           setChoices(next);
-          setProblem(null);
         }}
         groups={groups}
         termRules={termRules}

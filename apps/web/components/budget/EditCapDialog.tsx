@@ -11,11 +11,13 @@ import {
   CAP_ABOVE_LIMIT,
   CHECKBOX_CLASS,
   LOGIN_WINDOW_MINUTES,
+  SAVED_TOAST,
   USD_COLUMN_MAX,
 } from '../../lib/constants.ts';
 import type { CapEditProblem } from '../../lib/types.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
 import { Icon } from '../Icon.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import {
   Dialog,
@@ -46,6 +48,7 @@ export function EditCapDialog({
   spentUsd: number;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const baseline = requestedUsd ?? capUsd;
   const [value, setValue] = useState(String(baseline));
@@ -98,6 +101,7 @@ export function EditCapDialog({
                   return;
                 }
                 setOpen(false);
+                toast(SAVED_TOAST, 'success');
                 router.refresh();
               });
             }}

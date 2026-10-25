@@ -21,23 +21,22 @@ import { CredentialCard } from '../setup/CredentialCard.tsx';
 import { LlmFields } from '../setup/LlmFields.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { useConnectionsForm } from '../setup/useConnectionsForm.ts';
-import { Button } from '../ui/button.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 
 function AiForm({
   projectId,
   workspaceName,
   data,
-  saved,
   onSaved,
 }: {
   projectId: string;
   workspaceName: string;
   data: ConnectionsData;
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
+  onSaved: () => void;
 }) {
   const router = useRouter();
+  const report = useSaveResult(SETTINGS_TAB_PROBLEMS);
   const form = useConnectionsForm(data);
   const [outcome, setOutcome] = useState<SettingsTabOutcome | null>(null);
   const [pending, startTransition] = useTransition();
@@ -48,7 +47,6 @@ function AiForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        onSaved(false);
         startTransition(async () => {
           const result = await saveSettingsTabAction(projectId, {
             revision: data.revision,
@@ -58,8 +56,9 @@ function AiForm({
             sources: null,
           }).catch(() => 'failed' as const);
           setOutcome(result);
+          report(result);
           if (result !== 'ok') return;
-          onSaved(true);
+          onSaved();
           router.refresh();
         });
       }}
@@ -141,6 +140,11 @@ function AiForm({
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
+            error={
+              outcome === 'password'
+                ? SETTINGS_TAB_PROBLEMS.password
+                : undefined
+            }
             label="Your password"
             help={
               ollama
@@ -156,31 +160,8 @@ function AiForm({
           />
         </div>
       ) : null}
-      {outcome === 'conflict' ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            router.refresh();
-          }}
-          className="mt-4 h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
-        >
-          Reload
-        </Button>
-      ) : null}
       {keysSavable(data.status, data.repairable) ? (
-        <SettingsSaveRow
-          keys
-          pending={pending}
-          message={
-            outcome !== null && outcome !== 'ok'
-              ? SETTINGS_TAB_PROBLEMS[outcome]
-              : saved
-                ? 'Saved.'
-                : null
-          }
-          failed={outcome !== null && outcome !== 'ok'}
-        />
+        <SettingsSaveRow keys pending={pending} />
       ) : null}
     </form>
   );
@@ -195,7 +176,6 @@ export function AiTab({
   workspaceName: string;
   data: ConnectionsData;
 }) {
-  const [saved, setSaved] = useState(false);
   const [saves, setSaves] = useState(0);
   return (
     <AiForm
@@ -203,10 +183,8 @@ export function AiTab({
       projectId={projectId}
       workspaceName={workspaceName}
       data={data}
-      saved={saved}
-      onSaved={(done) => {
-        setSaved(done);
-        if (done) setSaves((count) => count + 1);
+      onSaved={() => {
+        setSaves((count) => count + 1);
       }}
     />
   );

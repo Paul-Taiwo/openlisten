@@ -9,6 +9,8 @@ import {
   DISCONNECT_UNREADABLE_HELP,
   EMPTY_ROUTE,
   OAUTH_PROVIDER_NAMES,
+  REMOVAL_NOTICES,
+  REMOVED_TOAST,
   ROUTE_EDIT_PROBLEMS,
 } from '../../lib/constants.ts';
 import { abandonUrl } from '../../lib/routes/abandonUrl.ts';
@@ -28,6 +30,8 @@ import type {
 import { RouteFields } from '../setup/RouteFields.tsx';
 import { RouteFilters } from '../setup/RouteFilters.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { LinearTeamCheck } from './LinearTeamCheck.tsx';
 import { SettingsEditor } from './SettingsEditor.tsx';
@@ -46,6 +50,10 @@ export function RouteSettings({
   kind?: RouteDraft['kind'];
 }) {
   const router = useRouter();
+  const toast = useToast();
+  const report = useSaveResult<RouteSaveOutcome | 'incomplete'>(
+    ROUTE_EDIT_PROBLEMS,
+  );
   const [route, setRoute] = useState(
     saved === null
       ? { ...EMPTY_ROUTE, kind: kind ?? EMPTY_ROUTE.kind }
@@ -53,9 +61,10 @@ export function RouteSettings({
   );
   const connection = saved?.connection ?? null;
   const [password, setPassword] = useState('');
-  const [problem, setProblem] = useState<
-    Exclude<RouteSaveOutcome, 'ok'> | 'incomplete' | null
-  >(null);
+  const [problem, setProblem] = useState<Exclude<
+    RouteSaveOutcome,
+    'ok'
+  > | null>(null);
   const [pending, startTransition] = useTransition();
   const kindChanged = saved !== null && route.kind !== saved.kind;
   const asksPassword =
@@ -73,24 +82,29 @@ export function RouteSettings({
         change,
         asksPassword && password !== '' ? password : null,
       ).catch(() => 'failed' as const);
-      const removedAs =
-        change.op !== 'remove'
-          ? null
-          : outcome === 'manual' ||
-              outcome === 'manual-slack' ||
-              outcome === 'manual-linear' ||
-              outcome === 'manual-unreadable'
-            ? outcome
-            : outcome === 'ok' && connection?.provider === 'discord'
-              ? 'disconnected'
-              : null;
-      if (outcome !== 'ok' && removedAs === null) {
-        setProblem(outcome);
-        return;
+      if (
+        change.op === 'remove' &&
+        (outcome === 'manual' ||
+          outcome === 'manual-slack' ||
+          outcome === 'manual-linear' ||
+          outcome === 'manual-unreadable')
+      )
+        toast(REMOVAL_NOTICES[outcome], 'warning');
+      else if (change.op === 'remove' && outcome === 'ok')
+        toast(
+          connection?.provider === 'discord'
+            ? REMOVAL_NOTICES.disconnected
+            : REMOVED_TOAST,
+          connection?.provider === 'discord' ? 'info' : 'success',
+        );
+      else {
+        report(outcome);
+        if (outcome !== 'ok') {
+          setProblem(outcome);
+          return;
+        }
       }
-      router.push(
-        `${settingsUrl(projectId, 'routes')}${removedAs === null ? '' : `&removed=${removedAs}`}`,
-      );
+      router.push(settingsUrl(projectId, 'routes'));
     });
   };
   return (
@@ -102,7 +116,6 @@ export function RouteSettings({
           ? 'Choose a destination, then decide which mentions it receives. Slack, Discord and webhooks can also receive the daily brief. Linear creates an issue for each mention.'
           : 'Decide which mentions this connected destination receives. To send somewhere else, disconnect it and connect again.'
       }
-      problem={problem === null ? null : ROUTE_EDIT_PROBLEMS[problem]}
       pending={pending}
       saveDisabled={!canSave}
       onSubmit={(event) => {
@@ -111,7 +124,7 @@ export function RouteSettings({
         const output = routeOutput(route);
         if (saved === null) {
           if (output === null) {
-            setProblem('incomplete');
+            report('incomplete');
             return;
           }
           submit({
@@ -126,7 +139,7 @@ export function RouteSettings({
           return;
         }
         if (kindChanged && output === null) {
-          setProblem('incomplete');
+          report('incomplete');
           return;
         }
         submit({
@@ -196,6 +209,9 @@ export function RouteSettings({
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="route-password"
+            error={
+              problem === 'password' ? ROUTE_EDIT_PROBLEMS.password : undefined
+            }
             label="Your password"
             help="Needed to save or test a new address or key."
             type="password"

@@ -16,17 +16,17 @@ import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   ProductForm,
   ProjectChange,
-  ProjectSaveOutcome,
   SettingsProject,
 } from '../../lib/types.ts';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { Button } from '../ui/button.tsx';
 import { XQueryPanel } from './XQueryPanel.tsx';
 
 export function ProjectTab({ project }: { project: SettingsProject }) {
   const router = useRouter();
+  const report = useSaveResult(PROJECT_SAVE_PROBLEMS);
   const [form, setForm] = useState<ProductForm>(project.product);
-  const [outcome, setOutcome] = useState<ProjectSaveOutcome | null>(null);
   const [pending, startTransition] = useTransition();
   const change = useMemo<ProjectChange>(
     () => ({ kind: 'product', product: form }),
@@ -36,7 +36,6 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
     value: form[key],
     onChange: (event: ChangeEvent<HTMLInputElement>) => {
       setForm({ ...form, [key]: event.target.value });
-      setOutcome(null);
     },
   });
   return (
@@ -49,7 +48,7 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
           const result = await saveProjectAction(project.id, change).catch(
             () => 'failed' as const,
           );
-          setOutcome(result);
+          report(result);
           if (result === 'ok') router.refresh();
         });
       }}
@@ -170,21 +169,7 @@ export function ProjectTab({ project }: { project: SettingsProject }) {
             </p>
           ))}
       </section>
-      <div className="mt-[25px] flex items-center justify-between gap-4">
-        <span
-          aria-live="polite"
-          className={
-            outcome === null || outcome === 'ok'
-              ? 'text-xs text-muted-foreground'
-              : 'text-xs text-danger'
-          }
-        >
-          {outcome === null
-            ? null
-            : outcome === 'ok'
-              ? 'Saved.'
-              : PROJECT_SAVE_PROBLEMS[outcome]}
-        </span>
+      <div className="mt-[25px] flex items-center justify-end gap-4">
         <Button
           type="submit"
           disabled={pending}

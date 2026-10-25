@@ -1,7 +1,6 @@
 'use client';
 
 import {
-  CHECKBOX_CLASS,
   SELECT_CLASS,
   SOURCE_NAMES,
   SOURCE_TYPES,
@@ -16,10 +15,7 @@ export function RouteFilters({
   labels,
   disabled,
 }: {
-  route: Pick<
-    RouteDraft,
-    'kind' | 'label' | 'minRelevance' | 'source' | 'briefs'
-  >;
+  route: Pick<RouteDraft, 'kind' | 'label' | 'minRelevance' | 'source'>;
   onChange: (patch: Partial<RouteDraft>) => void;
   labels: LabelOption[];
   disabled: boolean;
@@ -81,20 +77,6 @@ export function RouteFilters({
           ))}
         </select>
       </div>
-      {route.kind === 'linear' ? null : (
-        <label className="flex items-center gap-2 py-2.5">
-          <input
-            type="checkbox"
-            checked={route.briefs}
-            disabled={disabled}
-            onChange={(event) => {
-              onChange({ briefs: event.target.checked });
-            }}
-            className={CHECKBOX_CLASS}
-          />
-          Send the daily brief to this destination
-        </label>
-      )}
     </>
   );
 }

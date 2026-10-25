@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { z } from 'zod';
 
 import type {
@@ -63,6 +64,7 @@ import type {
   projectChangeSchema,
   briefChoiceSchema,
   liveSourcesSchema,
+  saveSettingsTabInputSchema,
   settingsTabFormSchema,
   setupParamsSchema,
   themeSchema,
@@ -143,16 +145,9 @@ export interface ProjectChoice {
   current: ProjectRow | null;
 }
 
-export interface FeedNotice {
-  key: string;
-  mentionId: string;
-  message: string;
-  undo: boolean;
-}
-
 export type FeedRetry =
-  | { kind: 'handle'; id: string }
-  | { kind: 'undo'; id: string }
+  | { kind: 'handle'; id: string; handled: boolean }
+  | { kind: 'undo'; id: string; handled: boolean }
   | { kind: 'relabel'; id: string; option: LabelOption };
 
 export interface FilterOption {
@@ -465,6 +460,7 @@ export type LiveSources = z.infer<typeof liveSourcesSchema>;
 export type BriefChoice = z.infer<typeof briefChoiceSchema>;
 export type SettingsTabForm = z.input<typeof settingsTabFormSchema>;
 export type SettingsTabFields = z.infer<typeof settingsTabFormSchema>;
+export type SaveSettingsTabInput = z.infer<typeof saveSettingsTabInputSchema>;
 export type LiveSourcesOutcome =
   'ok' | 'credentials' | 'x-consent' | 'x-query' | 'limit';
 export type SettingsTabOutcome =
@@ -508,8 +504,15 @@ export interface ProjectBrief {
   zones: string[];
 }
 
+export interface BriefDestination {
+  id: string;
+  label: string;
+  briefs: boolean;
+}
+
 export interface BriefTabData extends ProjectBrief {
   connections: ConnectionsData;
+  destinations: BriefDestination[];
 }
 
 export interface MemberBrief {
@@ -524,12 +527,56 @@ export interface ProjectSources {
   rss: { url: string; on: boolean }[];
   xPollIntervalMinutes: number;
   xPollIntervalOverride: number | null;
+  xCapUsd: number;
   xInterval: IntervalDefaults;
 }
 
 export interface IntervalDefaults {
   workspaceMinutes: number;
   floorMinutes: number;
+}
+
+export type KeyedSource = 'x' | 'reddit' | 'github' | 'bluesky';
+
+export type ToastTone = 'success' | 'info' | 'warning' | 'error';
+
+export interface ToastAction {
+  label: string;
+  onClick: () => void;
+}
+
+export interface ToastOptions {
+  key?: string;
+  action?: ToastAction;
+  durationMs?: number;
+  onClose?: () => void;
+}
+
+export interface ToastMessage extends ToastOptions {
+  id: string;
+  identity: string;
+  message: string;
+  tone: ToastTone;
+}
+
+export type ShowToast = (
+  message: string,
+  tone: ToastTone,
+  options?: ToastOptions,
+) => void;
+
+export interface ToastApi {
+  show: ShowToast;
+  dismiss: (key: string) => void;
+}
+
+export interface SavedKeyProps {
+  form: ConnectionsFormState;
+  type: KeyedSource;
+  editing: boolean;
+  onEdit: (editing: boolean) => void;
+  fields: ReactNode;
+  test: ReactNode;
 }
 
 export interface LiveSourcesData extends ProjectSources {

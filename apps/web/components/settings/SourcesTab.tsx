@@ -1,89 +1,202 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useState, useTransition, type ReactNode } from 'react';
 
 import {
   CHECKBOX_CLASS,
   FREE_SOURCES,
-  KEYED_SOURCES,
   SETTINGS_TAB_PROBLEMS,
+  SOURCE_CREDENTIAL_KEYS,
+  SOURCE_KEYS_SHARED,
   SOURCE_NAMES,
 } from '../../lib/constants.ts';
+import { keysSavable } from '../../lib/connections/keysSavable.ts';
+import { changeAsksPassword } from '../../lib/settings/changeAsksPassword.ts';
 import { keyStatus } from '../../lib/settings/keyStatus.ts';
 import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
-import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import { sourceState } from '../../lib/settings/sourceState.ts';
+import { formatUsd } from '../../lib/format/formatUsd.ts';
 import type {
+  KeyedSource,
   ListenSourceType,
   LiveSourcesData,
+  SavedKeyProps,
   SettingsTabOutcome,
 } from '../../lib/types.ts';
+import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';
+import { ConnectionTest } from '../setup/ConnectionTest.tsx';
+import { ConnectionText } from '../setup/ConnectionText.tsx';
+import { IntervalChoice } from '../setup/IntervalChoice.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useConnectionsForm } from '../setup/useConnectionsForm.ts';
 import { Button } from '../ui/button.tsx';
+import { Switch } from '../ui/switch.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 import { SourceRow } from './SourceRow.tsx';
-import { IntervalChoice } from '../setup/IntervalChoice.tsx';
+
+function SavedKey({
+  form,
+  type,
+  editing,
+  onEdit,
+  fields,
+  test,
+}: SavedKeyProps) {
+  const keys = SOURCE_CREDENTIAL_KEYS[type];
+  const saved = keys.some((key) => form.data.stored.includes(key));
+  const removed = saved && keys.every((key) => form.cleared.includes(key));
+  const remove = (clear: boolean) => {
+    for (const key of keys)
+      if (form.data.stored.includes(key)) form.setCleared(key, clear);
+  };
+  if (removed)
+    return (
+      <div className="grid gap-1">
+        <p role="status" className="text-xs text-(--warning)">
+          {type === 'x'
+            ? 'Removing the saved X token turns X off on every project.'
+            : `The saved ${SOURCE_NAMES[type]} key will be removed when you save.`}
+        </p>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            remove(false);
+          }}
+          className="h-7 w-fit px-0 text-xs text-brand hover:bg-transparent"
+        >
+          Keep the saved key
+        </Button>
+      </div>
+    );
+  if (saved && !editing)
+    return (
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <span>Using saved key</span>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={form.locked}
+          onClick={() => {
+            onEdit(true);
+          }}
+          className="h-7 px-0 text-xs text-brand hover:bg-transparent"
+        >
+          Change
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={form.locked}
+          onClick={() => {
+            remove(true);
+          }}
+          className="h-7 px-0 text-xs text-brand hover:bg-transparent"
+        >
+          Remove
+        </Button>
+        {test}
+      </div>
+    );
+  return (
+    <div className="grid gap-3 sm:max-w-sm">
+      {fields}
+      <div className="flex flex-wrap items-center gap-3">
+        {test}
+        {saved ? (
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              for (const key of keys) {
+                form.setValue(key, form.data.values[key] ?? '');
+                form.setCleared(key, false);
+              }
+              onEdit(false);
+            }}
+            className="h-7 px-0 text-xs text-brand hover:bg-transparent"
+          >
+            Keep the saved key
+          </Button>
+        ) : null}
+      </div>
+    </div>
+  );
+}
 
 function SourcesForm({
   projectId,
   manageKeys,
   data,
-  saved,
   onSaved,
 }: {
   projectId: string;
   manageKeys: boolean;
   data: LiveSourcesData;
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
+  onSaved: () => void;
 }) {
   const router = useRouter();
+  const report = useSaveResult(SETTINGS_TAB_PROBLEMS);
+  const form = useConnectionsForm(data.connections);
   const [listen, setListen] = useState(data.listen);
   const [feeds, setFeeds] = useState(data.rss);
   const [newFeed, setNewFeed] = useState('');
-  const [password, setPassword] = useState('');
   const [xInterval, setXInterval] = useState(data.xPollIntervalOverride);
   const [xConsent, setXConsent] = useState(false);
+  const [editing, setEditing] = useState<KeyedSource[]>([]);
   const [outcome, setOutcome] = useState<SettingsTabOutcome | null>(null);
   const [pending, startTransition] = useTransition();
   const name = data.projectName;
+  const keysEditable =
+    manageKeys &&
+    keysSavable(data.connections.status, data.connections.repairable);
+  const asksPassword =
+    outcome === 'password' ||
+    (form.changing && changeAsksPassword(form.change));
   const addingFeed =
     newFeed.trim() !== '' &&
     !data.rss.some((feed) => feed.url === newFeed.trim());
+  const edit = (type: KeyedSource) => (on: boolean) => {
+    setEditing((current) =>
+      on ? [...current, type] : current.filter((item) => item !== type),
+    );
+  };
   const toggle = (type: ListenSourceType) => (
-    <label className="flex items-center gap-2 max-sm:min-h-11">
-      <input
-        type="checkbox"
-        checked={listen[type]}
-        disabled={!data.ready[type] && !listen[type]}
-        aria-label={`Listen to ${SOURCE_NAMES[type]} on ${name}`}
-        onChange={(event) => {
-          setListen((current) => ({
-            ...current,
-            [type]: event.target.checked,
-          }));
-        }}
-        className={CHECKBOX_CLASS}
-      />
-      On
-    </label>
+    <Switch
+      checked={listen[type]}
+      disabled={!keysEditable && !data.ready[type] && !listen[type]}
+      aria-label={`Listen to ${SOURCE_NAMES[type]} on ${name}`}
+      onCheckedChange={(on) => {
+        setListen((current) => ({ ...current, [type]: on }));
+      }}
+    />
   );
+  const keys = (type: KeyedSource, fields: ReactNode) =>
+    keysEditable && (listen[type] || data.ready[type]) ? (
+      <SavedKey
+        form={form}
+        type={type}
+        editing={editing.includes(type)}
+        onEdit={edit(type)}
+        fields={fields}
+        test={type === 'x' ? null : <ConnectionTest form={form} kind={type} />}
+      />
+    ) : null;
   return (
     <form
       className="max-w-[760px]"
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        onSaved(false);
         startTransition(async () => {
           const result = await saveSettingsTabAction(projectId, {
             revision: data.connections.revision,
-            set: {},
-            clear: [],
-            password: addingFeed && password !== '' ? password : null,
+            ...(form.changing ? form.change : { set: {}, clear: [] }),
+            password:
+              asksPassword && form.password !== '' ? form.password : null,
             sources: {
               listen,
               rss: [
@@ -95,8 +208,9 @@ function SourcesForm({
             },
           }).catch(() => 'failed' as const);
           setOutcome(result);
+          report(result);
           if (result !== 'ok') return;
-          onSaved(true);
+          onSaved();
           router.refresh();
         });
       }}
@@ -106,24 +220,21 @@ function SourcesForm({
         Choose what {name} listens to. Turning a source back on continues from
         where it stopped. Earlier posts aren’t fetched.
       </p>
-      {manageKeys ? (
-        <p className="mb-2 text-xs text-muted-foreground">
-          Keys are saved for the whole workspace.{' '}
-          <Link
-            href={settingsUrl(projectId, 'connections')}
-            className="font-medium text-brand"
-          >
-            Manage keys in Connections
-          </Link>
-        </p>
-      ) : null}
       <SourceRow
         type="x"
-        detail="Paid. Each request is checked against this project’s cap."
+        detail={`Paid. Each request is checked against this project’s cap. ${SOURCE_KEYS_SHARED}`}
         status={keyStatus('x', data.ready.x)}
         ready={data.ready.x}
         control={toggle('x')}
       >
+        {keys(
+          'x',
+          <ConnectionSecret
+            form={form}
+            name="X_BEARER_TOKEN"
+            label="Bearer token"
+          />,
+        )}
         {listen.x ? (
           <div className="sm:max-w-sm">
             <IntervalChoice
@@ -147,27 +258,98 @@ function SourcesForm({
               }}
               className={CHECKBOX_CLASS}
             />
-            Allow paid X polling for {name}, within its cap
+            Allow paid X polling for {name}, within its{' '}
+            {formatUsd(data.xCapUsd)} monthly cap
           </label>
         ) : null}
       </SourceRow>
-      {[...KEYED_SOURCES, ...FREE_SOURCES].map((type) => (
+      <SourceRow
+        type="reddit"
+        detail={`${sourceState(listen.reddit)}. Your own approved app credentials. ${SOURCE_KEYS_SHARED}`}
+        status={keyStatus('reddit', data.ready.reddit)}
+        ready={data.ready.reddit}
+        control={toggle('reddit')}
+      >
+        {keys(
+          'reddit',
+          <>
+            <ConnectionText
+              form={form}
+              name="REDDIT_CLIENT_ID"
+              label="Client id"
+            />
+            <ConnectionSecret
+              form={form}
+              name="REDDIT_CLIENT_SECRET"
+              label="Client secret"
+            />
+            <ConnectionText
+              form={form}
+              name="REDDIT_USERNAME"
+              label="Username"
+              help="The account that owns the app."
+            />
+            <ConnectionSecret
+              form={form}
+              name="REDDIT_PASSWORD"
+              label="Password"
+            />
+            <ConnectionText
+              form={form}
+              name="REDDIT_USER_AGENT"
+              label="User agent"
+            />
+          </>,
+        )}
+      </SourceRow>
+      <SourceRow
+        type="github"
+        detail={`${sourceState(listen.github)}. Token for public issues and discussions. ${SOURCE_KEYS_SHARED}`}
+        status={keyStatus('github', data.ready.github)}
+        ready={data.ready.github}
+        control={toggle('github')}
+      >
+        {keys(
+          'github',
+          <ConnectionSecret
+            form={form}
+            name="GITHUB_TOKEN"
+            label="GitHub token"
+          />,
+        )}
+      </SourceRow>
+      <SourceRow
+        type="bluesky"
+        detail={`${sourceState(listen.bluesky)}. Your handle and app password. ${SOURCE_KEYS_SHARED}`}
+        status={keyStatus('bluesky', data.ready.bluesky)}
+        ready={data.ready.bluesky}
+        control={toggle('bluesky')}
+      >
+        {keys(
+          'bluesky',
+          <>
+            <ConnectionText form={form} name="BLUESKY_HANDLE" label="Handle" />
+            <ConnectionSecret
+              form={form}
+              name="BLUESKY_APP_PASSWORD"
+              label="App password"
+            />
+          </>,
+        )}
+      </SourceRow>
+      {FREE_SOURCES.map((type) => (
         <SourceRow
           key={type}
           type={type}
-          detail={
-            data.ready[type] || data.listen[type]
-              ? sourceState(data.listen[type])
-              : 'Save a key in Connections first.'
-          }
-          status={keyStatus(type, data.ready[type])}
-          ready={data.ready[type]}
+          detail={sourceState(listen[type])}
+          status={keyStatus(type, true)}
+          ready
           control={toggle(type)}
         />
       ))}
       <SourceRow
         type="rss"
-        detail="Feeds this project reads."
+        detail="Feeds this project reads. Switch each feed on or off."
         status={keyStatus('rss', true)}
         ready
       >
@@ -200,51 +382,33 @@ function SourcesForm({
           label="Add a feed address"
           type="url"
           placeholder="https://"
-          help="A new address needs your password."
           value={newFeed}
           onChange={(event) => {
             setNewFeed(event.target.value);
           }}
         />
       </SourceRow>
-      {addingFeed ? (
+      {asksPassword ? (
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="settings-password"
+            error={
+              outcome === 'password'
+                ? SETTINGS_TAB_PROBLEMS.password
+                : undefined
+            }
             label="Your password"
-            help="Needed to add a new feed address."
+            help="Needed to save key changes."
             type="password"
             autoComplete="current-password"
-            value={password}
+            value={form.password}
             onChange={(event) => {
-              setPassword(event.target.value);
+              form.setPassword(event.target.value);
             }}
           />
         </div>
       ) : null}
-      {outcome === 'conflict' ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            router.refresh();
-          }}
-          className="mt-4 h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
-        >
-          Reload
-        </Button>
-      ) : null}
-      <SettingsSaveRow
-        pending={pending}
-        message={
-          outcome !== null && outcome !== 'ok'
-            ? SETTINGS_TAB_PROBLEMS[outcome]
-            : saved
-              ? 'Saved.'
-              : null
-        }
-        failed={outcome !== null && outcome !== 'ok'}
-      />
+      <SettingsSaveRow pending={pending} />
     </form>
   );
 }
@@ -258,7 +422,6 @@ export function SourcesTab({
   manageKeys: boolean;
   data: LiveSourcesData;
 }) {
-  const [saved, setSaved] = useState(false);
   const [saves, setSaves] = useState(0);
   return (
     <SourcesForm
@@ -273,10 +436,8 @@ export function SourcesTab({
       projectId={projectId}
       manageKeys={manageKeys}
       data={data}
-      saved={saved}
-      onSaved={(done) => {
-        setSaved(done);
-        if (done) setSaves((count) => count + 1);
+      onSaved={() => {
+        setSaves((count) => count + 1);
       }}
     />
   );

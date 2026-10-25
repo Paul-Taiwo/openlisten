@@ -6,6 +6,7 @@ import { useState, useTransition } from 'react';
 import { SUGGESTION_PROBLEMS } from '../../lib/constants.ts';
 import { dismissSuggestionAction } from '../../lib/suggestions/actions/dismissSuggestionAction.ts';
 import type { SuggestionCard, SuggestionOutcome } from '../../lib/types.ts';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { InboxDialog } from './InboxDialog.tsx';
 
@@ -17,6 +18,7 @@ export function DismissSuggestionDialog({
   card: SuggestionCard;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<SuggestionOutcome | null>(null);
   const [pending, startTransition] = useTransition();
@@ -55,7 +57,10 @@ export function DismissSuggestionDialog({
                 card.id,
               ).catch(() => 'failed' as const);
               setOutcome(result);
-              if (result === 'ok') setOpen(false);
+              if (result === 'ok') {
+                setOpen(false);
+                toast(`Dismissed “${card.term}”.`, 'success');
+              }
               if (result === 'ok' || result === 'resolved') router.refresh();
             });
           }}

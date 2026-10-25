@@ -8,9 +8,9 @@ import { exceptionLine } from '../../lib/admin/exceptionLine.ts';
 import { networkProblem } from '../../lib/admin/networkProblem.ts';
 import { removeNetworkExceptionAction } from '../../lib/admin/removeNetworkExceptionAction.ts';
 import type { NetworkExceptionRow, NetworkOutcome } from '../../lib/types.ts';
-import { Icon } from '../Icon.tsx';
 import { ReadFacts } from '../settings/ReadFacts.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 
 export function NetworkRemoval({
@@ -19,14 +19,14 @@ export function NetworkRemoval({
   onCancel,
 }: {
   exception: NetworkExceptionRow;
-  onDone: (message: string) => void;
+  onDone: () => void;
   onCancel: () => void;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [password, setPassword] = useState('');
   const [outcome, setOutcome] = useState<NetworkOutcome | null>(null);
   const [pending, startTransition] = useTransition();
-  const alertRef = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -35,12 +35,9 @@ export function NetworkRemoval({
   }, []);
 
   useEffect(() => {
-    if (outcome === null || outcome.status === 'ok') return;
-    if (outcome.status === 'password') passwordRef.current?.focus();
-    else alertRef.current?.focus();
+    if (outcome?.status === 'password') passwordRef.current?.focus();
   }, [outcome]);
 
-  const problem = networkProblem(outcome, NETWORK_COPY.removeConflict);
   return (
     <form
       noValidate
@@ -57,9 +54,27 @@ export function NetworkRemoval({
             password,
           ).catch((): NetworkOutcome => ({ status: 'failed' }));
           setOutcome(result);
+          const problem = networkProblem(result, NETWORK_COPY.removeConflict);
+          if (problem !== null)
+            toast(
+              `${NETWORK_COPY.notRemoved}. ${problem}`,
+              'error',
+              result.status === 'conflict' || result.status === 'missing'
+                ? {
+                    action: {
+                      label: NETWORK_COPY.reload,
+                      onClick: () => {
+                        setOutcome(null);
+                        router.refresh();
+                      },
+                    },
+                  }
+                : {},
+            );
           if (result.status !== 'ok') return;
           setPassword('');
-          onDone(NETWORK_COPY.removed);
+          toast(NETWORK_COPY.removed, 'success');
+          onDone();
           router.refresh();
         });
       }}
@@ -75,33 +90,6 @@ export function NetworkRemoval({
       <p className="settings-lead">
         {exception.workspaceName}’s {NETWORK_COPY.removeBody}
       </p>
-      {problem === null ? null : (
-        <div
-          ref={alertRef}
-          tabIndex={-1}
-          role="alert"
-          className="network-alert"
-        >
-          <Icon name="warning" className="shrink-0 text-danger" />
-          <div className="min-w-0 grow">
-            <b className="text-danger">{NETWORK_COPY.notRemoved}</b>
-            <p className="mt-1 text-muted-foreground">{problem}</p>
-          </div>
-          {outcome?.status === 'conflict' || outcome?.status === 'missing' ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="network-action"
-              onClick={() => {
-                setOutcome(null);
-                router.refresh();
-              }}
-            >
-              {NETWORK_COPY.reload}
-            </Button>
-          ) : null}
-        </div>
-      )}
       <ReadFacts
         rows={[
           ['Workspace', exception.workspaceName],

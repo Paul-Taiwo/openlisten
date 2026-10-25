@@ -9,23 +9,26 @@ import {
 } from '@openlisten/core';
 
 import { settingsRepairable } from '../../connections/settingsRepairable.ts';
-import { actionOrigin } from '../../auth/actionOrigin.ts';
-import { actionScope } from '../../auth/actionScope.ts';
+import { admitDerivedAction } from '../../auth/admitDerivedAction.ts';
 import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
 import { settingsTabCapabilities } from '../settingsTabCapabilities.ts';
 import { syncLiveSources } from '../../connections/syncLiveSources.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import { applySchedule } from '../applySchedule.ts';
+import { briefRoutesCurrent } from '../briefRoutesCurrent.ts';
+import { saveBriefRoutes } from '../saveBriefRoutes.ts';
+import { SettingsSaveRolledBack } from '../settingsSaveRolledBack.ts';
 import { settingsChangeKind } from '../settingsChangeKind.ts';
 import { settingsAskPassword } from '../settingsAskPassword.ts';
-import { projectIdSchema, settingsTabFormSchema } from '../../schemas.ts';
+import { saveSettingsTabInputSchema } from '../../schemas.ts';
 import { currentState } from '../../server/currentState.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import { serverPacks } from '../../server/serverPacks.ts';
 import type {
+  AdmittedAction,
   DbTransaction,
-  LiveSourcesOutcome,
+  SaveSettingsTabInput,
   SettingsTabForm,
   SettingsTabOutcome,
 } from '../../types.ts';
@@ -34,21 +37,36 @@ export async function saveSettingsTabAction(
   projectId: string,
   form: SettingsTabForm,
 ): Promise<SettingsTabOutcome> {
-  if (!(await actionOrigin())) return 'failed';
-  const parsed = settingsTabFormSchema.safeParse(form);
-  const id = projectIdSchema.safeParse(projectId);
-  if (!parsed.success || !id.success) return 'invalid';
+  const admitted = await admitDerivedAction(
+    ({ form: fields }) => settingsTabCapabilities(fields),
+    ({ projectId: target }) => ({ projectId: target }),
+    saveSettingsTabInputSchema,
+    { projectId, form },
+  );
+  if (admitted.status === 'refused') return 'failed';
+  if (admitted.status === 'invalid') return 'invalid';
+  try {
+    return await saveSettingsTab(admitted);
+  } catch (error) {
+    if (error instanceof SettingsSaveRolledBack) return error.outcome;
+    throw error;
+  }
+}
+
+async function saveSettingsTab({
+  context,
+  input,
+}: AdmittedAction<SaveSettingsTabInput>): Promise<SettingsTabOutcome> {
   const {
     set,
     clear,
     revision,
     sources: choices,
     brief,
+    briefRoutes,
     password,
-  } = parsed.data;
-  const needed = settingsTabCapabilities(parsed.data);
-  const context = await actionScope(needed, { projectId: id.data });
-  if (context === null) return 'failed';
+  } = input.form;
+  const needed = context.capabilities;
   const packs = await serverPacks();
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
@@ -68,9 +86,9 @@ export async function saveSettingsTabAction(
     health.status === 'ok' ||
     (health.status === 'damaged' && settingsRepairable(health.problems))
   ) {
-    const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
-      outcome: 'ok',
-    };
+    const refused: {
+      outcome: 'ok' | 'failed' | 'password' | 'conflict';
+    } = { outcome: 'ok' };
     const approval = { capabilities: needed, sensitive: false };
     const outcome = await writeSettings(
       db,
@@ -96,7 +114,12 @@ export async function saveSettingsTabAction(
         },
         apply: async (tx, config, limits) => {
           if ((await currentState(tx, workspaceId)) !== 'ready') return false;
-          const project = await lockProject(tx, context, id.data, false);
+          const project = await lockProject(
+            tx,
+            context,
+            input.projectId,
+            false,
+          );
           if (project === null) {
             refused.outcome = 'failed';
             return false;
@@ -111,8 +134,15 @@ export async function saveSettingsTabAction(
             refused.outcome = authorized;
             return false;
           }
+          if (
+            briefRoutes !== null &&
+            !(await briefRoutesCurrent(tx, input.projectId, briefRoutes.shown))
+          ) {
+            refused.outcome = 'conflict';
+            return false;
+          }
           if (choices !== null) {
-            refused.outcome = await syncLiveSources(
+            const synced = await syncLiveSources(
               tx,
               project,
               config,
@@ -120,9 +150,11 @@ export async function saveSettingsTabAction(
               packs,
               choices,
             );
-            if (refused.outcome !== 'ok') return false;
+            if (synced !== 'ok') throw new SettingsSaveRolledBack(synced);
           }
-          if (brief !== null) await applySchedule(tx, id.data, brief);
+          if (brief !== null) await applySchedule(tx, input.projectId, brief);
+          if (briefRoutes !== null)
+            await saveBriefRoutes(tx, input.projectId, briefRoutes.selected);
           return true;
         },
       },
@@ -132,7 +164,7 @@ export async function saveSettingsTabAction(
       : outcome;
   }
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
-  if (choices === null && brief === null) return 'ok';
+  if (choices === null && brief === null && briefRoutes === null) return 'ok';
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== state) return 'unreadable';
@@ -143,9 +175,14 @@ export async function saveSettingsTabAction(
       health.status === 'no-key' && effective.status === 'ok'
         ? effective.config
         : null;
-    const project = await lockProject(tx, context, id.data, false);
+    const project = await lockProject(tx, context, input.projectId, false);
     if (project === null) return 'failed';
     if (!(await live(tx))) return 'failed';
+    if (
+      briefRoutes !== null &&
+      !(await briefRoutesCurrent(tx, input.projectId, briefRoutes.shown))
+    )
+      return 'conflict';
     if (choices !== null) {
       const synced = await syncLiveSources(
         tx,
@@ -155,9 +192,11 @@ export async function saveSettingsTabAction(
         packs,
         choices,
       );
-      if (synced !== 'ok') return synced;
+      if (synced !== 'ok') throw new SettingsSaveRolledBack(synced);
     }
-    if (brief !== null) await applySchedule(tx, id.data, brief);
+    if (brief !== null) await applySchedule(tx, input.projectId, brief);
+    if (briefRoutes !== null)
+      await saveBriefRoutes(tx, input.projectId, briefRoutes.selected);
     return 'ok';
   });
 }

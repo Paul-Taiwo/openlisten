@@ -17,10 +17,14 @@ import type {
 } from '../../lib/types.ts';
 import { CredentialCard } from '../setup/CredentialCard.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { Button } from '../ui/button.tsx';
 
 export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
   const router = useRouter();
+  const report = useSaveResult<
+    Exclude<OAuthApplicationActionOutcome, 'confirm'>
+  >(OAUTH_APPLICATION_PROBLEMS);
   const name = OAUTH_PROVIDER_NAMES[app.provider];
   const saved = app.status !== 'missing';
   const [clientId, setClientId] = useState('');
@@ -53,6 +57,7 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
         acknowledged,
       ).catch((): OAuthApplicationActionOutcome => 'failed');
       setOutcome(result);
+      if (result !== 'confirm') report(result);
       if (result !== 'ok') return;
       setClientId('');
       setClientSecret('');
@@ -165,6 +170,11 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
         <SetupField
           id={`${app.provider}-password`}
           label="Your password"
+          error={
+            outcome === 'password'
+              ? OAUTH_APPLICATION_PROBLEMS.password
+              : undefined
+          }
           help={ADMIN_PASSWORD_HELP}
           type="password"
           autoComplete="current-password"
@@ -174,21 +184,7 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
           }}
         />
       </div>
-      <div className="mt-[25px] flex items-center justify-between gap-4">
-        <span
-          aria-live="polite"
-          className={
-            outcome === null || outcome === 'ok' || outcome === 'confirm'
-              ? 'text-xs text-muted-foreground'
-              : 'text-xs text-danger'
-          }
-        >
-          {outcome === null || outcome === 'confirm'
-            ? null
-            : outcome === 'ok'
-              ? 'Saved.'
-              : OAUTH_APPLICATION_PROBLEMS[outcome]}
-        </span>
+      <div className="mt-[25px] flex items-center justify-end gap-4">
         <Button
           type="submit"
           disabled={pending}

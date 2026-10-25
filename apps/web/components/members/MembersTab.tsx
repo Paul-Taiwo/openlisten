@@ -9,6 +9,7 @@ import type { MembersData } from '@openlisten/core';
 import { useRef, useState } from 'react';
 
 import type { MembershipTarget, MembershipOutcome } from '../../lib/types.ts';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { MembershipDialog } from './MembershipDialog.tsx';
 
@@ -30,7 +31,7 @@ export function MembersTab({
     MembershipOutcome,
     { status: 'invited' }
   > | null>(null);
-  const [copy, setCopy] = useState<string | null>(null);
+  const toast = useToast();
   const trigger = useRef<HTMLButtonElement | null>(null);
   const open = (next: MembershipTarget, button: HTMLButtonElement) => {
     trigger.current = button;
@@ -169,9 +170,12 @@ export function MembersTab({
                 void (async () => {
                   try {
                     await navigator.clipboard.writeText(invite.url);
-                    setCopy('Link copied.');
+                    toast('Link copied.', 'success');
                   } catch {
-                    setCopy('Couldn’t copy. Select the link and copy it.');
+                    toast(
+                      'Couldn’t copy. Select the link and copy it.',
+                      'error',
+                    );
                   }
                 })();
               }}
@@ -181,15 +185,11 @@ export function MembersTab({
             <Button
               onClick={() => {
                 setInvite(null);
-                setCopy(null);
               }}
             >
               Done
             </Button>
           </div>
-          <p role="status" className="field-help">
-            {copy}
-          </p>
         </section>
       )}
       <MembershipDialog

@@ -12,6 +12,7 @@ import type {
   McpTokenRevokeActionOutcome,
 } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { McpConnectionSetup } from './McpConnectionSetup.tsx';
 import { McpCreateForm } from './McpCreateForm.tsx';
@@ -44,8 +45,8 @@ export function McpTokensScreen({
     McpTokenRevokeActionOutcome['status'],
     'ok'
   > | null>(null);
-  const [notice, setNotice] = useState<'hidden' | 'revoked' | null>(null);
   const [pending, setPending] = useState(false);
+  const toast = useToast();
   const busy = useRef(false);
   const epoch = useRef(0);
   const root = useRef<HTMLDivElement>(null);
@@ -54,7 +55,6 @@ export function McpTokensScreen({
     if (next !== 'revoke' && next !== 'shown') setIssued(null);
     setProblem(null);
     setRevokeProblem(null);
-    setNotice(null);
     focusTarget.current = target ?? 'h2';
     setView(next);
   };
@@ -141,7 +141,7 @@ export function McpTokensScreen({
       ),
     );
     move('list', '#mcp-token-list');
-    setNotice('revoked');
+    toast(`${MCP_UI.revokedTitle}. ${MCP_UI.revokedBody}`, 'success');
     setSelected(null);
   };
   return (
@@ -166,7 +166,7 @@ export function McpTokensScreen({
           creatorEmail={creatorEmail}
           onSaved={() => {
             move('list', '#mcp-token-list');
-            setNotice('hidden');
+            toast(`${MCP_UI.hiddenTitle}. ${MCP_UI.hiddenBody}`, 'info');
           }}
           onRevoke={() => {
             setSelected({ ...issued.metadata, creatorEmail });
@@ -203,16 +203,6 @@ export function McpTokensScreen({
           <p className="mcp-small mcp-muted mcp-lead">{MCP_UI.roleHelp}</p>
           {data.issuanceEnabled ? null : (
             <McpNotice title={MCP_UI.gateTitle} body={MCP_UI.gateBody} />
-          )}
-          {notice === null ? null : (
-            <McpNotice
-              title={
-                notice === 'hidden' ? MCP_UI.hiddenTitle : MCP_UI.revokedTitle
-              }
-              body={
-                notice === 'hidden' ? MCP_UI.hiddenBody : MCP_UI.revokedBody
-              }
-            />
           )}
           <div className="mcp-list-actions">
             <p className="mcp-small mcp-muted">

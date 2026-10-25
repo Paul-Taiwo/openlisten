@@ -11,6 +11,7 @@ import type {
   SuggestionOutcome,
 } from '../../lib/types.ts';
 import { XQueryPanel } from '../settings/XQueryPanel.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { InboxDialog } from './InboxDialog.tsx';
 
@@ -26,6 +27,7 @@ export function AcceptSuggestionDialog({
   worstCaseUsd: number | null;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [open, setOpen] = useState(false);
   const [outcome, setOutcome] = useState<SuggestionOutcome | null>(null);
   const [pending, startTransition] = useTransition();
@@ -77,7 +79,10 @@ export function AcceptSuggestionDialog({
                 card.id,
               ).catch(() => 'failed' as const);
               setOutcome(result);
-              if (result === 'ok') setOpen(false);
+              if (result === 'ok') {
+                setOpen(false);
+                toast(`Added “${card.term}” to keywords.`, 'success');
+              }
               if (result === 'ok' || result === 'resolved') router.refresh();
             });
           }}

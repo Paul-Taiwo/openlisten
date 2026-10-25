@@ -6,11 +6,14 @@ import { useRouter } from 'next/navigation';
 import {
   MEMBERSHIP_PROBLEMS,
   MEMBERSHIP_BUTTONS,
+  REMOVED_TOAST,
+  SAVED_TOAST,
   SELECT_CLASS,
 } from '../../lib/constants.ts';
 import { membershipCopy } from '../../lib/members/membershipCopy.ts';
 import { changeMembershipAction } from '../../lib/members/changeMembershipAction.ts';
 import type { MembershipTarget, MembershipOutcome } from '../../lib/types.ts';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import {
   Dialog,
@@ -41,6 +44,7 @@ export function MembershipDialog({
   trigger: RefObject<HTMLButtonElement | null>;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const cancel = useRef<HTMLButtonElement | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -107,6 +111,12 @@ export function MembershipDialog({
                 const moved =
                   target.kind === 'transfer' || target.kind === 'leave';
                 onClose();
+                toast(
+                  target.kind === 'remove' || target.kind === 'revoke'
+                    ? REMOVED_TOAST
+                    : SAVED_TOAST,
+                  'success',
+                );
                 if (moved) router.replace('/account');
                 router.refresh();
               });

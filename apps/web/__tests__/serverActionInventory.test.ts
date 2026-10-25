@@ -22,6 +22,7 @@ const SOURCE_FILE = /\.tsx?$/;
 const DIRECTIVE = 'use server';
 const GUARD_MODULES: Record<string, string> = {
   actionScope: 'auth/actionScope.ts',
+  admitDerivedAction: 'auth/admitDerivedAction.ts',
   admitScopedAction: 'auth/admitScopedAction.ts',
   authorizedScope: 'auth/authorizedScope.ts',
   actionOrigin: 'auth/actionOrigin.ts',
@@ -81,10 +82,10 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/settings/actions/saveSettingsTabAction.ts': {
     action: 'saveSettingsTabAction',
     kind: 'scoped',
-    guards: ['actionOrigin', 'actionScope'],
-    parse: 'zod in the action, before scope',
+    guards: ['admitDerivedAction'],
+    parse: 'one zod parse in admitDerivedAction, before scope',
     origin:
-      'actionOrigin first; it derives the required capabilities from the parsed input, so it parses before actionScope',
+      'admitDerivedAction checks Origin first; it derives the required capabilities from the parsed input, so it parses before scope',
   },
   'lib/projects/selectProject.ts': {
     action: 'selectProject',

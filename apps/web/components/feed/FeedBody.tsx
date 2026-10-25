@@ -12,7 +12,6 @@ import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
 import { Dialog, DialogPortal, DialogTitle } from '../ui/dialog.tsx';
 import { FeedEmpty } from './FeedEmpty.tsx';
-import { FeedToast } from './FeedToast.tsx';
 import { MentionDetail } from './MentionDetail.tsx';
 import { MentionRow } from './MentionRow.tsx';
 import { useFeed } from './useFeed.ts';
@@ -180,28 +179,6 @@ export function FeedBody({
           That mention is no longer in this project.
         </div>
       ) : null}
-      {feed.failure === null ? null : (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 border-t bg-paper px-6 py-3 max-sm:px-4"
-        >
-          <span>
-            <strong className="block font-medium text-danger">
-              The mention could not be updated
-            </strong>
-            <span className="text-xs text-muted-foreground">
-              Your previous status is preserved. Retry the change.
-            </span>
-          </span>
-          <Button
-            variant="outline"
-            className="h-8 max-sm:h-11"
-            onClick={feed.retry}
-          >
-            Retry
-          </Button>
-        </div>
-      )}
       {feed.mentions.length === 0 ? (
         <FeedEmpty
           params={params}
@@ -302,13 +279,6 @@ export function FeedBody({
           </DialogPrimitive.Content>
         </DialogPortal>
       </Dialog>
-      <FeedToast
-        notice={feed.notice}
-        onUndo={(id) => {
-          void feed.undo(id);
-        }}
-        onClose={feed.closeNotice}
-      />
     </div>
   );
 }

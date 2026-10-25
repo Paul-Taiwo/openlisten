@@ -10,61 +10,85 @@ import {
   SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
 } from '../../lib/constants.ts';
+import { keysSavable } from '../../lib/connections/keysSavable.ts';
+import { changeAsksPassword } from '../../lib/settings/changeAsksPassword.ts';
 import { saveSettingsTabAction } from '../../lib/settings/actions/saveSettingsTabAction.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { BriefTabData, SettingsTabOutcome } from '../../lib/types.ts';
+import { ConnectionSecret } from '../setup/ConnectionSecret.tsx';
 import { ConnectionsNotices } from '../setup/ConnectionsNotices.tsx';
+import { ConnectionText } from '../setup/ConnectionText.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
-import { Button } from '../ui/button.tsx';
+import { useConnectionsForm } from '../setup/useConnectionsForm.ts';
 import { Label } from '../ui/label.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 
 function BriefForm({
   projectId,
   projectName,
-  emailLink,
+  manageEmail,
+  manageRoutes,
   data,
-  saved,
   onSaved,
 }: {
   projectId: string;
   projectName: string;
-  emailLink: boolean;
+  manageEmail: boolean;
+  manageRoutes: boolean;
   data: BriefTabData;
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
+  onSaved: () => void;
 }) {
   const router = useRouter();
+  const report = useSaveResult(SETTINGS_TAB_PROBLEMS);
+  const form = useConnectionsForm(data.connections);
   const [useDefault, setUseDefault] = useState(data.useDefault);
   const [schedule, setSchedule] = useState(data.schedule);
+  const [selected, setSelected] = useState(
+    data.destinations.filter(({ briefs }) => briefs).map(({ id }) => id),
+  );
   const [outcome, setOutcome] = useState<SettingsTabOutcome | null>(null);
   const [pending, startTransition] = useTransition();
+  const emailEditable =
+    manageEmail &&
+    keysSavable(data.connections.status, data.connections.repairable);
+  const asksPassword =
+    outcome === 'password' ||
+    (form.changing && changeAsksPassword(form.change));
   return (
     <form
       className="max-w-[760px]"
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        onSaved(false);
         startTransition(async () => {
           const result = await saveSettingsTabAction(projectId, {
             revision: data.connections.revision,
-            set: {},
-            clear: [],
-            password: null,
+            ...(emailEditable && form.changing
+              ? form.change
+              : { set: {}, clear: [] }),
+            password:
+              asksPassword && form.password !== '' ? form.password : null,
             sources: null,
             brief: { useDefault, schedule },
+            briefRoutes: manageRoutes
+              ? {
+                  selected,
+                  shown: data.destinations.map(({ id }) => id),
+                }
+              : null,
           }).catch(() => 'failed' as const);
           setOutcome(result);
+          report(result);
           if (result !== 'ok') return;
-          onSaved(true);
+          onSaved();
           router.refresh();
         });
       }}
     >
       <ConnectionsNotices data={data.connections} />
       <section className="pb-8">
-        <h2 className="settings-heading">Daily brief</h2>
+        <h2 className="settings-heading">Schedule</h2>
         <p className="settings-lead">
           One brief per project per day. Late-labelled mentions are included
           once. This schedule applies to {projectName}.
@@ -134,41 +158,99 @@ function BriefForm({
           </>
         )}
       </section>
-      {emailLink ? (
-        <p className="text-xs text-muted-foreground">
-          Email delivery is set in{' '}
-          <Link
-            href={settingsUrl(projectId, 'email')}
-            className="font-medium text-brand"
-          >
-            Workspace · Email
-          </Link>
-          .
-        </p>
+      {emailEditable ? (
+        <section className="border-t pt-8 pb-8">
+          <h2 className="settings-heading">Brief email</h2>
+          <p className="settings-lead">
+            Shared by every project in this workspace. Uses TLS when
+            authenticated. Invitations and password resets use the Admin email
+            separately.
+          </p>
+          <div className="settings-grid">
+            <ConnectionText form={form} name="SMTP_HOST" label="SMTP host" />
+            <ConnectionText form={form} name="SMTP_PORT" label="Port" />
+            <ConnectionText form={form} name="SMTP_USER" label="Username" />
+            <ConnectionSecret
+              form={form}
+              name="SMTP_PASSWORD"
+              label="SMTP password"
+            />
+            <ConnectionText form={form} name="BRIEF_FROM" label="From" />
+            <ConnectionText
+              form={form}
+              name="BRIEF_TO"
+              label="Recipients"
+              help="Separate addresses with commas."
+            />
+          </div>
+        </section>
       ) : null}
-      {outcome === 'conflict' ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            router.refresh();
-          }}
-          className="mt-4 h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
-        >
-          Reload
-        </Button>
+      {manageRoutes ? (
+        <section className="border-t pt-8 pb-8">
+          <h2 className="settings-heading">Brief destinations</h2>
+          <p className="settings-lead">
+            Choose which of this project’s destinations get the daily brief. New
+            destinations get it by default. Linear never does. Change
+            destination addresses and credentials in Destinations.
+          </p>
+          {data.destinations.length === 0 ? (
+            <p className="text-muted-foreground">
+              No destinations yet.{' '}
+              <Link
+                href={settingsUrl(projectId, 'routes')}
+                className="font-medium text-brand"
+              >
+                Add one in Destinations
+              </Link>
+              .
+            </p>
+          ) : (
+            <div className="grid gap-[5px]">
+              {data.destinations.map((destination) => (
+                <label
+                  key={destination.id}
+                  className="flex items-center gap-2 break-all max-sm:min-h-11"
+                >
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(destination.id)}
+                    onChange={(event) => {
+                      setSelected((current) =>
+                        event.target.checked
+                          ? [...current, destination.id]
+                          : current.filter((id) => id !== destination.id),
+                      );
+                    }}
+                    className={CHECKBOX_CLASS}
+                  />
+                  {destination.label}
+                </label>
+              ))}
+            </div>
+          )}
+        </section>
       ) : null}
-      <SettingsSaveRow
-        pending={pending}
-        message={
-          outcome !== null && outcome !== 'ok'
-            ? SETTINGS_TAB_PROBLEMS[outcome]
-            : saved
-              ? 'Saved.'
-              : null
-        }
-        failed={outcome !== null && outcome !== 'ok'}
-      />
+      {asksPassword ? (
+        <div className="mt-5 sm:max-w-sm">
+          <SetupField
+            id="brief-password"
+            error={
+              outcome === 'password'
+                ? SETTINGS_TAB_PROBLEMS.password
+                : undefined
+            }
+            label="Your password"
+            help="Needed to save email server or recipient changes."
+            type="password"
+            autoComplete="current-password"
+            value={form.password}
+            onChange={(event) => {
+              form.setPassword(event.target.value);
+            }}
+          />
+        </div>
+      ) : null}
+      <SettingsSaveRow pending={pending} />
     </form>
   );
 }
@@ -176,15 +258,16 @@ function BriefForm({
 export function BriefTab({
   projectId,
   projectName,
-  emailLink,
+  manageEmail,
+  manageRoutes,
   data,
 }: {
   projectId: string;
   projectName: string;
-  emailLink: boolean;
+  manageEmail: boolean;
+  manageRoutes: boolean;
   data: BriefTabData;
 }) {
-  const [saved, setSaved] = useState(false);
   const [saves, setSaves] = useState(0);
   return (
     <BriefForm
@@ -193,15 +276,15 @@ export function BriefTab({
         data.connections.revision,
         data.useDefault,
         data.schedule,
+        data.destinations,
       ])}
       projectId={projectId}
       projectName={projectName}
-      emailLink={emailLink}
+      manageEmail={manageEmail}
+      manageRoutes={manageRoutes}
       data={data}
-      saved={saved}
-      onSaved={(done) => {
-        setSaved(done);
-        if (done) setSaves((count) => count + 1);
+      onSaved={() => {
+        setSaves((count) => count + 1);
       }}
     />
   );

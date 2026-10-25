@@ -817,3 +817,63 @@ describe('fewer password prompts', () => {
     expect(mockSendDigest.mock.calls[0]?.[0]).toEqual(WEBHOOK);
   });
 });
+
+describe('brief destinations after the project wait', () => {
+  it.each([
+    ...LOSSES.slice(1),
+    [
+      'a super admin demotion before tenancy opens',
+      async (userId: string) => {
+        await db
+          .update(users)
+          .set({ superAdmin: false })
+          .where(eq(users.id, userId));
+      },
+    ] as const,
+  ])(
+    'writes no selection after %s during the project wait',
+    async (label, lose) => {
+      const userId = await person('owner');
+      const id = await addRoute(db, KEY, {
+        projectId,
+        name: null,
+        match: {},
+        output: WEBHOOK,
+        briefs: true,
+      });
+      const form = {
+        revision: await revision(),
+        password: null,
+        set: {},
+        clear: [],
+        sources: null,
+        brief: null,
+        briefRoutes: { selected: [], shown: [id] },
+      };
+      const hold = await holdProjectRow(database.url, projectId);
+      const released = { done: false };
+      const release = async () => {
+        if (released.done) return;
+        released.done = true;
+        await hold();
+      };
+      const started: Promise<unknown>[] = [];
+      let outcome: unknown;
+      try {
+        const pending = saveSettingsTabAction(projectId, form);
+        started.push(pending);
+        await untilWaitingOnLock(db);
+        await lose(userId);
+        await release();
+        outcome = await pending;
+      } finally {
+        await release();
+        await Promise.allSettled(started);
+      }
+      expect(outcome, label).not.toBe('ok');
+      expect(await db.select({ briefs: routes.briefs }).from(routes)).toEqual([
+        { briefs: true },
+      ]);
+    },
+  );
+});

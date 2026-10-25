@@ -1,18 +1,24 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { markHandledAction } from '../../lib/feed/actions/markHandledAction.ts';
+import {
+  FEED_FAILURE_TOAST,
+  FEED_UNDO_TOAST,
+  UNDO_MS,
+} from '../../lib/constants.ts';
 import { relabelAction } from '../../lib/feed/actions/relabelAction.ts';
 import { plural } from '../../lib/format/plural.ts';
 import type {
   ActionResult,
   FeedMention,
-  FeedNotice,
   FeedParams,
   FeedRetry,
   LabelOption,
 } from '../../lib/types.ts';
+import { useDismissToast } from '../toast/useDismissToast.ts';
+import { useToast } from '../toast/useToast.ts';
 
 const FAILED: ActionResult = { ok: false };
 
@@ -33,8 +39,27 @@ export function useFeed(
     return initial[0] === undefined ? null : initial[0].id;
   });
   const [pendingId, setPendingId] = useState<string | null>(null);
-  const [notice, setNotice] = useState<FeedNotice | null>(null);
-  const [failure, setFailure] = useState<FeedRetry | null>(null);
+  const toast = useToast();
+  const dismiss = useDismissToast();
+  const attempts = useRef(new Map<string, number>());
+  const inflight = useRef(new Set<string>());
+  const settleLater = useRef(new Set<string>());
+  const undoToast = useRef(0);
+  const latest = useRef({ retry, undo, settle });
+  useEffect(() => {
+    latest.current = { retry, undo, settle };
+  });
+
+  function begin(key: string): () => boolean {
+    const next = (attempts.current.get(key) ?? 0) + 1;
+    attempts.current.set(key, next);
+    return () => attempts.current.get(key) === next;
+  }
+
+  function failureKey(failure: Pick<FeedRetry, 'kind' | 'id'>): string {
+    const topic = failure.kind === 'relabel' ? 'label' : 'handled';
+    return `${FEED_FAILURE_TOAST}:${topic}:${failure.id}`;
+  }
 
   function setHandledLocally(id: string, handled: boolean) {
     setMentions((list) =>
@@ -49,13 +74,20 @@ export function useFeed(
     }
   }
 
-  function show(next: FeedNotice | null) {
-    setNotice(next);
-    if (notice === null) return;
-    if (!notice.undo) return;
-    const nextMention = next === null ? null : next.mentionId;
-    if (nextMention === notice.mentionId) return;
-    settle(notice.mentionId);
+  function fail(failure: FeedRetry) {
+    toast(
+      'The mention could not be updated. Your previous status is preserved.',
+      'error',
+      {
+        key: failureKey(failure),
+        action: {
+          label: 'Retry',
+          onClick: () => {
+            latest.current.retry(failure);
+          },
+        },
+      },
+    );
   }
 
   function after(id: string): string | null {
@@ -69,21 +101,36 @@ export function useFeed(
     return earlier === undefined ? null : earlier.id;
   }
 
-  async function toggleHandled(id: string) {
+  async function setHandled(id: string, handled: boolean) {
     const mention = mentions.find((item) => item.id === id);
     if (mention === undefined) return;
-    if (pendingId !== null && pendingId !== id) settle(pendingId);
-    const handled = !mention.handled;
-    setFailure(null);
+    dismiss(failureKey({ kind: 'handle', id }));
+    dismiss(FEED_UNDO_TOAST);
+    undoToast.current += 1;
+    const toastToken = undoToast.current;
+    if (pendingId !== null && pendingId !== id) {
+      if (inflight.current.has(pendingId)) settleLater.current.add(pendingId);
+      else settle(pendingId);
+    }
+    settleLater.current.delete(id);
+    const current = begin(`handled:${id}`);
+    inflight.current.add(id);
     setPendingId(id);
     if (selectedId === id) setSelectedId(after(id));
     setHandledLocally(id, handled);
     const result = await attempt(markHandledAction(projectId, id, handled));
+    if (!current()) return;
+    inflight.current.delete(id);
     if (!result.ok) {
-      setPendingId(null);
+      settleLater.current.delete(id);
+      setPendingId((pending) => (pending === id ? null : pending));
       setHandledLocally(id, mention.handled);
       setSelectedId(id);
-      setFailure({ kind: 'handle', id });
+      fail({ kind: 'handle', id, handled });
+      return;
+    }
+    if (settleLater.current.delete(id) || undoToast.current !== toastToken) {
+      settle(id);
       return;
     }
     const copies = mention.copies.length;
@@ -94,40 +141,60 @@ export function useFeed(
           ? 'Marked handled.'
           : `Marked handled. Original and ${plural(copies, 'matching copy', 'matching copies')} updated.`;
     }
-    setNotice({
-      key: `${id}-${String(handled)}`,
-      mentionId: id,
-      message,
-      undo: true,
+    toast(message, 'success', {
+      key: FEED_UNDO_TOAST,
+      durationMs: UNDO_MS,
+      action: {
+        label: 'Undo',
+        onClick: () => {
+          void latest.current.undo(id);
+        },
+      },
+      onClose: () => {
+        latest.current.settle(id);
+      },
     });
   }
 
-  async function undo(id: string) {
+  function toggleHandled(id: string) {
     const mention = mentions.find((item) => item.id === id);
-    if (mention === undefined) return;
-    const handled = !mention.handled;
-    setNotice(null);
+    if (mention === undefined) return Promise.resolve();
+    return setHandled(id, !mention.handled);
+  }
+
+  async function restore(id: string, handled: boolean) {
+    undoToast.current += 1;
+    const toastToken = undoToast.current;
+    dismiss(FEED_UNDO_TOAST);
+    dismiss(failureKey({ kind: 'undo', id }));
+    settleLater.current.delete(id);
+    const current = begin(`handled:${id}`);
+    inflight.current.add(id);
     const result = await attempt(markHandledAction(projectId, id, handled));
+    if (!current()) return;
+    inflight.current.delete(id);
+    settleLater.current.delete(id);
     if (!result.ok) {
-      setFailure({ kind: 'undo', id });
+      fail({ kind: 'undo', id, handled });
       return;
     }
-    setPendingId(null);
+    setPendingId((pending) => (pending === id ? null : pending));
     setHandledLocally(id, handled);
-    setSelectedId(id);
-    setFailure(null);
-    setNotice({
-      key: `${id}-undo`,
-      mentionId: id,
-      message: handled ? 'Marked handled.' : 'Mention reopened.',
-      undo: false,
-    });
+    if (undoToast.current === toastToken) setSelectedId(id);
+    toast(handled ? 'Marked handled.' : 'Mention reopened.', 'success');
+  }
+
+  function undo(id: string) {
+    const mention = mentions.find((item) => item.id === id);
+    if (mention === undefined) return Promise.resolve();
+    return restore(id, !mention.handled);
   }
 
   async function relabel(id: string, option: LabelOption) {
     const mention = mentions.find((item) => item.id === id);
     if (mention === undefined) return;
-    setFailure(null);
+    dismiss(failureKey({ kind: 'relabel', id }));
+    const current = begin(`label:${id}`);
     setMentions((list) =>
       list.map((item) =>
         item.id === id
@@ -136,6 +203,7 @@ export function useFeed(
       ),
     );
     const result = await attempt(relabelAction(projectId, id, option.id));
+    if (!current()) return;
     if (!result.ok) {
       setMentions((list) =>
         list.map((item) =>
@@ -148,26 +216,16 @@ export function useFeed(
             : item,
         ),
       );
-      setFailure({ kind: 'relabel', id, option });
+      fail({ kind: 'relabel', id, option });
       return;
     }
-    show({
-      key: `${id}-${option.id}`,
-      mentionId: id,
-      message: 'Label corrected.',
-      undo: false,
-    });
+    toast('Label corrected.', 'success');
   }
 
-  function retry() {
-    if (failure === null) return;
-    if (failure.kind === 'handle') void toggleHandled(failure.id);
-    if (failure.kind === 'undo') void undo(failure.id);
+  function retry(failure: FeedRetry) {
+    if (failure.kind === 'handle') void setHandled(failure.id, failure.handled);
+    if (failure.kind === 'undo') void restore(failure.id, failure.handled);
     if (failure.kind === 'relabel') void relabel(failure.id, failure.option);
-  }
-
-  function closeNotice() {
-    show(null);
   }
 
   return {
@@ -175,10 +233,6 @@ export function useFeed(
     selectedId,
     select: setSelectedId,
     pendingId,
-    notice,
-    closeNotice,
-    failure,
-    retry,
     toggleHandled,
     undo,
     relabel,

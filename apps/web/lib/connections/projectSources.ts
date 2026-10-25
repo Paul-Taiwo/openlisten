@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { schema, sourceInterval } from '@openlisten/core';
+import { capRule, schema, sourceInterval } from '@openlisten/core';
 import { rssSourceConfigSchema } from '@openlisten/sources';
 import { eq } from 'drizzle-orm';
 
@@ -14,16 +14,20 @@ import type {
 } from '../types.ts';
 import { credentialedSources } from './credentialedSources.ts';
 
-const { sources } = schema;
+const { projects, sources } = schema;
 
 export async function projectSources(
   { config, limits }: ReadyConfig,
   project: SettingsProject,
 ): Promise<ProjectSources> {
-  const rows = await serverDb()
-    .select()
-    .from(sources)
-    .where(eq(sources.projectId, project.id));
+  const [rows, [capped]] = await Promise.all([
+    serverDb().select().from(sources).where(eq(sources.projectId, project.id)),
+    serverDb()
+      .select({ xCapUsd: projects.xCapUsd })
+      .from(projects)
+      .where(eq(projects.id, project.id)),
+  ]);
+  const rule = capRule('x', config, limits);
   const credentialed = new Set(
     credentialedSources(config).map((source) => source.type),
   );
@@ -58,6 +62,7 @@ export async function projectSources(
       limits,
     ),
     xPollIntervalOverride: row('x')?.pollIntervalMinutes ?? null,
+    xCapUsd: Math.min(capped?.xCapUsd ?? rule.defaultUsd, rule.maxUsd),
     xInterval: {
       workspaceMinutes: config.X_POLL_INTERVAL_MINUTES,
       floorMinutes: limits.POLL_INTERVAL_FLOOR_MINUTES,

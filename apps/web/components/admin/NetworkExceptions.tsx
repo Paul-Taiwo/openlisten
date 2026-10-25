@@ -19,7 +19,6 @@ import { NetworkRemoval } from './NetworkRemoval.tsx';
 
 export function NetworkExceptions({ data }: { data: NetworkData }) {
   const [view, setView] = useState<NetworkView>({ kind: 'list' });
-  const [message, setMessage] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,8 +37,7 @@ export function NetworkExceptions({ data }: { data: NetworkData }) {
     return (
       <NetworkApprovalForm
         data={data}
-        onDone={(text) => {
-          setMessage(text);
+        onDone={() => {
           setReturnTo(NETWORK_APPROVE_ID);
           back();
         }}
@@ -55,8 +53,7 @@ export function NetworkExceptions({ data }: { data: NetworkData }) {
       <NetworkRemoval
         key={`${chosen.id}:${String(chosen.revision)}`}
         exception={chosen}
-        onDone={(text) => {
-          setMessage(text);
+        onDone={() => {
           setReturnTo(removalFocus(data.exceptions, chosen.id));
           back();
         }}
@@ -70,7 +67,6 @@ export function NetworkExceptions({ data }: { data: NetworkData }) {
       variant="outline"
       className="h-9 max-sm:h-11"
       onClick={() => {
-        setMessage(null);
         setReturnTo(NETWORK_APPROVE_ID);
         setView({ kind: 'approve' });
       }}
@@ -81,12 +77,6 @@ export function NetworkExceptions({ data }: { data: NetworkData }) {
   ) : null;
   return (
     <div id={NETWORK_LIST_ID} tabIndex={-1} className="outline-none">
-      <p role="status" className="sr-only">
-        {message}
-      </p>
-      {message === null ? null : (
-        <p className="mb-4 text-xs text-muted-foreground">{message}</p>
-      )}
       {data.exceptions.length === 0 ? (
         <EmptyState
           title={NETWORK_COPY.emptyTitle}
@@ -116,7 +106,6 @@ export function NetworkExceptions({ data }: { data: NetworkData }) {
                   className="network-action"
                   aria-label={`Remove ${exception.workspaceName} · ${exception.label}`}
                   onClick={() => {
-                    setMessage(null);
                     setReturnTo(`${NETWORK_REMOVE_PREFIX}${exception.id}`);
                     setView({ kind: 'remove', id: exception.id });
                   }}

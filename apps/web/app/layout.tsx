@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Hanken_Grotesk, IBM_Plex_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+import { ToastProvider } from '../components/toast/ToastProvider.tsx';
 import { currentTheme } from '../lib/theme/currentTheme.ts';
 import './globals.css';
 
@@ -32,7 +33,9 @@ export default async function RootLayout({
       data-theme={await currentTheme()}
       className={`${hanken.variable} ${plexMono.variable}`}
     >
-      <body>{children}</body>
+      <body>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }

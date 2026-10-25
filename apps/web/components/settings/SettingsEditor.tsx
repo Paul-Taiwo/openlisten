@@ -10,7 +10,6 @@ export function SettingsEditor({
   projectId,
   title,
   lead,
-  problem,
   pending,
   saveDisabled,
   onSubmit,
@@ -19,7 +18,6 @@ export function SettingsEditor({
   projectId: string;
   title: string;
   lead: string;
-  problem: string | null;
   pending: boolean;
   saveDisabled: boolean;
   onSubmit: (event: SubmitEvent<HTMLFormElement>) => void;
@@ -37,11 +35,6 @@ export function SettingsEditor({
       </Link>
       <SetupCard title={title} lead={lead}>
         {children}
-        {problem === null ? null : (
-          <p role="alert" className="mt-3 text-xs text-danger">
-            {problem}
-          </p>
-        )}
       </SetupCard>
       <div className="mt-6 mb-12 flex flex-wrap items-center justify-end gap-3">
         <Button asChild variant="ghost" className="h-8 max-sm:h-11">

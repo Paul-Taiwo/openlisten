@@ -25,19 +25,28 @@ import {
   vi,
 } from 'vitest';
 
+import { addRoute } from '@openlisten/outputs';
+
 import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import { holdSettingsLock, untilWaitingOnLock } from './fakes/settingsLock.ts';
 import type { LiveSources, SettingsTabForm } from '../lib/types.ts';
 
-const { mockConfirmAdminPassword, mockServerDb } = vi.hoisted(() => ({
-  mockConfirmAdminPassword: vi.fn<(password: string) => Promise<boolean>>(),
-  mockServerDb: vi.fn(),
-}));
+const { mockConfirmAdminPassword, mockServerDb, mockActionScope } = vi.hoisted(
+  () => ({
+    mockConfirmAdminPassword: vi.fn<(password: string) => Promise<boolean>>(),
+    mockServerDb: vi.fn(),
+    mockActionScope: vi.fn(),
+  }),
+);
 
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
-vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
+vi.mock('../lib/auth/actionScope.ts', async () => {
+  const fake = await import('./fakes/actionScope.ts');
+  mockActionScope.mockImplementation(fake.actionScope);
+  return { actionScope: mockActionScope };
+});
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
 vi.mock(
@@ -60,7 +69,7 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => Promise.resolve([]),
 }));
 
-const { projects, sources, workspaceSettings } = schema;
+const { projects, routes, sources, workspaceSettings } = schema;
 const KEY = randomBytes(32).toString('base64');
 const FEED_A = 'https://a.example/feed.xml';
 const FEED_B = 'https://b.example/feed.xml';
@@ -627,5 +636,163 @@ describe('clearing the saved X token', () => {
     expect(await rows(draftId)).toEqual([
       expect.objectContaining({ type: 'x', enabled: false }),
     ]);
+  });
+});
+
+describe('brief destinations', () => {
+  const custom = {
+    useDefault: false,
+    schedule: { time: '09:30', timezone: 'UTC', quietDay: 'skip' as const },
+  };
+
+  async function destination(
+    output: Parameters<typeof addRoute>[2]['output'],
+    id = projectId,
+  ) {
+    return addRoute(db, KEY, {
+      projectId: id,
+      name: null,
+      match: {},
+      output,
+      briefs: true,
+    });
+  }
+
+  const webhook = {
+    kind: 'webhook' as const,
+    url: 'https://hook.invented.example/in',
+    secret: 'w'.repeat(32),
+  };
+
+  async function briefs() {
+    const list = await db
+      .select({ id: routes.id, briefs: routes.briefs })
+      .from(routes)
+      .orderBy(asc(routes.id));
+    return Object.fromEntries(list.map((row) => [row.id, row.briefs]));
+  }
+
+  async function briefTime() {
+    const [row] = await db
+      .select({ time: projects.briefTime })
+      .from(projects)
+      .where(eq(projects.id, projectId));
+    return row?.time ?? null;
+  }
+
+  it('sets exactly the selected destinations with the session, and never touches Linear or a null selection', async () => {
+    const first = await destination(webhook);
+    const second = await destination({
+      kind: 'slack',
+      webhookUrl: 'https://hooks.slack.com/services/invented',
+    });
+    const linear = await destination({
+      kind: 'linear',
+      apiKey: 'lin_api_invented',
+      teamId: 'team-1',
+    });
+    expect(
+      await save({
+        sources: null,
+        password: 'stale-form-text',
+        briefRoutes: { selected: [second], shown: [first, second] },
+      }),
+    ).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    expect(await briefs()).toEqual({
+      [first]: false,
+      [second]: true,
+      [linear]: true,
+    });
+    expect(await save({ sources: null, briefRoutes: null })).toBe('ok');
+    expect(await briefs()).toMatchObject({ [first]: false, [second]: true });
+    expect(
+      await save({
+        sources: null,
+        briefRoutes: { selected: [], shown: [first, second] },
+      }),
+    ).toBe('ok');
+    expect(await briefs()).toMatchObject({ [first]: false, [second]: false });
+  });
+
+  it('asks for manage-routes only when the selection is sent', async () => {
+    const first = await destination(webhook);
+    mockActionScope.mockClear();
+    await save({ sources: null, brief: custom });
+    expect(mockActionScope.mock.calls[0]?.[0]).not.toContain('manage-routes');
+    mockActionScope.mockClear();
+    await save({
+      sources: null,
+      briefRoutes: { selected: [first], shown: [first] },
+    });
+    expect(mockActionScope.mock.calls[0]?.[0]).toContain('manage-routes');
+  });
+
+  it.each([
+    { label: 'a destination added after the form loaded', kind: 'added' },
+    { label: 'another project’s destination', kind: 'foreign' },
+    { label: 'a Linear destination', kind: 'linear' },
+    { label: 'a deleted destination', kind: 'deleted' },
+  ] as const)(
+    'refuses $label as a conflict and writes nothing',
+    async ({ kind }) => {
+      const first = await destination(webhook);
+      const other = await destination(webhook, await newProject(false));
+      const linear = await destination({
+        kind: 'linear',
+        apiKey: 'lin_api_invented',
+        teamId: 'team-1',
+      });
+      const gone = await destination(webhook);
+      await db.delete(routes).where(eq(routes.id, gone));
+      const shown = {
+        added: [first],
+        foreign: [first, other],
+        linear: [first, linear],
+        deleted: [first, gone],
+      }[kind];
+      if (kind === 'added') await destination(webhook);
+      const before = await briefs();
+      expect(
+        await save({
+          sources: null,
+          brief: custom,
+          briefRoutes: { selected: [], shown },
+        }),
+      ).toBe('conflict');
+      expect(await briefs()).toEqual(before);
+      expect(await briefTime()).toBeNull();
+    },
+  );
+
+  it('rejects a duplicate or unshown selection before any database work', async () => {
+    const first = await destination(webhook);
+    expect(
+      await save({
+        sources: null,
+        briefRoutes: { selected: [first, first], shown: [first] },
+      }),
+    ).toBe('invalid');
+    expect(
+      await save({
+        sources: null,
+        briefRoutes: { selected: [first], shown: [] },
+      }),
+    ).toBe('invalid');
+    expect(await briefs()).toEqual({ [first]: true });
+  });
+
+  it('rolls back the schedule and selection when the sources part of the same save is refused', async () => {
+    const first = await destination(webhook);
+    expect(
+      await save({
+        sources: choices({ listen: { ...choices().listen, github: true } }),
+        brief: custom,
+        briefRoutes: { selected: [], shown: [first] },
+      }),
+    ).toBe('credentials');
+    expect(await briefs()).toEqual({ [first]: true });
+    expect(await briefTime()).toBeNull();
+    expect(await rows()).toEqual([]);
   });
 });

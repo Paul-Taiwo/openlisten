@@ -36,6 +36,7 @@ import type {
 } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 
 function NetworkSelect({
@@ -89,10 +90,11 @@ export function NetworkApprovalForm({
   onCancel,
 }: {
   data: NetworkData;
-  onDone: (message: string) => void;
+  onDone: () => void;
   onCancel: () => void;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const active = data.workspaces.filter((workspace) => workspace.active);
   const [draft, setDraft] = useState<NetworkDraft>({
     workspaceId: active[0]?.id ?? '',
@@ -111,7 +113,6 @@ export function NetworkApprovalForm({
     pending: false,
   });
   const [, startTransition] = useTransition();
-  const alertRef = useRef<HTMLDivElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const { outcome, confirmation, pending } = state;
@@ -159,7 +160,6 @@ export function NetworkApprovalForm({
       return;
     }
     if (outcome.status === 'password') passwordRef.current?.focus();
-    else alertRef.current?.focus();
   }, [outcome]);
 
   const submit = (
@@ -175,9 +175,27 @@ export function NetworkApprovalForm({
         acknowledgement,
       ).catch((): NetworkOutcome => ({ status: 'failed' }));
       dispatch({ type: 'result', outcome: result });
+      const problem = networkProblem(result, NETWORK_PROBLEMS.conflict);
+      if (problem !== null)
+        toast(
+          `${NETWORK_COPY.notApproved}. ${problem}`,
+          'error',
+          result.status === 'conflict' || result.status === 'missing'
+            ? {
+                action: {
+                  label: NETWORK_COPY.reload,
+                  onClick: () => {
+                    dispatch({ type: 'back' });
+                    router.refresh();
+                  },
+                },
+              }
+            : {},
+        );
       if (result.status !== 'ok') return;
       setPassword('');
-      onDone(NETWORK_COPY.approved);
+      toast(NETWORK_COPY.approved, 'success');
+      onDone();
       router.refresh();
     });
   };
@@ -185,7 +203,6 @@ export function NetworkApprovalForm({
     dispatch({ type: 'back' });
     setDraft((current) => ({ ...current, [key]: value }));
   };
-  const problem = networkProblem(outcome, NETWORK_PROBLEMS.conflict);
   const confirmCopy =
     confirmation === null
       ? null
@@ -242,33 +259,6 @@ export function NetworkApprovalForm({
         {NETWORK_COPY.formTitle}
       </h2>
       <p className="settings-lead">{NETWORK_COPY.formLead}</p>
-      {problem === null ? null : (
-        <div
-          ref={alertRef}
-          tabIndex={-1}
-          role="alert"
-          className="network-alert"
-        >
-          <Icon name="warning" className="shrink-0 text-danger" />
-          <div className="min-w-0 grow">
-            <b className="text-danger">{NETWORK_COPY.notApproved}</b>
-            <p className="mt-1 text-muted-foreground">{problem}</p>
-          </div>
-          {outcome?.status === 'conflict' || outcome?.status === 'missing' ? (
-            <Button
-              type="button"
-              variant="outline"
-              className="network-action"
-              onClick={() => {
-                dispatch({ type: 'back' });
-                router.refresh();
-              }}
-            >
-              {NETWORK_COPY.reload}
-            </Button>
-          ) : null}
-        </div>
-      )}
       <fieldset disabled={frozen} className="admin-fieldset network-frozen">
         <div className="settings-grid items-start">
           <NetworkSelect

@@ -1,9 +1,12 @@
 'use client';
 
+import { useEffect } from 'react';
+
 import { ADMIN_PASSWORD_HELP, ADMIN_PROBLEMS } from '../../lib/constants.ts';
 import type { AdminOutcome } from '../../lib/types.ts';
 import { SettingsSaveRow } from '../settings/SettingsSaveRow.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
+import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { ImpactNotice } from './ImpactNotice.tsx';
 
@@ -26,12 +29,20 @@ export function AdminSaveRow({
   onCancel: () => void;
   keys?: boolean;
 }) {
-  const message =
-    outcome === null || outcome.status === 'confirm'
-      ? null
-      : outcome.status === 'ok'
-        ? 'Saved.'
-        : ADMIN_PROBLEMS[outcome.status];
+  const toast = useToast();
+
+  useEffect(() => {
+    if (
+      outcome === null ||
+      outcome.status === 'confirm' ||
+      outcome.status === 'password'
+    )
+      return;
+    toast(
+      outcome.status === 'ok' ? 'Saved.' : ADMIN_PROBLEMS[outcome.status],
+      outcome.status === 'ok' ? 'success' : 'error',
+    );
+  }, [outcome, toast]);
   return (
     <>
       {outcome?.status === 'confirm' ? (
@@ -54,11 +65,15 @@ export function AdminSaveRow({
           </Button>
         </ImpactNotice>
       ) : null}
+
       <div className="mt-6 sm:max-w-sm">
         <SetupField
           id={`${id}-password`}
           label="Your password"
           help={ADMIN_PASSWORD_HELP}
+          error={
+            outcome?.status === 'password' ? ADMIN_PROBLEMS.password : undefined
+          }
           type="password"
           autoComplete="current-password"
           value={password}
@@ -67,12 +82,7 @@ export function AdminSaveRow({
           }}
         />
       </div>
-      <SettingsSaveRow
-        pending={pending}
-        message={message}
-        failed={outcome !== null && outcome.status !== 'ok'}
-        keys={keys}
-      />
+      <SettingsSaveRow pending={pending} keys={keys} />
     </>
   );
 }

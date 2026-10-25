@@ -1004,3 +1004,72 @@ old primary key index names after a table rename; they are left as is rather
 than hand-editing a generated migration. Legacy `instance-settings` contexts in
 old data and old migrations stay unchanged. Deployment is a coordinated
 cutover, not a rolling one.
+
+## 2026-10-25: Simpler Settings, one place per job
+
+Paul's calls. Connections folds into Sources: each source is one row with a
+switch, and turning on X, Reddit, GitHub or Bluesky reveals its key fields in
+place, or "Using saved key" with a Change link. Keys stay workspace-wide, so
+the row says they are shared by all projects in the workspace. The Brief tab
+owns everything about the brief: schedule, the brief email server and
+recipients, and which destinations receive it; the separate Email tab goes.
+Project, AI, Defaults, Members and MCP tokens stay. The layout goes into the
+design prototype before it is built. The fewer-password-prompts server work
+lands first; its form changes are made once, in the new layout.
+
+## 2026-10-25: Simpler Settings build choices
+
+Paul accepted all ten recommendations after comparing the prototype with the
+current code (docs/agents/settings-simple-map.md). The X poll interval stays,
+inside the X row while X is on. Reddit, GitHub and Bluesky keep a Test link,
+which tests saved keys with the session. Each saved key gets Remove next to
+Change, keeping the warning that removing the X key turns X off everywhere.
+Switching a source off keeps its workspace key. RSS has no overall switch;
+feeds stay on or off one at a time. The X paid-start checkbox appears only
+when X is first switched on, with the real cap in the copy. The Brief tab's
+destination checkboxes replace the per-destination brief toggle. Brief keeps
+"Use the workspace default", and Defaults keeps the daily brief group. The
+timezone stays a dropdown. Members keep today's read-only summary, without
+SMTP details. Password fields follow the server's sensitive list, old
+Connections and Email links redirect to Sources and Brief, and stale
+Operator, instance and Connections wording goes.
+
+## 2026-10-25: Save results show as toasts
+
+Paul's call, over both the prototype's top error panel and the old inline
+message by the Save button. A shared toast system (`ToastProvider` in the root
+layout, `useToast()` in forms, built on the installed Radix toast) shows every
+Settings and Admin save result. Success fades after a few seconds; an error
+stays until dismissed and is announced in the foreground. Form input is kept
+after a failed save.
+
+## 2026-10-25: Where messages appear
+
+Paul accepted this split. Toasts report the result of an action: save
+success and failures not tied to one field, quick list actions (mark handled,
+relabel, suggestions, member removal, token revocation, destination removal),
+and dialog results after the dialog closes. Feed Undo moves onto the shared
+toast system as an action button. These stay on the page: field problems,
+including "this needs your password" at the revealed password field; errors
+inside an open dialog; test results next to their button; lasting conditions
+as banners; and sign-in, reset, setup and invitation forms. Actions return an
+outcome code and the screen decides the placement by this rule; a conflict
+toast offers Reload.
+
+## 2026-10-25: Toast tones
+
+Paul's call: toasts come in four tones, each with its own icon and color.
+Success (check, brand) and info (info, muted) fade after four seconds. Warning
+(warning, amber) stays eight seconds and is announced in the foreground, for a
+result that worked but needs a follow-up. Error (alert, red) stays until
+dismissed. A caller can set its own duration, which the feed Undo uses.
+
+## 2026-10-25: React test tools for client behavior
+
+Paul's call. The web app gets `@testing-library/react` 16.3.3,
+`@testing-library/dom` 10.4.2 and `jsdom` 30.1.2 as exact-pinned dev
+dependencies (vetted: official publishers, no install scripts, each at least
+14 days old; jsdom 30.1.3 was too new). Server actions keep their real-database
+tests in Node. Client hooks and components that hold real behavior, such as
+the feed's Undo and Retry, get tests that opt into jsdom with a
+`@vitest-environment jsdom` file directive.

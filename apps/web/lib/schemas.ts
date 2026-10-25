@@ -21,6 +21,8 @@ import { z } from 'zod';
 
 import {
   LINEAR_TEAM_ID_MAX,
+  MOVED_SETTINGS_SECTION_IDS,
+  BRIEF_ROUTES_MAX,
   BUDGET_PROVIDERS,
   ADMIN_FIELD_MAX_LENGTH,
   ADMIN_SECTIONS,
@@ -81,6 +83,8 @@ export const abandonParamsSchema = projectParamSchema.extend({
 export const connectParamsSchema = projectParamSchema.extend({
   intent: z.uuid(),
 });
+
+export const movedSettingsSectionSchema = z.enum(MOVED_SETTINGS_SECTION_IDS);
 
 export const settingsParamsSchema = projectParamSchema.extend({
   section: z
@@ -246,12 +250,27 @@ export const briefChoiceSchema = z.object({
   schedule: briefScheduleSchema,
 });
 
+const routeIdsSchema = z
+  .array(z.uuid())
+  .max(BRIEF_ROUTES_MAX)
+  .refine((ids) => new Set(ids).size === ids.length);
+
+export const briefRoutesSchema = z
+  .object({ selected: routeIdsSchema, shown: routeIdsSchema })
+  .refine(({ selected, shown }) => selected.every((id) => shown.includes(id)));
+
 export const settingsTabFormSchema = connectionsFormSchema
   .omit({ sources: true })
   .extend({
     sources: liveSourcesSchema.nullable(),
     brief: briefChoiceSchema.nullable().default(null),
+    briefRoutes: briefRoutesSchema.nullable().default(null),
   });
+
+export const saveSettingsTabInputSchema = z.object({
+  projectId: projectIdSchema,
+  form: settingsTabFormSchema,
+});
 
 export const defaultsFormSchema = z.object({
   revision: z.int().nonnegative(),

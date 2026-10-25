@@ -2,25 +2,18 @@ import { Button } from '../ui/button.tsx';
 
 export function SettingsSaveRow({
   pending,
-  message,
-  failed,
   keys = false,
 }: {
   pending: boolean;
-  message: string | null;
-  failed: boolean;
   keys?: boolean;
 }) {
   return (
     <div className="mt-[25px] flex flex-wrap items-center justify-between gap-4">
-      <span
-        aria-live="polite"
-        className={
-          failed ? 'text-xs text-danger' : 'text-xs text-muted-foreground'
-        }
-      >
-        {message ?? (keys ? 'Keys are stored encrypted.' : null)}
-      </span>
+      {keys ? (
+        <span className="text-xs text-muted-foreground">
+          Keys are stored encrypted.
+        </span>
+      ) : null}
       <Button
         type="submit"
         disabled={pending}

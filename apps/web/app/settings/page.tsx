@@ -4,7 +4,7 @@ import { settingsCapability } from '../../lib/settings/settingsCapability.ts';
 import { MembersTab } from '../../components/members/MembersTab.tsx';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, redirect } from 'next/navigation';
 
 import { Suspense } from 'react';
 import { McpTokensSection } from '../../components/mcp/McpTokensSection.tsx';
@@ -14,9 +14,7 @@ import { AiTab } from '../../components/settings/AiTab.tsx';
 import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
 import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
-import { ConnectionsTab } from '../../components/settings/ConnectionsTab.tsx';
 import { DefaultsTab } from '../../components/settings/DefaultsTab.tsx';
-import { EmailTab } from '../../components/settings/EmailTab.tsx';
 import { ProjectFacts } from '../../components/settings/ProjectFacts.tsx';
 import { ProjectTab } from '../../components/settings/ProjectTab.tsx';
 import { RoutesTab } from '../../components/settings/RoutesTab.tsx';
@@ -31,6 +29,7 @@ import { getConnections } from '../../lib/connections/queries/getConnections.ts'
 import { getLiveSources } from '../../lib/connections/queries/getLiveSources.ts';
 import { getMemberSources } from '../../lib/connections/queries/getMemberSources.ts';
 import {
+  MOVED_SETTINGS_SECTIONS,
   NO_PROJECT_MEMBER,
   PROJECT_SETTINGS_SECTIONS,
   READ_ONLY_SETTINGS,
@@ -39,7 +38,11 @@ import {
   WORKSPACE_SETTINGS_SECTIONS,
 } from '../../lib/constants.ts';
 import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
-import { settingsParamsSchema } from '../../lib/schemas.ts';
+import {
+  movedSettingsSectionSchema,
+  settingsParamsSchema,
+} from '../../lib/schemas.ts';
+import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import { getBriefTab } from '../../lib/settings/queries/getBriefTab.ts';
 import { getDefaults } from '../../lib/settings/queries/getDefaults.ts';
 import { getMemberBrief } from '../../lib/settings/queries/getMemberBrief.ts';
@@ -52,13 +55,19 @@ export default async function SettingsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const params = await searchParams;
   const {
     section,
     project: requested,
     connect,
     removed,
     cleanupBefore,
-  } = settingsParamsSchema.parse(await searchParams);
+  } = settingsParamsSchema.parse(params);
+  const moved = movedSettingsSectionSchema.safeParse(params.section);
+  if (moved.success)
+    redirect(
+      settingsUrl(requested ?? null, MOVED_SETTINGS_SECTIONS[moved.data]),
+    );
   if (section === null) notFound();
   const inProject = PROJECT_SETTINGS_SECTIONS.some((id) => id === section);
   const settings = await getSettingsPage(
@@ -197,7 +206,8 @@ export default async function SettingsPage({
                         key={project.id}
                         projectId={project.id}
                         projectName={project.product.name}
-                        emailLink={can.settings}
+                        manageEmail={can.settings}
+                        manageRoutes={can.routes}
                         data={await getBriefTab(context, ready, project.id)}
                       />
                     ) : (
@@ -206,24 +216,8 @@ export default async function SettingsPage({
                       />
                     )
                   ) : null}
-                  {section === 'connections' ? (
-                    <ConnectionsTab
-                      key={project.id}
-                      projectId={project.id}
-                      workspaceName={workspace.name}
-                      data={await getConnections(context, project.id)}
-                    />
-                  ) : null}
                   {section === 'ai' ? (
                     <AiTab
-                      key={project.id}
-                      projectId={project.id}
-                      workspaceName={workspace.name}
-                      data={await getConnections(context, project.id)}
-                    />
-                  ) : null}
-                  {section === 'email' ? (
-                    <EmailTab
                       key={project.id}
                       projectId={project.id}
                       workspaceName={workspace.name}

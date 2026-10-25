@@ -8,7 +8,13 @@ import type {
   WorkspaceState,
 } from '@openlisten/core';
 
-import type { DefaultsGroup, RouteDraft, RoutesBlocked } from './types.ts';
+import type {
+  DefaultsGroup,
+  RouteDraft,
+  RoutesBlocked,
+  ToastTone,
+  UiIconName,
+} from './types.ts';
 
 export const SESSION_COOKIE = 'openlisten_session';
 export const SECONDS_PER_MINUTE = 60;
@@ -24,6 +30,9 @@ export const THEMES = ['light', 'dark'] as const;
 export const DEFAULT_THEME = 'light';
 export const THEME_TTL_SECONDS = 365 * SECONDS_PER_DAY;
 export const UI_ICON_NAMES = [
+  'check-circle',
+  'info',
+  'warning-circle',
   'arrow-right',
   'arrow-left',
   'arrow-square-out',
@@ -271,9 +280,7 @@ export const PROJECT_SETTINGS_SECTIONS = [
   'brief',
 ] as const;
 export const WORKSPACE_SETTINGS_SECTIONS = [
-  'connections',
   'ai',
-  'email',
   'defaults',
   'members',
   'mcp',
@@ -282,14 +289,20 @@ export const SETTINGS_SECTION_IDS = [
   ...PROJECT_SETTINGS_SECTIONS,
   ...WORKSPACE_SETTINGS_SECTIONS,
 ] as const;
+export const MOVED_SETTINGS_SECTION_IDS = ['connections', 'email'] as const;
+export const MOVED_SETTINGS_SECTIONS = {
+  connections: 'sources',
+  email: 'brief',
+} as const satisfies Record<
+  (typeof MOVED_SETTINGS_SECTION_IDS)[number],
+  string
+>;
 export const SETTINGS_SECTION_NAMES = {
   project: 'Project',
   sources: 'Sources',
   routes: 'Destinations',
   brief: 'Brief',
-  connections: 'Connections',
   ai: 'AI',
-  email: 'Email',
   defaults: 'Defaults',
   members: 'Members',
   mcp: 'MCP tokens',
@@ -598,7 +611,7 @@ export const CONNECTION_PROBLEMS = {
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them, then make your changes again.',
   invalid: 'Not saved. One of the values isn’t valid.',
-  password: `Not saved. Enter your password to save key, provider or new feed address changes. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  password: `Not saved. This change needs your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env first.',
   unreadable: 'Not saved. Clear the saved keys and defaults first.',
   failed: 'Not saved. Try again.',
@@ -649,6 +662,24 @@ export const LISTEN_SOURCE_TYPES = [
   'hn',
   'lobsters',
 ] as const;
+export const BRIEF_ROUTES_MAX = 100;
+export const TOAST_FADE_MS = 4000;
+export const TOAST_WARNING_MS = 8000;
+export const TOAST_TONES = {
+  success: { icon: 'check-circle', className: 'text-brand', urgent: false },
+  info: { icon: 'info', className: 'text-muted-foreground', urgent: false },
+  warning: { icon: 'warning', className: 'text-(--warning)', urgent: true },
+  error: { icon: 'warning-circle', className: 'text-danger', urgent: true },
+} as const satisfies Record<
+  ToastTone,
+  { icon: UiIconName; className: string; urgent: boolean }
+>;
+export const SAVED_TOAST = 'Saved.';
+export const FEED_UNDO_TOAST = 'feed-undo';
+export const FEED_FAILURE_TOAST = 'feed-failure';
+export const REMOVED_TOAST = 'Removed.';
+export const SOURCE_KEYS_SHARED =
+  'Keys are shared by all projects in this workspace.';
 export const SOURCE_CREDENTIAL_KEYS = {
   x: ['X_BEARER_TOKEN'],
   reddit: [
@@ -680,11 +711,10 @@ export const X_POLL_INTERVAL_OPTIONS = [
   { minutes: MINUTES_PER_HOUR * HOURS_PER_DAY, label: 'Daily' },
 ] as const;
 export const PREVIEW_PROBLEMS = {
-  'no-x': 'X isn’t connected yet. Add an X bearer token in Connections first.',
+  'no-x': 'X isn’t connected yet. Add an X bearer token first.',
   budget:
     'The sample doesn’t fit the remaining cap. It could cost more than this month’s remaining X budget, so no request was sent. Raise the cap or continue without a preview.',
-  failed:
-    'The preview didn’t run. Check the X token in Connections and try again.',
+  failed: 'The preview didn’t run. Check the X token and try again.',
   invalid: 'Choose at least one keyword before running a preview.',
   busy: 'You’ve run the preview several times in the last hour. Try again later.',
   ...OUTBOUND_REFUSALS,

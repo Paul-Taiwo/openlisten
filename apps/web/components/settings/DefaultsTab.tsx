@@ -24,24 +24,23 @@ import type {
   DefaultsOutcome,
 } from '../../lib/types.ts';
 import { SetupField } from '../setup/SetupField.tsx';
-import { Button } from '../ui/button.tsx';
 import { Label } from '../ui/label.tsx';
+import { useSaveResult } from '../toast/useSaveResult.ts';
 import { SettingsSaveRow } from './SettingsSaveRow.tsx';
 
 function DefaultsForm({
   projectId,
   workspaceName,
   data,
-  saved,
   onSaved,
 }: {
   projectId: string;
   workspaceName: string;
   data: DefaultsData;
-  saved: boolean;
-  onSaved: (saved: boolean) => void;
+  onSaved: () => void;
 }) {
   const router = useRouter();
+  const report = useSaveResult(DEFAULTS_PROBLEMS);
   const [values, setValues] = useState(data.values);
   const [password, setPassword] = useState('');
   const [outcome, setOutcome] = useState<DefaultsOutcome | null>(null);
@@ -104,7 +103,6 @@ function DefaultsForm({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
-        onSaved(false);
         startTransition(async () => {
           const result = await saveDefaultsAction(projectId, {
             revision: data.revision,
@@ -113,8 +111,9 @@ function DefaultsForm({
             password: askPassword && password !== '' ? password : null,
           }).catch(() => 'failed' as const);
           setOutcome(result);
+          report(result);
           if (result !== 'ok') return;
-          onSaved(true);
+          onSaved();
           router.refresh();
         });
       }}
@@ -170,6 +169,9 @@ function DefaultsForm({
         <div className="mt-5 sm:max-w-sm">
           <SetupField
             id="defaults-password"
+            error={
+              outcome === 'password' ? DEFAULTS_PROBLEMS.password : undefined
+            }
             label="Your password"
             help={DEFAULTS_RAISE_HELP}
             type="password"
@@ -181,29 +183,7 @@ function DefaultsForm({
           />
         </div>
       ) : null}
-      {outcome === 'conflict' ? (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            router.refresh();
-          }}
-          className="mt-4 h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
-        >
-          Reload
-        </Button>
-      ) : null}
-      <SettingsSaveRow
-        pending={pending}
-        message={
-          outcome !== null && outcome !== 'ok'
-            ? DEFAULTS_PROBLEMS[outcome]
-            : saved
-              ? 'Saved.'
-              : null
-        }
-        failed={outcome !== null && outcome !== 'ok'}
-      />
+      <SettingsSaveRow pending={pending} />
     </form>
   );
 }
@@ -217,7 +197,6 @@ export function DefaultsTab({
   workspaceName: string;
   data: DefaultsData;
 }) {
-  const [saved, setSaved] = useState(false);
   const [saves, setSaves] = useState(0);
   return (
     <DefaultsForm
@@ -225,10 +204,8 @@ export function DefaultsTab({
       projectId={projectId}
       workspaceName={workspaceName}
       data={data}
-      saved={saved}
-      onSaved={(done) => {
-        setSaved(done);
-        if (done) setSaves((count) => count + 1);
+      onSaved={() => {
+        setSaves((count) => count + 1);
       }}
     />
   );

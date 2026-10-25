@@ -199,7 +199,21 @@ describe('settings data a member receives', () => {
     },
   );
 
-  it.each(['connections', 'ai', 'email'])(
+  it.each([
+    ['connections', 'sources'],
+    ['email', 'brief'],
+  ])(
+    'redirects an old %s link to %s before loading any settings',
+    async (old, section) => {
+      asRole('member');
+      await expect(render(old)).rejects.toThrow(
+        `redirect:/settings?section=${section}`,
+      );
+      expect(mockSettingsPage).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['ai'])(
     'refuses a member’s direct link to %s before loading any settings',
     async (section) => {
       asRole('member');
