@@ -10,13 +10,13 @@ import { addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
 import { saveRoutesInputSchema } from '../../schemas.ts';
 import { serverConfig } from '../../server/serverConfig.ts';
 import { currentState } from '../../server/currentState.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
-import { connectedRemovalAuthority } from '../../oauth/connectedRemovalAuthority.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../../types.ts';
 import { recoverable } from '../recoverable.ts';
@@ -58,18 +58,24 @@ export async function saveRoutesAction(
   const key = serverConfig().ENCRYPTION_KEY;
   if (add !== null && key === undefined) return 'no-key';
   if (add !== null && scope.state !== 'ready') return 'failed';
-  const gate = await stepUpGate(context, password);
-  if (!gate.proven) return 'password';
-  const live = connectedRemovalAuthority(context, workspaceId);
-  const authorizeConnected = async (tx: DbTransaction) =>
-    (await gate.holds(tx, ['manage-routes'])) && (await live(tx));
+  const sensitive = add !== null;
+  const gate = await stepUpGate(context, sensitive ? password : null);
+  if (sensitive && !gate.proven) return 'password';
+  const authorizeConnected = (tx: DbTransaction) =>
+    gate.live(tx, ['manage-routes']);
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
     const project = await lockProject(tx, context, input.projectId, true);
     if (project === null) return 'finished';
-    if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
+    const authorized = await authorizeChange(
+      gate,
+      tx,
+      ['manage-routes'],
+      sensitive,
+    );
+    if (authorized !== 'ok') return authorized;
     const selected =
       removable.length === 0
         ? []

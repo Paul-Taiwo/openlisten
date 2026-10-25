@@ -16,7 +16,6 @@ import { Button } from '../ui/button.tsx';
 export function LinearTeamCheck({
   projectId,
   routeId,
-  password,
   disabled,
 }: LinearTeamCheckProps) {
   const [result, setResult] = useState<RouteTestOutcome | 'pending' | null>(
@@ -30,11 +29,7 @@ export function LinearTeamCheck({
         disabled={disabled || result === 'pending'}
         onClick={() => {
           setResult('pending');
-          void testSavedRouteAction(
-            projectId,
-            routeId,
-            password === '' ? null : password,
-          )
+          void testSavedRouteAction(projectId, routeId)
             .catch(() => 'failed' as const)
             .then(setResult);
         }}

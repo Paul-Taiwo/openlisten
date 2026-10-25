@@ -50,5 +50,10 @@ export async function planRouteUpdate(
     isDeepStrictEqual(update.match, routeMatchSchema.parse(row.match)) &&
     update.briefs === row.briefs &&
     isDeepStrictEqual(output, saved);
-  return unchanged ? { status: 'unchanged' } : { status: 'changed', update };
+  if (unchanged) return { status: 'unchanged' };
+  return {
+    status: 'changed',
+    update,
+    outputChanged: saved === null || !isDeepStrictEqual(output, saved),
+  };
 }

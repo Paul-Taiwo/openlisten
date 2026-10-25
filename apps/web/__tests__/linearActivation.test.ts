@@ -306,13 +306,10 @@ describe('activation candidate with Linear enabled', () => {
   it('saves a Linear destination bound to its connection and sealed team, never with briefs', async () => {
     const intent = await staged('linear', freshTeams());
     expect(
-      await activateConnectAction(
-        projectId,
-        intent.id,
-        'team-1',
-        { ...ROUTE, briefs: true },
-        'right',
-      ),
+      await activateConnectAction(projectId, intent.id, 'team-1', {
+        ...ROUTE,
+        briefs: true,
+      }),
     ).toBe('ok');
     const [route] = await db.select().from(routes);
     const [connection] = await db.select().from(destinationConnections);
@@ -389,13 +386,7 @@ describe('activation candidate with Linear enabled', () => {
       const intent = await staged('linear', freshTeams());
       await change();
       expect(
-        await activateConnectAction(
-          projectId,
-          intent.id,
-          'team-1',
-          ROUTE,
-          'right',
-        ),
+        await activateConnectAction(projectId, intent.id, 'team-1', ROUTE),
       ).toBe('unavailable');
       await nothingSaved();
       await db
@@ -415,13 +406,7 @@ describe('activation candidate with Linear enabled', () => {
     const moved = await staged('linear', freshTeams());
     vi.stubEnv('APP_URL', 'https://elsewhere.example.test');
     expect(
-      await activateConnectAction(
-        projectId,
-        moved.id,
-        'team-1',
-        ROUTE,
-        'right',
-      ),
+      await activateConnectAction(projectId, moved.id, 'team-1', ROUTE),
     ).toBe('changed');
     vi.stubEnv('APP_URL', APP_URL);
     const stale = await staged('linear', {
@@ -432,57 +417,30 @@ describe('activation candidate with Linear enabled', () => {
       },
     });
     expect(
-      await activateConnectAction(
-        projectId,
-        stale.id,
-        'team-1',
-        ROUTE,
-        'right',
-      ),
+      await activateConnectAction(projectId, stale.id, 'team-1', ROUTE),
     ).toBe('stale-teams');
     const forged = await staged('linear', freshTeams());
     expect(
-      await activateConnectAction(
-        projectId,
-        forged.id,
-        'team-9',
-        ROUTE,
-        'right',
-      ),
+      await activateConnectAction(projectId, forged.id, 'team-9', ROUTE),
     ).toBe('changed');
     const expired = await staged('linear', {
       ...freshTeams(),
       accessExpiresAt: new Date(Date.now() - 1000).toISOString(),
     });
     expect(
-      await activateConnectAction(
-        projectId,
-        expired.id,
-        'team-1',
-        ROUTE,
-        'right',
-      ),
+      await activateConnectAction(projectId, expired.id, 'team-1', ROUTE),
     ).toBe('missing');
     await nothingSaved();
   });
 
   it('keeps pre-M9 Connect super-admin-only and rechecks it inside the save', async () => {
     const intent = await staged('linear', freshTeams());
-    mockConfirm.mockImplementationOnce(async () => {
-      await db
-        .update(users)
-        .set({ superAdmin: false })
-        .where(eq(users.id, actorId));
-      return true;
-    });
+    await db
+      .update(users)
+      .set({ superAdmin: false })
+      .where(eq(users.id, actorId));
     expect(
-      await activateConnectAction(
-        projectId,
-        intent.id,
-        'team-1',
-        ROUTE,
-        'right',
-      ),
+      await activateConnectAction(projectId, intent.id, 'team-1', ROUTE),
     ).toBe('failed');
     await nothingSaved();
   });

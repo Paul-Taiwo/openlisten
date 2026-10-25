@@ -70,6 +70,10 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/projects/selectProject.ts', () => ({
   selectProject: mockSelectProject,
 }));

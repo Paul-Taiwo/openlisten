@@ -53,7 +53,6 @@ export async function saveCostAction(
       return 'limit';
     const caps = await changeCaps(
       tx,
-      context,
       fresh,
       input.projectId,
       { x: xCapUsd, llm: llmBudgetUsd },

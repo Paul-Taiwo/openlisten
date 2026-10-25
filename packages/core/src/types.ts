@@ -294,6 +294,16 @@ export type WorkspaceSecrets = z.infer<typeof workspaceSecretsSchema>;
 export type ResolvedConfig =
   | { status: 'ok'; config: Config; limits: AdminLimits; exceeded: string[] }
   | { status: 'invalid'; problems: string[] };
+export type SettingsPlan =
+  | { status: 'unreadable' }
+  | { status: 'invalid' | 'limit'; revision: number }
+  | {
+      status: 'ok';
+      revision: number;
+      split: SplitSettings;
+      resolved: Extract<ResolvedConfig, { status: 'ok' }>;
+      transition: SettingsTransition;
+    };
 export type AdminSettingsState =
   | { status: 'invalid'; revision: number }
   | {
@@ -342,6 +352,7 @@ export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 export interface SettingsTransition {
   before: Config | null;
   after: Config;
+  changed: SettingsKey[];
 }
 export interface SettingsWriteSteps {
   authorize: (tx: DbTransaction) => Promise<boolean>;

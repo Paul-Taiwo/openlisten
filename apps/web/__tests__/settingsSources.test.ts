@@ -40,6 +40,10 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/auth/stepUpGate.ts', async () => ({
   stepUpGate: (await import('./fakes/stepUpGate.ts')).fakeStepUpGate(
     mockConfirmAdminPassword,
@@ -472,14 +476,9 @@ describe('new feed addresses', () => {
     rss: [{ url: FEED_C, on: true }],
   });
 
-  it('need the admin password, and nothing is written without it', async () => {
-    mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(await save({ sources: addC, password: 'wrong' })).toBe('password');
-    expect(await save({ sources: addC })).toBe('password');
-    expect(await rows()).toEqual([]);
-    expect(await revision()).toBe(0);
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(await save({ sources: addC, password: 'right' })).toBe('ok');
+  it('use the session, without asking for a password', async () => {
+    expect(await save({ sources: addC })).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     expect((await rows()).map((row) => row.type)).toEqual(['hn', 'rss']);
   });
 
@@ -504,20 +503,6 @@ describe('new feed addresses', () => {
     ]);
   });
 
-  it('are new for this project even when another project has the URL', async () => {
-    const otherId = await newProject(false);
-    await db.insert(sources).values({
-      projectId: otherId,
-      type: 'rss',
-      config: { url: FEED_A },
-      pollIntervalMinutes: 30,
-    });
-    expect(
-      await save({ sources: choices({ rss: [{ url: FEED_A, on: true }] }) }),
-    ).toBe('password');
-    expect(await rows()).toEqual([]);
-  });
-
   it('share one password check with key changes in the same save', async () => {
     expect(
       await save({
@@ -529,11 +514,10 @@ describe('new feed addresses', () => {
     expect(mockConfirmAdminPassword).toHaveBeenCalledTimes(1);
   });
 
-  it('need the password when there is no encryption key', async () => {
+  it('use the session when there is no encryption key', async () => {
     vi.stubEnv('ENCRYPTION_KEY', '');
-    expect(await save({ sources: addC })).toBe('password');
-    expect(await rows()).toEqual([]);
-    expect(await save({ sources: addC, password: 'right' })).toBe('ok');
+    expect(await save({ sources: addC })).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
   });
 });
 

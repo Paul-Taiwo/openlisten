@@ -3,7 +3,6 @@
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 
-import { fixedVendorDestination } from '../../lib/routes/fixedVendorDestination.ts';
 import { routeMatch } from '../../lib/routes/routeMatch.ts';
 import { routeOutput } from '../../lib/routes/routeOutput.ts';
 import { routeStarted } from '../../lib/routes/routeStarted.ts';
@@ -46,8 +45,6 @@ export function RoutesStep({
   const [pending, startTransition] = useTransition();
   const output = routeOutput(route);
   const adding = output !== null;
-  const changing = adding || removed.length > 0;
-  const testNeedsPassword = output !== null && !fixedVendorDestination(output);
   const update = (patch: Partial<RouteDraft>) => {
     setRoute((current) => ({ ...current, ...patch }));
   };
@@ -74,7 +71,7 @@ export function RoutesStep({
                     briefs: route.briefs,
                   },
             remove: removed,
-            password: changing && password !== '' ? password : null,
+            password: adding && password !== '' ? password : null,
           }).catch(() => 'failed' as const);
           if (outcome !== 'ok') {
             setProblem(outcome);
@@ -140,14 +137,14 @@ export function RoutesStep({
           disabled={!data.canSave}
           projectId={draftId}
           password={password}
-          savedDestination={false}
+          savedId={null}
         />
-        {changing || testNeedsPassword ? (
+        {adding || problem === 'password' ? (
           <div className="mt-5 sm:max-w-sm">
             <SetupField
               id="routes-password"
               label="Your password"
-              help="Needed to add or remove destinations, and to test an address other than Slack, Discord or Linear."
+              help="Needed to add or test a destination."
               type="password"
               autoComplete="current-password"
               value={password}

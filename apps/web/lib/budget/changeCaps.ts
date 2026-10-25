@@ -3,10 +3,9 @@ import 'server-only';
 import { CAP_COLUMNS, schema, capRule } from '@openlisten/core';
 import { eq } from 'drizzle-orm';
 
-import { recheckScope } from '../auth/recheckScope.ts';
+import { authorizeChange } from '../auth/authorizeChange.ts';
 import { BUDGET_PROVIDERS } from '../constants.ts';
 import type {
-  ActionContext,
   CapChanges,
   CapEditOutcome,
   DbTransaction,
@@ -18,7 +17,6 @@ const { projects } = schema;
 
 export async function changeCaps(
   tx: DbTransaction,
-  context: ActionContext,
   { config, limits }: ReadyConfig,
   projectId: string,
   caps: CapChanges,
@@ -56,16 +54,14 @@ export async function changeCaps(
       Math.min(row[provider] ?? defaultUsd, maxUsd)
     );
   });
-  if (
-    !(await recheckScope(
-      tx,
-      context,
-      raising ? ['manage-settings', 'spend'] : ['manage-settings'],
-    ))
-  )
-    return 'invalid';
-  if (raising && !(await gate.holds(tx, ['manage-settings', 'spend'])))
-    return 'password';
+  const authorized = await authorizeChange(
+    gate,
+    tx,
+    raising ? ['manage-settings', 'spend'] : ['manage-settings'],
+    raising,
+  );
+  if (authorized !== 'ok')
+    return authorized === 'password' ? 'password' : 'invalid';
   await tx
     .update(projects)
     .set(

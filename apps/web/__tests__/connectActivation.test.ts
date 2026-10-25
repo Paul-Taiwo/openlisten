@@ -302,9 +302,9 @@ afterAll(async () => {
 describe('activateConnectAction', () => {
   it('saves the destination with its reserved id, linked to a new connection', async () => {
     const intent = await staged('slack');
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
-    ).toBe('ok');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'ok',
+    );
     const [route] = await db.select().from(routes);
     const [connection] = await db.select().from(destinationConnections);
     if (route === undefined || connection === undefined)
@@ -329,9 +329,9 @@ describe('activateConnectAction', () => {
       kind: 'slack',
       webhookUrl: 'https://hooks.slack.com/services/T1/B1/invented',
     });
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
-    ).toBe('missing');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'missing',
+    );
   });
 
   it('refuses a staged grant for a provider outside the server allowlist', async () => {
@@ -343,20 +343,8 @@ describe('activateConnectAction', () => {
       intent.id,
       'team-1',
       ROUTE,
-      'right',
     ).finally(() => mockGate.splice(0, mockGate.length, ...enabled));
     expect(outcome).toBe('unavailable');
-    expect(await db.select().from(routes)).toEqual([]);
-    expect(await db.select().from(destinationConnections)).toEqual([]);
-    const [row] = await db.select().from(oauthIntents);
-    expect(row?.state).toBe('staged');
-  });
-
-  it('saves nothing and keeps the review on a wrong password', async () => {
-    const intent = await staged('discord');
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'wrong'),
-    ).toBe('password');
     expect(await db.select().from(routes)).toEqual([]);
     expect(await db.select().from(destinationConnections)).toEqual([]);
     const [row] = await db.select().from(oauthIntents);
@@ -369,9 +357,9 @@ describe('activateConnectAction', () => {
       .update(users)
       .set({ superAdmin: false })
       .where(eq(users.id, actorId));
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
-    ).toBe('failed');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'failed',
+    );
     expect(await db.select().from(routes)).toEqual([]);
     expect(await db.select().from(destinationConnections)).toEqual([]);
   });
@@ -380,13 +368,10 @@ describe('activateConnectAction', () => {
     const intent = await staged('slack');
     mockServerDb.mockClear();
     expect(
-      await activateConnectAction(
-        projectId,
-        intent.id,
-        null,
-        { ...ROUTE, name: 'x'.repeat(500) },
-        'right',
-      ),
+      await activateConnectAction(projectId, intent.id, null, {
+        ...ROUTE,
+        name: 'x'.repeat(500),
+      }),
     ).toBe('invalid');
     expect(mockServerDb).not.toHaveBeenCalled();
   });
@@ -475,9 +460,9 @@ describe('cancelConnectAction', () => {
 describe('editing and removing a connected destination', () => {
   async function activated() {
     const intent = await staged('discord');
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
-    ).toBe('ok');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'ok',
+    );
     return intent.routeId;
   }
 
@@ -533,11 +518,11 @@ describe('editing and removing a connected destination', () => {
 });
 
 describe('disconnecting needs live super admin authority', () => {
-  it('writes no closure, deletion or cleanup when super admin status is removed after the password check', async () => {
+  it('writes no closure, deletion or cleanup when super admin status is removed after admission', async () => {
     const intent = await staged('discord');
-    expect(
-      await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
-    ).toBe('ok');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'ok',
+    );
     const [linearApp] = await db
       .select({ id: oauthApplications.id })
       .from(oauthApplications)
@@ -549,19 +534,12 @@ describe('disconnecting needs live super admin authority', () => {
       accessExpiresAt: new Date(Date.now() + 3_600_000),
     });
     for (const routeId of [intent.routeId, linear.routeId]) {
-      mockConfirm.mockImplementationOnce(async () => {
-        await db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, actorId));
-        return true;
-      });
+      await db
+        .update(users)
+        .set({ superAdmin: false })
+        .where(eq(users.id, actorId));
       expect(
-        await saveRouteAction(
-          projectId,
-          { op: 'remove', id: routeId },
-          'right',
-        ),
+        await saveRouteAction(projectId, { op: 'remove', id: routeId }, null),
       ).toBe('failed');
       await db
         .update(users)

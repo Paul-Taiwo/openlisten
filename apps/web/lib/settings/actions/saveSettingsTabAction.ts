@@ -11,12 +11,14 @@ import {
 import { settingsRepairable } from '../../connections/settingsRepairable.ts';
 import { actionOrigin } from '../../auth/actionOrigin.ts';
 import { actionScope } from '../../auth/actionScope.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
 import { settingsTabCapabilities } from '../settingsTabCapabilities.ts';
-import { addsFeeds } from '../../connections/addsFeeds.ts';
 import { syncLiveSources } from '../../connections/syncLiveSources.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import { applySchedule } from '../applySchedule.ts';
+import { settingsChangeKind } from '../settingsChangeKind.ts';
+import { settingsAskPassword } from '../settingsAskPassword.ts';
 import { projectIdSchema, settingsTabFormSchema } from '../../schemas.ts';
 import { currentState } from '../../server/currentState.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
@@ -48,11 +50,15 @@ export async function saveSettingsTabAction(
   const context = await actionScope(needed, { projectId: id.data });
   if (context === null) return 'failed';
   const packs = await serverPacks();
-  const gate = await stepUpGate(context, password);
-  const confirm = (tx: DbTransaction) => gate.holds(tx, needed);
-  const feeds = choices === null ? [] : choices.rss.map((feed) => feed.url);
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
+  const gate = await stepUpGate(
+    context,
+    (await settingsAskPassword(db, workspaceId, { set, clear }))
+      ? password
+      : null,
+  );
+  const live = (tx: DbTransaction) => gate.live(tx, needed);
   const health =
     state === 'locked'
       ? { status: 'locked' as const }
@@ -65,6 +71,7 @@ export async function saveSettingsTabAction(
     const refused: { outcome: LiveSourcesOutcome | 'failed' | 'password' } = {
       outcome: 'ok',
     };
+    const approval = { capabilities: needed, sensitive: false };
     const outcome = await writeSettings(
       db,
       process.env,
@@ -72,7 +79,21 @@ export async function saveSettingsTabAction(
       { set, clear, revision },
       new Date(),
       {
-        authorize: confirm,
+        authorize: live,
+        approve: async (tx, transition) => {
+          const kind = settingsChangeKind(transition, { set, clear });
+          approval.capabilities =
+            kind === 'raise' ? [...needed, 'spend'] : needed;
+          approval.sensitive = kind !== 'routine';
+          const authorized = await authorizeChange(
+            gate,
+            tx,
+            approval.capabilities,
+            approval.sensitive,
+          );
+          if (authorized === 'failed') refused.outcome = 'failed';
+          return authorized === 'ok';
+        },
         apply: async (tx, config, limits) => {
           if ((await currentState(tx, workspaceId)) !== 'ready') return false;
           const project = await lockProject(tx, context, id.data, false);
@@ -80,15 +101,17 @@ export async function saveSettingsTabAction(
             refused.outcome = 'failed';
             return false;
           }
-          if (changing && !(await confirm(tx))) {
-            refused.outcome = 'password';
+          const authorized = await authorizeChange(
+            gate,
+            tx,
+            approval.capabilities,
+            approval.sensitive,
+          );
+          if (authorized !== 'ok') {
+            refused.outcome = authorized;
             return false;
           }
           if (choices !== null) {
-            if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm(tx))) {
-              refused.outcome = 'password';
-              return false;
-            }
             refused.outcome = await syncLiveSources(
               tx,
               project,
@@ -122,9 +145,8 @@ export async function saveSettingsTabAction(
         : null;
     const project = await lockProject(tx, context, id.data, false);
     if (project === null) return 'failed';
+    if (!(await live(tx))) return 'failed';
     if (choices !== null) {
-      if ((await addsFeeds(tx, id.data, feeds)) && !(await confirm(tx)))
-        return 'password';
       const synced = await syncLiveSources(
         tx,
         project,

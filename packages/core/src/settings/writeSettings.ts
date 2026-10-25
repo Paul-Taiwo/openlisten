@@ -1,25 +1,15 @@
-import { eq } from 'drizzle-orm';
-
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { adminProblems } from '../config/adminProblems.ts';
-import { resolveConfig } from '../config/resolveConfig.ts';
-import { SETTINGS_KEYS } from '../constants.ts';
 import { workspaceSettings } from '../db/schema.ts';
-import { workspaceOptionsSchema } from '../schemas.ts';
 import type {
   Db,
   EnvSource,
   SettingsChange,
-  SettingsValues,
   SettingsWriteOutcome,
   SettingsWriteSteps,
 } from '../types.ts';
-import { invalidSettings } from './invalidSettings.ts';
 import { lockSettings } from './lockSettings.ts';
-import { openSecrets } from './openSecrets.ts';
-import { readAdminSettings } from './readAdminSettings.ts';
+import { planSettingsChange } from './planSettingsChange.ts';
 import { sealSettings } from './sealSettings.ts';
-import { splitSettings } from './splitSettings.ts';
 import { stopXSources } from './stopXSources.ts';
 
 export async function writeSettings(
@@ -34,72 +24,23 @@ export async function writeSettings(
   if (key === undefined) return 'no-key';
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
-    const adminSettingsState = await readAdminSettings(tx);
-    if (
-      adminSettingsState.status === 'invalid' ||
-      adminProblems(adminSettingsState.settings).length > 0
-    )
-      return 'unreadable';
-    const [row] = await tx
-      .select()
-      .from(workspaceSettings)
-      .where(eq(workspaceSettings.workspaceId, workspaceId))
-      .for('update');
-    const revision = row?.revision ?? 0;
-    if (revision !== change.revision) return 'conflict';
-    const secrets =
-      row === undefined
-        ? {}
-        : row.legacyContext === null
-          ? openSecrets(row.value, key, workspaceId)
-          : null;
-    const options = workspaceOptionsSchema.safeParse(
-      row === undefined ? {} : row.options,
+    const plan = await planSettingsChange(
+      tx,
+      env,
+      key,
+      workspaceId,
+      change,
+      true,
     );
-    if (secrets === null || !options.success) return 'unreadable';
-    const current: SettingsValues = { ...options.data, ...secrets };
+    if (plan.status === 'unreadable') return 'unreadable';
+    if (plan.revision !== change.revision) return 'conflict';
     const requested =
       Object.keys(change.set).length > 0 || change.clear.length > 0;
-    if (requested && !(await steps.authorize(tx))) return 'password';
-    const merged: SettingsValues = Object.fromEntries(
-      Object.entries({ ...current, ...change.set }).filter(
-        ([name]) => !change.clear.some((cleared) => cleared === name),
-      ),
-    );
-    if (invalidSettings(merged).length > 0) return 'invalid';
-    const split = splitSettings(merged);
-    if (split === null) return 'invalid';
-    const resolved = resolveConfig(
-      env,
-      adminSettingsState.settings,
-      split.options,
-      split.secrets,
-    );
-    if (resolved.status === 'invalid') return 'invalid';
-    const changedKeys = SETTINGS_KEYS.filter(
-      (name) => current[name] !== merged[name],
-    );
-    if (resolved.exceeded.some((name) => changedKeys.some((k) => k === name)))
-      return 'limit';
-    if (steps.approve !== undefined) {
-      const previous = splitSettings(current);
-      const before =
-        previous === null
-          ? null
-          : resolveConfig(
-              env,
-              adminSettingsState.settings,
-              previous.options,
-              previous.secrets,
-            );
-      if (
-        !(await steps.approve(tx, {
-          before: before?.status === 'ok' ? before.config : null,
-          after: resolved.config,
-        }))
-      )
-        return 'password';
-    }
+    if (requested && !(await steps.authorize(tx))) return 'failed';
+    if (plan.status !== 'ok') return plan.status;
+    const { revision, split, resolved, transition } = plan;
+    if (steps.approve !== undefined && !(await steps.approve(tx, transition)))
+      return 'password';
     if (
       steps.apply !== undefined &&
       !(await steps.apply(tx, resolved.config, resolved.limits))
@@ -110,7 +51,7 @@ export async function writeSettings(
       resolved.config.X_BEARER_TOKEN === undefined
     )
       await stopXSources(tx, workspaceId);
-    if (changedKeys.length === 0) return 'ok';
+    if (transition.changed.length === 0) return 'ok';
     const value = sealSettings(split.secrets, key, workspaceId);
     await tx
       .insert(workspaceSettings)

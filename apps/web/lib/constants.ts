@@ -409,6 +409,30 @@ export const CAP_DEFAULT_KEYS = [
   'X_MONTHLY_CAP_USD',
   'LLM_MONTHLY_BUDGET_USD',
 ] as const satisfies readonly SettingsKey[];
+export const SENSITIVE_SETTINGS_KEYS = [
+  'X_BEARER_TOKEN',
+  'REDDIT_CLIENT_ID',
+  'REDDIT_CLIENT_SECRET',
+  'REDDIT_USERNAME',
+  'REDDIT_PASSWORD',
+  'GITHUB_TOKEN',
+  'BLUESKY_HANDLE',
+  'BLUESKY_APP_PASSWORD',
+  'OPENAI_API_KEY',
+  'ANTHROPIC_API_KEY',
+  'OLLAMA_BASE_URL',
+  'TYPESAFE_API_KEY',
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+  'SMTP_PASSWORD',
+  'BRIEF_TO',
+  'X_PRICE_PER_POST_READ',
+  'X_PRICE_PER_USER_READ',
+  'JEV_PRICE_PER_MTOK',
+  'LLM_PRICE_INPUT_PER_MTOK',
+  'LLM_PRICE_OUTPUT_PER_MTOK',
+] as const satisfies readonly SettingsKey[];
 export const DEFAULTS_GROUPS = [
   {
     title: 'Spending',
@@ -582,6 +606,21 @@ export const CONNECTION_PROBLEMS = {
 } as const;
 export const CONNECTION_TESTS_KEY = 'web:connection-tests';
 export const CONNECTION_TESTS_MAX = 10;
+export const LLM_PROVIDER_KEYS = {
+  openai: ['OPENAI_API_KEY'],
+  anthropic: ['ANTHROPIC_API_KEY'],
+  ollama: ['OLLAMA_BASE_URL'],
+} as const satisfies Record<string, readonly SettingsKey[]>;
+export const CONNECTION_TEST_KEYS = {
+  github: ['GITHUB_TOKEN'],
+  bluesky: ['BLUESKY_HANDLE', 'BLUESKY_APP_PASSWORD'],
+  reddit: [
+    'REDDIT_CLIENT_ID',
+    'REDDIT_CLIENT_SECRET',
+    'REDDIT_USERNAME',
+    'REDDIT_PASSWORD',
+  ],
+} as const satisfies Record<string, readonly SettingsKey[]>;
 export const CONNECTION_TESTS_WINDOW_SECONDS = 60;
 export const CREDENTIAL_SOURCE_TYPES: readonly string[] = [
   'x',
@@ -735,7 +774,7 @@ export const ROUTE_TEST_HINTS = {
   discord:
     'Sends a real message to this channel. Does not save the destination.',
   webhook:
-    'Sends a real test request to this address. Does not save the destination. Needs your password.',
+    'Sends a real test request to this address. Does not save the destination.',
   linear:
     'Checks access to the team. Creates no issue and does not save the destination.',
 } as const satisfies Record<RouteDraft['kind'], string>;
@@ -1441,7 +1480,6 @@ export const CONNECT_PROVIDER_NAMES = {
   linear: 'Linear',
 } as const;
 export const CONNECT_SAVE_PROBLEMS = {
-  password: 'Not saved. Check your password.',
   invalid: 'Not saved. Check the details.',
   'no-key': 'Not saved. Set ENCRYPTION_KEY in .env and restart.',
   missing:

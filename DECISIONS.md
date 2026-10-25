@@ -898,6 +898,45 @@ instance" now say "your super admin" or drop the word. The code keeps its
 admins should be able to make other people super admins from the app; there is
 no way to do that yet, so it is a follow-up card.
 
+## 2026-10-23: Fewer password prompts, and code names match the UI
+
+Paul's calls. Password confirmation is too frequent today (17 actions ask on
+every change; GitHub, for comparison, uses a two-hour window and only for
+sensitive actions). Only risky actions should ask: secrets and keys,
+spending, network rules, tokens, people and roles. Routine edits and tests
+use the normal session. Codex rules on the exact list before any change,
+since it reverses earlier per-category decisions.
+
+Separately, the code should use the same names as the UI: `operator` becomes
+`superAdmin` (including the `users.operator` column, through a generated
+migration Paul runs interactively) and `instance` becomes `admin` (routes,
+folders, constants). This is its own commit after A1.
+
+## 2026-10-23: Password confirmation follows the effective operation
+
+Codex's delegated ruling on Paul's fewer-prompts choice: no sudo window.
+Routine destination edits, ordinary removal/Disconnect, unpaid checks using
+already saved credentials and endpoints, and final OAuth destination Save use
+the live session. They retain Origin, capabilities, transactional authority,
+rollout gates, rate limits, network policy and existing lifecycle barriers.
+Provider consent does not replace these checks.
+
+Password confirmation remains for credential changes, new or changed manual
+destination recipients, tests with new credentials/endpoints or paid calls,
+effective budget increases, price and credentialed endpoint changes, global
+Admin policy, network exceptions, token creation, OAuth app configuration and
+security-sensitive people/role changes. Effective cap reductions do not ask.
+Disconnect anyway keeps its acknowledgement and password because it disposes
+of credentials while remote work is unresolved; ordinary Disconnect never
+automatically proceeds to it. Emergency token revocation remains the existing
+password-free exception.
+
+Classify changes against live server-held state under existing locks, not a
+client flag. Mixed sensitive/routine saves ask once. Replace removed password
+proof checks with explicit live authorization; preserve accounting, audit and
+concurrency fences. This supersedes earlier blanket destination and Connect
+password rules. The implementation matrix is recorded in docs/agents/SYNC.md.
+
 ## 2026-10-24: No upgrade paths before release
 
 Paul's call. Nobody runs Openlisten outside this repository yet, so the

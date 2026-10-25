@@ -1,17 +1,18 @@
 'use server';
 
-import { workspaceFetch } from '@openlisten/core';
+import { SECRET_SETTINGS_KEYS, workspaceFetch } from '@openlisten/core';
 import { checkLlm } from '@openlisten/llm';
 import { checkBluesky, checkGitHub, checkReddit } from '@openlisten/sources';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
-import { recheckScope } from '../../auth/recheckScope.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
 import {
+  CONNECTION_TEST_KEYS,
+  LLM_PROVIDER_KEYS,
   CONNECTION_TESTS_KEY,
   CONNECTION_TESTS_MAX,
   CONNECTION_TESTS_WINDOW_SECONDS,
-  LOCAL_LLM_PROVIDER,
 } from '../../constants.ts';
 import { testConnectionInputSchema } from '../../schemas.ts';
 import { reserveScopedLimit } from '../../server/reserveScopedLimit.ts';
@@ -33,12 +34,23 @@ export async function testConnectionAction(
   );
   if (admitted.status !== 'admitted') return 'invalid';
   const { context, input } = admitted;
-  const config = await formConfig(context, input.form);
+  const [config, saved] = await Promise.all([
+    formConfig(context, input.form),
+    formConfig(context, { set: {}, clear: [] }),
+  ]);
   if (config === null) return 'invalid';
-  const local =
-    input.kind === 'ai' && config.LLM_PROVIDER === LOCAL_LLM_PROVIDER;
-  const gate = local ? await stepUpGate(context, input.password) : null;
-  if (gate?.proven === false) return 'password';
+  const { set, clear } = input.form;
+  const keys =
+    input.kind === 'ai'
+      ? LLM_PROVIDER_KEYS[config.LLM_PROVIDER]
+      : CONNECTION_TEST_KEYS[input.kind];
+  const sensitive = keys.some((key) =>
+    SECRET_SETTINGS_KEYS.some((name) => name === key)
+      ? (set[key] ?? '') !== '' || clear.includes(key)
+      : config[key] !== saved?.[key],
+  );
+  const gate = await stepUpGate(context, sensitive ? input.password : null);
+  if (sensitive && !gate.proven) return 'password';
   if (
     !(await reserveScopedLimit(
       CONNECTION_TESTS_KEY,
@@ -50,9 +62,7 @@ export async function testConnectionAction(
     return 'busy';
   const db = serverDb();
   if (
-    gate === null
-      ? !(await recheckScope(db, context, ['manage-settings']))
-      : !(await gate.holds(db, ['manage-settings']))
+    (await authorizeChange(gate, db, ['manage-settings'], sensitive)) !== 'ok'
   )
     return 'invalid';
   const fetcher = workspaceFetch(db, context.workspaceId, 'credentialed');

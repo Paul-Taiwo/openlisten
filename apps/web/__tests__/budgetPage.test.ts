@@ -39,6 +39,10 @@ vi.mock('../components/shell/AppShell.tsx', () => ({ AppShell: nothing }));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));

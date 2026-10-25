@@ -38,7 +38,9 @@ import { saveCostAction } from '../lib/cost/actions/saveCostAction.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
+import { saveDefaultsAction } from '../lib/settings/actions/saveDefaultsAction.ts';
 import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
+import { testSavedRouteAction } from '../lib/routes/actions/testSavedRouteAction.ts';
 import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
 import {
   holdProjectRow,
@@ -528,21 +530,14 @@ describe('the step-up gate on setup routes and setup cost', () => {
     ['a stale password', true],
     ['an unchanged password', false],
   ])(
-    'decides a setup route removal after the project wait with %s',
+    'decides a setup route addition after the project wait with %s',
     async (label, stale) => {
       const userId = await person('owner');
       const target = await draft();
-      const routeId = await addRoute(db, KEY, {
-        projectId: target,
-        name: null,
-        match: {},
-        output: WEBHOOK,
-        briefs: true,
-      });
       const release = await holdProjectRow(database.url, target);
       const pending = saveRoutesAction(target, {
-        add: null,
-        remove: [routeId],
+        add: { name: '', match: {}, output: WEBHOOK, briefs: true },
+        remove: [],
         password: PASSWORD,
       });
       await untilWaitingOnLock(db);
@@ -553,8 +548,8 @@ describe('the step-up gate on setup routes and setup cost', () => {
           .where(eq(users.id, userId));
       await release();
       expect(await pending, label).toBe(stale ? 'password' : 'ok');
-      expect(await db.select({ id: routes.id }).from(routes)).toEqual(
-        stale ? [{ id: routeId }] : [],
+      expect(await db.select({ id: routes.id }).from(routes)).toHaveLength(
+        stale ? 0 : 1,
       );
     },
   );
@@ -620,5 +615,205 @@ describe('the step-up gate on setup routes and setup cost', () => {
       .from(projects)
       .where(eq(projects.id, target));
     expect(row?.x).toBe(4);
+  });
+});
+
+describe('fewer password prompts', () => {
+  const tab = async (set: Record<string, string>, password: string | null) =>
+    saveSettingsTabAction(projectId, {
+      revision: await revision(),
+      password,
+      set,
+      clear: [],
+      sources: null,
+      brief: null,
+    });
+
+  it('saves a routine setting with the session and never checks stale form text', async () => {
+    await person('owner');
+    expect(await tab({ SUMMARY_MIN_RELEVANCE: '70' }, 'stale-form-text')).toBe(
+      'ok',
+    );
+    expect(events).not.toContain('prove');
+    expect((await storedKeys()).SUMMARY_MIN_RELEVANCE).toBe('70');
+  });
+
+  it('never checks a password for a cap reduction or an unchanged sensitive value', async () => {
+    await person('owner');
+    expect(await tab({ BRIEF_TO: 'team@invented.example' }, PASSWORD)).toBe(
+      'ok',
+    );
+    events.length = 0;
+    expect(await tab({ BRIEF_TO: 'team@invented.example' }, 'stale')).toBe(
+      'ok',
+    );
+    expect(
+      await saveDefaultsAction(projectId, {
+        revision: await revision(),
+        password: 'stale',
+        set: { X_MONTHLY_CAP_USD: '1' },
+        clear: [],
+      }),
+    ).toBe('ok');
+    expect(events).not.toContain('prove');
+    expect((await storedKeys()).X_MONTHLY_CAP_USD).toBe('1');
+  });
+
+  it('asks once for a save that mixes a key with a routine setting', async () => {
+    await person('owner');
+    const before = await storedKeys();
+    const mixed = { GITHUB_TOKEN: 'invented-gh', SUMMARY_MIN_RELEVANCE: '60' };
+    expect(await tab(mixed, null)).toBe('password');
+    expect(await storedKeys()).toEqual(before);
+    expect(await tab(mixed, PASSWORD)).toBe('ok');
+    expect(events.filter((event) => event === 'prove')).toHaveLength(1);
+    expect(await storedKeys()).toMatchObject(mixed);
+  });
+
+  it('asks before writing when a routine value becomes a change during the settings wait', async () => {
+    await person('owner');
+    expect(await tab({ BRIEF_TO: 'team@invented.example' }, PASSWORD)).toBe(
+      'ok',
+    );
+    events.length = 0;
+    const release = await holdSettingsLock(
+      database.url,
+      DEFAULT_WORKSPACE_ID,
+      async (tx) => {
+        const [row] = await tx
+          .select({ options: schema.workspaceSettings.options })
+          .from(schema.workspaceSettings);
+        await tx.update(schema.workspaceSettings).set({
+          options: { ...row?.options, BRIEF_TO: 'other@invented.example' },
+        });
+      },
+    );
+    const pending = tab({ BRIEF_TO: 'team@invented.example' }, null);
+    try {
+      await untilWaitingOnLock(db);
+    } finally {
+      await release();
+      await Promise.allSettled([pending]);
+    }
+    expect(await pending).toBe('password');
+    expect(events).not.toContain('prove');
+    expect((await storedKeys()).BRIEF_TO).toBe('other@invented.example');
+  });
+
+  it.each([
+    ...LOSSES.slice(1),
+    [
+      'a super admin demotion before tenancy opens',
+      async (userId: string) => {
+        await db
+          .update(users)
+          .set({ superAdmin: false })
+          .where(eq(users.id, userId));
+      },
+    ] as const,
+  ])(
+    'refuses a routine save after %s during the project wait, writing nothing',
+    async (label, lose) => {
+      const userId = await person('owner');
+      const before = await storedKeys();
+      const release = await holdProjectRow(database.url, projectId);
+      const pending = tab({ SUMMARY_MIN_RELEVANCE: '55' }, null);
+      try {
+        await untilWaitingOnLock(db);
+        await lose(userId);
+      } finally {
+        await release();
+        await Promise.allSettled([pending]);
+      }
+      expect(await pending, label).not.toBe('ok');
+      expect(await storedKeys()).toEqual(before);
+    },
+  );
+
+  it('edits and removes a destination with the session, and asks for a new address', async () => {
+    await person('owner');
+    const id = await addRoute(db, KEY, {
+      projectId,
+      name: null,
+      match: {},
+      output: WEBHOOK,
+      briefs: true,
+    });
+    const blank = { kind: 'webhook' as const, url: '', secret: '' };
+    const edit = (output: typeof blank | typeof WEBHOOK) => ({
+      op: 'update' as const,
+      id,
+      name: 'Inbox',
+      match: {},
+      briefs: true,
+      output,
+    });
+    expect(await saveRouteAction(projectId, edit(blank), 'stale')).toBe('ok');
+    expect(await saveRouteAction(projectId, edit({ ...WEBHOOK }), null)).toBe(
+      'password',
+    );
+    expect(events).not.toContain('prove');
+    expect(await saveRouteAction(projectId, { op: 'remove', id }, null)).toBe(
+      'ok',
+    );
+    expect(await db.select().from(routes)).toEqual([]);
+  });
+
+  it('asks once for a setup batch that adds a destination and removes another', async () => {
+    await person('owner');
+    await db
+      .update(projects)
+      .set({ draft: true })
+      .where(eq(projects.id, projectId));
+    const old = await addRoute(db, KEY, {
+      projectId,
+      name: null,
+      match: {},
+      output: WEBHOOK,
+      briefs: true,
+    });
+    const batch = {
+      add: { name: '', match: {}, output: WEBHOOK, briefs: true },
+      remove: [old],
+    };
+    expect(
+      await saveRoutesAction(projectId, { ...batch, password: null }),
+    ).toBe('password');
+    expect(await db.select({ id: routes.id }).from(routes)).toEqual([
+      { id: old },
+    ]);
+    expect(
+      await saveRoutesAction(projectId, { ...batch, password: PASSWORD }),
+    ).toBe('ok');
+    expect(events.filter((event) => event === 'prove')).toHaveLength(1);
+    expect(
+      await saveRoutesAction(projectId, {
+        add: null,
+        remove: (await db.select({ id: routes.id }).from(routes)).map(
+          (row) => row.id,
+        ),
+        password: null,
+      }),
+    ).toBe('ok');
+    expect(await db.select().from(routes)).toEqual([]);
+  });
+
+  it('tests a saved destination with the session, but a posted address only with the password', async () => {
+    await person('owner');
+    const owned = await redis.keys(`${routeTestsKey}*`);
+    if (owned.length > 0) await redis.del(...owned);
+    const id = await addRoute(db, KEY, {
+      projectId,
+      name: null,
+      match: {},
+      output: WEBHOOK,
+      briefs: true,
+    });
+    expect(await testRouteAction(projectId, WEBHOOK, null)).toBe('password');
+    expect(mockSendDigest).not.toHaveBeenCalled();
+    expect(await testSavedRouteAction(projectId, id)).toBe('ok');
+    expect(events).not.toContain('prove');
+    expect(mockSendDigest).toHaveBeenCalledOnce();
+    expect(mockSendDigest.mock.calls[0]?.[0]).toEqual(WEBHOOK);
   });
 });

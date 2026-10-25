@@ -57,6 +57,10 @@ vi.mock('../lib/constants.ts', async (importOriginal) => ({
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockDb }));
 vi.mock('../lib/projects/selectedProjectId.ts', () => ({
   selectedProjectId: () => Promise.resolve(null),

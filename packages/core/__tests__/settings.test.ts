@@ -355,7 +355,7 @@ describe('settings', () => {
     ).toMatchObject({ status: 'ok', revision: 2 });
   });
 
-  it('asks for authorization for any submitted key, so a guess cannot be checked, and writes nothing when refused', async () => {
+  it('checks live authority for any submitted key, and writes nothing when refused', async () => {
     await writeSettings(
       db,
       env,
@@ -391,7 +391,7 @@ describe('settings', () => {
         NOW,
         { authorize: refuse },
       ),
-    ).toBe('password');
+    ).toBe('failed');
     expect(asked).toBe(1);
     expect(
       await writeSettings(
@@ -402,7 +402,7 @@ describe('settings', () => {
         NOW,
         { authorize: refuse },
       ),
-    ).toBe('password');
+    ).toBe('failed');
     expect(asked).toBe(2);
     expect(
       await writeSettings(

@@ -5,6 +5,7 @@ import {
   refusalOutcome,
   resolveLinearAccess,
   safeErrorDiagnostic,
+  schema,
   workspaceFetch,
   type DbTransaction,
 } from '@openlisten/core';
@@ -13,13 +14,16 @@ import {
   connectedLinearTransport,
   LinearUncertainError,
   LinearWithdrawnError,
+  manualOutputConfigSchema,
+  readRouteOutput,
   refreshLinearGrant,
 } from '@openlisten/outputs';
+import { and, eq } from 'drizzle-orm';
 
 import { cookies } from 'next/headers';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
-import { stepUpGate } from '../../auth/stepUpGate.ts';
+import { liveAuthority } from '../../auth/liveAuthority.ts';
 import {
   ROUTE_TEST_FAILED_LOG,
   ROUTE_TESTS_KEY,
@@ -36,18 +40,20 @@ import { serverDb } from '../../server/serverDb.ts';
 import { serverLogger } from '../../server/serverLogger.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../../types.ts';
+import { sendRouteTest } from '../sendRouteTest.ts';
+
+const { projects, routes } = schema;
 
 export async function testSavedRouteAction(
   projectId: string,
   routeId: string,
-  password: unknown,
 ): Promise<RouteTestOutcome> {
   try {
     const admitted = await admitScopedAction(
       ['manage-routes'],
       { projectId },
       testSavedRouteInputSchema,
-      { projectId, routeId, password },
+      { projectId, routeId },
     );
     if (admitted.status === 'refused') return 'unavailable';
     if (admitted.status === 'invalid') return 'invalid';
@@ -61,8 +67,6 @@ export async function testSavedRouteAction(
     if (effective.status !== 'ok') return 'unavailable';
     const key = serverConfig().ENCRYPTION_KEY;
     if (key === undefined) return 'unavailable';
-    const gate = await stepUpGate(context, input.password);
-    if (!gate.proven) return 'password';
     if (
       !(await reserveScopedLimit(
         ROUTE_TESTS_KEY,
@@ -75,14 +79,38 @@ export async function testSavedRouteAction(
     const db = serverDb();
     const now = () => new Date();
     const live = liveRouteAuthority(token, principal.sessionId);
-    const authorize = async (tx: DbTransaction) =>
-      (await gate.holds(tx, ['manage-routes'])) &&
-      (await live(tx, context.workspaceId));
+    const authorize = (tx: DbTransaction) => live(tx, context.workspaceId);
     const options = {
       timeoutMs: effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
       fetch: workspaceFetch(db, context.workspaceId, 'provider-oauth'),
       now,
     };
+    const [saved] = await db
+      .select({ route: routes })
+      .from(routes)
+      .innerJoin(projects, eq(projects.id, routes.projectId))
+      .where(
+        and(
+          eq(routes.id, input.routeId),
+          eq(routes.projectId, input.projectId),
+          eq(projects.workspaceId, context.workspaceId),
+        ),
+      );
+    if (saved === undefined) return 'unavailable';
+    if (saved.route.connectionId === null) {
+      const manual = manualOutputConfigSchema.safeParse(
+        readRouteOutput(saved.route, key, context.workspaceId, serverLogger()),
+      );
+      if (!manual.success) return 'unavailable';
+      if (!(await liveAuthority(context)(db, ['manage-routes'])))
+        return 'unavailable';
+      return await sendRouteTest(
+        db,
+        context.workspaceId,
+        manual.data,
+        effective.config.OUTPUT_REQUEST_TIMEOUT_MS,
+      );
+    }
     const ready = await resolveLinearAccess(
       db,
       key,

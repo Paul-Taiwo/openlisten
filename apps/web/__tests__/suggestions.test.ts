@@ -40,6 +40,10 @@ vi.mock('../lib/auth/authorizedScope.ts', async () => ({
 }));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/server/runtimeConfig.ts', () => ({
   runtimeConfig: () =>
     Promise.resolve({

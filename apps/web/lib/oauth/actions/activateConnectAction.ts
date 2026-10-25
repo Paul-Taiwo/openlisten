@@ -10,7 +10,6 @@ import { addRoute } from '@openlisten/outputs';
 import { cookies } from 'next/headers';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
-import { stepUpGate } from '../../auth/stepUpGate.ts';
 import {
   CONNECT_ACTIVATION_PROVIDERS,
   CONNECT_FAILED_LOG,
@@ -33,14 +32,13 @@ export async function activateConnectAction(
   intentId: string,
   teamId: string | null,
   route: ConnectRouteInput,
-  password: unknown,
 ): Promise<ConnectSaveOutcome> {
   try {
     const admitted = await admitScopedAction(
       ['manage-routes'],
       { projectId },
       activateConnectInputSchema,
-      { projectId, intentId, teamId, route, password },
+      { projectId, intentId, teamId, route },
     );
     if (admitted.status === 'refused') return 'failed';
     if (admitted.status === 'invalid') return 'invalid';
@@ -56,8 +54,6 @@ export async function activateConnectAction(
     const selected = await scopeWorkspace(serverDb(), principal.userId, null);
     if (selected.status !== 'ok') return 'failed';
     const { APP_URL } = serverConfig();
-    const gate = await stepUpGate(context, input.password);
-    if (!gate.proven) return 'password';
     return await serverDb().transaction(
       async (tx): Promise<ConnectSaveOutcome> => {
         await lockSettings(tx, scope.workspaceId);
@@ -65,7 +61,6 @@ export async function activateConnectAction(
           return 'failed';
         if ((await lockProject(tx, context, input.projectId, false)) === null)
           return 'failed';
-        if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
         if (!(await authority(tx, scope.workspaceId))) return 'failed';
         const consumed = await consumeStagedConnect(tx, key, {
           intentId: input.intentId,
@@ -77,11 +72,13 @@ export async function activateConnectAction(
           redirectUriFor: (provider) => callbackUrl(provider, APP_URL),
           now: new Date(),
           providers: CONNECT_ACTIVATION_PROVIDERS,
+          authorize: (locked) => authority(locked, scope.workspaceId),
           teamId: input.teamId,
         });
         if (consumed.status === 'unsupported') return 'unavailable';
         if (consumed.status === 'stale') return 'stale-teams';
         if (consumed.status === 'expired') return 'missing';
+        if (consumed.status === 'refused') return 'failed';
         if (consumed.status !== 'consumed') return consumed.status;
         await addRoute(tx, key, {
           id: consumed.routeId,

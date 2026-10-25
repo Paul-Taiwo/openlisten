@@ -27,6 +27,7 @@ const GUARD_MODULES: Record<string, string> = {
   actionOrigin: 'auth/actionOrigin.ts',
   currentActor: 'auth/currentActor.ts',
   requireActor: 'auth/requireActor.ts',
+  stepUpGate: 'auth/stepUpGate.ts',
   stepUpProof: 'auth/stepUpProof.ts',
 };
 const IN_ACTION = 'zod in the action';
@@ -71,7 +72,7 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/settings/actions/saveDefaultsAction.ts': {
     action: 'saveDefaultsAction',
     kind: 'scoped',
-    guards: ['actionOrigin', 'actionScope', 'stepUpProof'],
+    guards: ['actionOrigin', 'actionScope', 'stepUpGate'],
     parse: 'zod in the action, after Origin and before scope',
     origin:
       'actionOrigin first; it keeps its Origin, parse, scope order and its invalid-versus-refused mapping',

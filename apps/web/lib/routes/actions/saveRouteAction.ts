@@ -3,13 +3,14 @@
 import {
   lockSettings,
   removeDestination,
+  type Capability,
   type DbTransaction,
 } from '@openlisten/core';
 import { addRoute, updateRoute } from '@openlisten/outputs';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
-import { connectedRemovalAuthority } from '../../oauth/connectedRemovalAuthority.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import { saveRouteInputSchema } from '../../schemas.ts';
 import { serverConfig } from '../../server/serverConfig.ts';
@@ -17,6 +18,7 @@ import { currentState } from '../../server/currentState.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import type { RouteChange, RouteSaveOutcome } from '../../types.ts';
+import { destinationSubmitted } from '../destinationSubmitted.ts';
 import { planRouteUpdate } from '../planRouteUpdate.ts';
 import { recoverable } from '../recoverable.ts';
 import { routeUntouched } from '../routeUntouched.ts';
@@ -43,7 +45,9 @@ export async function saveRouteAction(
   const writes = request.op !== 'remove';
   if (writes && key === undefined) return 'no-key';
   if (writes && scope.state !== 'ready') return 'failed';
-  if (request.op === 'update') {
+  const caps: Capability[] = ['manage-routes'];
+  let sensitive = request.op === 'add';
+  if (request.op === 'update' && key !== undefined) {
     const touched = await routeUntouched(
       serverDb(),
       context.workspaceId,
@@ -52,20 +56,29 @@ export async function saveRouteAction(
     );
     if (touched === 'untouched') return 'ok';
     if (touched === 'missing') return 'missing';
+    const plan = await planRouteUpdate(
+      serverDb(),
+      key,
+      workspaceId,
+      input.projectId,
+      request,
+    );
+    sensitive =
+      destinationSubmitted(request.output) ||
+      (plan.status === 'changed' && plan.outputChanged);
   }
-  const gate = await stepUpGate(context, input.password);
-  if (!gate.proven) return 'password';
-  const live = connectedRemovalAuthority(context, workspaceId);
-  const authorizeConnected = async (tx: DbTransaction) =>
-    (await gate.holds(tx, ['manage-routes'])) && (await live(tx));
+  const gate = await stepUpGate(context, sensitive ? input.password : null);
+  if (sensitive && !gate.proven) return 'password';
+  const authorizeConnected = (tx: DbTransaction) => gate.live(tx, caps);
   return serverDb().transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     const state = await currentState(tx, workspaceId);
     if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
     const project = await lockProject(tx, context, input.projectId, false);
     if (project === null) return 'failed';
-    if (!(await gate.holds(tx, ['manage-routes']))) return 'password';
     if (request.op === 'remove') {
+      if ((await authorizeChange(gate, tx, caps, false)) !== 'ok')
+        return 'failed';
       const removal = await removeDestination(tx, key, {
         routeId: request.id,
         projectId: input.projectId,
@@ -79,6 +92,8 @@ export async function saveRouteAction(
     }
     if (key === undefined) return 'no-key';
     if (request.op === 'add') {
+      const authorized = await authorizeChange(gate, tx, caps, true);
+      if (authorized !== 'ok') return authorized;
       await addRoute(tx, key, {
         projectId: input.projectId,
         name: request.route.name,
@@ -98,6 +113,13 @@ export async function saveRouteAction(
     );
     if (plan.status !== 'changed')
       return plan.status === 'unchanged' ? 'ok' : plan.status;
+    const authorized = await authorizeChange(
+      gate,
+      tx,
+      caps,
+      destinationSubmitted(request.output) || plan.outputChanged,
+    );
+    if (authorized !== 'ok') return authorized;
     await updateRoute(tx, key, request.id, plan.update);
     return 'ok';
   });

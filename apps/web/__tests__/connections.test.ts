@@ -62,6 +62,10 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/auth/stepUpGate.ts', async () => ({
   stepUpGate: (await import('./fakes/stepUpGate.ts')).fakeStepUpGate(
     mockConfirmAdminPassword,
@@ -291,27 +295,12 @@ describe('getConnections status', () => {
     ]);
   });
 
-  it('needs the admin password to add a new feed address, and writes nothing without it', async () => {
+  it('adds a new feed address with the session, without asking for a password', async () => {
     const feed = {
       hn: true,
       lobsters: false,
       rss: ['http://10.0.0.5/internal.xml'],
     };
-    mockConfirmAdminPassword.mockResolvedValue(false);
-    expect(
-      await saveConnectionsAction(
-        draftId,
-        form({ password: 'wrong', sources: feed }),
-      ),
-    ).toBe('password');
-    expect(await sourceTypes(draftId)).toEqual([]);
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(
-      await saveConnectionsAction(
-        draftId,
-        form({ password: 'right', sources: feed }),
-      ),
-    ).toBe('ok');
     mockConfirmAdminPassword.mockClear();
     expect(await saveConnectionsAction(draftId, form({ sources: feed }))).toBe(
       'ok',
@@ -394,19 +383,17 @@ describe('getConnections status', () => {
 });
 
 describe('testConnectionAction', () => {
-  it('tests the unsaved values and stops after the per-minute limit', async () => {
+  it('asks for the password to test a typed key, then tests the unsaved values until the per-minute limit', async () => {
     mockCheckGitHub.mockResolvedValue('ok');
-    expect(
-      await testConnectionAction(
-        draftId,
-        'github',
-        {
-          set: { GITHUB_TOKEN: 'unsaved' },
-          clear: [],
-        },
-        null,
-      ),
-    ).toBe('ok');
+    const typed = { set: { GITHUB_TOKEN: 'unsaved' }, clear: [] };
+    expect(await testConnectionAction(draftId, 'github', typed, null)).toBe(
+      'password',
+    );
+    expect(mockCheckGitHub).not.toHaveBeenCalled();
+    mockConfirmAdminPassword.mockResolvedValue(true);
+    expect(await testConnectionAction(draftId, 'github', typed, 'right')).toBe(
+      'ok',
+    );
     expect(mockCheckGitHub.mock.calls[0]?.[0]).toMatchObject({
       GITHUB_TOKEN: 'unsaved',
     });
@@ -432,6 +419,26 @@ describe('testConnectionAction', () => {
 });
 
 describe('testConnectionAction for Ollama', () => {
+  it('asks only about the selected provider’s key, and tests saved values with the session', async () => {
+    mockCheckLlm.mockResolvedValue({ status: 'ok' });
+    const unrelated = {
+      set: { LLM_PROVIDER: 'ollama', OPENAI_API_KEY: 'invented-openai' },
+      clear: [],
+    };
+    expect(await testConnectionAction(draftId, 'ai', unrelated, null)).toBe(
+      'ok',
+    );
+    const selected = {
+      set: { LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'invented-openai' },
+      clear: [],
+    };
+    expect(await testConnectionAction(draftId, 'ai', selected, null)).toBe(
+      'password',
+    );
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
+    expect(mockCheckLlm).toHaveBeenCalledOnce();
+  });
+
   it('contacts a self-hosted Ollama address only after the password', async () => {
     mockCheckLlm.mockResolvedValue({ status: 'ok' });
     const form = {
@@ -637,27 +644,18 @@ describe('workspace state and recovery', () => {
     expect((await getConnections(ownerContext, draftId)).status).toBe('ok');
   });
 
-  it('removes an unreadable route with the password and no encryption key', async () => {
+  it('removes an unreadable route with the session and no encryption key', async () => {
     const routeId = await unreadableRoute();
     vi.stubEnv('ENCRYPTION_KEY', '');
     expect((await getConnections(ownerContext, draftId)).status).toBe('locked');
-    mockConfirmAdminPassword.mockResolvedValue(false);
     expect(
       await saveRoutesAction(draftId, {
         add: null,
         remove: [routeId],
-        password: 'wrong',
-      }),
-    ).toBe('password');
-    expect(await routeIds()).toEqual([routeId]);
-    mockConfirmAdminPassword.mockResolvedValue(true);
-    expect(
-      await saveRoutesAction(draftId, {
-        add: null,
-        remove: [routeId],
-        password: 'right',
+        password: null,
       }),
     ).toBe('ok');
+    expect(mockConfirmAdminPassword).not.toHaveBeenCalled();
     expect(await routeIds()).toEqual([]);
   });
 

@@ -1,6 +1,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout } from 'node:timers/promises';
 
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
@@ -38,6 +39,7 @@ import { startDestinationConnect } from '../src/oauth/startDestinationConnect.ts
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type {
+  DbTransaction,
   LinearTeamsPage,
   OAuthProvider,
   StagedConnection,
@@ -50,6 +52,8 @@ const env = testEnv({ ENCRYPTION_KEY: KEY });
 const REDIRECT =
   'https://listen.example.test/api/destinations/oauth/x/callback';
 const allow = () => Promise.resolve(true);
+const LOCK_WAIT_ATTEMPTS = 200;
+const LOCK_WAIT_STEP_MS = 25;
 const STAGED: Record<OAuthProvider, StagedConnection> = {
   slack: {
     provider: 'slack',
@@ -130,6 +134,7 @@ function consume(
     redirectUri?: string;
     providers?: readonly OAuthProvider[];
     teamId?: string;
+    authorize?: (tx: DbTransaction) => Promise<boolean>;
   } = {},
 ) {
   return db.transaction((tx) =>
@@ -145,8 +150,20 @@ function consume(
       now: overrides.now ?? AT,
       providers: overrides.providers ?? ['slack', 'discord'],
       teamId: overrides.teamId ?? null,
+      authorize: overrides.authorize ?? allow,
     }),
   );
+}
+
+async function untilWaiting() {
+  for (let attempt = 0; attempt < LOCK_WAIT_ATTEMPTS; attempt += 1) {
+    const [row] = await db.execute<{ waiting: number }>(
+      sql`select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+    );
+    if ((row?.waiting ?? 0) > 0) return;
+    await setTimeout(LOCK_WAIT_STEP_MS);
+  }
+  throw new Error('Activation never waited on the held intent row');
 }
 
 async function intent(id: string) {
@@ -392,6 +409,62 @@ describe('consumeStagedConnect', () => {
     ).toEqual({ status: 'changed' });
     expect((await intent(id)).state).toBe('staged');
     expect(await db.select().from(destinationConnections)).toEqual([]);
+  });
+
+  it('refuses before any write when authority is lost while the intent row is held', async () => {
+    const id = await staged('slack');
+    const holder = createDb(testDb.url);
+    const signals = {
+      locked: (): void => undefined,
+      release: (): void => undefined,
+    };
+    const locked = new Promise<void>((resolve) => {
+      signals.locked = resolve;
+    });
+    const released = new Promise<void>((resolve) => {
+      signals.release = resolve;
+    });
+    const live = async (tx: DbTransaction) => {
+      const [user] = await tx
+        .select({ superAdmin: users.superAdmin })
+        .from(users)
+        .where(eq(users.id, actorId));
+      return user?.superAdmin === true;
+    };
+    const started: Promise<unknown>[] = [];
+    try {
+      started.push(
+        holder.transaction(async (tx) => {
+          await tx
+            .select({ id: oauthIntents.id })
+            .from(oauthIntents)
+            .where(eq(oauthIntents.id, id))
+            .for('update');
+          signals.locked();
+          await released;
+        }),
+      );
+      await locked;
+      const pending = consume(id, { authorize: live });
+      started.push(pending);
+      await untilWaiting();
+      await db
+        .update(users)
+        .set({ superAdmin: false })
+        .where(eq(users.id, actorId));
+      signals.release();
+      expect(await pending).toEqual({ status: 'refused' });
+      expect((await intent(id)).state).toBe('staged');
+      expect(await db.select().from(destinationConnections)).toEqual([]);
+    } finally {
+      signals.release();
+      await Promise.allSettled(started);
+      await holder.$client.end();
+      await db
+        .update(users)
+        .set({ superAdmin: true })
+        .where(eq(users.id, actorId));
+    }
   });
 
   it('refuses a provider the caller has not enabled', async () => {

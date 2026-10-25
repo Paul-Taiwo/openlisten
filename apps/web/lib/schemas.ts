@@ -325,7 +325,6 @@ export const saveRoutesInputSchema = z.object({
 export const testSavedRouteInputSchema = z.object({
   projectId: projectIdSchema,
   routeId: z.uuid(),
-  password: optionalPasswordSchema,
 });
 
 export const testRouteInputSchema = z.object({
@@ -498,7 +497,6 @@ export const activateConnectInputSchema = z.object({
   intentId: z.uuid(),
   teamId: z.string().min(1).max(LINEAR_TEAM_ID_MAX).nullable(),
   route: routeInputSchema.omit({ output: true }),
-  password: optionalPasswordSchema,
 });
 
 export const cancelConnectInputSchema = z.object({ intentId: z.uuid() });

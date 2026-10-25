@@ -31,6 +31,10 @@ const { mockActionScope, mockProjectChoice, mockServerDb, mockServerPacks } =
 vi.mock('server-only', () => ({}));
 vi.mock('../lib/auth/actionScope.ts', () => ({ actionScope: mockActionScope }));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
+vi.mock(
+  '../lib/auth/liveAuthority.ts',
+  () => import('./fakes/liveAuthority.ts'),
+);
 vi.mock('../lib/projects/projectChoice.ts', () => ({
   projectChoice: mockProjectChoice,
 }));

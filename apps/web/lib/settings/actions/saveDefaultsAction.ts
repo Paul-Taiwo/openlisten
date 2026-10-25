@@ -1,22 +1,16 @@
 'use server';
 
-import { writeSettings, type Config } from '@openlisten/core';
+import { writeSettings } from '@openlisten/core';
 
 import { actionOrigin } from '../../auth/actionOrigin.ts';
 import { actionScope } from '../../auth/actionScope.ts';
-import { recheckScope } from '../../auth/recheckScope.ts';
-import { stepUpProof } from '../../auth/stepUpProof.ts';
-import { CAP_DEFAULT_KEYS } from '../../constants.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
+import { stepUpGate } from '../../auth/stepUpGate.ts';
 import { defaultsFormSchema, projectIdSchema } from '../../schemas.ts';
-import { serverAccounts } from '../../server/serverAccounts.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import type { DefaultsForm, DefaultsOutcome } from '../../types.ts';
-
-function raises(before: Config | null, after: Config): boolean {
-  return CAP_DEFAULT_KEYS.some(
-    (key) => before === null || after[key] > before[key],
-  );
-}
+import { settingsChangeKind } from '../settingsChangeKind.ts';
+import { settingsAskPassword } from '../settingsAskPassword.ts';
 
 export async function saveDefaultsAction(
   projectId: string,
@@ -31,31 +25,35 @@ export async function saveDefaultsAction(
   });
   if (context === null) return 'failed';
   const { set, clear, revision, password } = parsed.data;
-  const proven = password === null ? null : await stepUpProof(password);
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'routes-unreadable') return 'unreadable';
-  return writeSettings(
+  const gate = await stepUpGate(
+    context,
+    (await settingsAskPassword(db, workspaceId, { set, clear }))
+      ? password
+      : null,
+  );
+  const refused = { failed: false };
+  const outcome = await writeSettings(
     db,
     process.env,
     workspaceId,
     { set, clear, revision },
     new Date(),
     {
-      authorize: (tx) => recheckScope(tx, context, ['manage-settings']),
-      approve: async (tx, { before, after }) => {
-        if (!(await recheckScope(tx, context, ['manage-settings'])))
-          return false;
-        if (!raises(before, after)) return true;
-        return (
-          proven !== null &&
-          (await serverAccounts().stepUpHolds(
-            proven.token,
-            proven.proof,
-            tx,
-          )) !== null &&
-          (await recheckScope(tx, context, ['manage-settings', 'spend']))
+      authorize: (tx) => gate.live(tx, ['manage-settings']),
+      approve: async (tx, transition) => {
+        const kind = settingsChangeKind(transition, { set, clear });
+        const authorized = await authorizeChange(
+          gate,
+          tx,
+          kind === 'raise' ? ['manage-settings', 'spend'] : ['manage-settings'],
+          kind !== 'routine',
         );
+        refused.failed = authorized === 'failed';
+        return authorized === 'ok';
       },
     },
   );
+  return refused.failed ? 'failed' : outcome;
 }

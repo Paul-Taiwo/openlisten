@@ -643,7 +643,7 @@ export type RouteSaveOutcome =
   | 'failed';
 export type RoutePlan =
   | { status: 'unchanged' | 'missing' | 'invalid' }
-  | { status: 'changed'; update: RouteUpdate };
+  | { status: 'changed'; update: RouteUpdate; outputChanged: boolean };
 
 export interface RouteMatchDraft {
   label?: string;
@@ -712,7 +712,6 @@ export interface ConnectionHealthState {
 export interface LinearTeamCheckProps {
   projectId: string;
   routeId: string;
-  password: string;
   disabled: boolean;
 }
 
@@ -984,6 +983,10 @@ export type AdminSaveEvent =
 
 export interface StepUpGate {
   proven: boolean;
+  live: (
+    db: Db | DbTransaction,
+    capabilities: Capability[],
+  ) => Promise<boolean>;
   holds: (
     db: Db | DbTransaction,
     capabilities: Capability[],
@@ -1048,6 +1051,7 @@ export type ConnectSaveOutcome =
       | 'unreadable'
       | 'busy'
       | 'needs-resolution'
+      | 'password'
     >
   | 'unavailable'
   | 'changed'

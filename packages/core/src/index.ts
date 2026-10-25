@@ -181,6 +181,7 @@ export { workspaceSettingsContext } from './crypto/workspaceSettingsContext.ts';
 export { routeContext } from './crypto/routeContext.ts';
 export { encryptBound } from './crypto/encryptBound.ts';
 export { decryptBound } from './crypto/decryptBound.ts';
+export { planSettingsChange } from './settings/planSettingsChange.ts';
 export { writeSettings } from './settings/writeSettings.ts';
 export { rebuildBudgetCounters } from './budget/rebuildBudgetCounters.ts';
 export { contentHash } from './mentions/contentHash.ts';
@@ -298,6 +299,7 @@ export type {
   EffectiveConfig,
   SettingsHealth,
   SettingsWriteSteps,
+  SettingsPlan,
   SettingsTransition,
   SettingsChange,
   SettingsKey,

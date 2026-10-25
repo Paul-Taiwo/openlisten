@@ -4,7 +4,7 @@ import type { Capability, Db, DbTransaction } from '@openlisten/core';
 
 import { serverAccounts } from '../server/serverAccounts.ts';
 import type { ActionContext, StepUpGate } from '../types.ts';
-import { recheckScope } from './recheckScope.ts';
+import { liveAuthority } from './liveAuthority.ts';
 import { stepUpProof } from './stepUpProof.ts';
 
 export async function stepUpGate(
@@ -12,8 +12,10 @@ export async function stepUpGate(
   password: string | null,
 ): Promise<StepUpGate> {
   const proven = password === null ? null : await stepUpProof(password);
+  const live = liveAuthority(context);
   return {
     proven: proven !== null,
+    live,
     holds: async (
       db: Db | DbTransaction,
       capabilities: Capability[],
@@ -26,7 +28,7 @@ export async function stepUpGate(
       );
       return (
         actor?.sessionId === context.principal.sessionId &&
-        (await recheckScope(db, context, capabilities))
+        (await live(db, capabilities))
       );
     },
   };

@@ -58,12 +58,20 @@ export function RouteSettings({
   >(null);
   const [pending, startTransition] = useTransition();
   const kindChanged = saved !== null && route.kind !== saved.kind;
+  const asksPassword =
+    problem === 'password' ||
+    (connection === null &&
+      (saved === null ||
+        kindChanged ||
+        [route.url, route.secret, route.apiKey, route.teamId].some(
+          (value) => value !== '',
+        )));
   const submit = (change: RouteChange) => {
     startTransition(async () => {
       const outcome = await saveRouteAction(
         projectId,
         change,
-        password === '' ? null : password,
+        asksPassword && password !== '' ? password : null,
       ).catch(() => 'failed' as const);
       const removedAs =
         change.op !== 'remove'
@@ -142,7 +150,7 @@ export function RouteSettings({
           disabled={!canSave}
           projectId={projectId}
           password={password}
-          savedDestination={saved !== null && !kindChanged}
+          savedId={saved !== null && !kindChanged ? saved.id : null}
         />
       ) : (
         <>
@@ -184,24 +192,25 @@ export function RouteSettings({
           />
         </>
       )}
-      <div className="mt-5 sm:max-w-sm">
-        <SetupField
-          id="route-password"
-          label="Your password"
-          help="Enter your Openlisten password to save or remove this destination."
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => {
-            setPassword(event.target.value);
-          }}
-        />
-      </div>
+      {asksPassword ? (
+        <div className="mt-5 sm:max-w-sm">
+          <SetupField
+            id="route-password"
+            label="Your password"
+            help="Needed to save or test a new address or key."
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => {
+              setPassword(event.target.value);
+            }}
+          />
+        </div>
+      ) : null}
       {connection?.provider === 'linear' && saved !== null ? (
         <LinearTeamCheck
           projectId={projectId}
           routeId={saved.id}
-          password={password}
           disabled={!canSave || connection.health !== 'connected'}
         />
       ) : null}

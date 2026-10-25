@@ -13,6 +13,7 @@ import {
 } from '../../lib/constants.ts';
 import { routeOutput } from '../../lib/routes/routeOutput.ts';
 import { testRouteAction } from '../../lib/routes/actions/testRouteAction.ts';
+import { testSavedRouteAction } from '../../lib/routes/actions/testSavedRouteAction.ts';
 import type {
   LabelOption,
   RouteDraft,
@@ -30,7 +31,7 @@ export function RouteFields({
   disabled,
   projectId,
   password,
-  savedDestination,
+  savedId,
 }: {
   route: RouteDraft;
   onChange: (patch: Partial<RouteDraft>) => void;
@@ -38,10 +39,16 @@ export function RouteFields({
   disabled: boolean;
   projectId: string;
   password: string;
-  savedDestination: boolean;
+  savedId: string | null;
 }) {
   const [test, setTest] = useState<RouteTestOutcome | 'pending' | null>(null);
   const output = routeOutput(route);
+  const savedDestination = savedId !== null;
+  const testsSaved =
+    savedId !== null &&
+    [route.url, route.secret, route.apiKey, route.teamId].every(
+      (value) => value === '',
+    );
   const update = (patch: Partial<RouteDraft>) => {
     onChange(patch);
     setTest(null);
@@ -147,13 +154,19 @@ export function RouteFields({
         <Button
           type="button"
           variant="outline"
-          disabled={disabled || output === null || test === 'pending'}
+          disabled={
+            disabled || (output === null && !testsSaved) || test === 'pending'
+          }
           onClick={() => {
             setTest('pending');
-            void testRouteAction(
-              projectId,
-              output,
-              password === '' ? null : password,
+            void (
+              testsSaved
+                ? testSavedRouteAction(projectId, savedId)
+                : testRouteAction(
+                    projectId,
+                    output,
+                    password === '' ? null : password,
+                  )
             )
               .catch(() => 'failed' as const)
               .then(setTest);
@@ -171,7 +184,7 @@ export function RouteFields({
           }
         >
           {test === null
-            ? output === null
+            ? output === null && !testsSaved
               ? ROUTE_TEST_INCOMPLETE
               : ROUTE_TEST_HINTS[route.kind]
             : route.kind === 'linear' && (test === 'pending' || test === 'ok')

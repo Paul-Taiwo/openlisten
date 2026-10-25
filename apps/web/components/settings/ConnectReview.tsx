@@ -45,7 +45,6 @@ export function ConnectReview({
     briefs: !linear,
   });
   const [teamId, setTeamId] = useState<string | null>(null);
-  const [password, setPassword] = useState('');
   const [problem, setProblem] = useState<
     | Exclude<ConnectSaveOutcome, 'ok'>
     | 'team'
@@ -75,7 +74,6 @@ export function ConnectReview({
               match: routeMatch(route),
               briefs: route.briefs,
             },
-            password,
           ).catch((): ConnectSaveOutcome => 'failed');
           if (outcome === 'ok') {
             router.push(routes);
@@ -141,19 +139,6 @@ export function ConnectReview({
           labels={labels}
           disabled={pending}
         />
-        <div className="mt-5 sm:max-w-sm">
-          <SetupField
-            id="connect-password"
-            label="Your password"
-            help="Enter your Openlisten password to save this destination."
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-            }}
-          />
-        </div>
         <p className="field-help mt-4">
           Saving allows this destination to receive future matching mentions
           when processing is running.

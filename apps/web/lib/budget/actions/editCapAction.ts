@@ -50,7 +50,6 @@ export async function editCapAction(
     if (fresh === null) return 'invalid';
     return changeCaps(
       tx,
-      context,
       fresh,
       current.id,
       { [data.provider]: data.capUsd },

@@ -35,6 +35,7 @@ export async function consumeStagedConnect(
   request: StagedIntentRequest & {
     providers: readonly OAuthProvider[];
     teamId: string | null;
+    authorize: (tx: DbTransaction) => Promise<boolean>;
   },
 ): Promise<
   | {
@@ -50,11 +51,13 @@ export async function consumeStagedConnect(
         | 'unsupported'
         | 'changed'
         | 'stale'
-        | 'expired';
+        | 'expired'
+        | 'refused';
     }
 > {
   const admitted = await readStagedIntent(tx, key, request);
   if (admitted.status !== 'ok') return admitted;
+  if (!(await request.authorize(tx))) return { status: 'refused' };
   const { intent, app, staged } = admitted;
   if (!request.providers.includes(staged.provider))
     return { status: 'unsupported' };

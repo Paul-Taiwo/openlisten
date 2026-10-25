@@ -257,9 +257,9 @@ afterAll(async () => {
 });
 
 describe('testSavedRouteAction', () => {
-  it('checks the saved team through request admission over the provider policy', async () => {
+  it('checks the saved team without a password, through request admission over the provider policy', async () => {
     const { routeId } = await connectedRoute();
-    expect(await testSavedRouteAction(projectId, routeId, 'right')).toBe('ok');
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('ok');
     expect(sends).toEqual(['provider-oauth']);
     const [request] = await db.select().from(destinationRequests);
     expect(request).toMatchObject({
@@ -269,11 +269,8 @@ describe('testSavedRouteAction', () => {
     });
   });
 
-  it('needs the password, and refuses a manual or another project’s destination', async () => {
+  it('refuses another project’s destination, and checks a saved manual one with the session through the credentialed policy', async () => {
     const { routeId } = await connectedRoute();
-    expect(await testSavedRouteAction(projectId, routeId, 'wrong')).toBe(
-      'password',
-    );
     const [other] = await db
       .insert(projects)
       .values({
@@ -282,7 +279,7 @@ describe('testSavedRouteAction', () => {
         description: 'Another project',
       })
       .returning({ id: projects.id });
-    expect(await testSavedRouteAction(other?.id ?? '', routeId, 'right')).toBe(
+    expect(await testSavedRouteAction(other?.id ?? '', routeId)).toBe(
       'unavailable',
     );
     await redis.del(...ownedKeys());
@@ -302,10 +299,10 @@ describe('testSavedRouteAction', () => {
         `openlisten:route:v2:${DEFAULT_WORKSPACE_ID}:${manualId}`,
       ),
     });
-    expect(await testSavedRouteAction(projectId, manualId, 'right')).toBe(
-      'unavailable',
-    );
     expect(sends).toEqual([]);
+    expect(await testSavedRouteAction(projectId, manualId)).toBe('ok');
+    expect(sends).toEqual(['credentialed']);
+    expect(await db.select().from(destinationRequests)).toEqual([]);
   });
 
   it('sends nothing while admission is closed or another request is open', async () => {
@@ -314,7 +311,7 @@ describe('testSavedRouteAction', () => {
       .update(destinationConnections)
       .set({ admissionClosedAt: new Date(), admissionClosedRevision: 1 })
       .where(eq(destinationConnections.id, closed.connectionId));
-    expect(await testSavedRouteAction(projectId, closed.routeId, 'right')).toBe(
+    expect(await testSavedRouteAction(projectId, closed.routeId)).toBe(
       'unavailable',
     );
     await db.delete(routes);
@@ -340,9 +337,7 @@ describe('testSavedRouteAction', () => {
         accounting: 'none',
       },
     });
-    expect(await testSavedRouteAction(projectId, busy.routeId, 'right')).toBe(
-      'busy',
-    );
+    expect(await testSavedRouteAction(projectId, busy.routeId)).toBe('busy');
     expect(sends).toEqual([]);
   });
 
@@ -350,16 +345,11 @@ describe('testSavedRouteAction', () => {
     const { routeId } = await connectedRoute({
       accessExpiresAt: new Date(Date.now() + 60_000),
     });
-    mockConfirm.mockImplementationOnce(async () => {
-      await db
-        .update(users)
-        .set({ superAdmin: false })
-        .where(eq(users.id, principal.userId));
-      return true;
-    });
-    expect(await testSavedRouteAction(projectId, routeId, 'right')).toBe(
-      'unavailable',
-    );
+    await db
+      .update(users)
+      .set({ superAdmin: false })
+      .where(eq(users.id, principal.userId));
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('unavailable');
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(sends).toEqual([]);
   });
@@ -375,9 +365,7 @@ describe('testSavedRouteAction', () => {
           .set({ superAdmin: false })
           .where(eq(users.id, principal.userId));
     };
-    expect(await testSavedRouteAction(projectId, routeId, 'right')).toBe(
-      'unavailable',
-    );
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('unavailable');
     expect(sends).toEqual([]);
     expect(await db.select().from(destinationRequests)).toEqual([]);
   });
@@ -400,9 +388,7 @@ describe('testSavedRouteAction', () => {
         ? Promise.reject(new Error(`insert failed: ${SENTINEL}`))
         : Promise.resolve();
     };
-    expect(await testSavedRouteAction(projectId, routeId, 'right')).toBe(
-      'failed',
-    );
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('failed');
     expect(mockRefresh).toHaveBeenCalledTimes(1);
     expect(sends).toEqual([]);
     expect(mockLog).toHaveBeenCalledTimes(1);
@@ -576,13 +562,10 @@ describe('Disconnect anyway', () => {
   it('writes nothing when super admin status is removed after the password check', async () => {
     const target = await unresolved('uncertain', true);
     await close(target.routeId);
-    mockConfirm.mockImplementationOnce(async () => {
-      await db
-        .update(users)
-        .set({ superAdmin: false })
-        .where(eq(users.id, principal.userId));
-      return true;
-    });
+    await db
+      .update(users)
+      .set({ superAdmin: false })
+      .where(eq(users.id, principal.userId));
     expect(
       await abandonDestinationAction(projectId, target.routeId, 'right', true),
     ).toBe('failed');

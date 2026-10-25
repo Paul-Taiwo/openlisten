@@ -9,6 +9,7 @@ import {
 
 import { settingsRepairable } from '../settingsRepairable.ts';
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { authorizeChange } from '../../auth/authorizeChange.ts';
 import { stepUpGate } from '../../auth/stepUpGate.ts';
 import { PROJECT_SETTINGS_CAPABILITIES } from '../../constants.ts';
 import { lockProject } from '../../projects/lockProject.ts';
@@ -20,8 +21,9 @@ import type {
   DbTransaction,
   SaveConnectionsOutcome,
 } from '../../types.ts';
-import { addsFeeds } from '../addsFeeds.ts';
 import { syncDraftSources } from '../syncDraftSources.ts';
+import { settingsChangeKind } from '../../settings/settingsChangeKind.ts';
+import { settingsAskPassword } from '../../settings/settingsAskPassword.ts';
 
 export async function saveConnectionsAction(
   projectId: string,
@@ -37,20 +39,26 @@ export async function saveConnectionsAction(
   if (admitted.status === 'invalid') return 'invalid';
   const { context, input } = admitted;
   const { set, clear, revision, sources, password } = input.form;
-  const gate = await stepUpGate(context, password);
-  const confirm = (tx: DbTransaction) => gate.holds(tx, context.capabilities);
   const { db, workspaceId, state } = await settingsDb(context);
   if (state !== 'ready' && state !== 'locked') return 'unreadable';
+  const gate = await stepUpGate(
+    context,
+    (await settingsAskPassword(db, workspaceId, { set, clear }))
+      ? password
+      : null,
+  );
+  const live = (tx: DbTransaction) => gate.live(tx, context.capabilities);
   const health =
     state === 'locked'
       ? { status: 'locked' as const }
       : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
+  const refused: { outcome: 'failed' | 'password' | null } = { outcome: null };
+  const approval = { capabilities: context.capabilities, sensitive: false };
   if (
     health.status === 'ok' ||
     (health.status === 'damaged' && settingsRepairable(health.problems))
   ) {
-    const refused = { password: false };
     const outcome = await writeSettings(
       db,
       process.env,
@@ -58,18 +66,37 @@ export async function saveConnectionsAction(
       { set, clear, revision },
       new Date(),
       {
-        authorize: confirm,
+        authorize: live,
+        approve: async (tx, transition) => {
+          const kind = settingsChangeKind(transition, { set, clear });
+          approval.capabilities =
+            kind === 'raise'
+              ? [...context.capabilities, 'spend']
+              : context.capabilities;
+          approval.sensitive = kind !== 'routine';
+          const authorized = await authorizeChange(
+            gate,
+            tx,
+            approval.capabilities,
+            approval.sensitive,
+          );
+          if (authorized === 'failed') refused.outcome = 'failed';
+          return authorized === 'ok';
+        },
         apply: async (tx, config) => {
           if (
             (await currentState(tx, workspaceId)) !== 'ready' ||
             (await lockProject(tx, context, input.projectId, true)) === null
           )
             return false;
-          if (
-            (changing || (await addsFeeds(tx, input.projectId, sources.rss))) &&
-            !(await confirm(tx))
-          ) {
-            refused.password = true;
+          const authorized = await authorizeChange(
+            gate,
+            tx,
+            approval.capabilities,
+            approval.sensitive,
+          );
+          if (authorized !== 'ok') {
+            refused.outcome = authorized;
             return false;
           }
           await syncDraftSources(tx, input.projectId, config, sources);
@@ -77,7 +104,7 @@ export async function saveConnectionsAction(
         },
       },
     );
-    return refused.password ? 'password' : outcome;
+    return refused.outcome ?? outcome;
   }
   if (changing) return health.status === 'no-key' ? 'no-key' : 'unreadable';
   return db.transaction(async (tx) => {
@@ -90,11 +117,7 @@ export async function saveConnectionsAction(
         : null;
     if ((await lockProject(tx, context, input.projectId, true)) === null)
       return 'failed';
-    if (
-      (await addsFeeds(tx, input.projectId, sources.rss)) &&
-      !(await confirm(tx))
-    )
-      return 'password';
+    if (!(await live(tx))) return 'failed';
     await syncDraftSources(tx, input.projectId, credentials, sources);
     return 'ok';
   });
