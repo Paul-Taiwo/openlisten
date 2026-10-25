@@ -964,6 +964,27 @@ count or automatic disposal of active grants. This is a narrow data migration
 exception, not permission to hand-edit generated schema migrations or apply
 it to the main database without Paul's instruction.
 
+## 2026-10-25: Admin naming cutover preserves authority and refuses sealed SMTP data
+
+Paul chose complete pre-release renaming: account flag operator becomes
+superAdmin (SQL super_admin); the install-wide area, settings/state tables,
+singleton ids and network scope use admin; /instance moves to /admin without
+a redirect. Qualified adminSettings/adminState names identify global data,
+while the workspace role admin retains exactly its existing authority.
+The password-policy change stays separate.
+
+Codex approves generated renames with a widened network scope check, one
+guarded custom data update of singleton ids and network scopes, then a
+generated narrowed check. The whole chain is transactional. The custom step
+refuses any non-NULL global SMTP secrets or conflicting singleton ids and
+preserves all other fields, especially bootstrap completion, setup-secret
+history and privileges. Changing the global SMTP seal purpose and row-id
+context is permitted only under that empty-secrets guard; no automatic
+credential deletion, ciphertext fallback or re-seal code is added. Historical
+migrations, audit history and unrelated seal contexts remain unchanged.
+This requires coordinated matching-code deployment, not mixed old/new
+processes. Plan approval does not apply migrations to the main database.
+
 ## 2026-10-25: Code and database names follow Super admin and Admin
 
 Paul's calls, cleared by Codex. The account flag is `superAdmin` in code and
