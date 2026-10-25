@@ -38,7 +38,7 @@ export function ResetForm({ rules }: { rules: AccountFormRules }) {
         </p>
         {state.completed ? null : (
           <p className="account-reset-help">
-            Ask whoever runs this instance for a reset link.
+            Ask your super admin for a reset link.
           </p>
         )}
         <Button asChild className="reset-return">

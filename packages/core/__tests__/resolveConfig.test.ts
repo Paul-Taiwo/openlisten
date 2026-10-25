@@ -2,11 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import { limitViolations } from '../src/config/limitViolations.ts';
 import { resolveConfig } from '../src/config/resolveConfig.ts';
-import {
-  operatorLimitsSchema,
-  operatorSettingsSchema,
-} from '../src/schemas.ts';
-import type { OperatorSettings } from '../src/types.ts';
+import { adminLimitsSchema, adminSettingsSchema } from '../src/schemas.ts';
+import type { AdminSettings } from '../src/types.ts';
 
 const ENV = {
   DATABASE_URL: 'postgres://invented@localhost:5432/invented',
@@ -16,12 +13,12 @@ const ENV = {
   GITHUB_TOKEN: 'env-token',
 };
 
-const NONE = operatorSettingsSchema.parse({});
+const NONE = adminSettingsSchema.parse({});
 
-function operator(
-  values: OperatorSettings['values'],
-  limits: OperatorSettings['limits'] = {},
-): OperatorSettings {
+function adminSettingsWith(
+  values: AdminSettings['values'],
+  limits: AdminSettings['limits'] = {},
+): AdminSettings {
   return { values, limits };
 }
 
@@ -40,18 +37,22 @@ describe('resolveConfig', () => {
     expect(config.GITHUB_TOKEN).toBeUndefined();
   });
 
-  it('layers prices workspace first, then operator, then the code default', () => {
+  it('layers prices workspace first, then admin, then the code default', () => {
     expect(resolved(ENV, NONE, {}, {}).config.X_PRICE_PER_POST_READ).toBe(
       0.005,
     );
     expect(
-      resolved(ENV, operator({ X_PRICE_PER_POST_READ: '0.004' }), {}, {}).config
-        .X_PRICE_PER_POST_READ,
+      resolved(
+        ENV,
+        adminSettingsWith({ X_PRICE_PER_POST_READ: '0.004' }),
+        {},
+        {},
+      ).config.X_PRICE_PER_POST_READ,
     ).toBe(0.004);
     expect(
       resolved(
         ENV,
-        operator({ X_PRICE_PER_POST_READ: '0.004' }),
+        adminSettingsWith({ X_PRICE_PER_POST_READ: '0.004' }),
         { X_PRICE_PER_POST_READ: '0' },
         {},
       ).config.X_PRICE_PER_POST_READ,
@@ -61,10 +62,10 @@ describe('resolveConfig', () => {
     ).toBeUndefined();
   });
 
-  it('caps values above an operator maximum and lifts intervals to the floor', () => {
+  it('caps values above an admin maximum and lifts intervals to the floor', () => {
     const { config } = resolved(
       ENV,
-      operator(
+      adminSettingsWith(
         {},
         {
           X_MONTHLY_CAP_MAX_USD: 20,
@@ -86,9 +87,14 @@ describe('resolveConfig', () => {
     expect(config.BRIEF_MAX_MENTIONS).toBe(40);
   });
 
-  it('makes a Jev model outside the operator’s list invalid instead of swapping it', () => {
+  it('makes a Jev model outside the admin list invalid instead of swapping it', () => {
     expect(
-      resolveConfig(ENV, operator({}, { JEV_MODELS: ['jev-2.0.0'] }), {}, {}),
+      resolveConfig(
+        ENV,
+        adminSettingsWith({}, { JEV_MODELS: ['jev-2.0.0'] }),
+        {},
+        {},
+      ),
     ).toEqual({
       status: 'invalid',
       problems: ['JEV_MODEL'],
@@ -103,7 +109,7 @@ describe('resolveConfig', () => {
 });
 
 describe('limitViolations', () => {
-  const limits = operatorLimitsSchema.parse({
+  const limits = adminLimitsSchema.parse({
     X_MONTHLY_CAP_MAX_USD: 20,
     POLL_INTERVAL_FLOOR_MINUTES: 15,
   });

@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { operatorConfig } from '@openlisten/core';
+import { adminConfig } from '@openlisten/core';
 
 import type { KnobsDeps, StartupPolicy } from '../types.ts';
 import { fleetLimits } from './fleetLimits.ts';
@@ -12,10 +12,10 @@ export async function awaitFleetLimits(
 ): Promise<boolean> {
   for (let attempt = 0; attempt < policy.attempts; attempt += 1) {
     await reconcileKnobs(deps);
-    const operator = await operatorConfig(deps.db, deps.env);
-    if (operator.status === 'ok') {
+    const adminConfigState = await adminConfig(deps.db, deps.env);
+    if (adminConfigState.status === 'ok') {
       const installed = await Promise.all(
-        fleetLimits(operator.config).map(
+        fleetLimits(adminConfigState.config).map(
           async ([name, limit]) =>
             (await deps.queues[name].getGlobalConcurrency()) === limit,
         ),

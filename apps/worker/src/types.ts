@@ -13,7 +13,7 @@ import type {
   Sentiment,
   Source,
   EnvSource,
-  OperatorLimits,
+  AdminLimits,
   OutboundFetch,
   BatchFamily,
   ExecutionState,
@@ -168,7 +168,7 @@ export interface PollDeps {
   pollers: Record<string, Poller>;
   classifierReady: boolean;
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
@@ -187,7 +187,7 @@ export interface ClassifyDeps {
   jev: JevSetup | null;
   packs: ClassifierPack[];
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
@@ -329,7 +329,7 @@ export interface SpikeDeps {
   outputs: OutputClient;
   packs: RegionPack[];
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
@@ -382,7 +382,7 @@ export interface SuggestDeps {
   redis: Redis;
   llm: LlmSetup | null;
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   logger: Logger;
   now: () => Date;
 }
@@ -396,7 +396,7 @@ export interface BriefDeps {
   outputs: OutputClient;
   llm: LlmSetup | null;
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   logger: Logger;
   now: () => Date;
   signal: AbortSignal;
@@ -454,7 +454,7 @@ export interface Runtime {
   networkRevision: number;
   packs: RegionPack[];
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   pollers: Record<string, Poller>;
   llm: LlmSetup | null;
   jev: JevSetup | null;
@@ -467,7 +467,7 @@ export type DeferReason =
   | 'locked'
   | 'settings-unreadable'
   | 'routes-unreadable'
-  | 'operator-invalid'
+  | 'admin-invalid'
   | 'invalid'
   | 'packs'
   | 'no-classifier';
@@ -694,7 +694,7 @@ export interface WorkspaceTuple {
   status: WorkspaceStatus;
   settings: string;
   networkRevision: number;
-  operator: string;
+  adminSettings: string;
   routes: string;
 }
 

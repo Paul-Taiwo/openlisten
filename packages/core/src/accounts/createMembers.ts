@@ -75,7 +75,7 @@ export function createMembers(options: AccountsOptions) {
           eq(memberships.workspaceId, workspaceId),
           eq(memberships.role, 'owner'),
           isNull(users.disabledAt),
-          tenancyEnabled() ? undefined : eq(users.operator, true),
+          tenancyEnabled() ? undefined : eq(users.superAdmin, true),
         ),
       );
   }
@@ -272,7 +272,7 @@ export function createMembers(options: AccountsOptions) {
         }
         const userId = request.kind === 'leave' ? actor.userId : request.userId;
         const [target] = await tx
-          .select({ role: memberships.role, operator: users.operator })
+          .select({ role: memberships.role, superAdmin: users.superAdmin })
           .from(memberships)
           .innerJoin(users, eq(users.id, memberships.userId))
           .where(
@@ -285,7 +285,8 @@ export function createMembers(options: AccountsOptions) {
         if (target === undefined) return { status: 'invalid' };
         if (request.kind === 'transfer') {
           if (userId === actor.userId) return { status: 'invalid' };
-          if (!tenancyEnabled() && !target.operator) return { status: 'gate' };
+          if (!tenancyEnabled() && !target.superAdmin)
+            return { status: 'gate' };
           await tx
             .update(memberships)
             .set({ role: 'owner' })
@@ -314,7 +315,7 @@ export function createMembers(options: AccountsOptions) {
             return { status: 'gate' };
           if (
             target.role === 'owner' &&
-            (tenancyEnabled() || target.operator) &&
+            (tenancyEnabled() || target.superAdmin) &&
             (await activeOwners(tx, request.workspaceId)).length <= 1
           )
             return { status: 'last-owner' };
@@ -475,7 +476,7 @@ export function createMembers(options: AccountsOptions) {
               passwordHash,
               passwordChangedAt: now(),
               createdAt: now(),
-              operator: false,
+              superAdmin: false,
             })
             .onConflictDoNothing()
             .returning({ id: users.id });

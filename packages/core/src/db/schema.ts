@@ -101,8 +101,8 @@ export const settings = pgTable('settings', {
   updatedAt: timestamp({ withTimezone: true }).notNull(),
 });
 
-export const instanceState = pgTable(
-  'instance_state',
+export const adminState = pgTable(
+  'admin_state',
   {
     id: text().primaryKey(),
     bootstrapCompletedAt: timestamp({ withTimezone: true }),
@@ -112,25 +112,25 @@ export const instanceState = pgTable(
   },
   (t) => [
     check(
-      'instance_state_setup_secret_pair',
+      'admin_state_setup_secret_pair',
       sql`(${t.setupSecretVersion} is null) = (${t.setupSecretDigest} is null)`,
     ),
     check(
-      'instance_state_setup_secret_version',
+      'admin_state_setup_secret_version',
       sql`${t.setupSecretVersion} is null or ${t.setupSecretVersion} >= 1`,
     ),
     check(
-      'instance_state_setup_secret_digest',
+      'admin_state_setup_secret_digest',
       sql`${t.setupSecretDigest} is null or ${t.setupSecretDigest} ~ '^[0-9a-f]{64}$'`,
     ),
     check(
-      'instance_state_network_policy_revision',
+      'admin_state_network_policy_revision',
       sql`${t.networkPolicyRevision} >= 0`,
     ),
   ],
 );
 
-export const instanceSettings = pgTable('instance_settings', {
+export const adminSettings = pgTable('admin_settings', {
   id: text().primaryKey(),
   value: text().notNull(),
   secrets: text(),
@@ -173,7 +173,7 @@ export const users = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     email: text().notNull(),
     passwordHash: text().notNull(),
-    operator: boolean().notNull().default(false),
+    superAdmin: boolean().notNull().default(false),
     disabledAt: timestamp({ withTimezone: true }),
     passwordChangedAt: timestamp({ withTimezone: true }).notNull(),
     createdAt: createdAt(),

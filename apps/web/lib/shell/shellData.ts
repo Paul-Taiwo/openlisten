@@ -27,7 +27,7 @@ export async function shellData(
   if (user === undefined) throw new Error('Account unavailable');
   const identity: ShellIdentity = {
     email: user.email,
-    operator: scope.actor.operator,
+    superAdmin: scope.actor.superAdmin,
     workspace: scope.workspace,
     workspaces: scope.workspaces,
   };

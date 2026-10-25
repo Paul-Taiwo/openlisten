@@ -43,13 +43,13 @@ export function decideOutbound(
   if (kind === 'exception')
     return {
       allowed: false,
-      reason: `${target.address} is a private address and needs an operator exception`,
+      reason: `${target.address} is a private address and needs a network exception`,
     };
   const ports: readonly number[] = DEFAULT_OUTBOUND_PORTS[target.scheme];
   return ports.includes(target.port)
     ? { allowed: true, exception: false }
     : {
         allowed: false,
-        reason: `port ${String(target.port)} needs an operator exception`,
+        reason: `port ${String(target.port)} needs a network exception`,
       };
 }

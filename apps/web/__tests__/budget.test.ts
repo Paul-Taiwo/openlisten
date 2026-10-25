@@ -30,7 +30,7 @@ import { getBudget } from '../lib/budget/queries/getBudget.ts';
 import { editCapAction } from '../lib/budget/actions/editCapAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 import {
-  holdInstanceSettings,
+  holdAdminSettings,
   holdSettingsLock,
   untilWaitingOnLock,
 } from './fakes/settingsLock.ts';
@@ -65,8 +65,7 @@ vi.mock('../lib/server/readyConfig.ts', () => ({
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 
-const { budgets, instanceSettings, projects, sources, workspaceSettings } =
-  schema;
+const { budgets, adminSettings, projects, sources, workspaceSettings } = schema;
 const KEY = randomBytes(32).toString('base64');
 const DEFAULTS = {
   X_MONTHLY_CAP_USD: '10',
@@ -82,9 +81,9 @@ let testDb: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 let projectId: string;
 
-async function operatorLimits(limits: Record<string, number>) {
+async function adminLimits(limits: Record<string, number>) {
   await db
-    .update(instanceSettings)
+    .update(adminSettings)
     .set({ value: JSON.stringify({ values: {}, limits }) });
 }
 
@@ -135,7 +134,7 @@ beforeEach(async () => {
   mockActionScope.mockResolvedValue(ownerContext);
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   mockReady.mockReturnValue(READY);
-  await operatorLimits({});
+  await adminLimits({});
   await workspaceDefaults(DEFAULTS);
   await db.delete(budgets);
   await db.update(sources).set({ surgeUntil: null });
@@ -160,7 +159,7 @@ describe('getBudget', () => {
     expect(data.cards.map((card) => card.capUsd)).toEqual([10, 5]);
   });
 
-  it('shows a stored cap the instance limit holds lower, and only then', async () => {
+  it('shows a stored cap The admin limit holds lower, and only then', async () => {
     await db
       .update(projects)
       .set({ xCapUsd: 50 })
@@ -233,8 +232,8 @@ describe('editCapAction under the ordered settings locks', () => {
   }
 
   function maxDuringWait(max: number) {
-    return holdInstanceSettings(testDb.url, (tx) =>
-      tx.update(instanceSettings).set({
+    return holdAdminSettings(testDb.url, (tx) =>
+      tx.update(adminSettings).set({
         value: JSON.stringify({
           values: {},
           limits: { X_MONTHLY_CAP_MAX_USD: max },
@@ -244,7 +243,7 @@ describe('editCapAction under the ordered settings locks', () => {
   }
 
   it('asks for the password when the maximum rises while a reset to default waits, then saves with it', async () => {
-    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
+    await adminLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
     mockReady.mockReturnValue({
       ...READY,
       limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 5 },
@@ -348,7 +347,7 @@ describe('editCapAction', () => {
       .update(projects)
       .set({ xCapUsd: 50 })
       .where(eq(projects.id, projectId));
-    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
+    await adminLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
     expect(await editCapAction(projectId, 'x', 50, null)).toBe('ok');
     expect(await caps()).toEqual({ x: 50, llm: null });
     expect((await getBudget(held, projectId, NOW)).cards[0]?.capUsd).toBe(20);
@@ -363,7 +362,7 @@ describe('editCapAction', () => {
       limits: { ...higher.limits, X_MONTHLY_CAP_MAX_USD: 20 },
     };
     await workspaceDefaults({ ...DEFAULTS, X_MONTHLY_CAP_USD: '25' });
-    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
+    await adminLimits({ X_MONTHLY_CAP_MAX_USD: 20 });
     await db
       .update(projects)
       .set({ xCapUsd: 20 })
@@ -428,7 +427,7 @@ describe('editCapAction', () => {
     );
   });
 
-  it('refuses a cap above the operator maximum and writes nothing', async () => {
+  it('refuses a cap above the admin maximum and writes nothing', async () => {
     mockReady.mockReturnValue({
       ...READY,
       limits: { ...READY.limits, X_MONTHLY_CAP_MAX_USD: 20 },

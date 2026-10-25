@@ -47,8 +47,8 @@ export function ConnectionsNotices({
       <div role="status" className="mb-5 rounded-md bg-fill p-4">
         <b className="font-medium">This workspace is suspended</b>
         <p className="mt-1 text-muted-foreground">
-          Polling, classification and alerts are stopped. Ask whoever runs this
-          Openlisten instance to resume it.
+          Polling, classification and alerts are stopped. Ask your super admin
+          to resume it.
         </p>
       </div>
     );

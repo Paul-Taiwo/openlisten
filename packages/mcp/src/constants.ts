@@ -36,8 +36,8 @@ export const MCP_HTTP_FAILED = 'MCP HTTP server failed';
 export const MCP_SHUTDOWN_FAILED = 'MCP shutdown could not finish cleanly';
 export const SETTINGS_UNUSABLE_MESSAGE =
   'This workspace’s saved settings can’t be used yet. Open Openlisten to check them.';
-export const OPERATOR_SETTINGS_MESSAGE =
-  'The instance settings can’t be used right now. Ask the instance operator to check them.';
+export const ADMIN_SETTINGS_MESSAGE =
+  'Admin settings can’t be used right now. Ask your super admin to check them.';
 
 export const MCP_SESSION_IDLE_MS = 15 * 60 * 1000;
 export const MCP_SESSION_SWEEP_MS = 60 * 1000;

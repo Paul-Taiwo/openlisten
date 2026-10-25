@@ -270,10 +270,10 @@ describe('createPolicyFetch', () => {
     );
     const base = `http://redirect.test:${String(httpPort)}`;
     await expect(send(`${base}/to-metadata`)).rejects.toThrow(
-      'redirects never involve an operator exception',
+      'redirects never involve a network exception',
     );
     await expect(send(`${base}/same-origin`)).rejects.toThrow(
-      'redirects never involve an operator exception',
+      'redirects never involve a network exception',
     );
     await expect(
       send(`${base}/same-origin`, { method: 'POST', body: 'payload' }),

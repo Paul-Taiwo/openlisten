@@ -4,5 +4,5 @@ import { currentActor } from './currentActor.ts';
 
 export async function signedIn(): Promise<boolean> {
   const actor = await currentActor();
-  return actor?.operator === true;
+  return actor?.superAdmin === true;
 }

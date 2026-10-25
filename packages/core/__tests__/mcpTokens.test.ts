@@ -29,7 +29,7 @@ import { createDb } from '../src/db/createDb.ts';
 import {
   memberships,
   mcpTokens,
-  instanceSettings,
+  adminSettings,
   securityEvents,
   sessions,
   users,
@@ -94,11 +94,11 @@ beforeEach(async () => {
   await db.delete(securityEvents);
   await db.update(workspaces).set({ status: 'active' });
   await db
-    .update(instanceSettings)
+    .update(adminSettings)
     .set({
       value: JSON.stringify({ values: {}, limits: {} }),
     })
-    .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+    .where(eq(adminSettings.id, SETTINGS_ROW_ID));
   userId = randomUUID();
   session = randomBytes(32).toString('base64url');
   await db.insert(users).values({
@@ -106,7 +106,7 @@ beforeEach(async () => {
     email: `${userId}@example.test`,
     passwordHash,
     passwordChangedAt: AT,
-    operator: true,
+    superAdmin: true,
   });
   await db
     .insert(memberships)
@@ -130,7 +130,9 @@ afterAll(async () => {
 
 describe('workspace MCP token service', () => {
   it('resolves live authority inside a caller transaction with a one-connection pool', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     const client = postgres(database.url, { max: 1 });
     const limited = drizzle({ client, schema: tables, casing: 'snake_case' });
     const reader = createMcpTokens({
@@ -160,7 +162,9 @@ describe('workspace MCP token service', () => {
     }
   });
   it('stores only the full-token digest, returns plaintext once and audits ids only', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     expect(value.token).toMatch(/^olt_[A-Za-z0-9_-]{43}$/);
     expect(value.metadata.expiresAt).toEqual(new Date('2027-01-18T10:00:00Z'));
     expect(value.metadata.createdBy).toBe(userId);
@@ -204,7 +208,7 @@ describe('workspace MCP token service', () => {
     'allows an explicit %i day finite lifetime',
     async (lifetimeDays) => {
       const value = issued(
-        await tokens.issueOperator(session, request({ lifetimeDays }), proof),
+        await tokens.issueSuperAdmin(session, request({ lifetimeDays }), proof),
       );
       expect(value.metadata.expiresAt.getTime() - AT.getTime()).toBe(
         lifetimeDays * 86_400_000,
@@ -212,15 +216,15 @@ describe('workspace MCP token service', () => {
     },
   );
 
-  it('keeps ordinary issuance closed and requires proof and own live operator membership', async () => {
+  it('keeps ordinary issuance closed and requires proof and own live super admin membership', async () => {
     expect(await tokens.issue(session, request(), proof)).toEqual({
       status: 'rollout-disabled',
     });
-    expect(await tokens.issueOperator(session, request(), null)).toEqual({
+    expect(await tokens.issueSuperAdmin(session, request(), null)).toEqual({
       status: 'password',
     });
     expect(
-      await tokens.issueOperator(
+      await tokens.issueSuperAdmin(
         session,
         request({ workspaceId: OTHER }),
         proof,
@@ -230,24 +234,29 @@ describe('workspace MCP token service', () => {
       .update(memberships)
       .set({ role: 'member' })
       .where(eq(memberships.userId, userId));
-    expect(await tokens.issueOperator(session, request(), proof)).toEqual({
+    expect(await tokens.issueSuperAdmin(session, request(), proof)).toEqual({
       status: 'refused',
     });
     await db
       .update(memberships)
       .set({ role: 'admin' })
       .where(eq(memberships.userId, userId));
-    await db.update(users).set({ operator: false }).where(eq(users.id, userId));
-    expect(await tokens.issueOperator(session, request(), proof)).toEqual({
+    await db
+      .update(users)
+      .set({ superAdmin: false })
+      .where(eq(users.id, userId));
+    expect(await tokens.issueSuperAdmin(session, request(), proof)).toEqual({
       status: 'refused',
     });
     expect(await db.select().from(mcpTokens)).toEqual([]);
   });
 
-  it('requires valid operator settings to issue, but not to revoke', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
-    await db.update(instanceSettings).set({ value: '{"values":7}' });
-    expect(await tokens.issueOperator(session, request(), proof)).toEqual({
+  it('requires valid admin settings to issue, but not to revoke', async () => {
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
+    await db.update(adminSettings).set({ value: '{"values":7}' });
+    expect(await tokens.issueSuperAdmin(session, request(), proof)).toEqual({
       status: 'unavailable',
     });
     expect(
@@ -259,15 +268,15 @@ describe('workspace MCP token service', () => {
     expect(await tokens.resolve(value.token)).toBeNull();
   });
 
-  it('uses the same service for future tenant issuance without granting operator powers', async () => {
+  it('uses the same service for future tenant issuance without granting super admin powers', async () => {
     rollout.enabled = true;
-    await db.update(users).set({ operator: false });
+    await db.update(users).set({ superAdmin: false });
     await db.update(memberships).set({ role: 'admin' });
     const value = issued(await tokens.issue(session, request(), proof));
     expect(value.metadata.createdBy).toBe(userId);
     const principal = await tokens.resolve(value.token);
     expect(principal?.scopes).toEqual(['read', 'triage', 'linear-write']);
-    expect(principal).not.toHaveProperty('operator');
+    expect(principal).not.toHaveProperty('superAdmin');
     expect(await tokens.list(value.token, DEFAULT_WORKSPACE_ID)).toBeNull();
     await db.update(memberships).set({ role: 'member' });
     expect(await tokens.issue(session, request(), proof)).toEqual({
@@ -287,19 +296,23 @@ describe('workspace MCP token service', () => {
   });
 
   it('fails closed on invalid stored scopes without trusting principal scope snapshots', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     await db.update(mcpTokens).set({ scopes: [] });
     expect(await tokens.resolve(value.token)).toBeNull();
     await db.update(mcpTokens).set({ scopes: ['read', 'read'] });
     expect(await tokens.resolve(value.token)).toBeNull();
   });
 
-  it('checks live scopes, role, membership, enabled operator and workspace on every use', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+  it('checks live scopes, role, membership, enabled super admin and workspace on every use', async () => {
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     const principal = await tokens.resolve(value.token);
     expect(principal?.scopes).toEqual(['read', 'triage', 'linear-write']);
     if (principal === null) throw new Error('Token did not resolve');
-    expect(principal).not.toHaveProperty('operator');
+    expect(principal).not.toHaveProperty('superAdmin');
     expect(
       await authorizeWorkspace(db, principal, OTHER, 'read', now()),
     ).toBeNull();
@@ -334,7 +347,7 @@ describe('workspace MCP token service', () => {
         now(),
       ),
     ).toBeNull();
-    await db.update(users).set({ operator: false });
+    await db.update(users).set({ superAdmin: false });
     expect(await tokens.resolve(value.token)).toBeNull();
     expect(
       await authorizeWorkspace(
@@ -345,7 +358,7 @@ describe('workspace MCP token service', () => {
         now(),
       ),
     ).toBeNull();
-    await db.update(users).set({ operator: true, disabledAt: AT });
+    await db.update(users).set({ superAdmin: true, disabledAt: AT });
     expect(await tokens.resolve(value.token)).toBeNull();
     await db.update(users).set({ disabledAt: null });
     await db
@@ -360,7 +373,11 @@ describe('workspace MCP token service', () => {
 
   it('refuses wrong, expired and revoked tokens and throttles metadata writes', async () => {
     const value = issued(
-      await tokens.issueOperator(session, request({ lifetimeDays: 7 }), proof),
+      await tokens.issueSuperAdmin(
+        session,
+        request({ lifetimeDays: 7 }),
+        proof,
+      ),
     );
     expect(await tokens.resolve('wrong')).toBeNull();
     expect(await tokens.resolve(`olt_${'x'.repeat(43)}`)).toBeNull();
@@ -382,7 +399,9 @@ describe('workspace MCP token service', () => {
   });
 
   it('does not leak foreign metadata, revoke another scope or accept stale session authority', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     expect(await tokens.list(session, OTHER)).toBeNull();
     expect(
       await tokens.revoke(session, {
@@ -401,7 +420,7 @@ describe('workspace MCP token service', () => {
     ).toBe('missing');
     expect(await tokens.list(session, OTHER)).toEqual([]);
     await db.update(sessions).set({ revokedAt: AT });
-    expect(await tokens.issueOperator(session, request(), proof)).toEqual({
+    expect(await tokens.issueSuperAdmin(session, request(), proof)).toEqual({
       status: 'password',
     });
     expect(await tokens.list(session, DEFAULT_WORKSPACE_ID)).toBeNull();
@@ -414,7 +433,9 @@ describe('workspace MCP token service', () => {
   });
 
   it('revokes idempotently and audits only the first change', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     const input = {
       workspaceId: DEFAULT_WORKSPACE_ID,
       tokenId: value.metadata.id,
@@ -431,7 +452,9 @@ describe('workspace MCP token service', () => {
   });
 
   it('rolls back token creation and revocation if the audit cannot be stored', async () => {
-    const value = issued(await tokens.issueOperator(session, request(), proof));
+    const value = issued(
+      await tokens.issueSuperAdmin(session, request(), proof),
+    );
     await db.execute(
       sql`create function refuse_mcp_event() returns trigger language plpgsql as $$ begin raise exception 'invented audit failure'; end $$`,
     );
@@ -440,7 +463,7 @@ describe('workspace MCP token service', () => {
     );
     try {
       await expect(
-        tokens.issueOperator(session, request(), proof),
+        tokens.issueSuperAdmin(session, request(), proof),
       ).rejects.toThrow();
       await expect(
         tokens.revoke(session, {
@@ -456,7 +479,7 @@ describe('workspace MCP token service', () => {
     }
   });
 
-  it.each(['proof', 'membership', 'operator', 'session', 'valid'] as const)(
+  it.each(['proof', 'membership', 'super-admin', 'session', 'valid'] as const)(
     'rechecks %s after waiting for the shared member lock',
     async (change) => {
       let release: () => void = () => undefined;
@@ -480,16 +503,16 @@ describe('workspace MCP token service', () => {
             .where(eq(users.id, userId));
         if (change === 'membership')
           await tx.delete(memberships).where(eq(memberships.userId, userId));
-        if (change === 'operator')
+        if (change === 'super-admin')
           await tx
             .update(users)
-            .set({ operator: false })
+            .set({ superAdmin: false })
             .where(eq(users.id, userId));
         if (change === 'session')
           await tx.update(sessions).set({ revokedAt: AT });
       });
       await locked;
-      const attempt = tokens.issueOperator(session, request(), proof);
+      const attempt = tokens.issueSuperAdmin(session, request(), proof);
       try {
         await expect
           .poll(async () => {

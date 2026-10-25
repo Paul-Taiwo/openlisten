@@ -109,13 +109,13 @@ export { nextMonthStart } from './budget/nextMonthStart.ts';
 export { projectCap } from './budget/projectCap.ts';
 export { effectiveConfig } from './settings/effectiveConfig.ts';
 export { lockSettings } from './settings/lockSettings.ts';
-export { lockInstanceSettings } from './settings/lockInstanceSettings.ts';
-export { shareInstanceSettings } from './settings/shareInstanceSettings.ts';
+export { lockAdminSettings } from './settings/lockAdminSettings.ts';
+export { shareAdminSettings } from './settings/shareAdminSettings.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
 export { loadBootstrapConfigFile } from './config/loadBootstrapConfigFile.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
-export { readOperatorSettings } from './settings/readOperatorSettings.ts';
+export { readAdminSettings } from './settings/readAdminSettings.ts';
 export { openOAuthApplication } from './oauth/openOAuthApplication.ts';
 export { readOAuthApplications } from './oauth/readOAuthApplications.ts';
 export { saveOAuthApplication } from './oauth/saveOAuthApplication.ts';
@@ -152,8 +152,8 @@ export { limitViolations } from './config/limitViolations.ts';
 export { sourceInterval } from './config/sourceInterval.ts';
 export { leftoverEnvKeys } from './config/leftoverEnvKeys.ts';
 export { capRule } from './budget/capRule.ts';
-export { operatorConfig } from './settings/operatorConfig.ts';
-export { writeOperatorSettings } from './settings/writeOperatorSettings.ts';
+export { adminConfig } from './settings/adminConfig.ts';
+export { writeAdminSettings } from './settings/writeAdminSettings.ts';
 export { limitImpact } from './settings/limitImpact.ts';
 export { classifyAddress } from './network/classifyAddress.ts';
 export { decideOutbound } from './network/decideOutbound.ts';
@@ -190,8 +190,8 @@ export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,
   configSchema,
-  operatorLimitsSchema,
-  operatorLimitChoicesSchema,
+  adminLimitsSchema,
+  adminLimitChoicesSchema,
   systemEmailSchema,
   oauthApplicationChangeSchema,
   regionPackSchema,
@@ -205,15 +205,15 @@ export { projectPacks } from './packs/projectPacks.ts';
 export { checkPackHandles } from './packs/checkPackHandles.ts';
 export type {
   CapRule,
-  OperatorConfig,
-  OperatorChange,
-  OperatorWriteOutcome,
-  OperatorValues,
-  OperatorValueKey,
-  OperatorLimitChoices,
-  OperatorLimitKey,
-  OperatorSettings,
-  OperatorState,
+  AdminConfig,
+  AdminChange,
+  AdminWriteOutcome,
+  AdminValues,
+  AdminValueKey,
+  AdminLimitChoices,
+  AdminLimitKey,
+  AdminSettings,
+  AdminSettingsState,
   LimitImpact,
   AddressClass,
   OutboundScope,
@@ -232,7 +232,7 @@ export type {
   StepUpProof,
   SystemEmail,
   SystemEmailChange,
-  OperatorLimits,
+  AdminLimits,
   WorkspaceConfig,
   MemberChangeResult,
   MembersData,

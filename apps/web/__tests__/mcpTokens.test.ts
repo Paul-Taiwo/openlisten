@@ -94,7 +94,7 @@ const {
   mcpTokens,
   securityEvents,
   workspaces,
-  instanceSettings,
+  adminSettings,
 } = schema;
 const env = testEnv();
 const redis = createRedis(loadBootstrapConfig(env).REDIS_URL);
@@ -109,7 +109,7 @@ let hash: string;
 let userId: string;
 let session: string;
 
-async function person(role: WorkspaceRole = 'owner', operator = true) {
+async function person(role: WorkspaceRole = 'owner', superAdmin = true) {
   const id = randomUUID();
   const credential = randomBytes(32).toString('base64url');
   await db.insert(users).values({
@@ -117,7 +117,7 @@ async function person(role: WorkspaceRole = 'owner', operator = true) {
     email: `${id}@example.test`,
     passwordHash: hash,
     passwordChangedAt: new Date(),
-    operator,
+    superAdmin,
   });
   await db
     .insert(memberships)
@@ -187,11 +187,11 @@ beforeEach(async () => {
   await db.delete(securityEvents);
   await db.update(workspaces).set({ status: 'active' });
   await db
-    .update(instanceSettings)
+    .update(adminSettings)
     .set({
       value: JSON.stringify({ values: {}, limits: {} }),
     })
-    .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+    .where(eq(adminSettings.id, SETTINGS_ROW_ID));
   const owner = await person();
   userId = owner.id;
   session = owner.credential;
@@ -206,12 +206,12 @@ afterAll(async () => {
 });
 
 describe('MCP token web boundaries', () => {
-  it('lets a server admin create a token before the rollout through the operator path', async () => {
+  it('lets a server admin create a token before the rollout through the super admin path', async () => {
     rollout.enabled = false;
     const ordinary = vi.spyOn(tokens, 'issue');
-    const operatorPath = vi.spyOn(tokens, 'issueOperator');
+    const superAdminPath = vi.spyOn(tokens, 'issueSuperAdmin');
     const created = await issued();
-    expect(operatorPath).toHaveBeenCalledTimes(1);
+    expect(superAdminPath).toHaveBeenCalledTimes(1);
     expect(ordinary).not.toHaveBeenCalled();
     const saved = await written();
     expect(saved.tokens).toHaveLength(1);
@@ -222,7 +222,7 @@ describe('MCP token web boundaries', () => {
     );
   });
 
-  it.each(['operator', 'membership', 'password', 'session'])(
+  it.each(['super-admin', 'membership', 'password', 'session'])(
     'refuses a server admin whose %s changes during step-up before the rollout',
     async (change) => {
       rollout.enabled = false;
@@ -230,8 +230,8 @@ describe('MCP token web boundaries', () => {
       vi.spyOn(accounts, 'proveStepUp').mockImplementationOnce(
         async (...args) => {
           const proof = await prove(...args);
-          if (change === 'operator')
-            await db.update(users).set({ operator: false });
+          if (change === 'super-admin')
+            await db.update(users).set({ superAdmin: false });
           if (change === 'membership')
             await db.update(memberships).set({ role: 'member' });
           if (change === 'password')
@@ -245,7 +245,7 @@ describe('MCP token web boundaries', () => {
       );
       expect(await issue()).toEqual({
         status:
-          change === 'operator' || change === 'membership'
+          change === 'super-admin' || change === 'membership'
             ? 'forbidden'
             : 'password',
       });
@@ -273,7 +273,7 @@ describe('MCP token web boundaries', () => {
     'foreign',
     'signed-out',
     'suspended',
-    'non-operator-before-rollout',
+    'non-super-admin-before-rollout',
   ])('refuses %s actions and metadata without disclosure', async (kind) => {
     const created = await issued();
     let workspaceId = DEFAULT_WORKSPACE_ID;
@@ -282,9 +282,9 @@ describe('MCP token web boundaries', () => {
     if (kind === 'signed-out') jar.clear();
     if (kind === 'suspended')
       await db.update(workspaces).set({ status: 'suspended' });
-    if (kind === 'non-operator-before-rollout') {
+    if (kind === 'non-super-admin-before-rollout') {
       rollout.enabled = false;
-      await db.update(users).set({ operator: false });
+      await db.update(users).set({ superAdmin: false });
     }
     const before = await written();
     const proof = vi.spyOn(accounts, 'proveStepUp');
@@ -307,7 +307,7 @@ describe('MCP token web boundaries', () => {
     grant({ lifetimeDays: 365 }),
     grant({ createdBy: randomUUID() }),
     grant({ workspaceId: OTHER }),
-    grant({ operatorOnly: true }),
+    grant({ superAdminOnly: true }),
   ])('refuses malformed grants before proof or writes: %j', async (form) => {
     const proof = vi.spyOn(accounts, 'proveStepUp');
     expect(await issue(form)).toEqual({ status: 'invalid' });
@@ -363,10 +363,10 @@ describe('MCP token web boundaries', () => {
   });
 
   it.each(['owner', 'admin'] as const)(
-    'uses ordinary issuance for a future %s without operator powers',
+    'uses ordinary issuance for a future %s without super admin powers',
     async (role) => {
       await db.update(memberships).set({ role });
-      await db.update(users).set({ operator: false });
+      await db.update(users).set({ superAdmin: false });
       const created = await issue(
         grant({ scopes: ['read', 'linear-write'], lifetimeDays: 7 }),
       );
@@ -471,9 +471,9 @@ describe('MCP token web boundaries', () => {
     },
   );
 
-  it('revokes without proof while operator settings are broken and is idempotent', async () => {
+  it('revokes without proof while admin settings are broken and is idempotent', async () => {
     const created = await issued();
-    await db.update(instanceSettings).set({ value: 'damaged' });
+    await db.update(adminSettings).set({ value: 'damaged' });
     const proof = vi.spyOn(accounts, 'proveStepUp');
     const form = { tokenId: created.metadata.id };
     expect(await revokeMcpTokenAction(DEFAULT_WORKSPACE_ID, form)).toEqual({

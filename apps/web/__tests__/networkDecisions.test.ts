@@ -1,15 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { acknowledgesProposal } from '../lib/instance/acknowledgesProposal.ts';
-import { confirmationText } from '../lib/instance/confirmationText.ts';
-import { fieldError } from '../lib/instance/fieldError.ts';
-import { networkApprovalReducer } from '../lib/instance/networkApprovalReducer.ts';
-import { networkProblem } from '../lib/instance/networkProblem.ts';
-import { networkProposal } from '../lib/instance/networkProposal.ts';
-import { networkRisks } from '../lib/instance/networkRisks.ts';
-import { rangeSize } from '../lib/instance/rangeSize.ts';
-import { removalFocus } from '../lib/instance/removalFocus.ts';
-import { smtpTlsRequired } from '../lib/instance/smtpTlsRequired.ts';
+import { acknowledgesProposal } from '../lib/admin/acknowledgesProposal.ts';
+import { confirmationText } from '../lib/admin/confirmationText.ts';
+import { fieldError } from '../lib/admin/fieldError.ts';
+import { networkApprovalReducer } from '../lib/admin/networkApprovalReducer.ts';
+import { networkProblem } from '../lib/admin/networkProblem.ts';
+import { networkProposal } from '../lib/admin/networkProposal.ts';
+import { networkRisks } from '../lib/admin/networkRisks.ts';
+import { rangeSize } from '../lib/admin/rangeSize.ts';
+import { removalFocus } from '../lib/admin/removalFocus.ts';
+import { smtpTlsRequired } from '../lib/admin/smtpTlsRequired.ts';
 import type {
   NetworkApprovalState,
   NetworkExceptionRow,

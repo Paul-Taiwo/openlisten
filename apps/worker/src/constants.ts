@@ -86,9 +86,9 @@ export const KNOBS_LOCK_MS = 30_000;
 export const STARTUP_LIMIT_ATTEMPTS = 60;
 export const STARTUP_LIMIT_DELAY_MS = 1000;
 export const FLEET_LIMITS_MISSING_LOG =
-  'Queue limits could not be installed from healthy instance settings; the worker will not start work';
+  'Queue limits could not be installed from healthy admin settings; the worker will not start work';
 export const KNOBS_APPLIED_LOG =
-  'Instance settings applied to queues and schedules';
+  'Admin settings applied to queues and schedules';
 export const WORKSPACE_CONTENDED_LOG =
   'Workspace is at its limit of jobs at once; its next jobs wait their turn';
 const LEASE_NOW =
@@ -135,7 +135,7 @@ export const BRIEF_SWITCH = ['on', 'off'] as const;
 export const MS_PER_DAY = 86_400_000;
 export const ISO_DATE_LENGTH = 10;
 export const HANDLE_PREFIX = '@';
-export const OPERATOR_SETTINGS_INVALID =
+export const ADMIN_SETTINGS_INVALID =
   'Admin settings are invalid. Fix them before the worker can run.';
 export const ENV_KEYS_IGNORED =
   'Product settings in .env are ignored. Remove them; the app manages them now.';
@@ -143,7 +143,7 @@ export const REGISTRY_MAX_WORKSPACES = 256;
 export const DELIVERY_STOPPED_LOG =
   'Delivery stopped when the workspace lease was lost; it stays unsent for the next run';
 export const UNCERTAIN_EXECUTION_LOG =
-  'Work stopped in an unknown state; its mentions are held until an operator re-drives them';
+  'Work stopped in an unknown state; its mentions are held until a super admin re-drives them';
 export const BOOKKEEPING_FAILED_LOG =
   'Could not record how a job ended; recovery will treat it as uncertain';
 export const ALERTS_STOPPED_LOG =

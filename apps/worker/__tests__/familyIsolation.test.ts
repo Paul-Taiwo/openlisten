@@ -165,7 +165,7 @@ async function listen(tenant: Tenant) {
   tenant.port = address.port;
 }
 
-async function enrol(tenant: Tenant, operatorId: string, values: object) {
+async function enrol(tenant: Tenant, superAdminId: string, values: object) {
   const [row] = await db
     .insert(schema.workspaces)
     .values({ name: tenant.name })
@@ -208,7 +208,7 @@ async function enrol(tenant: Tenant, operatorId: string, values: object) {
       label: `${tenant.name} endpoint`,
     },
     new Date(),
-    () => Promise.resolve(operatorId),
+    () => Promise.resolve(superAdminId),
   );
   if (approved.status !== 'ok') throw new Error(approved.status);
 }
@@ -219,25 +219,25 @@ beforeAll(async () => {
   db = createDb(testDb.url);
   await initializeSettings(db, env);
   await Promise.all(Object.values(tenants).map(listen));
-  const [operator] = await db
+  const [superAdmin] = await db
     .insert(schema.users)
     .values({
-      email: 'isolation-operator@invented.example',
+      email: 'isolation-super-admin@invented.example',
       passwordHash: 'invented-hash',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: new Date(),
     })
     .returning({ id: schema.users.id });
-  if (operator === undefined) throw new Error('no operator');
+  if (superAdmin === undefined) throw new Error('no super admin');
   for (const tenant of [tenants.a, tenants.b])
-    await enrol(tenant, operator.id, {
+    await enrol(tenant, superAdmin.id, {
       LLM_PROVIDER: 'ollama',
       LLM_MODEL: tenant.model,
       OLLAMA_BASE_URL: `http://127.0.0.1:${String(tenant.port)}/v1`,
       LLM_PRICE_INPUT_PER_MTOK: '1',
       LLM_PRICE_OUTPUT_PER_MTOK: '1',
     });
-  await enrol(tenants.quiet, operator.id, {});
+  await enrol(tenants.quiet, superAdmin.id, {});
 });
 
 beforeEach(async () => {

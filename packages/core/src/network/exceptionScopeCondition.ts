@@ -10,7 +10,7 @@ export function exceptionScopeCondition(scope: OutboundScope): SQL | undefined {
         eq(networkExceptions.workspaceId, scope.workspaceId),
       )
     : and(
-        eq(networkExceptions.scope, 'instance'),
+        eq(networkExceptions.scope, 'admin'),
         isNull(networkExceptions.workspaceId),
       );
 }

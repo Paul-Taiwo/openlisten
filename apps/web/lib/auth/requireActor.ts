@@ -8,7 +8,7 @@ import { currentActor } from './currentActor.ts';
 
 export async function requireActor() {
   const actor = await currentActor();
-  if (actor === null || (!tenancyEnabled() && !actor.operator))
+  if (actor === null || (!tenancyEnabled() && !actor.superAdmin))
     redirect(LOGIN_PATH);
   return actor;
 }

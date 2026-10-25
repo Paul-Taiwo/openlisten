@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
-import { loadPacks, operatorConfig, type Config } from '@openlisten/core';
+import { loadPacks, adminConfig, type Config } from '@openlisten/core';
 
 import {
   KNOBS_APPLIED_LOG,
@@ -72,9 +72,9 @@ export async function reconcileKnobs(deps: KnobsDeps): Promise<KnobsOutcome> {
     (await deps.redis.set(deps.lockKey, token, 'PX', KNOBS_LOCK_MS, 'NX')) ===
     'OK';
   try {
-    const operator = await operatorConfig(deps.db, deps.env);
-    if (operator.status !== 'ok') return { status: 'unavailable' };
-    const { config } = operator;
+    const adminConfigState = await adminConfig(deps.db, deps.env);
+    if (adminConfigState.status !== 'ok') return { status: 'unavailable' };
+    const { config } = adminConfigState;
     const owned = async () =>
       (await deps.redis.eval(
         RENEW_LOCK_MS_SCRIPT,

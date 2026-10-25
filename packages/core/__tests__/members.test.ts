@@ -53,7 +53,7 @@ async function person(email: string, role: 'owner' | 'admin' | 'member') {
       email,
       passwordHash: hash,
       passwordChangedAt: now(),
-      operator: true,
+      superAdmin: true,
     })
     .returning();
   if (user === undefined) throw new Error('User missing');
@@ -149,7 +149,7 @@ describe('workspace membership service', () => {
       .from(users)
       .where(eq(users.email, 'new@example.test'));
     if (joined === undefined) throw new Error('No user');
-    expect(joined.operator).toBe(false);
+    expect(joined.superAdmin).toBe(false);
     expect(
       await db
         .select()
@@ -466,7 +466,7 @@ describe('review regressions', () => {
     mockEnabled.mockReturnValue(false);
     await db
       .update(users)
-      .set({ operator: false })
+      .set({ superAdmin: false })
       .where(eq(users.id, admin.id));
     expect(
       await service.change(
@@ -497,7 +497,7 @@ describe('review regressions', () => {
     ).toBe('owner');
     await db
       .update(users)
-      .set({ operator: true })
+      .set({ superAdmin: true })
       .where(eq(users.id, admin.id));
     expect(
       await service.change(

@@ -1,6 +1,6 @@
 import {
   createDb,
-  lockInstanceSettings,
+  lockAdminSettings,
   lockSettings,
   schema,
   type Db,
@@ -52,12 +52,12 @@ export function holdSettingsLock(
   });
 }
 
-export function holdInstanceSettings(
+export function holdAdminSettings(
   url: string,
   meanwhile: (tx: DbTransaction) => Promise<unknown>,
 ) {
   return holdWhile(url, async (tx) => {
-    await lockInstanceSettings(tx);
+    await lockAdminSettings(tx);
     await meanwhile(tx);
   });
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   INFRA_CONFIG_KEYS,
-  OPERATOR_CONFIG_KEYS,
+  ADMIN_CONFIG_KEYS,
   PRICE_CONFIG_KEYS,
   SECRET_SETTINGS_KEYS,
   SETTINGS_KEYS,
@@ -13,7 +13,7 @@ import { configSchema } from '../src/schemas.ts';
 
 const homes: readonly string[] = [
   ...INFRA_CONFIG_KEYS,
-  ...OPERATOR_CONFIG_KEYS,
+  ...ADMIN_CONFIG_KEYS,
   ...PRICE_CONFIG_KEYS,
   ...WORKSPACE_CONFIG_KEYS,
 ];
@@ -24,7 +24,7 @@ describe('config key manifest', () => {
     expect(new Set(homes).size).toBe(homes.length);
   });
 
-  it('keeps every secret and every stored key out of the operator and env homes', () => {
+  it('keeps every secret and every stored key out of the admin and env homes', () => {
     const workspace: readonly string[] = [
       ...WORKSPACE_CONFIG_KEYS,
       ...PRICE_CONFIG_KEYS,

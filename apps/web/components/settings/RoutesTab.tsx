@@ -6,7 +6,7 @@ import {
   OAUTH_PROVIDER_NAMES,
   REMOVAL_NOTICES,
 } from '../../lib/constants.ts';
-import { instanceUrl } from '../../lib/instance/instanceUrl.ts';
+import { adminUrl } from '../../lib/admin/adminUrl.ts';
 import { routeSummary } from '../../lib/routes/routeSummary.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { ConnectionView, RoutesData } from '../../lib/types.ts';
@@ -91,9 +91,9 @@ export function RoutesTab({
                     </p>
                   )}
                   <p className="setting-detail">{summary.detail}</p>
-                  {connection?.health === 'paused-app' && data.operator ? (
+                  {connection?.health === 'paused-app' && data.superAdmin ? (
                     <Link
-                      href={instanceUrl('connected-apps')}
+                      href={adminUrl('connected-apps')}
                       className="mt-1 inline-block text-xs font-medium text-brand underline underline-offset-2"
                     >
                       Review {OAUTH_PROVIDER_NAMES[connection.provider]} app
@@ -124,7 +124,7 @@ export function RoutesTab({
           <DestinationCards
             projectId={projectId}
             cards={data.connect}
-            operator={data.operator}
+            superAdmin={data.superAdmin}
           />
         </div>
       ) : null}

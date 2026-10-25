@@ -11,7 +11,7 @@ import {
   loadPacks,
   runMigrations,
   schema,
-  writeOperatorSettings,
+  writeAdminSettings,
   type Db,
   type QueueName,
   type TestDatabase,
@@ -98,11 +98,11 @@ function workerProcess(prefix = `test-knobs-${randomUUID()}`): KnobsDeps {
 
 async function save(set: Record<string, string>) {
   const [row] = await db
-    .select({ revision: schema.instanceSettings.revision })
-    .from(schema.instanceSettings)
-    .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+    .select({ revision: schema.adminSettings.revision })
+    .from(schema.adminSettings)
+    .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
   expect(
-    await writeOperatorSettings(
+    await writeAdminSettings(
       db,
       env,
       {
@@ -120,7 +120,7 @@ async function save(set: Record<string, string>) {
 }
 
 describe('reconcileKnobs', () => {
-  it('applies operator concurrency and intervals, replacing an old cron under the same id', async () => {
+  it('applies admin concurrency and intervals, replacing an old cron under the same id', async () => {
     await save({ WORKER_POLL_CONCURRENCY: '3', SCHEDULE_SYNC_SECONDS: '45' });
     const deps = workerProcess();
     await deps.queues['poll-source'].upsertJobScheduler(
@@ -217,18 +217,18 @@ describe('reconcileKnobs', () => {
     expect(second.workers.poll.concurrency).toBe(7);
   });
 
-  it('keeps the last applied knobs while operator settings are invalid', async () => {
+  it('keeps the last applied knobs while admin settings are invalid', async () => {
     const deps = workerProcess();
     await reconcileKnobs(deps);
     const before = await deps.queues['poll-source'].getGlobalConcurrency();
     const [row] = await db
-      .select({ value: schema.instanceSettings.value })
-      .from(schema.instanceSettings)
-      .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+      .select({ value: schema.adminSettings.value })
+      .from(schema.adminSettings)
+      .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     await db
-      .update(schema.instanceSettings)
+      .update(schema.adminSettings)
       .set({ value: '{"broken"' })
-      .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+      .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     try {
       expect(await reconcileKnobs(deps)).toEqual({ status: 'unavailable' });
       expect(await deps.queues['poll-source'].getGlobalConcurrency()).toBe(
@@ -236,9 +236,9 @@ describe('reconcileKnobs', () => {
       );
     } finally {
       await db
-        .update(schema.instanceSettings)
+        .update(schema.adminSettings)
         .set({ value: row?.value ?? '' })
-        .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+        .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     }
   });
 
@@ -265,7 +265,7 @@ describe('reconcileKnobs', () => {
 });
 
 describe('pack warnings after a live pack change', () => {
-  it('warns from the current operator pack set, and keeps the last good set when a new one fails to load', async () => {
+  it('warns from the current admin pack set, and keeps the last good set when a new one fails to load', async () => {
     await db.delete(schema.projects);
     await db.insert(schema.projects).values({
       workspaceId: DEFAULT_WORKSPACE_ID,
@@ -329,25 +329,25 @@ describe('awaitFleetLimits', () => {
       expect(await queues[name].getGlobalConcurrency()).toBe(1);
   });
 
-  it('never lets a process start while instance settings are invalid', async () => {
+  it('never lets a process start while admin settings are invalid', async () => {
     const deps = workerProcess();
     const [row] = await db
-      .select({ value: schema.instanceSettings.value })
-      .from(schema.instanceSettings)
-      .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+      .select({ value: schema.adminSettings.value })
+      .from(schema.adminSettings)
+      .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     await db
-      .update(schema.instanceSettings)
+      .update(schema.adminSettings)
       .set({ value: '{"broken"' })
-      .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+      .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     try {
       expect(await awaitFleetLimits(deps, { attempts: 3, delayMs: 10 })).toBe(
         false,
       );
     } finally {
       await db
-        .update(schema.instanceSettings)
+        .update(schema.adminSettings)
         .set({ value: row?.value ?? '' })
-        .where(eq(schema.instanceSettings.id, SETTINGS_ROW_ID));
+        .where(eq(schema.adminSettings.id, SETTINGS_ROW_ID));
     }
   });
 });

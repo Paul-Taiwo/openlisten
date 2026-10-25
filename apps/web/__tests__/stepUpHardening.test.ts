@@ -116,14 +116,14 @@ let hash: string;
 let projectId: string;
 let accounts: ReturnType<typeof createAccounts>;
 
-async function person(role: 'owner' | 'admin' | 'member', operator = true) {
+async function person(role: 'owner' | 'admin' | 'member', superAdmin = true) {
   const [user] = await db
     .insert(users)
     .values({
       email: `${role}-${randomUUID()}@example.test`,
       passwordHash: hash,
       passwordChangedAt: new Date(),
-      operator,
+      superAdmin,
     })
     .returning();
   if (user === undefined) throw new Error('No user');
@@ -300,7 +300,7 @@ describe('the step-up gate on cap edits', () => {
     expect(await pending).toBe('ok');
   });
 
-  it('lets a non-operator admin prove their own password, and refuses an operator outside the workspace', async () => {
+  it('lets a non-super-admin admin prove their own password, and refuses a super admin outside the workspace', async () => {
     mockTenancy.mockReturnValue(true);
     await person('owner', false);
     expect(await editCapAction(projectId, 'x', 40, PASSWORD)).toBe('ok');
@@ -310,7 +310,7 @@ describe('the step-up gate on cap edits', () => {
         email: `stranger-${randomUUID()}@example.test`,
         passwordHash: hash,
         passwordChangedAt: new Date(),
-        operator: true,
+        superAdmin: true,
       })
       .returning();
     if (stranger === undefined) throw new Error('No user');

@@ -18,7 +18,7 @@ import {
 } from '../constants.ts';
 import { mcpTokens, securityEvents, users } from '../db/schema.ts';
 import { mcpTokenScopesSchema, mcpTokenValueSchema } from '../schemas.ts';
-import { operatorConfig } from '../settings/operatorConfig.ts';
+import { adminConfig } from '../settings/adminConfig.ts';
 import type {
   DbTransaction,
   Db,
@@ -64,16 +64,16 @@ export function createMcpTokens(options: McpTokensOptions) {
     session: string,
     request: McpTokenGrant,
     proof: StepUpProof | null,
-    operatorOnly: boolean,
+    superAdminOnly: boolean,
   ): Promise<McpTokenIssueOutcome> {
-    if (!operatorOnly && !tenancyEnabled())
+    if (!superAdminOnly && !tenancyEnabled())
       return { status: 'rollout-disabled' };
     if (proof === null) return { status: 'password' };
     return db.transaction(async (tx) => {
       await lock(tx, request.workspaceId);
       const actor = await accounts.stepUpHolds(session, proof, tx);
       if (actor === null) return { status: 'password' };
-      if (operatorOnly && !actor.operator) return { status: 'refused' };
+      if (superAdminOnly && !actor.superAdmin) return { status: 'refused' };
       const scope = await authorizeWorkspace(
         tx,
         actor,
@@ -86,7 +86,7 @@ export function createMcpTokens(options: McpTokensOptions) {
         request.scopes.some((capability) => !roleAllows(scope.role, capability))
       )
         return { status: 'refused' };
-      if ((await operatorConfig(tx, env)).status !== 'ok')
+      if ((await adminConfig(tx, env)).status !== 'ok')
         return { status: 'unavailable' };
       const token =
         MCP_TOKEN_PREFIX + randomBytes(MCP_TOKEN_BYTES).toString('base64url');
@@ -130,7 +130,7 @@ export function createMcpTokens(options: McpTokensOptions) {
     const actor = await accounts.resolve(session);
     if (
       actor === null ||
-      (!tenancyEnabled() && !actor.operator) ||
+      (!tenancyEnabled() && !actor.superAdmin) ||
       (await authorizeWorkspace(db, actor, workspaceId, 'issue-mcp', now())) ===
         null
     )
@@ -152,7 +152,7 @@ export function createMcpTokens(options: McpTokensOptions) {
       const actor = await accounts.resolve(session, tx);
       if (
         actor === null ||
-        (!tenancyEnabled() && !actor.operator) ||
+        (!tenancyEnabled() && !actor.superAdmin) ||
         (await authorizeWorkspace(
           tx,
           actor,
@@ -208,7 +208,7 @@ export function createMcpTokens(options: McpTokensOptions) {
         userId: mcpTokens.createdBy,
         workspaceId: mcpTokens.workspaceId,
         scopes: mcpTokens.scopes,
-        operator: users.operator,
+        superAdmin: users.superAdmin,
       })
       .from(mcpTokens)
       .innerJoin(users, eq(users.id, mcpTokens.createdBy))
@@ -220,7 +220,8 @@ export function createMcpTokens(options: McpTokensOptions) {
           isNull(users.disabledAt),
         ),
       );
-    if (row === undefined || (!tenancyEnabled() && !row.operator)) return null;
+    if (row === undefined || (!tenancyEnabled() && !row.superAdmin))
+      return null;
     const scopes = mcpTokenScopesSchema.safeParse(row.scopes);
     if (!scopes.success) return null;
     const principal: McpPrincipal = {
@@ -272,7 +273,7 @@ export function createMcpTokens(options: McpTokensOptions) {
   return {
     issue: (session: string, input: McpTokenGrant, proof: StepUpProof | null) =>
       issue(session, input, proof, false),
-    issueOperator: (
+    issueSuperAdmin: (
       session: string,
       input: McpTokenGrant,
       proof: StepUpProof | null,

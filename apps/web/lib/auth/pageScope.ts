@@ -33,6 +33,6 @@ export async function pageScope(
     context,
     workspace: choice.workspace,
     workspaces: choice.workspaces,
-    actor: { userId: actor.userId, operator: actor.operator },
+    actor: { userId: actor.userId, superAdmin: actor.superAdmin },
   };
 }

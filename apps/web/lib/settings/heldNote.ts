@@ -7,6 +7,6 @@ export function heldNote(data: DefaultsData, key: DefaultsKey): string | null {
     Number.isFinite(requested) &&
     Number.isFinite(effective) &&
     requested !== effective
-    ? `Saved as ${String(requested)}. The instance limit holds it at ${String(effective)}.`
+    ? `Saved as ${String(requested)}. The admin limit holds it at ${String(effective)}.`
     : null;
 }

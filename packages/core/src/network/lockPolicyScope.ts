@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { SETTINGS_ROW_ID } from '../constants.ts';
-import { instanceState, workspaces } from '../db/schema.ts';
+import { adminState, workspaces } from '../db/schema.ts';
 import type {
   DbTransaction,
   OutboundScope,
@@ -26,9 +26,9 @@ export async function lockPolicyScope(
       : { active: row.status === 'active', revision: row.revision };
   }
   const [row] = await tx
-    .select({ revision: instanceState.networkPolicyRevision })
-    .from(instanceState)
-    .where(eq(instanceState.id, SETTINGS_ROW_ID))
+    .select({ revision: adminState.networkPolicyRevision })
+    .from(adminState)
+    .where(eq(adminState.id, SETTINGS_ROW_ID))
     .for('update');
   return row === undefined ? null : { active: true, revision: row.revision };
 }

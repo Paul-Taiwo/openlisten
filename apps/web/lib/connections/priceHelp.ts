@@ -1,12 +1,12 @@
 import type { ConnectionKey, ConnectionsData } from '../types.ts';
 
 export function priceHelp(data: ConnectionsData, name: ConnectionKey): string {
-  const fallback = data.instance?.prices[name];
+  const fallback = data.adminAi?.prices[name];
   const source =
     fallback === undefined
       ? 'Dollars. No default.'
-      : `Dollars. Instance default: $${fallback}.`;
+      : `Dollars. Admin default: $${fallback}.`;
   return data.stored.includes(name)
-    ? `${source} This workspace’s own price is used. Clear it to follow the instance default.`
+    ? `${source} This workspace’s own price is used. Clear it to follow the admin default.`
     : `${source} Used for budget estimates.`;
 }

@@ -18,7 +18,7 @@ try {
     db,
     redis,
     now: () => new Date(),
-    namespace: 'operator:accounts',
+    namespace: 'super-admin:accounts',
   }).issueToken({ purpose, email });
   if (token === null) {
     logger.error(

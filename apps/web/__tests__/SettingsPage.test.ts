@@ -80,7 +80,7 @@ function asRole(role: WorkspaceRole, withProject = true) {
       shell: {
         identity: {
           email: 'reader@example.test',
-          operator: false,
+          superAdmin: false,
           workspace: {
             id: ownerContext.workspaceId,
             name: 'Zuripay team',

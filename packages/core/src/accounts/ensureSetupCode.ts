@@ -7,7 +7,7 @@ import {
   SETUP_SECRET_KEYS,
   SETUP_SECRET_MS,
 } from '../constants.ts';
-import { accountTokens, instanceState } from '../db/schema.ts';
+import { accountTokens, adminState } from '../db/schema.ts';
 import {
   opaqueTokenSchema,
   setupEnvSchema,
@@ -86,12 +86,12 @@ export async function ensureSetupCode(
     };
     const configure = (accepted: { digest: string; version: number }) =>
       tx
-        .update(instanceState)
+        .update(adminState)
         .set({
           setupSecretVersion: accepted.version,
           setupSecretDigest: accepted.digest,
         })
-        .where(eq(instanceState.id, SETTINGS_ROW_ID));
+        .where(eq(adminState.id, SETTINGS_ROW_ID));
 
     if (state.setupSecretVersion === null) {
       if (secret === null) {

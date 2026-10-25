@@ -9,7 +9,7 @@ import {
 } from './constants.ts';
 import { redriveWork } from './redrive/redriveWork.ts';
 import { redriveArgsSchema } from './schemas.ts';
-import { operatorSettingsRefusal } from './settings/operatorSettingsRefusal.ts';
+import { adminSettingsRefusal } from './settings/adminSettingsRefusal.ts';
 
 const logger = createLogger({ name: 'worker:redrive' });
 const { values } = parseArgs({
@@ -27,7 +27,7 @@ if (!args.success) {
 }
 
 const db = createDb(loadBootstrapConfig().DATABASE_URL);
-const refusal = await operatorSettingsRefusal(db, process.env);
+const refusal = await adminSettingsRefusal(db, process.env);
 if (refusal !== null) {
   logger.fatal(refusal);
   await db.$client.end();

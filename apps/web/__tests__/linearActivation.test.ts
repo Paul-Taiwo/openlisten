@@ -215,7 +215,7 @@ beforeAll(async () => {
     id: actorId,
     email: 'owner@example.test',
     passwordHash: 'unused',
-    operator: true,
+    superAdmin: true,
     passwordChangedAt: new Date(),
   });
   await db.insert(memberships).values({
@@ -261,7 +261,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.update(users).set({ operator: true }).where(eq(users.id, actorId));
+  await db.update(users).set({ superAdmin: true }).where(eq(users.id, actorId));
   await db
     .update(memberships)
     .set({ role: 'owner' })
@@ -466,12 +466,12 @@ describe('activation candidate with Linear enabled', () => {
     await nothingSaved();
   });
 
-  it('keeps pre-M9 Connect operator-only and rechecks it inside the save', async () => {
+  it('keeps pre-M9 Connect super-admin-only and rechecks it inside the save', async () => {
     const intent = await staged('linear', freshTeams());
     mockConfirm.mockImplementationOnce(async () => {
       await db
         .update(users)
-        .set({ operator: false })
+        .set({ superAdmin: false })
         .where(eq(users.id, actorId));
       return true;
     });

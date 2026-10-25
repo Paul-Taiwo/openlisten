@@ -25,7 +25,7 @@ import {
   RETIRED_SETTINGS_KEYS,
   SECRET_SETTINGS_KEYS,
   PRICE_CONFIG_KEYS,
-  OPERATOR_CONFIG_KEYS,
+  ADMIN_CONFIG_KEYS,
   DEFAULT_SPEND_LIMIT_USD,
   BRIEF_LOOKBACK_DAYS_CEILING,
   BRIEF_MAX_MENTIONS_CEILING,
@@ -496,7 +496,7 @@ export const configSchema = z.object({
     .default(24),
 });
 
-const operatorLimitFields = {
+const adminLimitFields = {
   X_MONTHLY_CAP_MAX_USD: z.number().nonnegative(),
   LLM_MONTHLY_BUDGET_MAX_USD: z.number().nonnegative(),
   POLL_INTERVAL_FLOOR_MINUTES: z
@@ -547,60 +547,56 @@ const operatorLimitFields = {
   JEV_MODELS: z.array(z.string().trim().min(1)).min(1),
 };
 
-export const operatorLimitChoicesSchema = z
-  .object(operatorLimitFields)
+export const adminLimitChoicesSchema = z
+  .object(adminLimitFields)
   .partial()
   .strict();
 
-export const operatorLimitsSchema = z
+export const adminLimitsSchema = z
   .object({
-    X_MONTHLY_CAP_MAX_USD: operatorLimitFields.X_MONTHLY_CAP_MAX_USD.default(
+    X_MONTHLY_CAP_MAX_USD: adminLimitFields.X_MONTHLY_CAP_MAX_USD.default(
       DEFAULT_SPEND_LIMIT_USD,
     ),
     LLM_MONTHLY_BUDGET_MAX_USD:
-      operatorLimitFields.LLM_MONTHLY_BUDGET_MAX_USD.default(
+      adminLimitFields.LLM_MONTHLY_BUDGET_MAX_USD.default(
         DEFAULT_SPEND_LIMIT_USD,
       ),
     POLL_INTERVAL_FLOOR_MINUTES:
-      operatorLimitFields.POLL_INTERVAL_FLOOR_MINUTES.default(
+      adminLimitFields.POLL_INTERVAL_FLOOR_MINUTES.default(
         MIN_POLL_INTERVAL_MINUTES,
       ),
-    BRIEF_MAX_MENTIONS_LIMIT:
-      operatorLimitFields.BRIEF_MAX_MENTIONS_LIMIT.default(
-        BRIEF_MAX_MENTIONS_CEILING,
-      ),
+    BRIEF_MAX_MENTIONS_LIMIT: adminLimitFields.BRIEF_MAX_MENTIONS_LIMIT.default(
+      BRIEF_MAX_MENTIONS_CEILING,
+    ),
     BRIEF_LOOKBACK_DAYS_LIMIT:
-      operatorLimitFields.BRIEF_LOOKBACK_DAYS_LIMIT.default(
+      adminLimitFields.BRIEF_LOOKBACK_DAYS_LIMIT.default(
         BRIEF_LOOKBACK_DAYS_CEILING,
       ),
-    SUGGEST_MAX_POSTS_LIMIT:
-      operatorLimitFields.SUGGEST_MAX_POSTS_LIMIT.default(
-        SUGGEST_MAX_POSTS_CEILING,
-      ),
-    SUGGEST_POST_CHARS_LIMIT:
-      operatorLimitFields.SUGGEST_POST_CHARS_LIMIT.default(
-        SUGGEST_POST_CHARS_CEILING,
-      ),
-    SUGGEST_MAX_TERMS_LIMIT:
-      operatorLimitFields.SUGGEST_MAX_TERMS_LIMIT.default(
-        SUGGEST_MAX_TERMS_CEILING,
-      ),
+    SUGGEST_MAX_POSTS_LIMIT: adminLimitFields.SUGGEST_MAX_POSTS_LIMIT.default(
+      SUGGEST_MAX_POSTS_CEILING,
+    ),
+    SUGGEST_POST_CHARS_LIMIT: adminLimitFields.SUGGEST_POST_CHARS_LIMIT.default(
+      SUGGEST_POST_CHARS_CEILING,
+    ),
+    SUGGEST_MAX_TERMS_LIMIT: adminLimitFields.SUGGEST_MAX_TERMS_LIMIT.default(
+      SUGGEST_MAX_TERMS_CEILING,
+    ),
     X_PREVIEW_MAX_RESULTS_LIMIT:
-      operatorLimitFields.X_PREVIEW_MAX_RESULTS_LIMIT.default(X_MAX_PAGE_SIZE),
+      adminLimitFields.X_PREVIEW_MAX_RESULTS_LIMIT.default(X_MAX_PAGE_SIZE),
     X_PREVIEW_SAMPLE_MINUTES_LIMIT:
-      operatorLimitFields.X_PREVIEW_SAMPLE_MINUTES_LIMIT.default(
+      adminLimitFields.X_PREVIEW_SAMPLE_MINUTES_LIMIT.default(
         X_RECENT_SEARCH_MINUTES,
       ),
     LLM_MAX_OUTPUT_TOKENS_LIMIT:
-      operatorLimitFields.LLM_MAX_OUTPUT_TOKENS_LIMIT.default(
+      adminLimitFields.LLM_MAX_OUTPUT_TOKENS_LIMIT.default(
         LLM_MAX_OUTPUT_TOKENS_CEILING,
       ),
-    JEV_MODELS: operatorLimitFields.JEV_MODELS.default([DEFAULT_JEV_MODEL]),
+    JEV_MODELS: adminLimitFields.JEV_MODELS.default([DEFAULT_JEV_MODEL]),
   })
   .strict();
 
-export const operatorValuesSchema = z.partialRecord(
-  z.enum([...OPERATOR_CONFIG_KEYS, ...PRICE_CONFIG_KEYS]),
+export const adminValuesSchema = z.partialRecord(
+  z.enum([...ADMIN_CONFIG_KEYS, ...PRICE_CONFIG_KEYS]),
   z.string(),
 );
 
@@ -613,10 +609,10 @@ export const systemEmailSchema = z
   })
   .strict();
 
-export const operatorSettingsSchema = z
+export const adminSettingsSchema = z
   .object({
-    values: operatorValuesSchema.default({}),
-    limits: operatorLimitChoicesSchema.default({}),
+    values: adminValuesSchema.default({}),
+    limits: adminLimitChoicesSchema.default({}),
     email: systemEmailSchema.optional(),
   })
   .strict();
@@ -830,7 +826,7 @@ export const accountEmailSchema = z
   .toLowerCase()
   .max(ACCOUNT_EMAIL_MAX_LENGTH)
   .pipe(z.email());
-export const operatorMcpTokenSchema = issueMcpTokenSchema
+export const superAdminMcpTokenSchema = issueMcpTokenSchema
   .extend({
     email: accountEmailSchema,
     passwordFile: z.string().min(1),
@@ -952,7 +948,7 @@ const outboundScopeSchema = z.discriminatedUnion('kind', [
   z
     .object({ kind: z.literal('workspace'), workspaceId: z.string().min(1) })
     .strict(),
-  z.object({ kind: z.literal('instance') }).strict(),
+  z.object({ kind: z.literal('admin') }).strict(),
 ]);
 
 export const policySnapshotSchema = z
@@ -1012,7 +1008,7 @@ const canonicalHostSchema = z
 
 const networkExceptionScopeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('workspace'), workspaceId: z.uuid() }).strict(),
-  z.object({ kind: z.literal('instance') }).strict(),
+  z.object({ kind: z.literal('admin') }).strict(),
 ]);
 
 export const networkExceptionApprovalSchema = z

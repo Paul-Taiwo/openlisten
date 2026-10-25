@@ -19,7 +19,7 @@ export async function authorizedScope(
 ): Promise<ActionContext | null> {
   if (!(await actionOrigin())) return null;
   const actor = await currentActor();
-  if (actor === null || (!tenancyEnabled() && !actor.operator)) return null;
+  if (actor === null || (!tenancyEnabled() && !actor.superAdmin)) return null;
   const db = serverDb();
   const choice = await scopeWorkspace(db, actor.userId, target);
   if (choice.status !== 'ok') return null;

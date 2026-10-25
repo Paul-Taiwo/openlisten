@@ -8,7 +8,7 @@ import { useState, type ReactNode } from 'react';
 import { logout } from '../../app/login/logout.ts';
 import {
   ACCOUNT_PATH,
-  INSTANCE_PATH,
+  ADMIN_PATH,
   PROJECT_SWITCH_FAILED,
   SWITCH_FAILED,
 } from '../../lib/constants.ts';
@@ -199,9 +199,9 @@ export function MobileMenu({
             >
               Account
             </Link>
-            {identity.operator ? (
+            {identity.superAdmin ? (
               <Link
-                href={INSTANCE_PATH}
+                href={ADMIN_PATH}
                 className="drawer-row"
                 onClick={() => {
                   setOpen(false);

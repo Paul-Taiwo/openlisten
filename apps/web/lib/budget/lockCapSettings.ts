@@ -3,7 +3,7 @@ import 'server-only';
 import {
   effectiveConfig,
   lockSettings,
-  shareInstanceSettings,
+  shareAdminSettings,
 } from '@openlisten/core';
 
 import type { DbTransaction, ReadyConfig } from '../types.ts';
@@ -12,7 +12,7 @@ export async function lockCapSettings(
   tx: DbTransaction,
   workspaceId: string,
 ): Promise<ReadyConfig | null> {
-  await shareInstanceSettings(tx);
+  await shareAdminSettings(tx);
   await lockSettings(tx, workspaceId);
   const effective = await effectiveConfig(tx, process.env, workspaceId);
   return effective.status === 'ok'

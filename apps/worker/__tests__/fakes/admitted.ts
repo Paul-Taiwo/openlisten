@@ -1,7 +1,7 @@
 import {
   DEFAULT_WORKSPACE_ID,
   type Config,
-  type OperatorLimits,
+  type AdminLimits,
   type RegionPack,
 } from '@openlisten/core';
 import type { LlmSetup } from '@openlisten/llm';
@@ -10,7 +10,7 @@ import type { WorkspaceAdmission } from '../../src/types.ts';
 
 export function admitted(runtime: {
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
   llm?: LlmSetup | null;
   packs?: RegionPack[];
 }): WorkspaceAdmission {

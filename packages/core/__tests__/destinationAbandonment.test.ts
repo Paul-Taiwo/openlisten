@@ -231,7 +231,7 @@ beforeEach(async () => {
     .values({
       email: `${randomUUID()}@example.test`,
       passwordHash: 'unused',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: new Date(),
     })
     .returning({ id: users.id });

@@ -74,7 +74,7 @@ vi.mock('../lib/accounts/logAccountFailure.ts', () => ({
 vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
   tenancyEnabled: mockEnabled,
 }));
-const { users, memberships, sessions, invitations, instanceSettings } = schema;
+const { users, memberships, sessions, invitations, adminSettings } = schema;
 const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:web-members:${randomUUID()}`;
@@ -94,7 +94,7 @@ async function person(email: string, role: 'owner' | 'admin' | 'member') {
       email,
       passwordHash: hash,
       passwordChangedAt: now(),
-      operator: true,
+      superAdmin: true,
     })
     .returning();
   if (user === undefined) throw new Error('No user');
@@ -232,11 +232,11 @@ describe('membership server boundaries', () => {
     });
     expect((await db.select().from(invitations))[0]?.acceptedAt).toBeNull();
   });
-  it.each([['while operator settings are invalid', { value: '{"values":7}' }]])(
+  it.each([['while admin settings are invalid', { value: '{"values":7}' }]])(
     'refuses invite and Leave %s but still allows reads',
     async (label, broken) => {
-      const [instance] = await db.select().from(instanceSettings);
-      if (instance === undefined) throw new Error('No instance settings');
+      const [adminRow] = await db.select().from(adminSettings);
+      if (adminRow === undefined) throw new Error('admin settings missing');
       const leave = () =>
         changeMembershipAction({
           kind: 'leave',
@@ -249,7 +249,7 @@ describe('membership server boundaries', () => {
           .from(memberships)
           .innerJoin(users, eq(users.id, memberships.userId))
           .where(eq(users.email, 'admin@example.test'));
-      await db.update(instanceSettings).set(broken);
+      await db.update(adminSettings).set(broken);
       try {
         expect(await invite(), label).toEqual({ status: 'forbidden' });
         expect(await db.select().from(invitations)).toHaveLength(0);
@@ -263,8 +263,8 @@ describe('membership server boundaries', () => {
         ).not.toBeNull();
         expect(await accounts.resolve(admin)).not.toBeNull();
       } finally {
-        await db.update(instanceSettings).set({
-          value: instance.value,
+        await db.update(adminSettings).set({
+          value: adminRow.value,
         });
       }
       expect((await leave()).status).toBe('ok');

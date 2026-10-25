@@ -235,7 +235,7 @@ beforeAll(async () => {
     id: actorId,
     email: 'owner@example.test',
     passwordHash: 'unused',
-    operator: true,
+    superAdmin: true,
     passwordChangedAt: new Date(),
   });
   await db.insert(memberships).values({
@@ -281,7 +281,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  await db.update(users).set({ operator: true }).where(eq(users.id, actorId));
+  await db.update(users).set({ superAdmin: true }).where(eq(users.id, actorId));
   await db
     .update(memberships)
     .set({ role: 'owner' })
@@ -363,11 +363,11 @@ describe('activateConnectAction', () => {
     expect(row?.state).toBe('staged');
   });
 
-  it('saves nothing when operator status is removed before tenancy opens', async () => {
+  it('saves nothing when super admin status is removed before tenancy opens', async () => {
     const intent = await staged('slack');
     await db
       .update(users)
-      .set({ operator: false })
+      .set({ superAdmin: false })
       .where(eq(users.id, actorId));
     expect(
       await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
@@ -532,8 +532,8 @@ describe('editing and removing a connected destination', () => {
   });
 });
 
-describe('disconnecting needs live operator authority', () => {
-  it('writes no closure, deletion or cleanup when operator status is removed after the password check', async () => {
+describe('disconnecting needs live super admin authority', () => {
+  it('writes no closure, deletion or cleanup when super admin status is removed after the password check', async () => {
     const intent = await staged('discord');
     expect(
       await activateConnectAction(projectId, intent.id, null, ROUTE, 'right'),
@@ -552,7 +552,7 @@ describe('disconnecting needs live operator authority', () => {
       mockConfirm.mockImplementationOnce(async () => {
         await db
           .update(users)
-          .set({ operator: false })
+          .set({ superAdmin: false })
           .where(eq(users.id, actorId));
         return true;
       });
@@ -565,7 +565,7 @@ describe('disconnecting needs live operator authority', () => {
       ).toBe('failed');
       await db
         .update(users)
-        .set({ operator: true })
+        .set({ superAdmin: true })
         .where(eq(users.id, actorId));
       expect(
         await db.select().from(routes).where(eq(routes.id, routeId)),

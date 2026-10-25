@@ -1,5 +1,5 @@
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { operatorProblems } from '../config/operatorProblems.ts';
+import { adminProblems } from '../config/adminProblems.ts';
 import { resolveConfig } from '../config/resolveConfig.ts';
 import { UNREADABLE_SETTINGS } from '../constants.ts';
 import type {
@@ -8,7 +8,7 @@ import type {
   EffectiveConfig,
   EnvSource,
 } from '../types.ts';
-import { readOperatorSettings } from './readOperatorSettings.ts';
+import { readAdminSettings } from './readAdminSettings.ts';
 import { readSettings } from './readSettings.ts';
 
 export async function effectiveConfig(
@@ -16,12 +16,12 @@ export async function effectiveConfig(
   env: EnvSource,
   workspaceId: string,
 ): Promise<EffectiveConfig> {
-  const operator = await readOperatorSettings(db);
+  const adminSettingsState = await readAdminSettings(db);
   if (
-    operator.status === 'invalid' ||
-    operatorProblems(operator.settings).length > 0
+    adminSettingsState.status === 'invalid' ||
+    adminProblems(adminSettingsState.settings).length > 0
   )
-    return { status: 'operator-invalid' };
+    return { status: 'admin-invalid' };
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
   const stored = await readSettings(db, key, workspaceId);
   const { revision } = stored;
@@ -29,7 +29,7 @@ export async function effectiveConfig(
     return { status: 'unreadable', revision, problems: [UNREADABLE_SETTINGS] };
   const resolved = resolveConfig(
     env,
-    operator.settings,
+    adminSettingsState.settings,
     stored.status === 'ok' ? stored.options : {},
     stored.status === 'ok' ? stored.secrets : {},
   );

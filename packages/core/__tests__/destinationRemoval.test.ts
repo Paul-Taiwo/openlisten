@@ -138,7 +138,7 @@ beforeAll(async () => {
     .values({
       email: 'owner@example.test',
       passwordHash: 'unused',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: AT,
     })
     .returning({ id: users.id });

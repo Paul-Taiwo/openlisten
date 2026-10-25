@@ -19,7 +19,7 @@ import { workspaceSettingsContext } from '../src/crypto/workspaceSettingsContext
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import {
-  instanceSettings,
+  adminSettings,
   projects,
   routes,
   securityEvents,
@@ -196,15 +196,15 @@ describe('resetEligibility', () => {
     expect((await resetEligibility(db, KEY, WS)).status).toBe('healthy');
   });
 
-  it('keeps a healthy workspace row ineligible while the operator settings are invalid', async () => {
+  it('keeps a healthy workspace row ineligible while the admin settings are invalid', async () => {
     await store(sealSettings({ GITHUB_TOKEN: 'gh' }, KEY, WS));
-    const [operator] = await db.select().from(instanceSettings);
-    if (operator === undefined) throw new Error('no instance settings');
-    await db.update(instanceSettings).set({ value: '{"broken"' });
+    const [adminRow] = await db.select().from(adminSettings);
+    if (adminRow === undefined) throw new Error('admin settings missing');
+    await db.update(adminSettings).set({ value: '{"broken"' });
     try {
       expect((await resetEligibility(db, KEY, WS)).status).toBe('healthy');
     } finally {
-      await db.update(instanceSettings).set({ value: operator.value });
+      await db.update(adminSettings).set({ value: adminRow.value });
     }
   });
 });

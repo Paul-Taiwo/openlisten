@@ -49,8 +49,7 @@ const SMALL_BOUND = 3;
 const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
 const allow = { authorize: () => Promise.resolve(true) };
 const silent = createLogger({ name: 'test', level: 'silent' });
-const { instanceSettings, projects, routes, sources, workspaceSettings } =
-  schema;
+const { adminSettings, projects, routes, sources, workspaceSettings } = schema;
 let testDb: TestDatabase;
 let db: Db;
 let registry: RuntimeRegistry;
@@ -186,14 +185,14 @@ describe('runtime registry', () => {
       afterSettings,
     );
 
-    const [operator] = await db
-      .select({ revision: instanceSettings.revision })
-      .from(instanceSettings)
-      .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+    const [adminRow] = await db
+      .select({ revision: adminSettings.revision })
+      .from(adminSettings)
+      .where(eq(adminSettings.id, SETTINGS_ROW_ID));
     await db
-      .update(instanceSettings)
-      .set({ revision: (operator?.revision ?? 0) + 1 })
-      .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+      .update(adminSettings)
+      .set({ revision: (adminRow?.revision ?? 0) + 1 })
+      .where(eq(adminSettings.id, SETTINGS_ROW_ID));
     expect(
       runtimeOf(await registry.forWorkspace(DEFAULT_WORKSPACE_ID)),
     ).not.toBe(afterSettings);
@@ -296,7 +295,7 @@ describe('runtime registry', () => {
       });
       expect(
         await registryOnFresh.forWorkspace(DEFAULT_WORKSPACE_ID),
-      ).not.toMatchObject({ kind: 'defer', reason: 'operator-invalid' });
+      ).not.toMatchObject({ kind: 'defer', reason: 'admin-invalid' });
     } finally {
       await freshDb.$client.end();
       await fresh.drop();
@@ -314,12 +313,12 @@ describe('runtime registry cache health', () => {
     return row;
   }
 
-  async function operatorRow() {
+  async function adminSettingsRow() {
     const [row] = await db
       .select()
-      .from(instanceSettings)
-      .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
-    if (row === undefined) throw new Error('no operator settings');
+      .from(adminSettings)
+      .where(eq(adminSettings.id, SETTINGS_ROW_ID));
+    if (row === undefined) throw new Error('no admin settings');
     return row;
   }
 
@@ -371,20 +370,18 @@ describe('runtime registry cache health', () => {
     }
   });
 
-  it('defers every warm workspace while operator settings are damaged or not imported, and recovers on repair', async () => {
+  it('defers every warm workspace while admin settings are damaged or not imported, and recovers on repair', async () => {
     const other = await workspace('Ledgerly');
     runtimeOf(await registry.forWorkspace(DEFAULT_WORKSPACE_ID));
     runtimeOf(await registry.forWorkspace(other));
-    const saved = await operatorRow();
-    const damages: [
-      Partial<typeof instanceSettings.$inferInsert>,
-      DeferReason,
-    ][] = [[{ value: '{"broken"' }, 'operator-invalid']];
+    const saved = await adminSettingsRow();
+    const damages: [Partial<typeof adminSettings.$inferInsert>, DeferReason][] =
+      [[{ value: '{"broken"' }, 'admin-invalid']];
     for (const [damage, reason] of damages) {
       await db
-        .update(instanceSettings)
+        .update(adminSettings)
         .set(damage)
-        .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+        .where(eq(adminSettings.id, SETTINGS_ROW_ID));
       for (const id of [DEFAULT_WORKSPACE_ID, other])
         expect(await registry.forWorkspace(id)).toMatchObject({
           kind: 'defer',
@@ -392,9 +389,9 @@ describe('runtime registry cache health', () => {
         });
       expect(await registry.ready()).toEqual([]);
       await db
-        .update(instanceSettings)
+        .update(adminSettings)
         .set({ value: saved.value })
-        .where(eq(instanceSettings.id, SETTINGS_ROW_ID));
+        .where(eq(adminSettings.id, SETTINGS_ROW_ID));
       expect(runtimeOf(await registry.forWorkspace(other)).workspaceId).toBe(
         other,
       );

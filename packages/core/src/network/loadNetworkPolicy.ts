@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
 import { SETTINGS_ROW_ID } from '../constants.ts';
-import { instanceState, networkExceptions, workspaces } from '../db/schema.ts';
+import { adminState, networkExceptions, workspaces } from '../db/schema.ts';
 import type { Db, DbTransaction, OutboundScope } from '../types.ts';
 
 const exceptionRows = (scope: OutboundScope) => sql<unknown>`coalesce((
@@ -43,11 +43,11 @@ export async function loadNetworkPolicy(
       : await db
           .select({
             active: sql<boolean>`true`,
-            generation: instanceState.networkPolicyRevision,
+            generation: adminState.networkPolicyRevision,
             exceptions: exceptionRows(scope),
           })
-          .from(instanceState)
-          .where(eq(instanceState.id, SETTINGS_ROW_ID));
+          .from(adminState)
+          .where(eq(adminState.id, SETTINGS_ROW_ID));
   if (row === undefined) throw new Error('The network policy scope is missing');
   if (!row.active) throw new Error('The network policy scope is suspended');
   return { generation: row.generation, exceptions: row.exceptions };

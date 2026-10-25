@@ -12,7 +12,7 @@ import {
   CLASSIFICATION_OFF_LOG,
   CLASSIFICATION_ON_LOG,
   KEYS_LOCKED_LOG,
-  OPERATOR_SETTINGS_INVALID,
+  ADMIN_SETTINGS_INVALID,
   PACKS_UNAVAILABLE_LOG,
   REGISTRY_BUILD_ATTEMPTS,
   SETTINGS_UNREADABLE_LOG,
@@ -35,7 +35,7 @@ const { projects, sources, workspaces } = schema;
 function tupleKey(tuple: WorkspaceTuple): string {
   return [
     tuple.settings,
-    tuple.operator,
+    tuple.adminSettings,
     tuple.networkRevision,
     tuple.routes,
   ].join(':');
@@ -109,7 +109,7 @@ export function createRuntimeRegistry(
       'settings-unreadable': SETTINGS_UNREADABLE_LOG,
       'routes-unreadable': SETTINGS_UNREADABLE_LOG,
       invalid: SETTINGS_UNREADABLE_LOG,
-      'operator-invalid': OPERATOR_SETTINGS_INVALID,
+      'admin-invalid': ADMIN_SETTINGS_INVALID,
       packs: PACKS_UNAVAILABLE_LOG,
       'no-classifier': CLASSIFICATION_OFF_LOG,
     }[admission.reason];

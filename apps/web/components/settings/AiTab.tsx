@@ -91,9 +91,9 @@ function AiForm({
             name="LLM_MAX_OUTPUT_TOKENS"
             label="Max output tokens"
             help={
-              data.instance === null
+              data.adminAi === null
                 ? 'Per classify call.'
-                : `Per classify call. Instance limit: ${String(data.instance.minOutputTokens)} to ${String(data.instance.maxOutputTokens)}.`
+                : `Per classify call. Admin limit: ${String(data.adminAi.minOutputTokens)} to ${String(data.adminAi.maxOutputTokens)}.`
             }
           />
           <ConnectionText
@@ -123,9 +123,9 @@ function AiForm({
           label="Jev model"
           options={jevModelOptions(data, form.values.JEV_MODEL)}
           help={
-            data.instance !== null &&
+            data.adminAi !== null &&
             form.values.JEV_MODEL !== undefined &&
-            !data.instance.jevModels.includes(form.values.JEV_MODEL)
+            !data.adminAi.jevModels.includes(form.values.JEV_MODEL)
               ? 'This model is no longer offered. Choose a supported one to classify with Jev again.'
               : 'Models the super admin offers.'
           }

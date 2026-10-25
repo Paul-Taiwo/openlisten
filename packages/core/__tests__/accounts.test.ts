@@ -4,7 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   users,
-  instanceState,
+  adminState,
   accountTokens,
   sessions,
   mcpTokens,
@@ -44,7 +44,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.delete(users);
   await db.delete(accountTokens);
-  await db.delete(instanceState);
+  await db.delete(adminState);
 });
 
 afterAll(async () => {
@@ -123,7 +123,7 @@ describe('account lifecycle', () => {
     if (user === undefined) throw new Error('User missing');
     await db
       .update(users)
-      .set({ disabledAt: now(), operator: false })
+      .set({ disabledAt: now(), superAdmin: false })
       .where(eq(users.id, user.id));
     expect(await accounts.issueToken({ purpose: 'bootstrap' })).toBeNull();
   });
@@ -215,7 +215,7 @@ describe('account lifecycle', () => {
     expect(await accounts.resolve(second?.token ?? '')).toBeNull();
   });
 
-  it('intersects live MCP token scopes with current membership without operator powers', async () => {
+  it('intersects live MCP token scopes with current membership without super admin powers', async () => {
     const user = await owner();
     const actor = await accounts.resolve(user.token);
     if (actor === null) throw new Error('Session missing');
@@ -451,7 +451,7 @@ describe('account lifecycle', () => {
     }
   });
 
-  it('uses current membership and session validity, never operator status as workspace authority', async () => {
+  it('uses current membership and session validity, never super admin status as workspace authority', async () => {
     const user = await owner();
     const actor = await accounts.resolve(user.token);
     if (actor === null) throw new Error('Session missing');
@@ -501,7 +501,7 @@ describe('account lifecycle', () => {
     ).toBeNull();
   });
 
-  it('limits spend to current admin and owner sessions, without an operator override', async () => {
+  it('limits spend to current admin and owner sessions, without a super admin override', async () => {
     const user = await owner();
     const actor = await accounts.resolve(user.token);
     if (actor === null) throw new Error('Session missing');
@@ -626,7 +626,7 @@ describe('account lifecycle', () => {
     });
     expect(signed).not.toBeNull();
     const actor = await accounts.resolve(signed?.token ?? '');
-    expect(actor).toMatchObject({ kind: 'session', operator: true });
+    expect(actor).toMatchObject({ kind: 'session', superAdmin: true });
     await accounts.logout(signed?.token ?? '');
     expect(await accounts.resolve(signed?.token ?? '')).toBeNull();
   });

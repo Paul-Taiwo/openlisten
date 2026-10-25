@@ -240,7 +240,7 @@ beforeAll(async () => {
     .values({
       email: 'owner@example.test',
       passwordHash: 'unused',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: new Date(),
     })
     .returning({ id: users.id });

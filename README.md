@@ -103,13 +103,13 @@ Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, 
 The screen is the normal way to create a token. For scripted setups, a super admin can also use the command line: create an owner-only password file using an editor or password manager, then run the command below. Never put the password in command arguments or `.env`. Replace the example email, workspace id and paths:
 
 ```bash
-chmod 600 /secure/operator-password
-pnpm mcp:issue --email operator@example.test --workspace YOUR_WORKSPACE_UUID --name desktop --scopes read,triage --password-file /secure/operator-password --out /secure/openlisten.token
+chmod 600 /secure/super-admin-password
+pnpm mcp:issue --email super-admin@example.test --workspace YOUR_WORKSPACE_UUID --name desktop --scopes read,triage --password-file /secure/super-admin-password --out /secure/openlisten.token
 ```
 
-The command uses the super admin's password, creates a temporary login and ends it in `finally`. It writes the new token once to an exclusive mode-0600 file, and prints only its id and expiry. It never overwrites an existing file. The default lifetime is 90 days; `--days` accepts 7, 30 or 90. Available scopes are `read`, `triage` and `linear-write`; none grants spend or operator powers. Remove the temporary password file after use. Both password and token files must be bounded, owner-owned regular files with no group/other permissions; symlinks are refused. These checks support POSIX systems; Windows is refused rather than claiming ACL protection.
+The command uses the super admin's password, creates a temporary login and ends it in `finally`. It writes the new token once to an exclusive mode-0600 file, and prints only its id and expiry. It never overwrites an existing file. The default lifetime is 90 days; `--days` accepts 7, 30 or 90. Available scopes are `read`, `triage` and `linear-write`; none grants spend or super admin powers. Remove the temporary password file after use. Both password and token files must be bounded, owner-owned regular files with no group/other permissions; symlinks are refused. These checks support POSIX systems; Windows is refused rather than claiming ACL protection.
 
-Bad arguments exit 2; a refused or failed operation exits 1. Unused output reservations are removed. If token delivery fails after issuance, the command attempts revocation and reports the id and whether revocation succeeded. Confirmed revocation also removes the reserved output so the same path can be retried. If revocation cannot be confirmed, resolve the reported token id before retrying; the protected file is retained. Issuance needs healthy imported operator settings. This command only issues tokens; the token management screen is subsequent M7 work. The core revocation service remains available during configuration recovery.
+Bad arguments exit 2; a refused or failed operation exits 1. Unused output reservations are removed. If token delivery fails after issuance, the command attempts revocation and reports the id and whether revocation succeeded. Confirmed revocation also removes the reserved output so the same path can be retried. If revocation cannot be confirmed, resolve the reported token id before retrying; the protected file is retained. Issuance needs healthy imported Admin settings. This command only issues tokens; the token management screen is subsequent M7 work. The core revocation service remains available during configuration recovery.
 
 **Local agents (stdio).** Pass the token file path, not its contents. The server logs only to stderr; stdout stays JSON-RPC:
 
@@ -156,7 +156,7 @@ Results include public posts written by other people. The tools tell agents to t
 
 ## Workspace members
 
-Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. Until operator system email is configured, the owner copies the link and shares it directly. No email is sent. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
+Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. Until super admin system email is configured, the owner copies the link and shares it directly. No email is sent. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
 
 Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. Leave is under **Account → Workspace memberships**; the final owner must transfer ownership first. Removal preserves the person's account and other workspaces. Invitations and team activation remain unavailable until the multi-tenant rollout gate is completed.
 

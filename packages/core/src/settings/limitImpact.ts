@@ -13,15 +13,15 @@ import type {
   Db,
   EnvSource,
   LimitImpact,
-  OperatorLimits,
-  OperatorValues,
+  AdminLimits,
+  AdminValues,
 } from '../types.ts';
 
 export async function limitImpact(
   db: Db,
   env: EnvSource,
-  values: OperatorValues,
-  limits: OperatorLimits,
+  values: AdminValues,
+  limits: AdminLimits,
 ): Promise<LimitImpact> {
   const [rows, capped, slow] = await Promise.all([
     db

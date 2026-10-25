@@ -139,12 +139,12 @@ const silent = createLogger({ name: 'test', level: 'silent' });
 
 function pollers(
   values: Record<string, string> = {},
-  operator: Partial<Config> = {},
+  adminValues: Partial<Config> = {},
 ) {
   const { config, limits } = testConfig(values);
   return createPollers(
     db,
-    { ...config, ...operator },
+    { ...config, ...adminValues },
     limits,
     silent,
     [],
@@ -229,7 +229,7 @@ describe('worker outbound wiring', () => {
   });
 });
 
-describe('worker outbound wiring with an operator exception', () => {
+describe('worker outbound wiring with a network exception', () => {
   const scope: OutboundScope = { kind: 'workspace', workspaceId: WORKSPACE };
   const approval = { id: '', actor: '' };
 
@@ -237,13 +237,13 @@ describe('worker outbound wiring with an operator exception', () => {
     const [user] = await db
       .insert(schema.users)
       .values({
-        email: 'operator@invented.example',
+        email: 'super-admin@invented.example',
         passwordHash: 'invented-hash',
-        operator: true,
+        superAdmin: true,
         passwordChangedAt: new Date(),
       })
       .returning({ id: schema.users.id });
-    if (user === undefined) throw new Error('no operator');
+    if (user === undefined) throw new Error('no super admin');
     approval.actor = user.id;
     const outcome = await approveNetworkException(
       db,
@@ -350,17 +350,17 @@ describe('worker runtime refresh on a network policy change', () => {
 
   it('picks up an approval and a removal at the next operation without a settings change', async () => {
     const settings = await settingsRevision(db, WORKSPACE);
-    const [operator] = await db
+    const [superAdmin] = await db
       .insert(schema.users)
       .values({
-        email: 'refresh-operator@invented.example',
+        email: 'refresh-super-admin@invented.example',
         passwordHash: 'invented-hash',
-        operator: true,
+        superAdmin: true,
         passwordChangedAt: new Date(),
       })
       .returning({ id: schema.users.id });
-    if (operator === undefined) throw new Error('no operator');
-    const authorize = () => Promise.resolve(operator.id);
+    if (superAdmin === undefined) throw new Error('no super admin');
+    const authorize = () => Promise.resolve(superAdmin.id);
     const used = await runtime();
     expect(refusalOutcome(await poll(used, 'rss'))).toBe('refused-address');
     expect(await runtime()).toBe(used);

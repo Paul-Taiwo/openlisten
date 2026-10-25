@@ -49,10 +49,7 @@ import { saveProductAction } from '../lib/setup/saveProductAction.ts';
 import { startListeningAction } from '../lib/setup/startListeningAction.ts';
 import type { CostForm } from '../lib/types.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
-import {
-  holdInstanceSettings,
-  untilWaitingOnLock,
-} from './fakes/settingsLock.ts';
+import { holdAdminSettings, untilWaitingOnLock } from './fakes/settingsLock.ts';
 
 const {
   mockConfirmAdminPassword,
@@ -248,12 +245,12 @@ describe('saveCostAction', () => {
     ['refuses', 40, 'limit'],
     ['keeps', 5, 'ok'],
   ] as const)(
-    '%s a new interval when the floor changes while the save waits on the instance lock',
+    '%s a new interval when the floor changes while the save waits on the admin settings lock',
     async (label, floor, outcome) => {
-      const [before] = await db.select().from(schema.instanceSettings);
+      const [before] = await db.select().from(schema.adminSettings);
       if (before === undefined) throw new Error('settings were not imported');
-      const release = await holdInstanceSettings(testDb.url, (tx) =>
-        tx.update(schema.instanceSettings).set({
+      const release = await holdAdminSettings(testDb.url, (tx) =>
+        tx.update(schema.adminSettings).set({
           value: JSON.stringify({
             values: {},
             limits: { POLL_INTERVAL_FLOOR_MINUTES: floor },
@@ -275,7 +272,7 @@ describe('saveCostAction', () => {
           outcome === 'ok' ? 35 : 30,
         );
       } finally {
-        await db.update(schema.instanceSettings).set({ value: before.value });
+        await db.update(schema.adminSettings).set({ value: before.value });
       }
     },
   );
@@ -336,10 +333,10 @@ describe('saveCostAction', () => {
     ).toBe('ok');
   });
 
-  it('refuses a new interval below the operator floor before any write, but keeps an unchanged one', async () => {
-    const [before] = await db.select().from(schema.instanceSettings);
+  it('refuses a new interval below the admin floor before any write, but keeps an unchanged one', async () => {
+    const [before] = await db.select().from(schema.adminSettings);
     if (before === undefined) throw new Error('settings were not imported');
-    await db.update(schema.instanceSettings).set({
+    await db.update(schema.adminSettings).set({
       value: JSON.stringify({
         values: {},
         limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
@@ -363,7 +360,7 @@ describe('saveCostAction', () => {
       expect(await caps()).toEqual({ x: 4, llm: null });
       expect((await xSource())?.pollIntervalMinutes).toBe(30);
     } finally {
-      await db.update(schema.instanceSettings).set({ value: before.value });
+      await db.update(schema.adminSettings).set({ value: before.value });
     }
   });
 

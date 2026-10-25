@@ -1,8 +1,8 @@
 import { infraEnv } from './infraEnv.ts';
-import { configSchema, operatorLimitsSchema } from '../schemas.ts';
+import { configSchema, adminLimitsSchema } from '../schemas.ts';
 import type {
   EnvSource,
-  OperatorSettings,
+  AdminSettings,
   ResolvedConfig,
   WorkspaceOptions,
   WorkspaceSecrets,
@@ -12,14 +12,14 @@ import { limitViolations } from './limitViolations.ts';
 
 export function resolveConfig(
   env: EnvSource,
-  operator: OperatorSettings,
+  adminSettings: AdminSettings,
   options: WorkspaceOptions,
   secrets: WorkspaceSecrets,
 ): ResolvedConfig {
-  const limits = operatorLimitsSchema.parse(operator.limits);
+  const limits = adminLimitsSchema.parse(adminSettings.limits);
   const parsed = configSchema.safeParse({
     ...infraEnv(env),
-    ...operator.values,
+    ...adminSettings.values,
     ...options,
     ...secrets,
   });

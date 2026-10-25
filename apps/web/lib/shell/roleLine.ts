@@ -10,5 +10,5 @@ export function roleLine(identity: ShellIdentity): string {
     identity.workspace === null
       ? NO_WORKSPACE_ROLE
       : ROLE_NAMES[identity.workspace.role];
-  return identity.operator ? `${role} · ${SUPER_ADMIN_LABEL}` : role;
+  return identity.superAdmin ? `${role} · ${SUPER_ADMIN_LABEL}` : role;
 }

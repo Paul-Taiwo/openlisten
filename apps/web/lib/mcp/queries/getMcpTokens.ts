@@ -67,7 +67,7 @@ export async function getMcpTokens(
   if (data === null) notFound();
   return {
     workspaceId: parsed.data,
-    issuanceEnabled: tenancyEnabled() || actor?.operator === true,
+    issuanceEnabled: tenancyEnabled() || actor?.superAdmin === true,
     scopes: MCP_SCOPES,
     lifetimes: MCP_TOKEN_LIFETIMES,
     defaultLifetimeDays: MCP_TOKEN_DEFAULT_DAYS,

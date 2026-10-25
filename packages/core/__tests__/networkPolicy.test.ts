@@ -8,7 +8,7 @@ import type { OutboundException, OutboundScope } from '../src/types.ts';
 
 const A: OutboundScope = { kind: 'workspace', workspaceId: 'workspace-a' };
 const B: OutboundScope = { kind: 'workspace', workspaceId: 'workspace-b' };
-const INSTANCE: OutboundScope = { kind: 'instance' };
+const ADMIN_SCOPE: OutboundScope = { kind: 'admin' };
 const OLLAMA: OutboundException = {
   scope: A,
   scheme: 'http',
@@ -101,11 +101,11 @@ describe('decideOutbound', () => {
     ).toBe(false);
   });
 
-  it('never lets an exception admit another workspace or the instance', () => {
+  it('never lets an exception admit another workspace or the admin scope', () => {
     expect(decideOutbound(B, [OLLAMA], target).allowed).toBe(false);
-    expect(decideOutbound(INSTANCE, [OLLAMA], target).allowed).toBe(false);
+    expect(decideOutbound(ADMIN_SCOPE, [OLLAMA], target).allowed).toBe(false);
     expect(
-      decideOutbound(A, [{ ...OLLAMA, scope: INSTANCE }], target).allowed,
+      decideOutbound(A, [{ ...OLLAMA, scope: ADMIN_SCOPE }], target).allowed,
     ).toBe(false);
   });
 

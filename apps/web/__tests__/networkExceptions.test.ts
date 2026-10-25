@@ -28,8 +28,8 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
-import { approveNetworkExceptionAction } from '../lib/instance/approveNetworkExceptionAction.ts';
-import { removeNetworkExceptionAction } from '../lib/instance/removeNetworkExceptionAction.ts';
+import { approveNetworkExceptionAction } from '../lib/admin/approveNetworkExceptionAction.ts';
+import { removeNetworkExceptionAction } from '../lib/admin/removeNetworkExceptionAction.ts';
 import type { NetworkForm, NetworkOutcome } from '../lib/types.ts';
 
 const { mockDb, mockAccounts, mockConfig, mockJar } = vi.hoisted(() => ({
@@ -67,20 +67,20 @@ const {
 const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:web-network:${randomUUID()}`;
-const password = 'invented-operator-password';
+const password = 'invented-super-admin-password';
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 let hash: string;
 let accounts: ReturnType<typeof createAccounts>;
 
-async function person(operator: boolean) {
+async function person(superAdmin: boolean) {
   const [user] = await db
     .insert(users)
     .values({
       email: `${randomUUID()}@example.test`,
       passwordHash: hash,
       passwordChangedAt: new Date(),
-      operator,
+      superAdmin,
     })
     .returning();
   if (user === undefined) throw new Error('No user');
@@ -175,7 +175,7 @@ afterAll(async () => {
 });
 
 describe('approveNetworkExceptionAction boundary', () => {
-  it('refuses a non-operator before any proof or write', async () => {
+  it('refuses a non-super-admin before any proof or write', async () => {
     mockJar.set(SESSION_COOKIE, await person(false));
     const proof = vi.spyOn(accounts, 'proveStepUp');
     expect(
@@ -187,7 +187,7 @@ describe('approveNetworkExceptionAction boundary', () => {
 
   it.each([
     ['a malformed acknowledgement', {}, { proposal: 'any', risks: [] }],
-    ['an instance-scope submission', { scope: { kind: 'instance' } }, null],
+    ['an admin-scope submission', { scope: { kind: 'admin' } }, null],
   ])('refuses %s as invalid before any proof', async (name, extra, ack) => {
     const proof = vi.spyOn(accounts, 'proveStepUp');
     expect(
@@ -343,14 +343,14 @@ describe('approveNetworkExceptionAction under the scope lock', () => {
       .where(eq(workspaces.id, DEFAULT_WORKSPACE_ID));
   });
 
-  it('refuses when operator authority is gone by the time the lock is held', async () => {
+  it('refuses when super admin authority is gone by the time the lock is held', async () => {
     const original = accounts.stepUpHolds.bind(accounts);
     const holds = vi
       .spyOn(accounts, 'stepUpHolds')
       .mockImplementation(async (token, proof, tx) => {
         await tx
           .update(users)
-          .set({ operator: false })
+          .set({ superAdmin: false })
           .where(eq(users.id, proof.userId));
         return original(token, proof, tx);
       });
@@ -374,7 +374,7 @@ describe('removeNetworkExceptionAction', () => {
     return row.id;
   }
 
-  it('refuses a non-operator, a wrong password and a stale revision without writing', async () => {
+  it('refuses a non-super-admin, a wrong password and a stale revision without writing', async () => {
     const id = await approved();
     const removal = { workspaceId: DEFAULT_WORKSPACE_ID, revision: 1, id };
     expect(

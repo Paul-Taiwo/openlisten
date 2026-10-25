@@ -254,13 +254,13 @@ describe('saveSettingsTabAction sources', () => {
     ]);
   });
 
-  it('refuses an X interval below the operator floor, with or without a key change', async () => {
+  it('refuses an X interval below the admin floor, with or without a key change', async () => {
     expect(
       await save({ set: { X_BEARER_TOKEN: 'x-token' }, password: 'right' }),
     ).toBe('ok');
-    const [before] = await db.select().from(schema.instanceSettings);
+    const [before] = await db.select().from(schema.adminSettings);
     if (before === undefined) throw new Error('settings were not imported');
-    await db.update(schema.instanceSettings).set({
+    await db.update(schema.adminSettings).set({
       value: JSON.stringify({
         values: {},
         limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
@@ -282,7 +282,7 @@ describe('saveSettingsTabAction sources', () => {
       ).toBe('limit');
       expect(await rows()).toEqual([]);
     } finally {
-      await db.update(schema.instanceSettings).set({ value: before.value });
+      await db.update(schema.adminSettings).set({ value: before.value });
     }
   });
 
@@ -348,9 +348,9 @@ describe('saveSettingsTabAction sources', () => {
         sources: choices({ listen, xConsent: true, xPollIntervalMinutes: 30 }),
       }),
     ).toBe('ok');
-    const [before] = await db.select().from(schema.instanceSettings);
+    const [before] = await db.select().from(schema.adminSettings);
     if (before === undefined) throw new Error('settings were not imported');
-    await db.update(schema.instanceSettings).set({
+    await db.update(schema.adminSettings).set({
       value: JSON.stringify({
         values: {},
         limits: { POLL_INTERVAL_FLOOR_MINUTES: 40 },
@@ -369,7 +369,7 @@ describe('saveSettingsTabAction sources', () => {
         (await rows()).find((row) => row.type === 'x')?.pollIntervalMinutes,
       ).toBe(30);
     } finally {
-      await db.update(schema.instanceSettings).set({ value: before.value });
+      await db.update(schema.adminSettings).set({ value: before.value });
     }
   });
 

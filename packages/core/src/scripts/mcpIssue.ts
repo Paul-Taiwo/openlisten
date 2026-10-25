@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { bootstrapConfigEnv } from '../config/bootstrapConfigEnv.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
-import { issueOperatorMcpToken } from '../accounts/issueOperatorMcpToken.ts';
+import { issueSuperAdminMcpToken } from '../accounts/issueSuperAdminMcpToken.ts';
 import { loadBootstrapConfigFile } from '../config/loadBootstrapConfigFile.ts';
 import {
   ACCOUNT_WEB_NAMESPACE,
@@ -17,7 +17,7 @@ import {
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { createRedis } from '../queues/createRedis.ts';
-import { operatorMcpTokenSchema } from '../schemas.ts';
+import { superAdminMcpTokenSchema } from '../schemas.ts';
 
 const logger = createLogger({
   name: MCP_CLI_LOGGER_NAME,
@@ -43,7 +43,7 @@ try {
     allowPositionals: false,
   });
   argumentsParsed = true;
-  const input = operatorMcpTokenSchema.safeParse({
+  const input = superAdminMcpTokenSchema.safeParse({
     email: values.email,
     workspaceId: values.workspace,
     name: values.name,
@@ -69,7 +69,7 @@ try {
       const redis = createRedis(config.REDIS_URL);
       try {
         const env = bootstrapConfigEnv(config);
-        const outcome = await issueOperatorMcpToken(
+        const outcome = await issueSuperAdminMcpToken(
           {
             db,
             logger,

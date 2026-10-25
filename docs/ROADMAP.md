@@ -156,7 +156,7 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 ### [ ] A3. Add and remove super admins in the UI
 
-**Prompt:** Today only first-account setup makes someone a Super admin (the `operator` flag), and nothing in the app or CLI can grant or remove it. Let a Super admin promote another signed-up account to Super admin, and demote one, from the Admin area, with step-up, audit, and a rule that the last Super admin can't remove themselves.
+**Prompt:** Today only first-account setup makes someone a Super admin (the `superAdmin` flag), and nothing in the app or CLI can grant or remove it. Let a Super admin promote another signed-up account to Super admin, and demote one, from the Admin area, with step-up, audit, and a rule that the last Super admin can't remove themselves.
 **Acceptance:** reviewed screens for promote, demote and last-admin refusal; tests for authority, step-up, audit and the last-admin guard; no change to workspace roles.
 
 ### [ ] U1. Explain and guide settings connections

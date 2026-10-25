@@ -197,7 +197,7 @@ beforeAll(async () => {
     id: principal.userId,
     email: 'owner@example.test',
     passwordHash: 'unused',
-    operator: true,
+    superAdmin: true,
     passwordChangedAt: new Date(),
   });
   await db.insert(memberships).values({
@@ -229,7 +229,7 @@ beforeEach(async () => {
   await redis.del(...ownedKeys());
   await db
     .update(users)
-    .set({ operator: true })
+    .set({ superAdmin: true })
     .where(eq(users.id, principal.userId));
   mockWorkspaceFetch.mockImplementation((store, workspaceId, purpose) => () => {
     sends.push(purpose);
@@ -346,14 +346,14 @@ describe('testSavedRouteAction', () => {
     expect(sends).toEqual([]);
   });
 
-  it('refreshes and sends nothing when operator status is removed before the resolver runs', async () => {
+  it('refreshes and sends nothing when super admin status is removed before the resolver runs', async () => {
     const { routeId } = await connectedRoute({
       accessExpiresAt: new Date(Date.now() + 60_000),
     });
     mockConfirm.mockImplementationOnce(async () => {
       await db
         .update(users)
-        .set({ operator: false })
+        .set({ superAdmin: false })
         .where(eq(users.id, principal.userId));
       return true;
     });
@@ -364,7 +364,7 @@ describe('testSavedRouteAction', () => {
     expect(sends).toEqual([]);
   });
 
-  it('cannot use a prepared token after operator status is removed before admission', async () => {
+  it('cannot use a prepared token after super admin status is removed before admission', async () => {
     const { routeId } = await connectedRoute();
     let resolved = 0;
     onResolve = async () => {
@@ -372,7 +372,7 @@ describe('testSavedRouteAction', () => {
       if (resolved === 1)
         await db
           .update(users)
-          .set({ operator: false })
+          .set({ superAdmin: false })
           .where(eq(users.id, principal.userId));
     };
     expect(await testSavedRouteAction(projectId, routeId, 'right')).toBe(
@@ -573,13 +573,13 @@ describe('Disconnect anyway', () => {
     });
   });
 
-  it('writes nothing when operator status is removed after the password check', async () => {
+  it('writes nothing when super admin status is removed after the password check', async () => {
     const target = await unresolved('uncertain', true);
     await close(target.routeId);
     mockConfirm.mockImplementationOnce(async () => {
       await db
         .update(users)
-        .set({ operator: false })
+        .set({ superAdmin: false })
         .where(eq(users.id, principal.userId));
       return true;
     });

@@ -80,7 +80,8 @@ const hasImportColumn = (client: postgres.Sql) =>
   client<{ exists: boolean }[]>`
     select exists (
       select 1 from information_schema.columns
-      where table_name = 'instance_settings' and column_name = 'env_imported_at'
+      where table_name in ('instance_settings', 'admin_settings')
+        and column_name = 'env_imported_at'
     ) as exists`.then(([row]) => row?.exists);
 
 beforeEach(async () => {

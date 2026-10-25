@@ -3,7 +3,7 @@ import 'server-only';
 import {
   LLM_MAX_OUTPUT_TOKENS_FLOOR,
   classifySettings,
-  operatorConfig,
+  adminConfig,
   readSettings,
   schema,
   type WorkspaceContext,
@@ -50,7 +50,7 @@ export async function getConnections(
     if (value !== undefined) values[name] = String(value);
   }
   const health = await classifySettings(db, process.env, workspaceId);
-  const operator = await operatorConfig(db, process.env);
+  const adminConfigState = await adminConfig(db, process.env);
   return {
     projectId,
     status: connectionsStatus(state, health.status),
@@ -72,18 +72,19 @@ export async function getConnections(
         .filter((row) => row.type === 'rss')
         .map((row) => rssSourceConfigSchema.parse(row.config).url),
     },
-    instance:
-      operator.status === 'ok'
+    adminAi:
+      adminConfigState.status === 'ok'
         ? {
             prices: Object.fromEntries(
               AI_PRICE_KEYS.flatMap((name) => {
-                const price = operator.config[name];
+                const price = adminConfigState.config[name];
                 return price === undefined ? [] : [[name, String(price)]];
               }),
             ),
             minOutputTokens: LLM_MAX_OUTPUT_TOKENS_FLOOR,
-            maxOutputTokens: operator.limits.LLM_MAX_OUTPUT_TOKENS_LIMIT,
-            jevModels: operator.limits.JEV_MODELS,
+            maxOutputTokens:
+              adminConfigState.limits.LLM_MAX_OUTPUT_TOKENS_LIMIT,
+            jevModels: adminConfigState.limits.JEV_MODELS,
           }
         : null,
   };

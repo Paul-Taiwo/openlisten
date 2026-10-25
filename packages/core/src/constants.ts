@@ -187,7 +187,7 @@ export const BOUND_SECRET_VERSION = 'v2';
 export const SETTINGS_SECRET_PURPOSE = 'openlisten:settings';
 export const WORKSPACE_SETTINGS_PURPOSE = 'openlisten:workspace-settings';
 export const ROUTE_SECRET_PURPOSE = 'openlisten:route';
-export const INSTANCE_SECRETS_PURPOSE = 'openlisten:instance-settings';
+export const ADMIN_SECRETS_PURPOSE = 'openlisten:admin-settings';
 export const OAUTH_APPLICATION_PURPOSE = 'openlisten:oauth-application';
 export const OAUTH_APPLICATION_LOCK_PREFIX = 'oauth-applications:';
 export const OAUTH_CLIENT_ID_MAX = 255;
@@ -323,7 +323,7 @@ export const ISO_DATE_LOCALE = 'en-CA';
 export const MAX_PORT = 65_535;
 export const RELEVANCE_MAX = 100;
 export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
-export const SETTINGS_ROW_ID = 'instance';
+export const SETTINGS_ROW_ID = 'admin';
 export const DEFAULT_WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
 export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
 export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
@@ -347,11 +347,11 @@ export const MCP_TOKEN_REVOKED = 'mcp-token.revoke';
 export const MCP_TOKEN_TARGET = 'mcp-token';
 export const MCP_PASSWORD_FILE_BYTES = 1024;
 export const MCP_CLI_FAILED =
-  'MCP token was not issued. Check the arguments, protected files, operator account and workspace settings.';
+  'MCP token was not issued. Check the arguments, protected files, super admin account and workspace settings.';
 export const MCP_CLI_ISSUED = 'MCP token saved to the protected output file';
 export const MCP_CLI_DELIVERY_FAILED =
   'MCP token file could not be written. Revocation was requested; check the token id before retrying.';
-export const INSTANCE_SECRETS_CONTEXT = `${INSTANCE_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
+export const ADMIN_SECRETS_CONTEXT = `${ADMIN_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
 export const INFRA_CONFIG_KEYS = [
   'DATABASE_URL',
   'REDIS_URL',
@@ -365,7 +365,7 @@ export const INFRA_CONFIG_KEYS = [
   'MCP_ALLOWED_ORIGINS',
   'ENCRYPTION_KEY',
 ] as const;
-export const OPERATOR_CONFIG_KEYS = [
+export const ADMIN_CONFIG_KEYS = [
   'X_PREVIEW_CACHE_TTL_SECONDS',
   'X_PREVIEW_MEMORY_HOURS',
   'HN_HITS_PER_PAGE',
@@ -469,7 +469,7 @@ export const WORKSPACE_CONFIG_KEYS = [
   'BRIEF_FROM',
   'BRIEF_TO',
 ] as const;
-export const OPERATOR_MAXIMA = [
+export const ADMIN_MAXIMA = [
   ['X_MONTHLY_CAP_USD', 'X_MONTHLY_CAP_MAX_USD'],
   ['LLM_MONTHLY_BUDGET_USD', 'LLM_MONTHLY_BUDGET_MAX_USD'],
   ['BRIEF_MAX_MENTIONS', 'BRIEF_MAX_MENTIONS_LIMIT'],
@@ -481,14 +481,14 @@ export const OPERATOR_MAXIMA = [
   ['X_PREVIEW_SAMPLE_MINUTES', 'X_PREVIEW_SAMPLE_MINUTES_LIMIT'],
   ['LLM_MAX_OUTPUT_TOKENS', 'LLM_MAX_OUTPUT_TOKENS_LIMIT'],
 ] as const;
-export const OPERATOR_MINIMA = [
+export const ADMIN_MINIMA = [
   ['POLL_INTERVAL_MINUTES', 'POLL_INTERVAL_FLOOR_MINUTES'],
   ['X_POLL_INTERVAL_MINUTES', 'POLL_INTERVAL_FLOOR_MINUTES'],
   ['X_SURGE_POLL_INTERVAL_MINUTES', 'POLL_INTERVAL_FLOOR_MINUTES'],
 ] as const;
 export const UNREADABLE_SETTINGS = 'stored settings could not be decrypted';
 export const SETTINGS_LOCK_KEY = 'settings:workspace';
-export const INSTANCE_SETTINGS_LOCK_KEY = 'settings:instance';
+export const ADMIN_SETTINGS_LOCK_KEY = 'settings:admin';
 export const SECRET_SETTINGS_KEYS = [
   'X_BEARER_TOKEN',
   'REDDIT_CLIENT_SECRET',
@@ -722,7 +722,7 @@ export const OUTBOUND_REFUSAL_KINDS = [
 ] as const;
 export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
 export const SMTP_TLS_MODES = ['implicit', 'starttls'] as const;
-export const OUTBOUND_SCOPE_KINDS = ['workspace', 'instance'] as const;
+export const OUTBOUND_SCOPE_KINDS = ['workspace', 'admin'] as const;
 export const NETWORK_EXCEPTION_TARGET = 'network-exception';
 export const NETWORK_EXCEPTION_APPROVED = 'network-exception.approve';
 export const NETWORK_EXCEPTION_REMOVED = 'network-exception.remove';

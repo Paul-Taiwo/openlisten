@@ -513,7 +513,7 @@ describe('reconcileOutstanding', () => {
 });
 
 describe('redriveWork for project jobs', () => {
-  it('releases an uncertain run only when the operator acknowledges it', async () => {
+  it('releases an uncertain run only when a super admin acknowledges it', async () => {
     freshQueue();
     const scope = await scopeIn();
     const uncertain = await occurrence(scope);

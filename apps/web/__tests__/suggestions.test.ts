@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import {
   DEFAULT_WORKSPACE_ID,
   type Config,
-  type OperatorLimits,
+  type AdminLimits,
   createDb,
   runMigrations,
   schema,
@@ -29,7 +29,7 @@ import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockConfig, mockLimits, mockServerDb } = vi.hoisted(() => ({
   mockConfig: vi.fn<() => Config>(),
-  mockLimits: vi.fn<() => OperatorLimits>(),
+  mockLimits: vi.fn<() => AdminLimits>(),
   mockServerDb: vi.fn(),
 }));
 
@@ -285,13 +285,13 @@ describe('getSuggestions and the nav count', () => {
         id: ownerContext.principal.userId,
         email: 'owner@example.test',
         passwordHash: 'invented-hash',
-        operator: true,
+        superAdmin: true,
         passwordChangedAt: NOW,
       })
       .onConflictDoNothing();
     const shell = await shellData(
       {
-        actor: { userId: ownerContext.principal.userId, operator: true },
+        actor: { userId: ownerContext.principal.userId, superAdmin: true },
         workspace: {
           id: ownerContext.workspaceId,
           name: 'Default workspace',

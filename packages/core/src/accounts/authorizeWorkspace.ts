@@ -26,7 +26,7 @@ export async function authorizeWorkspace(
   now: Date,
 ): Promise<WorkspaceContext | null> {
   const [membership] = await db
-    .select({ role: memberships.role, operator: users.operator })
+    .select({ role: memberships.role, superAdmin: users.superAdmin })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
@@ -53,7 +53,7 @@ export async function authorizeWorkspace(
       );
     if (session === undefined) return null;
   } else {
-    if (!tenancyEnabled() && !membership.operator) return null;
+    if (!tenancyEnabled() && !membership.superAdmin) return null;
     if (principal.workspaceId !== workspaceId) return null;
     const [token] = await db
       .select({ scopes: mcpTokens.scopes })

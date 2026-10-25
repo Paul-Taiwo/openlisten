@@ -72,7 +72,7 @@ afterAll(async () => {
 });
 
 describe('settings', () => {
-  it('seals secrets, keeps options plain, and lays both over operator settings', async () => {
+  it('seals secrets, keeps options plain, and lays both over admin settings', async () => {
     expect(
       await writeSettings(
         db,
@@ -421,7 +421,7 @@ describe('settings', () => {
     });
   });
 
-  it('uses operator settings and defaults when nothing is stored', async () => {
+  it('uses admin settings and defaults when nothing is stored', async () => {
     expect(await effectiveConfig(db, env, WS)).toMatchObject({
       status: 'ok',
       revision: 0,

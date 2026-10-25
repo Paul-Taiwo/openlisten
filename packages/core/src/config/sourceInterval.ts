@@ -1,10 +1,10 @@
-import type { Config, OperatorLimits } from '../types.ts';
+import type { Config, AdminLimits } from '../types.ts';
 
 export function sourceInterval(
   type: string,
   stored: number | null,
   config: Config,
-  limits: OperatorLimits,
+  limits: AdminLimits,
 ): number {
   const fallback =
     type === 'x'

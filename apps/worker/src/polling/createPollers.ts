@@ -4,7 +4,7 @@ import {
   type Logger,
   type RegionPack,
   sourceInterval,
-  type OperatorLimits,
+  type AdminLimits,
   workspaceFetch,
 } from '@openlisten/core';
 import {
@@ -30,7 +30,7 @@ import { searchInput } from './searchInput.ts';
 export function createPollers(
   db: Db,
   config: Config,
-  limits: OperatorLimits,
+  limits: AdminLimits,
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,

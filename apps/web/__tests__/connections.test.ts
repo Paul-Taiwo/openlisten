@@ -682,7 +682,7 @@ describe('workspace state and recovery', () => {
     expect(await startListeningAction(draftId, false)).toBe('failed');
   });
 
-  it('still needs the damaged route removed after the operator resets damaged settings', async () => {
+  it('still needs the damaged route removed after a super admin resets damaged settings', async () => {
     await storeSettings(
       sealSettings({ GITHUB_TOKEN: 'gh' }, OTHER_KEY, DEFAULT_WORKSPACE_ID),
     );

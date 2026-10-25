@@ -5,22 +5,22 @@ import {
   OAUTH_PROVIDER_NAMES,
   WEBHOOK_CARD_LEAD,
 } from '../../lib/constants.ts';
-import { instanceUrl } from '../../lib/instance/instanceUrl.ts';
+import { adminUrl } from '../../lib/admin/adminUrl.ts';
 import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type { ConnectCard } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { ConnectButton } from './ConnectButton.tsx';
 
-function note(card: ConnectCard, operator: boolean): string | null {
+function note(card: ConnectCard, superAdmin: boolean): string | null {
   const name = OAUTH_PROVIDER_NAMES[card.provider];
   if (card.availability === 'needs-https')
     return 'Connect needs an HTTPS address for this server. You can set up this destination manually.';
   if (card.availability === 'app-missing')
-    return operator
+    return superAdmin
       ? `Set up your ${name} app before people can connect.`
       : `Ask whoever runs this server to set up the ${name} app, or add it manually.`;
   if (card.availability === 'app-attention')
-    return operator
+    return superAdmin
       ? `The server’s ${name} app needs attention. People can’t connect right now.`
       : `Connect isn’t available right now. Ask whoever runs this server to check the ${name} app, or add it manually.`;
   return null;
@@ -29,11 +29,11 @@ function note(card: ConnectCard, operator: boolean): string | null {
 export function DestinationCards({
   projectId,
   cards,
-  operator,
+  superAdmin,
 }: {
   projectId: string;
   cards: ConnectCard[];
-  operator: boolean;
+  superAdmin: boolean;
 }) {
   const manualUrl = (kind: string) =>
     `${settingsUrl(projectId, 'route')}&kind=${kind}`;
@@ -41,9 +41,9 @@ export function DestinationCards({
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       {cards.map((card) => {
         const name = OAUTH_PROVIDER_NAMES[card.provider];
-        const hint = note(card, operator);
+        const hint = note(card, superAdmin);
         const appLink =
-          operator &&
+          superAdmin &&
           (card.availability === 'app-missing' ||
             card.availability === 'app-attention');
         const manualPrimary = card.availability !== 'ready' && !appLink;
@@ -65,7 +65,7 @@ export function DestinationCards({
               ) : null}
               {appLink ? (
                 <Button asChild className="h-8 max-sm:h-11">
-                  <Link href={instanceUrl('connected-apps')}>
+                  <Link href={adminUrl('connected-apps')}>
                     {card.availability === 'app-missing'
                       ? `Set up ${name} app`
                       : `Review ${name} app`}

@@ -892,8 +892,8 @@ export const CONFIG_READABLE_STATES: readonly WorkspaceState[] = [
 ];
 export const ENV_KEYS_UNUSED =
   'Product settings in .env are ignored. Set them in the app instead.';
-export const INSTANCE_PATH = '/instance';
-export const INSTANCE_SECTIONS = [
+export const ADMIN_PATH = '/admin';
+export const ADMIN_SECTIONS = [
   'workspaces',
   'system-email',
   'connected-apps',
@@ -903,7 +903,7 @@ export const INSTANCE_SECTIONS = [
   'limits',
   'advanced',
 ] as const;
-export const INSTANCE_SECTION_NAMES = {
+export const ADMIN_SECTION_NAMES = {
   workspaces: 'Workspaces',
   'system-email': 'System email',
   'connected-apps': 'Connected apps',
@@ -913,16 +913,16 @@ export const INSTANCE_SECTION_NAMES = {
   limits: 'Limits',
   advanced: 'Advanced',
 } as const;
-export const INSTANCE_FORBIDDEN_TITLE = 'Only the super admin can open this';
-export const INSTANCE_FORBIDDEN_BODY = 'Ask your super admin.';
-export const INSTANCE_CREATE_REASON =
+export const ADMIN_FORBIDDEN_TITLE = 'Only the super admin can open this';
+export const ADMIN_FORBIDDEN_BODY = 'Ask your super admin.';
+export const ADMIN_CREATE_REASON =
   'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
-export const INSTANCE_EMAIL_STATUS =
+export const ADMIN_EMAIL_STATUS =
   'Not used yet. Invitations are copied as links.';
-export const INSTANCE_PASSWORD_HELP = 'Needed to save admin settings.';
-export const INSTANCE_FIELD_MAX_LENGTH = 2048;
+export const ADMIN_PASSWORD_HELP = 'Needed to save admin settings.';
+export const ADMIN_FIELD_MAX_LENGTH = 2048;
 export const JEV_MODELS_SEPARATOR = /[\s,]+/;
-export const INSTANCE_PRICE_GROUPS = [
+export const ADMIN_PRICE_GROUPS = [
   {
     id: 'x-prices',
     title: 'X',
@@ -961,7 +961,7 @@ export const INSTANCE_PRICE_GROUPS = [
     ],
   },
 ] as const;
-export const INSTANCE_LIMIT_FIELDS = [
+export const ADMIN_LIMIT_FIELDS = [
   {
     key: 'X_MONTHLY_CAP_MAX_USD',
     label: 'Highest X cap per project',
@@ -1018,7 +1018,7 @@ export const INSTANCE_LIMIT_FIELDS = [
     unit: 'Tokens.',
   },
 ] as const;
-export const INSTANCE_ADVANCED_GROUPS = [
+export const ADMIN_ADVANCED_GROUPS = [
   {
     id: 'timeouts',
     title: 'Request timeouts',
@@ -1233,7 +1233,7 @@ export const INSTANCE_ADVANCED_GROUPS = [
     ],
   },
 ] as const;
-export const INSTANCE_PROBLEMS = {
+export const ADMIN_PROBLEMS = {
   password: `Not saved. Check your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them.',
@@ -1255,7 +1255,7 @@ export const DEFAULTS_PROBLEMS = {
   failed: 'Not saved. Try again.',
   limit: OUTSIDE_LIMIT,
 } as const;
-export const INSTANCE_SECTION_LEADS = {
+export const ADMIN_SECTION_LEADS = {
   workspaces:
     'All workspaces. Listing one gives you no access to its posts or keys.',
   'system-email':
@@ -1420,15 +1420,15 @@ export const OAUTH_APPLICATION_STATUS = {
 export const OAUTH_APPLICATION_FAILED_LOG =
   'OAuth application save unavailable';
 export const OAUTH_APPLICATION_PROBLEMS = {
-  password: INSTANCE_PROBLEMS.password,
+  password: ADMIN_PROBLEMS.password,
   conflict: 'Not saved. This app changed somewhere else. Reload to see it.',
-  'no-key': INSTANCE_PROBLEMS['no-key'],
+  'no-key': ADMIN_PROBLEMS['no-key'],
   incomplete: 'Not saved. Enter both the client ID and the client secret.',
   unreadable:
     'Not saved. The saved app can’t be read. Enter its client ID and secret again.',
-  forbidden: INSTANCE_PROBLEMS.forbidden,
+  forbidden: ADMIN_PROBLEMS.forbidden,
   invalid: 'Not saved. Check the client ID and secret.',
-  failed: INSTANCE_PROBLEMS.failed,
+  failed: ADMIN_PROBLEMS.failed,
 } as const;
 export const OAUTH_CALLBACK_PARAM_MAX = 2048;
 export const CONNECT_FAILED_LOG = 'Destination connect unavailable';

@@ -263,7 +263,7 @@ describe('recoverBatches', () => {
     });
   });
 
-  it('keeps held rows out of dispatch until an operator re-drives them, and refuses uncertain work without acknowledgement', async () => {
+  it('keeps held rows out of dispatch until a super admin re-drives them, and refuses uncertain work without acknowledgement', async () => {
     const held = await batchOf(1);
     await db.insert(batchExecutions).values({
       family: 'classify',

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  readOperatorSettings,
+  readAdminSettings,
   readSettings,
   resolveConfig,
   splitSettings,
@@ -20,11 +20,12 @@ export async function formConfig(
 ): Promise<Config | null> {
   const scope = await settingsDb(context);
   if (scope.state !== 'ready') return null;
-  const [operator, stored] = await Promise.all([
-    readOperatorSettings(scope.db),
+  const [adminSettingsState, stored] = await Promise.all([
+    readAdminSettings(scope.db),
     readSettings(scope.db, serverConfig().ENCRYPTION_KEY, scope.workspaceId),
   ]);
-  if (operator.status !== 'ok' || stored.status === 'unreadable') return null;
+  if (adminSettingsState.status !== 'ok' || stored.status === 'unreadable')
+    return null;
   const values: SettingsValues = Object.fromEntries(
     Object.entries({
       ...(stored.status === 'ok'
@@ -37,7 +38,7 @@ export async function formConfig(
   if (split === null) return null;
   const resolved = resolveConfig(
     process.env,
-    operator.settings,
+    adminSettingsState.settings,
     split.options,
     split.secrets,
   );

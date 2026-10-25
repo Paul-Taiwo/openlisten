@@ -19,7 +19,7 @@ import { SETTINGS_ROW_ID } from '../src/constants.ts';
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import {
-  instanceState,
+  adminState,
   networkExceptions,
   securityEvents,
   users,
@@ -45,7 +45,7 @@ const listening = z.object({ port: z.number() });
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
-let operatorId = '';
+let superAdminId = '';
 let server: Server;
 let port = 0;
 const hits = { count: 0 };
@@ -79,7 +79,7 @@ async function revisionOf(scope: OutboundScope): Promise<number> {
   return snapshot.generation;
 }
 
-const asOperator = () => Promise.resolve(operatorId);
+const asSuperAdmin = () => Promise.resolve(superAdminId);
 const noProof = () => Promise.resolve(null);
 
 function loopbackApproval(scope: OutboundScope, revision: number) {
@@ -99,7 +99,7 @@ async function approve(scope: OutboundScope, input: object = {}) {
     db,
     { ...loopbackApproval(scope, await revisionOf(scope)), ...input },
     now,
-    asOperator,
+    asSuperAdmin,
   );
   if (outcome.status !== 'ok' && outcome.status !== 'unchanged')
     throw new Error(outcome.status);
@@ -113,15 +113,15 @@ beforeAll(async () => {
   const [user] = await db
     .insert(users)
     .values({
-      email: 'operator@invented.example',
+      email: 'super-admin@invented.example',
       passwordHash: 'invented-hash',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: now,
     })
     .returning({ id: users.id });
   if (user === undefined) throw new Error('no user');
-  operatorId = user.id;
-  await db.insert(instanceState).values({ id: SETTINGS_ROW_ID });
+  superAdminId = user.id;
+  await db.insert(adminState).values({ id: SETTINGS_ROW_ID });
   server = createServer((request, response) => {
     hits.count += 1;
     response.end('ok');
@@ -164,7 +164,7 @@ describe('loadNetworkPolicy', () => {
         db,
         { scope, revision: 1, id },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'ok', id });
     expect(await loadNetworkPolicy(db, scope)).toEqual({
@@ -173,7 +173,7 @@ describe('loadNetworkPolicy', () => {
     });
   });
 
-  it('refuses a missing or suspended workspace and a missing instance state', async () => {
+  it('refuses a missing or suspended workspace and a missing admin state', async () => {
     await expect(
       loadNetworkPolicy(db, workspaceScope(randomUUID())),
     ).rejects.toThrow('missing');
@@ -185,24 +185,24 @@ describe('loadNetworkPolicy', () => {
     await expect(
       loadNetworkPolicy(db, workspaceScope(suspended)),
     ).rejects.toThrow('suspended');
-    await db.delete(instanceState).where(eq(instanceState.id, SETTINGS_ROW_ID));
-    await expect(loadNetworkPolicy(db, { kind: 'instance' })).rejects.toThrow(
+    await db.delete(adminState).where(eq(adminState.id, SETTINGS_ROW_ID));
+    await expect(loadNetworkPolicy(db, { kind: 'admin' })).rejects.toThrow(
       'missing',
     );
-    await db.insert(instanceState).values({ id: SETTINGS_ROW_ID });
+    await db.insert(adminState).values({ id: SETTINGS_ROW_ID });
   });
 
-  it('never mixes workspace, other workspace and instance rows', async () => {
+  it('never mixes workspace, other workspace and admin rows', async () => {
     const own = workspaceScope(await newWorkspace());
     const other = workspaceScope(await newWorkspace());
     await approve(other);
-    await approve({ kind: 'instance' });
+    await approve({ kind: 'admin' });
     expect(await loadNetworkPolicy(db, own)).toEqual({
       generation: 0,
       exceptions: [],
     });
-    expect(await loadNetworkPolicy(db, { kind: 'instance' })).toMatchObject({
-      exceptions: [{ scope: { kind: 'instance' } }],
+    expect(await loadNetworkPolicy(db, { kind: 'admin' })).toMatchObject({
+      exceptions: [{ scope: { kind: 'admin' } }],
     });
   });
 
@@ -265,7 +265,7 @@ describe('approveNetworkException', () => {
         .where(eq(securityEvents.targetId, id)),
     ).toMatchObject([
       {
-        actorUserId: operatorId,
+        actorUserId: superAdminId,
         workspaceId,
         operation: 'network-exception.approve',
         result: 'ok',
@@ -275,7 +275,7 @@ describe('approveNetworkException', () => {
   });
 
   it.each([
-    ['a stale revision', 1, asOperator, 'conflict'],
+    ['a stale revision', 1, asSuperAdmin, 'conflict'],
     ['a lost proof', 0, noProof, 'password'],
   ])('writes nothing for %s', async (name, revision, authorize, status) => {
     const workspaceId = await newWorkspace();
@@ -335,7 +335,7 @@ describe('approveNetworkException', () => {
           db,
           loopbackApproval(scope, 0),
           now,
-          () => Promise.resolve(proof.valid ? operatorId : null),
+          () => Promise.resolve(proof.valid ? superAdminId : null),
         );
         await expect.poll(lockWaiters).toBeGreaterThan(0);
         proof.valid = keepProof;
@@ -350,28 +350,28 @@ describe('approveNetworkException', () => {
     },
   );
 
-  it('creates no instance state and writes nothing while it is absent', async () => {
-    await db.delete(instanceState).where(eq(instanceState.id, SETTINGS_ROW_ID));
+  it('creates no admin state and writes nothing while it is absent', async () => {
+    await db.delete(adminState).where(eq(adminState.id, SETTINGS_ROW_ID));
     try {
-      const instance: OutboundScope = { kind: 'instance' };
+      const adminScope: OutboundScope = { kind: 'admin' };
       const outcomes = [
         await approveNetworkException(
           db,
-          loopbackApproval(instance, 0),
+          loopbackApproval(adminScope, 0),
           now,
           noProof,
         ),
         await approveNetworkException(
           db,
-          loopbackApproval(instance, 1),
+          loopbackApproval(adminScope, 1),
           now,
-          asOperator,
+          asSuperAdmin,
         ),
         await removeNetworkException(
           db,
-          { scope: instance, revision: 0, id: randomUUID() },
+          { scope: adminScope, revision: 0, id: randomUUID() },
           now,
-          asOperator,
+          asSuperAdmin,
         ),
       ];
       expect(outcomes).toEqual([
@@ -379,11 +379,13 @@ describe('approveNetworkException', () => {
         { status: 'missing' },
         { status: 'missing' },
       ]);
-      expect(await db.select().from(instanceState)).toEqual([]);
-      await expect(loadNetworkPolicy(db, instance)).rejects.toThrow('missing');
+      expect(await db.select().from(adminState)).toEqual([]);
+      await expect(loadNetworkPolicy(db, adminScope)).rejects.toThrow(
+        'missing',
+      );
     } finally {
       await db
-        .insert(instanceState)
+        .insert(adminState)
         .values({ id: SETTINGS_ROW_ID })
         .onConflictDoNothing();
     }
@@ -397,7 +399,7 @@ describe('approveNetworkException', () => {
         db,
         loopbackApproval(scope, 1),
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'unchanged', id });
     expect(
@@ -405,7 +407,7 @@ describe('approveNetworkException', () => {
         db,
         { ...loopbackApproval(scope, 1), label: 'Renamed' },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'exists' });
     expect(await revisionOf(scope)).toBe(1);
@@ -422,7 +424,7 @@ describe('approveNetworkException', () => {
         db,
         loopbackApproval(workspaceScope(suspended), 0),
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'suspended' });
     expect(
@@ -430,7 +432,7 @@ describe('approveNetworkException', () => {
         db,
         loopbackApproval(workspaceScope(randomUUID()), 0),
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'missing' });
   });
@@ -496,7 +498,7 @@ describe('approveNetworkException', () => {
         db,
         { ...loopbackApproval(scope, 0), ...change },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'invalid' });
     expect(await revisionOf(scope)).toBe(0);
@@ -549,7 +551,7 @@ describe('removeNetworkException', () => {
         db,
         { scope: own, revision: 0, id: foreign },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'missing' });
     expect(
@@ -557,7 +559,7 @@ describe('removeNetworkException', () => {
         db,
         { scope: other, revision: 0, id: foreign },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'conflict' });
     expect(await revisionOf(own)).toBe(0);
@@ -577,7 +579,7 @@ describe('removeNetworkException', () => {
         db,
         { scope, revision: 1, id },
         now,
-        asOperator,
+        asSuperAdmin,
       ),
     ).toEqual({ status: 'ok', id });
     const error: unknown = await workspaceFetch(
@@ -636,10 +638,10 @@ describe('exceptions through the production loader', () => {
     }
   });
 
-  it('never applies another workspace’s or the instance’s exception', async () => {
+  it('never applies another workspace’s or the admin exception', async () => {
     const own = await newWorkspace();
     await approve(workspaceScope(await newWorkspace()));
-    await approve({ kind: 'instance' });
+    await approve({ kind: 'admin' });
     const error: unknown = await workspaceFetch(
       db,
       own,
@@ -659,7 +661,7 @@ describe('exceptions through the production loader', () => {
       db,
       { scope, revision: 1, id },
       now,
-      asOperator,
+      asSuperAdmin,
     );
     await expect(client(url())).rejects.toThrow('the network policy changed');
     const fresh: unknown = await workspaceFetch(

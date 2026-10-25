@@ -60,8 +60,8 @@ export function BudgetCardView({
       </p>
       {card.requestedUsd === null ? null : (
         <p className="text-xs text-muted-foreground">
-          Saved as {formatCents(card.requestedUsd)}. The instance limit holds it
-          at {formatCents(card.capUsd)}.
+          Saved as {formatCents(card.requestedUsd)}. The admin limit holds it at{' '}
+          {formatCents(card.capUsd)}.
         </p>
       )}
       <div

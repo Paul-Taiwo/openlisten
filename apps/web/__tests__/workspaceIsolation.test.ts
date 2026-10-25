@@ -162,7 +162,7 @@ const {
   sources,
   users,
   workspaceSettings,
-  instanceSettings,
+  adminSettings,
 } = schema;
 const PRODUCT = {
   name: 'Zuripay',
@@ -194,7 +194,7 @@ async function newUser(email: string) {
     .values({
       email,
       passwordHash: await createPasswordHasher().hash(password),
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: new Date(),
     })
     .returning({ id: users.id });
@@ -749,11 +749,11 @@ describe('who may act', () => {
     expect(await editCapAction(ids.ownProject, 'x', 4, null)).toBe('ok');
   });
 
-  it('refuses a signed-in user who is not the operator while the rollout gate is closed', async () => {
+  it('refuses a signed-in user who is not a super admin while the rollout gate is closed', async () => {
     await signInAs('owner@example.test');
     await db
       .update(users)
-      .set({ operator: false })
+      .set({ superAdmin: false })
       .where(eq(users.id, person('owner@example.test')));
     try {
       expect(
@@ -763,7 +763,7 @@ describe('who may act', () => {
     } finally {
       await db
         .update(users)
-        .set({ operator: true })
+        .set({ superAdmin: true })
         .where(eq(users.id, person('owner@example.test')));
     }
   });
@@ -777,13 +777,13 @@ describe('who may act', () => {
   });
 });
 
-describe('invalid operator settings', () => {
+describe('invalid admin settings', () => {
   it('refuses triage and project writes but keeps sign-in and reads', async () => {
-    const [instance] = await db.select().from(instanceSettings);
-    if (instance === undefined) throw new Error('instance settings missing');
+    const [adminRow] = await db.select().from(adminSettings);
+    if (adminRow === undefined) throw new Error('admin settings missing');
     await signInAs('owner@example.test');
     const before = await snapshot(DEFAULT_WORKSPACE_ID);
-    await db.update(instanceSettings).set({ value: '{"values":7}' });
+    await db.update(adminSettings).set({ value: '{"values":7}' });
     try {
       expect(
         await markHandledAction(ids.ownProject, ids.ownMention, true),
@@ -803,7 +803,7 @@ describe('invalid operator settings', () => {
       );
       expect(await selectProject(ids.ownProject)).toBe(true);
     } finally {
-      await db.update(instanceSettings).set({ value: instance.value });
+      await db.update(adminSettings).set({ value: adminRow.value });
     }
   });
 });

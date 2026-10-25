@@ -91,7 +91,7 @@ beforeAll(async () => {
     id: ownerContext.principal.userId,
     email: 'owner@example.test',
     passwordHash: 'unused',
-    operator: true,
+    superAdmin: true,
     passwordChangedAt: new Date(),
   });
   projectId = await insertProject('Zuripay');

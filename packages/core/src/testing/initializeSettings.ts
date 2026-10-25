@@ -1,11 +1,7 @@
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { SETTINGS_ROW_ID } from '../constants.ts';
-import {
-  instanceSettings,
-  workspaceSettings,
-  workspaces,
-} from '../db/schema.ts';
-import { operatorSettingsSchema } from '../schemas.ts';
+import { adminSettings, workspaceSettings, workspaces } from '../db/schema.ts';
+import { adminSettingsSchema } from '../schemas.ts';
 import { sealSettings } from '../settings/sealSettings.ts';
 import type { Db, EnvSource } from '../types.ts';
 import { testEnv } from './testEnv.ts';
@@ -17,10 +13,10 @@ export async function initializeSettings(
 ): Promise<void> {
   const now = new Date();
   await db
-    .insert(instanceSettings)
+    .insert(adminSettings)
     .values({
       id: SETTINGS_ROW_ID,
-      value: JSON.stringify(operatorSettingsSchema.parse({ values })),
+      value: JSON.stringify(adminSettingsSchema.parse({ values })),
       revision: 1,
       updatedAt: now,
     })

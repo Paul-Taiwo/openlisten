@@ -25,7 +25,7 @@ export async function saveOAuthApplicationAction(
   try {
     if (!(await actionOrigin())) return 'failed';
     const actor = await currentActor();
-    if (actor?.operator !== true) return 'forbidden';
+    if (actor?.superAdmin !== true) return 'forbidden';
     const parsed = oauthApplicationChangeSchema.safeParse(change);
     const acknowledgement = acknowledgementSchema.safeParse(acknowledged);
     if (!parsed.success || !acknowledgement.success) return 'invalid';
@@ -37,7 +37,7 @@ export async function saveOAuthApplicationAction(
       now: new Date(),
       authorize: async (tx) =>
         (await serverAccounts().stepUpHolds(proven.token, proven.proof, tx))
-          ?.operator === true,
+          ?.superAdmin === true,
     });
   } catch (error) {
     serverLogger().error(

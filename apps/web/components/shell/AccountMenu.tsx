@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { DropdownMenu } from 'radix-ui';
 
 import { logout } from '../../app/login/logout.ts';
-import { ACCOUNT_PATH, INSTANCE_PATH } from '../../lib/constants.ts';
+import { ACCOUNT_PATH, ADMIN_PATH } from '../../lib/constants.ts';
 import type { ShellIdentity } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 
@@ -61,9 +61,9 @@ export function AccountMenu({
           <DropdownMenu.Item asChild className="account-menu-item">
             <Link href={ACCOUNT_PATH}>Account</Link>
           </DropdownMenu.Item>
-          {identity.operator ? (
+          {identity.superAdmin ? (
             <DropdownMenu.Item asChild className="account-menu-item">
-              <Link href={INSTANCE_PATH}>Admin</Link>
+              <Link href={ADMIN_PATH}>Admin</Link>
             </DropdownMenu.Item>
           ) : null}
           <form action={logout}>

@@ -137,7 +137,7 @@ describe('project caps', () => {
     });
   });
 
-  it('caps a stored project cap at the operator maximum', async () => {
+  it('caps a stored project cap at the admin maximum', async () => {
     const { projectId } = await guardFor(1);
     await db
       .update(projects)

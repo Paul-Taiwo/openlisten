@@ -24,7 +24,7 @@ import { z } from 'zod';
 
 import {
   CLASSIFICATION_OFF_LOG,
-  OPERATOR_SETTINGS_INVALID,
+  ADMIN_SETTINGS_INVALID,
   SYNC_SCHEDULER_ID,
 } from '../src/constants.ts';
 
@@ -45,7 +45,7 @@ function records(output: string) {
   });
 }
 
-function instanceEvents(output: string, message: string) {
+function adminEvents(output: string, message: string) {
   return records(output).filter(
     (record) => record.msg === message && record.workspaceId === undefined,
   );
@@ -127,28 +127,28 @@ async function freshDatabase(values: Record<string, string> = {}) {
   return { testDb, db };
 }
 
-describe('instance log events', () => {
-  it('counts only the instance-level record of a message, not workspace records or other output', () => {
+describe('admin log events', () => {
+  it('counts only the admin-level record of a message, not workspace records or other output', () => {
     const output = [
       'not json at all',
-      JSON.stringify({ msg: OPERATOR_SETTINGS_INVALID, level: 50 }),
+      JSON.stringify({ msg: ADMIN_SETTINGS_INVALID, level: 50 }),
       JSON.stringify({
-        msg: OPERATOR_SETTINGS_INVALID,
+        msg: ADMIN_SETTINGS_INVALID,
         workspaceId: DEFAULT_WORKSPACE_ID,
-        reason: 'operator-invalid',
+        reason: 'admin-invalid',
       }),
       JSON.stringify({
-        msg: OPERATOR_SETTINGS_INVALID,
+        msg: ADMIN_SETTINGS_INVALID,
         workspaceId: randomUUID(),
-        reason: 'operator-invalid',
+        reason: 'admin-invalid',
       }),
       JSON.stringify({ msg: 'Worker ready' }),
-      `prefix ${OPERATOR_SETTINGS_INVALID}`,
+      `prefix ${ADMIN_SETTINGS_INVALID}`,
     ].join('\n');
-    expect(instanceEvents(output, OPERATOR_SETTINGS_INVALID)).toHaveLength(1);
-    expect(
-      eventLines(output, OPERATOR_SETTINGS_INVALID).split('\n'),
-    ).toHaveLength(3);
+    expect(adminEvents(output, ADMIN_SETTINGS_INVALID)).toHaveLength(1);
+    expect(eventLines(output, ADMIN_SETTINGS_INVALID).split('\n')).toHaveLength(
+      3,
+    );
   });
 });
 
@@ -303,15 +303,15 @@ describe('worker startup', () => {
     }
   }, 60_000);
 
-  it('keeps running while instance settings are invalid after boot, and resumes once they are fixed', async () => {
+  it('keeps running while admin settings are invalid after boot, and resumes once they are fixed', async () => {
     const key = randomBytes(32).toString('base64');
     const { REDIS_URL } = loadBootstrapConfig();
     const { testDb, db } = await freshDatabase({ SCHEDULE_SYNC_SECONDS: '1' });
     const applied = (text: string) =>
       text.split(CLASSIFICATION_OFF_LOG).length - 1;
     try {
-      const [saved] = await db.select().from(schema.instanceSettings);
-      if (saved === undefined) throw new Error('no instance settings');
+      const [saved] = await db.select().from(schema.adminSettings);
+      if (saved === undefined) throw new Error('admin settings missing');
       const { child, exited, output } = startWorker({
         DATABASE_URL: testDb.url,
         REDIS_URL,
@@ -320,21 +320,21 @@ describe('worker startup', () => {
       await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
       expect(applied(output())).toBe(1);
       await db
-        .update(schema.instanceSettings)
+        .update(schema.adminSettings)
         .set({ value: '{"broken"', revision: saved.revision + 1 });
       await expect
-        .poll(() => instanceEvents(output(), OPERATOR_SETTINGS_INVALID), {
+        .poll(() => adminEvents(output(), ADMIN_SETTINGS_INVALID), {
           timeout: 15_000,
         })
         .toHaveLength(1);
       expect(child.exitCode).toBeNull();
       await db
-        .update(schema.instanceSettings)
+        .update(schema.adminSettings)
         .set({ value: saved.value, revision: saved.revision + 2 });
       await expect.poll(() => applied(output()), { timeout: 15_000 }).toBe(2);
       expect(
-        instanceEvents(output(), OPERATOR_SETTINGS_INVALID),
-        eventLines(output(), OPERATOR_SETTINGS_INVALID),
+        adminEvents(output(), ADMIN_SETTINGS_INVALID),
+        eventLines(output(), ADMIN_SETTINGS_INVALID),
       ).toHaveLength(1);
       child.kill('SIGTERM');
       expect(await exited).toBe(0);

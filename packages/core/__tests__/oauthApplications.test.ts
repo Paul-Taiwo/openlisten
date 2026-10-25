@@ -69,9 +69,9 @@ beforeAll(async () => {
   const [user] = await db
     .insert(users)
     .values({
-      email: 'operator@example.test',
+      email: 'super-admin@example.test',
       passwordHash: 'unused',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: AT,
     })
     .returning({ id: users.id });

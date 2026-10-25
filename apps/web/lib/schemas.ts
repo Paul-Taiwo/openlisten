@@ -22,8 +22,8 @@ import { z } from 'zod';
 import {
   LINEAR_TEAM_ID_MAX,
   BUDGET_PROVIDERS,
-  INSTANCE_FIELD_MAX_LENGTH,
-  INSTANCE_SECTIONS,
+  ADMIN_FIELD_MAX_LENGTH,
+  ADMIN_SECTIONS,
   CONNECTION_CHECKS,
   CONNECTION_KEYS,
   DEFAULTS_KEYS,
@@ -334,32 +334,32 @@ export const testRouteInputSchema = z.object({
   password: optionalPasswordSchema,
 });
 
-const instanceValueSchema = z.string().trim().max(INSTANCE_FIELD_MAX_LENGTH);
+const adminValueSchema = z.string().trim().max(ADMIN_FIELD_MAX_LENGTH);
 
-export const instanceFormSchema = z.discriminatedUnion('section', [
+export const adminFormSchema = z.discriminatedUnion('section', [
   z
     .object({
       section: z.literal('prices'),
-      values: z.record(z.string(), instanceValueSchema),
+      values: z.record(z.string(), adminValueSchema),
     })
     .strict(),
   z
     .object({
       section: z.literal('advanced'),
-      values: z.record(z.string(), instanceValueSchema),
+      values: z.record(z.string(), adminValueSchema),
     })
     .strict(),
   z
     .object({
       section: z.literal('limits'),
-      limits: z.record(z.string(), instanceValueSchema),
-      jevModels: instanceValueSchema.nullable(),
+      limits: z.record(z.string(), adminValueSchema),
+      jevModels: adminValueSchema.nullable(),
     })
     .strict(),
   z
     .object({
       section: z.literal('packs'),
-      available: z.array(instanceValueSchema),
+      available: z.array(adminValueSchema),
     })
     .strict(),
   z
@@ -367,29 +367,29 @@ export const instanceFormSchema = z.discriminatedUnion('section', [
       section: z.literal('system-email'),
       email: z
         .object({
-          host: instanceValueSchema,
-          port: instanceValueSchema,
-          user: instanceValueSchema,
-          from: instanceValueSchema,
+          host: adminValueSchema,
+          port: adminValueSchema,
+          user: adminValueSchema,
+          from: adminValueSchema,
         })
         .strict()
         .nullable(),
-      password: z.string().max(INSTANCE_FIELD_MAX_LENGTH).nullable(),
+      password: z.string().max(ADMIN_FIELD_MAX_LENGTH).nullable(),
     })
     .strict(),
 ]);
 
-export const instanceSectionSchema = z.enum(INSTANCE_SECTIONS);
+export const adminSectionSchema = z.enum(ADMIN_SECTIONS);
 
-export const instanceRevisionSchema = z.int().nonnegative();
+export const adminRevisionSchema = z.int().nonnegative();
 
-export const instanceParamsSchema = z.object({
-  section: instanceSectionSchema.catch('workspaces'),
+export const adminParamsSchema = z.object({
+  section: adminSectionSchema.catch('workspaces'),
 });
 
 export const acknowledgementSchema = z.boolean();
 
-const networkText = z.string().max(INSTANCE_FIELD_MAX_LENGTH);
+const networkText = z.string().max(ADMIN_FIELD_MAX_LENGTH);
 
 export const networkFormSchema = z
   .object({

@@ -62,7 +62,7 @@ vi.mock('../lib/server/serverAccounts.ts', () => ({
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 
-const { instanceSettings, memberships, projects, sessions, users } = schema;
+const { adminSettings, memberships, projects, sessions, users } = schema;
 const KEY = randomBytes(32).toString('base64');
 const PASSWORD = 'invented-defaults-password';
 const config = loadBootstrapConfig();
@@ -83,7 +83,7 @@ async function person(role: 'owner' | 'admin' | 'member') {
       email: `${role}-${randomUUID()}@example.test`,
       passwordHash: hash,
       passwordChangedAt: new Date(),
-      operator: true,
+      superAdmin: true,
     })
     .returning();
   if (user === undefined) throw new Error('No user');
@@ -124,9 +124,9 @@ async function save(form: Partial<DefaultsForm>) {
   });
 }
 
-async function operatorLimits(limits: Record<string, unknown>) {
+async function adminLimits(limits: Record<string, unknown>) {
   await db
-    .update(instanceSettings)
+    .update(adminSettings)
     .set({ value: JSON.stringify({ values: {}, limits }) });
 }
 
@@ -151,7 +151,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   mockJar.clear();
-  await operatorLimits({});
+  await adminLimits({});
   await db
     .update(schema.workspaceSettings)
     .set({ options: {} })
@@ -238,12 +238,12 @@ describe('saveDefaultsAction', () => {
     expect(await stored()).not.toHaveProperty('X_MONTHLY_CAP_USD');
   });
 
-  it('refuses values outside the instance limits and writes nothing', async () => {
+  it('refuses values outside the admin limits and writes nothing', async () => {
     const before = await revision();
     expect(
       await save({ set: { X_MONTHLY_CAP_USD: '500' }, password: PASSWORD }),
     ).toBe('limit');
-    await operatorLimits({ POLL_INTERVAL_FLOOR_MINUTES: 10 });
+    await adminLimits({ POLL_INTERVAL_FLOOR_MINUTES: 10 });
     expect(await save({ set: { POLL_INTERVAL_MINUTES: '6' } })).toBe('limit');
     expect(await revision()).toBe(before);
   });
@@ -397,13 +397,13 @@ describe('saveDefaultsAction under the settings lock', () => {
     expect(await stored()).toMatchObject({ BRIEF_TIME: '06:30' });
   });
 
-  it('detects a raise from the locked operator snapshot, not a stale one', async () => {
-    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
+  it('detects a raise from the locked admin snapshot, not a stale one', async () => {
+    await adminLimits({ X_MONTHLY_CAP_MAX_USD: 5 });
     expect(await save({ set: { X_MONTHLY_CAP_USD: '5' } })).toBe('ok');
     const release = await holdSettingsLock(database.url, DEFAULT_WORKSPACE_ID);
     const pending = save({ clear: ['X_MONTHLY_CAP_USD'] });
     await untilWaitingOnLock(db);
-    await operatorLimits({ X_MONTHLY_CAP_MAX_USD: 10 });
+    await adminLimits({ X_MONTHLY_CAP_MAX_USD: 10 });
     await release();
     expect(await pending).toBe('password');
     expect(await stored()).toMatchObject({ X_MONTHLY_CAP_USD: '5' });
@@ -414,10 +414,10 @@ describe('saveDefaultsAction under the settings lock', () => {
   });
 });
 
-describe('a Jev model the operator stopped offering', () => {
+describe('a Jev model admin settings stopped offering', () => {
   it('pauses unrelated saves until AI picks a supported model, keeping other values', async () => {
     expect(await save({ set: { BRIEF_TIME: '07:15' } })).toBe('ok');
-    await operatorLimits({ JEV_MODELS: ['jev-2.0.0'] });
+    await adminLimits({ JEV_MODELS: ['jev-2.0.0'] });
     expect(await save({ set: { BRIEF_MIN_RELEVANCE: '60' } })).not.toBe('ok');
     expect(await stored()).not.toHaveProperty('BRIEF_MIN_RELEVANCE');
     expect(

@@ -3,7 +3,7 @@ import type {
   Db,
   Logger,
   RegionPack,
-  OperatorLimits,
+  AdminLimits,
 } from '@openlisten/core';
 import { workspaceFetch } from '@openlisten/core';
 import { resolveJev, resolveLlm } from '@openlisten/llm';
@@ -14,7 +14,7 @@ import type { Runtime } from '../types.ts';
 export function buildRuntime(
   db: Db,
   config: Config,
-  limits: OperatorLimits,
+  limits: AdminLimits,
   logger: Logger,
   packs: RegionPack[],
   now: () => Date,

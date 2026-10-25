@@ -141,8 +141,8 @@ export async function getRoutes(
         APP_URL,
       ),
     })),
-    operator:
-      context.principal.kind === 'session' && context.principal.operator,
+    superAdmin:
+      context.principal.kind === 'session' && context.principal.superAdmin,
     cleanup: cleanup.items,
     cleanupNext: cleanup.next,
   };

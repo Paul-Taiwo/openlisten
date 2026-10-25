@@ -9,7 +9,7 @@ import {
 } from '../constants.ts';
 import {
   accountTokens,
-  instanceState,
+  adminState,
   memberships,
   securityEvents,
   sessions,
@@ -156,7 +156,7 @@ export function createAccounts(
         .values({
           email,
           passwordHash,
-          operator: true,
+          superAdmin: true,
           passwordChangedAt: now(),
           createdAt: now(),
         })
@@ -173,9 +173,9 @@ export function createAccounts(
         .set({ consumedAt: now() })
         .where(eq(accountTokens.id, claim.id));
       await tx
-        .update(instanceState)
+        .update(adminState)
         .set({ bootstrapCompletedAt: now() })
-        .where(eq(instanceState.id, SETTINGS_ROW_ID));
+        .where(eq(adminState.id, SETTINGS_ROW_ID));
       await event(tx, 'account.bootstrap', user.id);
       return true;
     });
@@ -214,7 +214,7 @@ export function createAccounts(
       if (
         user?.disabledAt !== null ||
         user.passwordHash !== candidate.passwordHash ||
-        (!tenancyEnabled() && !user.operator)
+        (!tenancyEnabled() && !user.superAdmin)
       )
         return null;
       const token = accountTokenValue();
@@ -241,7 +241,7 @@ export function createAccounts(
       .select({
         sessionId: sessions.id,
         userId: users.id,
-        operator: users.operator,
+        superAdmin: users.superAdmin,
       })
       .from(sessions)
       .innerJoin(users, eq(users.id, sessions.userId))

@@ -1,7 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 
 import { NETWORK_EXCEPTION_TARGET, SETTINGS_ROW_ID } from '../constants.ts';
-import { instanceState, securityEvents, workspaces } from '../db/schema.ts';
+import { adminState, securityEvents, workspaces } from '../db/schema.ts';
 import type { DbTransaction, OutboundScope, PolicyChange } from '../types.ts';
 
 export async function recordPolicyChange(
@@ -19,11 +19,11 @@ export async function recordPolicyChange(
       .where(eq(workspaces.id, scope.workspaceId));
   else
     await tx
-      .update(instanceState)
+      .update(adminState)
       .set({
-        networkPolicyRevision: sql`${instanceState.networkPolicyRevision} + 1`,
+        networkPolicyRevision: sql`${adminState.networkPolicyRevision} + 1`,
       })
-      .where(eq(instanceState.id, SETTINGS_ROW_ID));
+      .where(eq(adminState.id, SETTINGS_ROW_ID));
   await tx.insert(securityEvents).values({
     at: now,
     actorUserId: change.actorUserId,

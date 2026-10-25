@@ -1,6 +1,6 @@
 import { testEnv } from './testEnv.ts';
 import { resolveConfig } from '../config/resolveConfig.ts';
-import { operatorSettingsSchema } from '../schemas.ts';
+import { adminSettingsSchema } from '../schemas.ts';
 import { splitSettings } from '../settings/splitSettings.ts';
 import type { EnvSource, LimitedConfig, SettingsValues } from '../types.ts';
 
@@ -14,7 +14,7 @@ export function testConfig(
       ? null
       : resolveConfig(
           env,
-          operatorSettingsSchema.parse({}),
+          adminSettingsSchema.parse({}),
           split.options,
           split.secrets,
         );

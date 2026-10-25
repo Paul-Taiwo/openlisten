@@ -14,9 +14,9 @@ const data: DefaultsData = {
 };
 
 describe('heldNote', () => {
-  it('names a stored number the instance limit holds lower', () => {
+  it('names a stored number The admin limit holds lower', () => {
     expect(heldNote(data, 'X_MONTHLY_CAP_USD')).toBe(
-      'Saved as 150. The instance limit holds it at 100.',
+      'Saved as 150. The admin limit holds it at 100.',
     );
   });
 

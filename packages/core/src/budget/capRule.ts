@@ -1,14 +1,9 @@
-import type {
-  BudgetProvider,
-  CapRule,
-  Config,
-  OperatorLimits,
-} from '../types.ts';
+import type { BudgetProvider, CapRule, Config, AdminLimits } from '../types.ts';
 
 export function capRule(
   provider: BudgetProvider,
   config: Config,
-  limits: OperatorLimits,
+  limits: AdminLimits,
 ): CapRule {
   return provider === 'x'
     ? {

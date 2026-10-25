@@ -166,7 +166,7 @@ async function seedIdentity(
     email: `${userId}@example.test`,
     passwordHash: 'invented-unused-hash',
     passwordChangedAt: now,
-    operator: true,
+    superAdmin: true,
   });
   await connection
     .insert(schema.memberships)
@@ -401,13 +401,13 @@ describe('get_brief', () => {
   });
 });
 
-describe('with invalid operator settings', () => {
+describe('with invalid admin settings', () => {
   it('refuses mark_handled and leaves the mention unhandled', async () => {
     const zuripay = await project();
     const id = await zuripay.mention({});
-    const [instance] = await db.select().from(schema.instanceSettings);
-    if (instance === undefined) throw new Error('instance settings missing');
-    await db.update(schema.instanceSettings).set({ value: '{"values":7}' });
+    const [adminRow] = await db.select().from(schema.adminSettings);
+    if (adminRow === undefined) throw new Error('admin settings missing');
+    await db.update(schema.adminSettings).set({ value: '{"values":7}' });
     try {
       const result = await call('mark_handled', { id, project: 'Zuripay' });
       expect(result.isError).toBe(true);
@@ -417,7 +417,7 @@ describe('with invalid operator settings', () => {
         .where(eq(schema.mentions.id, id));
       expect(stored?.handled).toBe(false);
     } finally {
-      await db.update(schema.instanceSettings).set({ value: instance.value });
+      await db.update(schema.adminSettings).set({ value: adminRow.value });
     }
   });
 });
@@ -1433,7 +1433,7 @@ describe('workspace token isolation', () => {
     'removed',
     'disabled',
     'suspended',
-    'operator-removed',
+    'super-admin-removed',
   ] as const)(
     'revalidates %s authority on an existing connection',
     async (change) => {
@@ -1455,8 +1455,8 @@ describe('workspace token isolation', () => {
           await db.update(schema.users).set({ disabledAt: now });
         if (change === 'suspended')
           await db.update(schema.workspaces).set({ status: 'suspended' });
-        if (change === 'operator-removed')
-          await db.update(schema.users).set({ operator: false });
+        if (change === 'super-admin-removed')
+          await db.update(schema.users).set({ superAdmin: false });
         expect(textResult.parse(await read()).isError).toBe(true);
       } finally {
         await client.close();
@@ -1556,7 +1556,7 @@ describe('authenticated stdio process', () => {
     'removed',
     'disabled',
     'suspended',
-    'operator-removed',
+    'super-admin-removed',
     'demoted',
     'scopes-reduced',
   ] as const)(
@@ -1606,8 +1606,8 @@ describe('authenticated stdio process', () => {
           await db.update(schema.users).set({ disabledAt: now });
         if (change === 'suspended')
           await db.update(schema.workspaces).set({ status: 'suspended' });
-        if (change === 'operator-removed')
-          await db.update(schema.users).set({ operator: false });
+        if (change === 'super-admin-removed')
+          await db.update(schema.users).set({ superAdmin: false });
         if (change === 'demoted')
           await db.update(schema.memberships).set({ role: 'member' });
         if (change === 'scopes-reduced')

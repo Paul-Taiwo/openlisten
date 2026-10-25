@@ -116,7 +116,7 @@ beforeEach(async () => {
   requestHeaders.set('origin', 'https://openlisten.test');
   await db
     .update(schema.users)
-    .set({ disabledAt: null, operator: true })
+    .set({ disabledAt: null, superAdmin: true })
     .where(eq(schema.users.id, ownerId));
   mockRedirect.mockClear();
 });
@@ -326,7 +326,7 @@ describe('database-backed web authentication', () => {
     try {
       jar.set(PROJECT_COOKIE, foreign.id);
       const data = await accountPageData(
-        { userId: ownerId, operator: true },
+        { userId: ownerId, superAdmin: true },
         new Date(),
       );
       expect(data.email).toBe('owner@example.test');
@@ -339,8 +339,12 @@ describe('database-backed web authentication', () => {
         .set({ status: 'suspended' })
         .where(eq(schema.workspaces.id, ownProject.workspaceId));
       expect(
-        (await accountPageData({ userId: ownerId, operator: true }, new Date()))
-          .shell.projects,
+        (
+          await accountPageData(
+            { userId: ownerId, superAdmin: true },
+            new Date(),
+          )
+        ).shell.projects,
       ).toEqual([]);
     } finally {
       await db
@@ -356,11 +360,11 @@ describe('database-backed web authentication', () => {
     }
   });
 
-  it('keeps nonoperators behind the rollout gate', async () => {
+  it('keeps non-super-admins behind the rollout gate', async () => {
     await signIn();
     await db
       .update(schema.users)
-      .set({ operator: false })
+      .set({ superAdmin: false })
       .where(eq(schema.users.id, ownerId));
     await expect(requireActor()).rejects.toThrow('redirect:/login');
     const form = new FormData();

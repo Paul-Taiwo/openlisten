@@ -1,7 +1,7 @@
 import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { operatorProblems } from '../config/operatorProblems.ts';
+import { adminProblems } from '../config/adminProblems.ts';
 import { resolveConfig } from '../config/resolveConfig.ts';
 import { SETTINGS_KEYS } from '../constants.ts';
 import { workspaceSettings } from '../db/schema.ts';
@@ -17,7 +17,7 @@ import type {
 import { invalidSettings } from './invalidSettings.ts';
 import { lockSettings } from './lockSettings.ts';
 import { openSecrets } from './openSecrets.ts';
-import { readOperatorSettings } from './readOperatorSettings.ts';
+import { readAdminSettings } from './readAdminSettings.ts';
 import { sealSettings } from './sealSettings.ts';
 import { splitSettings } from './splitSettings.ts';
 import { stopXSources } from './stopXSources.ts';
@@ -34,10 +34,10 @@ export async function writeSettings(
   if (key === undefined) return 'no-key';
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
-    const operator = await readOperatorSettings(tx);
+    const adminSettingsState = await readAdminSettings(tx);
     if (
-      operator.status === 'invalid' ||
-      operatorProblems(operator.settings).length > 0
+      adminSettingsState.status === 'invalid' ||
+      adminProblems(adminSettingsState.settings).length > 0
     )
       return 'unreadable';
     const [row] = await tx
@@ -71,7 +71,7 @@ export async function writeSettings(
     if (split === null) return 'invalid';
     const resolved = resolveConfig(
       env,
-      operator.settings,
+      adminSettingsState.settings,
       split.options,
       split.secrets,
     );
@@ -88,7 +88,7 @@ export async function writeSettings(
           ? null
           : resolveConfig(
               env,
-              operator.settings,
+              adminSettingsState.settings,
               previous.options,
               previous.secrets,
             );

@@ -1,7 +1,7 @@
 import { effectiveConfig, type Config } from '@openlisten/core';
 
 import {
-  OPERATOR_SETTINGS_MESSAGE,
+  ADMIN_SETTINGS_MESSAGE,
   SETTINGS_UNUSABLE_MESSAGE,
 } from '../constants.ts';
 import type { McpDeps } from '../types.ts';
@@ -12,8 +12,8 @@ export async function workspaceConfig(
   workspaceId: string,
 ): Promise<Config> {
   const effective = await effectiveConfig(deps.db, deps.env, workspaceId);
-  if (effective.status === 'operator-invalid')
-    throw new McpToolError(OPERATOR_SETTINGS_MESSAGE);
+  if (effective.status === 'admin-invalid')
+    throw new McpToolError(ADMIN_SETTINGS_MESSAGE);
   if (effective.status !== 'ok')
     throw new McpToolError(SETTINGS_UNUSABLE_MESSAGE);
   return effective.config;

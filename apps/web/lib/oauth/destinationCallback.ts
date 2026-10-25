@@ -17,7 +17,7 @@ import {
   CONNECT_RESULT_PARAM,
   SESSION_COOKIE,
 } from '../constants.ts';
-import { operatorHealthy } from '../auth/operatorHealthy.ts';
+import { adminSettingsHealthy } from '../auth/adminSettingsHealthy.ts';
 import { connectCallbackQuerySchema, oauthProviderSchema } from '../schemas.ts';
 import { serverConfig } from '../server/serverConfig.ts';
 import { serverAccounts } from '../server/serverAccounts.ts';
@@ -60,7 +60,11 @@ export async function destinationCallback(
       return landing(null, 'refused');
     const actor = await serverAccounts().resolve(token);
     const redirectUri = callbackUrl(provider.data, serverConfig().APP_URL);
-    if (actor === null || redirectUri === null || !(await operatorHealthy()))
+    if (
+      actor === null ||
+      redirectUri === null ||
+      !(await adminSettingsHealthy())
+    )
       return landing(null, 'refused');
     const db = serverDb();
     const selected = await scopeWorkspace(db, actor.userId, null);

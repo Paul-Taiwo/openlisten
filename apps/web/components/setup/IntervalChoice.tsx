@@ -65,8 +65,8 @@ export function IntervalChoice({
       </label>
       <p id={`${id}-help`} className="field-help">
         {held
-          ? `Saved as every ${String(value)} minutes. Polls every ${String(defaults.floorMinutes)} minutes, the instance minimum.`
-          : `Instance minimum: every ${String(defaults.floorMinutes)} minutes.`}
+          ? `Saved as every ${String(value)} minutes. Polls every ${String(defaults.floorMinutes)} minutes, the admin minimum.`
+          : `Admin minimum: every ${String(defaults.floorMinutes)} minutes.`}
       </p>
     </div>
   );

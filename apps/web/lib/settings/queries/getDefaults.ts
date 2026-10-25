@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  operatorConfig,
+  adminConfig,
   readSettings,
   timeZones,
   type WorkspaceContext,
@@ -32,11 +32,14 @@ export async function getDefaults(
   const effective = Object.fromEntries(
     DEFAULTS_KEYS.map((key) => [key, String(config[key])]),
   );
-  const operator = await operatorConfig(serverDb(), process.env);
+  const adminConfigState = await adminConfig(serverDb(), process.env);
   const inherited =
-    operator.status === 'ok'
+    adminConfigState.status === 'ok'
       ? Object.fromEntries(
-          CAP_DEFAULT_KEYS.map((key) => [key, String(operator.config[key])]),
+          CAP_DEFAULT_KEYS.map((key) => [
+            key,
+            String(adminConfigState.config[key]),
+          ]),
         )
       : {};
   return {

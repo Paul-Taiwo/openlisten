@@ -9,7 +9,7 @@ import type {
   BudgetProvider,
   Capability,
   Config,
-  OperatorLimits,
+  AdminLimits,
   CoreLabel,
   createRedis,
   Db,
@@ -21,7 +21,7 @@ import type {
   WorkspaceRole,
   WorkspaceState,
   StepUpProof,
-  OperatorChange,
+  AdminChange,
   OAuthApplicationOutcome,
   OAuthApplicationSummary,
   OAuthProvider,
@@ -37,7 +37,7 @@ import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 import type {
   BRAND_ICON_NAMES,
   DEFAULTS_KEYS,
-  INSTANCE_SECTIONS,
+  ADMIN_SECTIONS,
   LISTEN_SOURCE_TYPES,
   NETWORK_FORM_KEYS,
   NETWORK_RISKS,
@@ -47,7 +47,7 @@ import type {
 } from './constants.ts';
 import type {
   connectionCheckSchema,
-  instanceFormSchema,
+  adminFormSchema,
   networkAcknowledgementSchema,
   networkFormSchema,
   networkProposalSchema,
@@ -84,7 +84,7 @@ export interface ShellProject {
 
 export interface ReadyConfig {
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
 }
 
 export interface ShellData {
@@ -327,7 +327,7 @@ export type WorkspaceChoice =
 
 export interface ShellActor {
   userId: string;
-  operator: boolean;
+  superAdmin: boolean;
 }
 
 export interface ShellScope {
@@ -338,7 +338,7 @@ export interface ShellScope {
 
 export interface ShellIdentity {
   email: string;
-  operator: boolean;
+  superAdmin: boolean;
   workspace: MemberWorkspace | null;
   workspaces: MemberWorkspace[];
 }
@@ -391,7 +391,7 @@ export interface ConnectionsData {
   secrets: ConnectionKey[];
   values: Partial<Record<ConnectionKey, string>>;
   sources: { hn: boolean; lobsters: boolean; rss: string[] };
-  instance: InstanceAi | null;
+  adminAi: AdminAi | null;
 }
 
 export interface DefaultsField {
@@ -437,7 +437,7 @@ export interface SelectOption {
   label: string;
 }
 
-export interface InstanceAi {
+export interface AdminAi {
   prices: Partial<Record<ConnectionKey, string>>;
   minOutputTokens: number;
   maxOutputTokens: number;
@@ -733,7 +733,7 @@ export interface RoutesData {
   routes: SavedRoute[];
   labels: LabelOption[];
   connect: ConnectCard[];
-  operator: boolean;
+  superAdmin: boolean;
   cleanup: CleanupView[];
   cleanupNext: CleanupCursor | null;
 }
@@ -798,10 +798,10 @@ export type MembershipTarget =
     }
   | { kind: 'leave' };
 
-export type InstanceSection = (typeof INSTANCE_SECTIONS)[number];
-export type InstanceForm = z.infer<typeof instanceFormSchema>;
+export type AdminSection = (typeof ADMIN_SECTIONS)[number];
+export type AdminForm = z.infer<typeof adminFormSchema>;
 
-export interface InstanceField {
+export interface AdminField {
   key: string;
   label: string;
   help: string;
@@ -809,13 +809,13 @@ export interface InstanceField {
   inherited: string;
 }
 
-export interface InstanceGroup {
+export interface AdminGroup {
   id: string;
   title: string;
-  fields: InstanceField[];
+  fields: AdminField[];
 }
 
-export interface InstanceWorkspace {
+export interface AdminWorkspace {
   id: string;
   name: string;
   members: number;
@@ -823,7 +823,7 @@ export interface InstanceWorkspace {
   status: string;
 }
 
-export interface InstancePack {
+export interface AdminPack {
   id: string;
   name: string;
   description: string;
@@ -831,7 +831,7 @@ export interface InstancePack {
   projects: number;
 }
 
-export interface InstanceEmail {
+export interface AdminEmail {
   host: string;
   port: string;
   user: string;
@@ -840,20 +840,20 @@ export interface InstanceEmail {
   passwordSaved: boolean;
 }
 
-export type InstanceData =
-  | { section: 'workspaces'; rows: InstanceWorkspace[] }
-  | { section: 'system-email'; revision: number; email: InstanceEmail }
-  | { section: 'packs'; revision: number; packs: InstancePack[] }
+export type AdminData =
+  | { section: 'workspaces'; rows: AdminWorkspace[] }
+  | { section: 'system-email'; revision: number; email: AdminEmail }
+  | { section: 'packs'; revision: number; packs: AdminPack[] }
   | {
       section: 'prices' | 'advanced';
       revision: number;
-      groups: InstanceGroup[];
+      groups: AdminGroup[];
     }
   | {
       section: 'limits';
       revision: number;
-      fields: InstanceField[];
-      jevModels: InstanceField;
+      fields: AdminField[];
+      jevModels: AdminField;
     }
   | { section: 'connected-apps'; apps: OAuthApplicationView[] }
   | ({ section: 'network' } & NetworkData);
@@ -931,10 +931,10 @@ export type NetworkApprovalEvent =
 export type NetworkView =
   { kind: 'list' } | { kind: 'approve' } | { kind: 'remove'; id: string };
 
-export type InstanceImpact =
+export type AdminImpact =
   { kind: 'limits'; counts: LimitImpact } | { kind: 'packs'; projects: number };
 
-export type InstanceOutcome =
+export type AdminOutcome =
   | {
       status:
         | 'ok'
@@ -946,20 +946,20 @@ export type InstanceOutcome =
         | 'failed';
     }
   | { status: 'invalid'; keys: string[] }
-  | { status: 'confirm'; impact: InstanceImpact };
+  | { status: 'confirm'; impact: AdminImpact };
 
 export interface ProvenStepUp {
   token: string;
   proof: StepUpProof;
 }
 
-export type InstanceChangeParts = Omit<OperatorChange, 'revision'>;
+export type AdminChangeParts = Omit<AdminChange, 'revision'>;
 
-export interface InstanceChangeInvalid {
+export interface AdminChangeInvalid {
   invalid: string[];
 }
 
-export interface InstanceFieldSpec {
+export interface AdminFieldSpec {
   key: keyof Config;
   label: string;
   unit: string;
@@ -970,15 +970,15 @@ export interface CountRow {
   total: number;
 }
 
-export interface InstanceSaveState {
-  outcome: InstanceOutcome | null;
-  proposal: InstanceForm | null;
+export interface AdminSaveState {
+  outcome: AdminOutcome | null;
+  proposal: AdminForm | null;
   pending: boolean;
 }
 
-export type InstanceSaveEvent =
-  | { type: 'submit'; form: InstanceForm }
-  | { type: 'result'; outcome: InstanceOutcome }
+export type AdminSaveEvent =
+  | { type: 'submit'; form: AdminForm }
+  | { type: 'result'; outcome: AdminOutcome }
   | { type: 'edited' }
   | { type: 'dismiss' };
 

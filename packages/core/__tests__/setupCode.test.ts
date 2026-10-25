@@ -11,7 +11,7 @@ import { loadConfig } from '../src/config/loadConfig.ts';
 import { SETTINGS_ROW_ID, SETUP_NOTICES } from '../src/constants.ts';
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
-import { accountTokens, instanceState, users } from '../src/db/schema.ts';
+import { accountTokens, adminState, users } from '../src/db/schema.ts';
 import { createLogger } from '../src/logger/createLogger.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
@@ -45,8 +45,8 @@ const claim = (token: string, hours = 1) =>
 async function stored() {
   const [state] = await db
     .select()
-    .from(instanceState)
-    .where(eq(instanceState.id, SETTINGS_ROW_ID));
+    .from(adminState)
+    .where(eq(adminState.id, SETTINGS_ROW_ID));
   const tokens = await db.select().from(accountTokens);
   return { state, tokens };
 }
@@ -67,7 +67,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await db.delete(users);
   await db.delete(accountTokens);
-  await db.delete(instanceState);
+  await db.delete(adminState);
 });
 
 afterAll(async () => {
@@ -283,7 +283,7 @@ describe('configured setup secrets', () => {
     expect(await ensure(older, 2)).toMatchObject({ kind: 'stale' });
 
     await db.delete(accountTokens);
-    await db.delete(instanceState);
+    await db.delete(adminState);
     await ensure(newer);
     expect(await ensure(older, 1)).toMatchObject({ kind: 'stale' });
     expect((await stored()).state?.setupSecretVersion).toBe(2);

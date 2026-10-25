@@ -6,7 +6,7 @@ import { defineConfig } from 'vitest/config';
 
 import {
   INFRA_CONFIG_KEYS,
-  OPERATOR_CONFIG_KEYS,
+  ADMIN_CONFIG_KEYS,
   PRICE_CONFIG_KEYS,
   RETIRED_SETTINGS_KEYS,
   WORKSPACE_CONFIG_KEYS,
@@ -20,7 +20,7 @@ const EGRESS_SETUP = resolve('packages/core/__tests__/egress/egressSetup.ts');
 const local = existsSync('.env') ? parseEnv(readFileSync('.env', 'utf8')) : {};
 for (const key of [
   ...INFRA_CONFIG_KEYS,
-  ...OPERATOR_CONFIG_KEYS,
+  ...ADMIN_CONFIG_KEYS,
   ...PRICE_CONFIG_KEYS,
   ...WORKSPACE_CONFIG_KEYS,
   ...RETIRED_SETTINGS_KEYS,

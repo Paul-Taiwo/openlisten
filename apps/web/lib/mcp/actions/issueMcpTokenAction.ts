@@ -33,14 +33,14 @@ export async function issueMcpTokenAction(
     if (
       !tenantIssuance &&
       (admitted.context.principal.kind !== 'session' ||
-        !admitted.context.principal.operator)
+        !admitted.context.principal.superAdmin)
     ) {
       return { status: 'rollout-disabled' };
     }
     const proven = await stepUpProof(admitted.input.password);
     if (proven === null) return { status: 'password' };
     const service = serverMcpTokens();
-    const issue = tenantIssuance ? service.issue : service.issueOperator;
+    const issue = tenantIssuance ? service.issue : service.issueSuperAdmin;
     const outcome = await issue(
       proven.token,
       { ...admitted.input.grant, workspaceId: admitted.context.workspaceId },

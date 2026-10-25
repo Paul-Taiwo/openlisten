@@ -9,7 +9,7 @@ import {
   rebuildBudgetCounters,
   runMigrations,
   runSetupCheck,
-  operatorConfig,
+  adminConfig,
   expireDestinationIntents,
   pruneAbandonedEvidence,
   pruneFinishedRequests,
@@ -35,7 +35,7 @@ import { processClassify } from './classify/processClassify.ts';
 import {
   ENV_KEYS_IGNORED,
   FLEET_LIMITS_MISSING_LOG,
-  OPERATOR_SETTINGS_INVALID,
+  ADMIN_SETTINGS_INVALID,
   REGISTRY_MAX_WORKSPACES,
   STARTUP_LIMIT_ATTEMPTS,
   STARTUP_LIMIT_DELAY_MS,
@@ -82,12 +82,12 @@ const now = () => new Date();
 const redis = createRedis(bootstrap.REDIS_URL);
 const db = createDb(bootstrap.DATABASE_URL);
 await runSetupCheck(db, process.env, logger, now());
-const instance = await operatorConfig(db, process.env);
-if (instance.status !== 'ok') {
-  logger.fatal(OPERATOR_SETTINGS_INVALID);
+const adminConfigState = await adminConfig(db, process.env);
+if (adminConfigState.status !== 'ok') {
+  logger.fatal(ADMIN_SETTINGS_INVALID);
   process.exit(1);
 }
-const { config } = instance;
+const { config } = adminConfigState;
 const ignored = leftoverEnvKeys(process.env);
 if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
 const loaded = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
@@ -126,7 +126,7 @@ const outputs = {
   sendBrief,
   sendBriefEmail,
 };
-const operatorState = { available: true };
+const adminSettingsState = { available: true };
 const contended = new Set<string>();
 const processors = createProcessorDeps({
   db,
@@ -142,13 +142,13 @@ const processors = createProcessorDeps({
 
 async function controlPass() {
   contended.clear();
-  const operator = await operatorConfig(db, process.env);
-  if (operator.status !== 'ok') {
-    if (operatorState.available) logger.error(OPERATOR_SETTINGS_INVALID);
-    operatorState.available = false;
-    return { status: 'operator-unavailable' };
+  const adminConfigState = await adminConfig(db, process.env);
+  if (adminConfigState.status !== 'ok') {
+    if (adminSettingsState.available) logger.error(ADMIN_SETTINGS_INVALID);
+    adminSettingsState.available = false;
+    return { status: 'admin-unavailable' };
   }
-  operatorState.available = true;
+  adminSettingsState.available = true;
   await reconcileKnobs(knobs);
   const ready = await registry.ready();
   const workspaces = ready.map((runtime) => runtime.workspaceId);
@@ -209,14 +209,14 @@ async function controlPass() {
     dispatchClassify(
       db,
       queues.classify,
-      operator.config,
+      adminConfigState.config,
       now,
       classifying.filter((workspaceId) => served.has(workspaceId)),
     ),
     dispatchAlerts(
       db,
       queues.alerts,
-      operator.config,
+      adminConfigState.config,
       now,
       workspaces.filter((workspaceId) => served.has(workspaceId)),
     ),

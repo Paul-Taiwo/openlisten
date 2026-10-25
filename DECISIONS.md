@@ -924,3 +924,23 @@ consumption, completion state and existing audit events. No hardcoded row
 count or automatic disposal of active grants. This is a narrow data migration
 exception, not permission to hand-edit generated schema migrations or apply
 it to the main database without Paul's instruction.
+
+## 2026-10-25: Code and database names follow Super admin and Admin
+
+Paul's calls, cleared by Codex. The account flag is `superAdmin` in code and
+`super_admin` in SQL. The install-wide area is Admin: `admin_settings`,
+`admin_state`, `/admin` with no `/instance` redirect, the stored singleton id
+`'admin'`, the network scope `'admin'` and the sealed purpose
+`openlisten:admin-settings`. Names carry a qualifier (`adminSettings`,
+`AdminLimits`); bare `admin` stays the workspace role. Helpers were renamed by
+the authority they check, not by text.
+
+The database moves in three migrations run in one transaction: a generated
+rename, one approved custom data step, and a generated check narrowing. The
+custom step refuses a saved admin email password, because its old seal context
+can't be read under the new purpose and id, and refuses conflicting old and
+new singleton rows. It never merges, clears or re-seals. Postgres keeps the
+old primary key index names after a table rename; they are left as is rather
+than hand-editing a generated migration. Legacy `instance-settings` contexts in
+old data and old migrations stay unchanged. Deployment is a coordinated
+cutover, not a rolling one.

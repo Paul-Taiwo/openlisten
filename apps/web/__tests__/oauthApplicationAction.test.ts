@@ -73,9 +73,9 @@ beforeAll(async () => {
   const [user] = await db
     .insert(users)
     .values({
-      email: 'operator@example.test',
+      email: 'super-admin@example.test',
       passwordHash: 'unused',
-      operator: true,
+      superAdmin: true,
       passwordChangedAt: new Date(),
     })
     .returning({ id: users.id });
@@ -86,9 +86,9 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.clearAllMocks();
   mockActionOrigin.mockResolvedValue(true);
-  mockCurrentActor.mockResolvedValue({ userId, operator: true });
+  mockCurrentActor.mockResolvedValue({ userId, superAdmin: true });
   mockStepUpProof.mockResolvedValue({ token: 'session', proof: {} });
-  mockStepUpHolds.mockResolvedValue({ operator: true });
+  mockStepUpHolds.mockResolvedValue({ superAdmin: true });
   await db.delete(securityEvents);
   await db.delete(oauthApplications);
 });
@@ -100,15 +100,15 @@ afterAll(async () => {
 });
 
 describe('saveOAuthApplicationAction', () => {
-  it('saves for a live operator', async () => {
+  it('saves for a live super admin', async () => {
     expect(await saveOAuthApplicationAction(change, 'password', false)).toBe(
       'ok',
     );
     expect(await db.select().from(oauthApplications)).toHaveLength(1);
   });
 
-  it('refuses someone who is not the operator, writing nothing', async () => {
-    mockCurrentActor.mockResolvedValue({ userId, operator: false });
+  it('refuses someone who is not a super admin, writing nothing', async () => {
+    mockCurrentActor.mockResolvedValue({ userId, superAdmin: false });
     expect(await saveOAuthApplicationAction(change, 'password', false)).toBe(
       'forbidden',
     );
@@ -116,8 +116,8 @@ describe('saveOAuthApplicationAction', () => {
     expect(await db.select().from(oauthApplications)).toEqual([]);
   });
 
-  it('writes nothing when operator status is lost before the write', async () => {
-    mockStepUpHolds.mockResolvedValue({ operator: false });
+  it('writes nothing when super admin status is lost before the write', async () => {
+    mockStepUpHolds.mockResolvedValue({ superAdmin: false });
     expect(await saveOAuthApplicationAction(change, 'password', false)).toBe(
       'password',
     );

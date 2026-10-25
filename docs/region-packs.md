@@ -72,7 +72,7 @@ Export `DATABASE_URL` and `REDIS_URL` (and `ENCRYPTION_KEY`) in the environment
 first. The script reads everything else from the project's workspace settings,
 like any other paid work: the saved X bearer token, `X_PRICE_PER_USER_READ`,
 `X_REQUEST_TIMEOUT_MS`, `BUDGET_WARNING_PERCENT` and the project's X cap, held
-at the operator maximum. It refuses before any paid lookup when the project is
+at the Admin maximum. It refuses before any paid lookup when the project is
 unknown, the settings import has not run, the workspace settings can't be used
 or no X token is saved. The command scans all installed pack directories,
 independent of REGION_PACKS.

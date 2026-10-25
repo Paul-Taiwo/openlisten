@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-type ActionClass = 'scoped' | 'account' | 'operator' | 'public' | 'preference';
+type ActionClass =
+  'scoped' | 'account' | 'super-admin' | 'public' | 'preference';
 
 interface ActionEntry {
   action: string;
@@ -64,7 +65,7 @@ const INVENTORY: Record<string, ActionEntry> = {
     guards: ['authorizedScope'],
     parse: IN_ACTION,
     origin:
-      'authorizedScope checks Origin; revocation is a security reduction that remains available when operator product settings are unhealthy',
+      'authorizedScope checks Origin; revocation is a security reduction that remains available when admin product settings are unhealthy',
   },
   'lib/settings/actions/saveProjectAction.ts': admitted('saveProjectAction'),
   'lib/settings/actions/saveDefaultsAction.ts': {
@@ -90,7 +91,7 @@ const INVENTORY: Record<string, ActionEntry> = {
     guards: ['authorizedScope'],
     parse: 'scopeWorkspace parses the project id',
     origin:
-      'authorizedScope checks Origin; it skips the operator-health check because choosing a project only sets cookies',
+      'authorizedScope checks Origin; it skips the admin-settings health check because choosing a project only sets cookies',
   },
   'lib/cost/actions/saveCostAction.ts': admitted('saveCostAction'),
   'lib/cost/actions/previewXAction.ts': admitted('previewXAction'),
@@ -122,7 +123,7 @@ const INVENTORY: Record<string, ActionEntry> = {
     guards: ['authorizedScope'],
     parse: IN_ACTION,
     origin:
-      'authorizedScope checks Origin; it skips the operator-health check because it only reads evidence',
+      'authorizedScope checks Origin; it skips the admin-settings health check because it only reads evidence',
   },
   'lib/members/changeMembershipAction.ts': scoped(
     'changeMembershipAction',
@@ -167,30 +168,30 @@ const INVENTORY: Record<string, ActionEntry> = {
     origin:
       'actionOrigin; it throws on a refused Origin, because its plain form callers have no refusal state',
   },
-  'lib/instance/saveInstanceAction.ts': {
-    action: 'saveInstanceAction',
-    kind: 'operator',
+  'lib/admin/saveAdminAction.ts': {
+    action: 'saveAdminAction',
+    kind: 'super-admin',
     guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
   'lib/oauth/actions/saveOAuthApplicationAction.ts': {
     action: 'saveOAuthApplicationAction',
-    kind: 'operator',
+    kind: 'super-admin',
     guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
-  'lib/instance/approveNetworkExceptionAction.ts': {
+  'lib/admin/approveNetworkExceptionAction.ts': {
     action: 'approveNetworkExceptionAction',
-    kind: 'operator',
+    kind: 'super-admin',
     guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
-  'lib/instance/removeNetworkExceptionAction.ts': {
+  'lib/admin/removeNetworkExceptionAction.ts': {
     action: 'removeNetworkExceptionAction',
-    kind: 'operator',
+    kind: 'super-admin',
     guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
     parse: IN_ACTION,
     origin: 'actionOrigin',

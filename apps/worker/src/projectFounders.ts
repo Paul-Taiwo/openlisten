@@ -11,7 +11,7 @@ import { eq } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { findProjects } from './projects/findProjects.ts';
-import { operatorSettingsRefusal } from './settings/operatorSettingsRefusal.ts';
+import { adminSettingsRefusal } from './settings/adminSettingsRefusal.ts';
 
 const logger = createLogger({ name: 'project:founders' });
 const { values } = parseArgs({
@@ -36,7 +36,7 @@ if (!handles.success) {
 }
 
 const db = createDb(loadBootstrapConfig().DATABASE_URL);
-const refusal = await operatorSettingsRefusal(db, process.env);
+const refusal = await adminSettingsRefusal(db, process.env);
 if (refusal !== null) {
   logger.fatal(refusal);
   await db.$client.end();

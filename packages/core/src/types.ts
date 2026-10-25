@@ -56,7 +56,7 @@ import type { mentions, projects, routes, sources } from './db/schema.ts';
 import type {
   policySnapshotSchema,
   issueMcpTokenSchema,
-  operatorMcpTokenSchema,
+  superAdminMcpTokenSchema,
   revokeMcpTokenSchema,
   safeErrorDiagnosticSchema,
   networkExceptionApprovalSchema,
@@ -76,8 +76,8 @@ import type {
   memberChangeSchema,
   briefScheduleSchema,
   configSchema,
-  operatorLimitsSchema,
-  operatorSettingsSchema,
+  adminLimitsSchema,
+  adminSettingsSchema,
   rawMentionSchema,
   regionPackSchema,
   routeMatchSchema,
@@ -255,13 +255,13 @@ export type WorkspaceState =
   | 'missing'
   | 'settings-unreadable'
   | 'routes-unreadable';
-export type OperatorLimits = z.infer<typeof operatorLimitsSchema>;
-export type OperatorSettings = z.infer<typeof operatorSettingsSchema>;
+export type AdminLimits = z.infer<typeof adminLimitsSchema>;
+export type AdminSettings = z.infer<typeof adminSettingsSchema>;
 export type SystemEmail = z.infer<typeof systemEmailSchema>;
-export type OperatorValues = OperatorSettings['values'];
-export type OperatorValueKey = keyof OperatorValues;
-export type OperatorLimitChoices = OperatorSettings['limits'];
-export type OperatorLimitKey = keyof OperatorLimits;
+export type AdminValues = AdminSettings['values'];
+export type AdminValueKey = keyof AdminValues;
+export type AdminLimitChoices = AdminSettings['limits'];
+export type AdminLimitKey = keyof AdminLimits;
 export interface StepUpProof {
   userId: string;
   passwordHash: string;
@@ -270,15 +270,15 @@ export interface SystemEmailChange {
   settings: SystemEmail | null;
   password: string | null;
 }
-export interface OperatorChange {
+export interface AdminChange {
   revision: number;
-  set: OperatorValues;
-  clear: OperatorValueKey[];
-  limits: OperatorLimitChoices;
-  clearLimits: OperatorLimitKey[];
+  set: AdminValues;
+  clear: AdminValueKey[];
+  limits: AdminLimitChoices;
+  clearLimits: AdminLimitKey[];
   email: SystemEmailChange | null;
 }
-export type OperatorWriteOutcome =
+export type AdminWriteOutcome =
   | {
       status: 'ok' | 'unreadable' | 'conflict' | 'password' | 'no-key';
     }
@@ -292,19 +292,19 @@ export interface LimitImpact {
 export type WorkspaceOptions = z.infer<typeof workspaceOptionsSchema>;
 export type WorkspaceSecrets = z.infer<typeof workspaceSecretsSchema>;
 export type ResolvedConfig =
-  | { status: 'ok'; config: Config; limits: OperatorLimits; exceeded: string[] }
+  | { status: 'ok'; config: Config; limits: AdminLimits; exceeded: string[] }
   | { status: 'invalid'; problems: string[] };
-export type OperatorState =
+export type AdminSettingsState =
   | { status: 'invalid'; revision: number }
   | {
       status: 'ok';
-      settings: OperatorSettings;
+      settings: AdminSettings;
       revision: number;
       emailPasswordSaved: boolean;
     };
-export type OperatorConfig =
-  | { status: 'ok'; config: Config; limits: OperatorLimits }
-  | { status: 'operator-invalid' };
+export type AdminConfig =
+  | { status: 'ok'; config: Config; limits: AdminLimits }
+  | { status: 'admin-invalid' };
 export type WorkspaceConfig = Extract<EffectiveConfig, { revision: number }>;
 export interface SplitSettings {
   secrets: WorkspaceSecrets;
@@ -312,16 +312,16 @@ export interface SplitSettings {
 }
 export interface LimitedConfig {
   config: Config;
-  limits: OperatorLimits;
+  limits: AdminLimits;
 }
 export type EffectiveConfig =
   | {
       status: 'ok';
       config: Config;
-      limits: OperatorLimits;
+      limits: AdminLimits;
       revision: number;
     }
-  | { status: 'operator-invalid' }
+  | { status: 'admin-invalid' }
   | { status: 'unreadable' | 'invalid'; revision: number; problems: string[] };
 export interface SettingsChange {
   set: SettingsValues;
@@ -348,7 +348,7 @@ export interface SettingsWriteSteps {
   apply?: (
     tx: DbTransaction,
     config: Config,
-    limits: OperatorLimits,
+    limits: AdminLimits,
   ) => Promise<boolean>;
   approve?: (tx: DbTransaction, change: SettingsTransition) => Promise<boolean>;
 }
@@ -362,7 +362,7 @@ export interface SessionPrincipal {
   kind: 'session';
   userId: string;
   sessionId: string;
-  operator: boolean;
+  superAdmin: boolean;
 }
 export interface McpPrincipal {
   kind: 'mcp';
@@ -411,7 +411,7 @@ export type McpTokenIssueOutcome =
       status: 'refused' | 'password' | 'unavailable' | 'rollout-disabled';
     };
 export type McpTokenRevokeOutcome = 'refused' | 'missing' | 'ok';
-export type OperatorMcpTokenOutcome =
+export type SuperAdminMcpTokenOutcome =
   | { status: 'issued'; tokenId: string; expiresAt: Date }
   | { status: 'failed' }
   | { status: 'delivery-failed'; tokenId: string; revoked: boolean };
@@ -477,7 +477,7 @@ export type AddressClass = (typeof ADDRESS_CLASSES)[number];
 export type OutboundScheme = (typeof OUTBOUND_SCHEMES)[number];
 export type OutboundScopeKind = (typeof OUTBOUND_SCOPE_KINDS)[number];
 export type OutboundScope =
-  { kind: 'workspace'; workspaceId: string } | { kind: 'instance' };
+  { kind: 'workspace'; workspaceId: string } | { kind: 'admin' };
 export interface OutboundException {
   scope: OutboundScope;
   scheme: OutboundScheme;
@@ -559,7 +559,9 @@ export type McpTokenGrant = z.infer<typeof issueMcpTokenSchema>;
 export type McpTokenRevocation = z.infer<typeof revokeMcpTokenSchema>;
 export type SafeErrorDiagnostic = z.infer<typeof safeErrorDiagnosticSchema>;
 
-export type OperatorMcpTokenRequest = z.infer<typeof operatorMcpTokenSchema>;
+export type SuperAdminMcpTokenRequest = z.infer<
+  typeof superAdminMcpTokenSchema
+>;
 
 export type OAuthApplicationSecrets = z.infer<
   typeof oauthApplicationSecretsSchema

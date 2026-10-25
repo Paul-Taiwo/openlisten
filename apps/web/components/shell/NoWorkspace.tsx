@@ -11,7 +11,7 @@ export async function NoWorkspace({ title }: { title: string }) {
   const actor = await requireActor();
   const shell = await shellData(
     {
-      actor: { userId: actor.userId, operator: actor.operator },
+      actor: { userId: actor.userId, superAdmin: actor.superAdmin },
       workspace: null,
       workspaces: [],
     },

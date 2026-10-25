@@ -74,8 +74,8 @@ vi.mock('../lib/server/serverAccounts.ts', () => ({
   serverAccounts: mockAccounts,
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
-vi.mock('../lib/auth/operatorHealthy.ts', () => ({
-  operatorHealthy: mockHealthy,
+vi.mock('../lib/auth/adminSettingsHealthy.ts', () => ({
+  adminSettingsHealthy: mockHealthy,
 }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
   serverLogger: () => ({ error: mockLog }),
@@ -195,7 +195,7 @@ beforeAll(async () => {
     email: 'admin@example.test',
     passwordHash: 'unused',
     passwordChangedAt: new Date(),
-    operator: true,
+    superAdmin: true,
   });
   await db.insert(memberships).values([
     { workspaceId: DEFAULT_WORKSPACE_ID, userId, role: 'admin' },
@@ -244,7 +244,7 @@ beforeEach(async () => {
   );
   mockWorkspaceFetch.mockReturnValue(mockProviderFetch);
   await role('admin');
-  await db.update(users).set({ operator: true }).where(eq(users.id, userId));
+  await db.update(users).set({ superAdmin: true }).where(eq(users.id, userId));
   await db.update(sessions).set({ revokedAt: null });
   await db
     .update(workspaces)
@@ -295,16 +295,16 @@ describe('destinationCallback', () => {
 
   it.each([
     [
-      'operator status removed before tenancy opens',
+      'super admin status removed before tenancy opens',
       async () => {
         await db
           .update(users)
-          .set({ operator: false })
+          .set({ superAdmin: false })
           .where(eq(users.id, userId));
       },
     ],
     [
-      'operator settings unhealthy',
+      'admin settings unhealthy',
       async () => {
         mockHealthy.mockResolvedValue(false);
         await Promise.resolve();

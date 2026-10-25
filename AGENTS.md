@@ -74,7 +74,7 @@ Inside each `src/`, modules are grouped into feature folders named for what they
 
 In `apps/web/lib/<feature>/`, server-only reads go in `queries/getThing.ts` and Server Actions in `actions/doThingAction.ts`, with pure helpers at the feature root. A scoped action starts with `admitScopedAction` (Origin, actor, scope and capability, then one zod parse), keeps confirmation and step-up in the action, and rechecks live authority inside the mutation transaction while keeping the operation's existing locks (membership-change serialization is H5). Every new action must be added to `apps/web/__tests__/serverActionInventory.test.ts`. See docs/ARCHITECTURE.md "Web reads and actions".
 
-Emergency MCP token revocation is a narrow security-reduction exception: `revokeMcpTokenAction` uses `authorizedScope` followed by one schema parse so revocation remains available while operator product settings are unhealthy. It still checks Origin, the live session, workspace capability and transactional core authority, and remains listed with that reason in the action inventory. This exception does not permit other scoped mutations to bypass admission or health checks.
+Emergency MCP token revocation is a narrow security-reduction exception: `revokeMcpTokenAction` uses `authorizedScope` followed by one schema parse so revocation remains available while Admin product settings are unhealthy. It still checks Origin, the live session, workspace capability and transactional core authority, and remains listed with that reason in the action inventory. This exception does not permit other scoped mutations to bypass admission or health checks.
 
 ### No defensive runtime type checks
 
@@ -102,9 +102,9 @@ pnpm db:generate     # drizzle-kit: write a migration after a schema change
 pnpm db:migrate      # apply migrations; reads only the infrastructure keys from the root .env, exported values win (the worker also applies them on boot)
 pnpm db:seed         # invented demo project, sources and mentions for local UI work
 pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
-pnpm mcp:issue --email <email> --workspace <id> --name <name> --scopes read --password-file <path> --out <path>   # operator-only workspace token; owner-only files
-pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (operator)
-pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (operator)
+pnpm mcp:issue --email <email> --workspace <id> --name <name> --scopes read --password-file <path> --out <path>   # super-admin-only workspace token; owner-only files
+pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (super admin)
+pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (super admin)
 pnpm --filter @openlisten/web dev      # web locally
 pnpm --filter @openlisten/worker dev   # worker locally; export DATABASE_URL and REDIS_URL first, it does not read .env
 ```

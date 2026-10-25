@@ -33,9 +33,7 @@ import { outboundTarget } from './outboundTarget.ts';
 const publicAgents = new Map<string, Agent>();
 
 function scopeKey(scope: OutboundScope): string {
-  return scope.kind === 'instance'
-    ? 'instance'
-    : `workspace:${scope.workspaceId}`;
+  return scope.kind === 'admin' ? 'admin' : `workspace:${scope.workspaceId}`;
 }
 
 function closeAgents(matches: (name: string) => boolean): void {
@@ -291,7 +289,7 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
                 : from.protocol === 'https:' && next.protocol === 'http:'
                   ? 'redirect would downgrade to plain http'
                   : exception || isException(next, snapshot.exceptions)
-                    ? 'redirects never involve an operator exception'
+                    ? 'redirects never involve a network exception'
                     : null;
       if (refusal !== null) throw new OutboundRefusedError('redirect', refusal);
       request = new Request(next, {

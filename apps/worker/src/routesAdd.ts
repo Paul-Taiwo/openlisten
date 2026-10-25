@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { BRIEF_SWITCH } from './constants.ts';
 import { findProjects } from './projects/findProjects.ts';
 import { projectWorkspace } from './projects/projectWorkspace.ts';
-import { operatorSettingsRefusal } from './settings/operatorSettingsRefusal.ts';
+import { adminSettingsRefusal } from './settings/adminSettingsRefusal.ts';
 
 const logger = createLogger({ name: 'routes:add' });
 const { values } = parseArgs({
@@ -44,7 +44,7 @@ try {
 }
 
 const db = createDb(config.DATABASE_URL);
-const refusal = await operatorSettingsRefusal(db, process.env);
+const refusal = await adminSettingsRefusal(db, process.env);
 if (refusal !== null) {
   logger.fatal(refusal);
   await db.$client.end();

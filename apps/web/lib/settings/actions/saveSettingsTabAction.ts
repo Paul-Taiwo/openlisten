@@ -3,7 +3,7 @@
 import {
   classifySettings,
   effectiveConfig,
-  operatorConfig,
+  adminConfig,
   lockSettings,
   writeSettings,
 } from '@openlisten/core';
@@ -113,8 +113,8 @@ export async function saveSettingsTabAction(
   return db.transaction(async (tx) => {
     await lockSettings(tx, workspaceId);
     if ((await currentState(tx, workspaceId)) !== state) return 'unreadable';
-    const operator = await operatorConfig(tx, process.env);
-    if (operator.status !== 'ok') return 'unreadable';
+    const adminConfigState = await adminConfig(tx, process.env);
+    if (adminConfigState.status !== 'ok') return 'unreadable';
     const effective = await effectiveConfig(tx, process.env, workspaceId);
     const credentials =
       health.status === 'no-key' && effective.status === 'ok'
@@ -129,7 +129,7 @@ export async function saveSettingsTabAction(
         tx,
         project,
         credentials,
-        operator.limits.POLL_INTERVAL_FLOOR_MINUTES,
+        adminConfigState.limits.POLL_INTERVAL_FLOOR_MINUTES,
         packs,
         choices,
       );

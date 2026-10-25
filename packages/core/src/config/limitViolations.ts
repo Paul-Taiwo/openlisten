@@ -1,15 +1,15 @@
-import { OPERATOR_MAXIMA, OPERATOR_MINIMA } from '../constants.ts';
-import type { Config, OperatorLimits } from '../types.ts';
+import { ADMIN_MAXIMA, ADMIN_MINIMA } from '../constants.ts';
+import type { Config, AdminLimits } from '../types.ts';
 
 export function limitViolations(
   values: Partial<Config>,
-  limits: OperatorLimits,
+  limits: AdminLimits,
 ): string[] {
-  const above = OPERATOR_MAXIMA.filter(([key, limit]) => {
+  const above = ADMIN_MAXIMA.filter(([key, limit]) => {
     const value = values[key];
     return value !== undefined && value > limits[limit];
   });
-  const below = OPERATOR_MINIMA.filter(([key, limit]) => {
+  const below = ADMIN_MINIMA.filter(([key, limit]) => {
     const value = values[key];
     return value !== undefined && value < limits[limit];
   });
