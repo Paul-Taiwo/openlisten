@@ -350,6 +350,110 @@ describe('resolveLinearAccess binding', () => {
     expect(grants).toEqual([]);
   });
 
+  it.each([
+    { field: 'credentials', dimension: 'workspace' },
+    { field: 'credentials', dimension: 'project' },
+    { field: 'credentials', dimension: 'connection' },
+    { field: 'details', dimension: 'workspace' },
+    { field: 'details', dimension: 'project' },
+    { field: 'details', dimension: 'connection' },
+    { field: 'output', dimension: 'workspace' },
+    { field: 'output', dimension: 'route' },
+  ] as const)(
+    'refuses $field sealed for another $dimension alone, keeps the row and leaves a peer ready',
+    async ({ field, dimension }) => {
+      const { refresh, grants } = refresher();
+      const target = await linearRoute();
+      const peer = await linearRoute();
+      const workspace =
+        dimension === 'workspace' ? randomUUID() : DEFAULT_WORKSPACE_ID;
+      const project = dimension === 'project' ? otherProjectId : projectId;
+      const sealedConnection =
+        dimension === 'connection' ? peer.connectionId : target.connectionId;
+      if (field === 'output')
+        await db
+          .update(routes)
+          .set({
+            outputConfig: encryptBound(
+              JSON.stringify({
+                kind: 'linear',
+                teamId: 'team-1',
+                connectionId: target.connectionId,
+              }),
+              KEY,
+              routeContext(
+                workspace,
+                dimension === 'route' ? peer.routeId : target.routeId,
+              ),
+            ),
+          })
+          .where(eq(routes.id, target.routeId));
+      else
+        await db
+          .update(destinationConnections)
+          .set(
+            field === 'credentials'
+              ? {
+                  credentials: encryptBound(
+                    JSON.stringify({
+                      version: 1,
+                      accessToken: 'invented-access',
+                      refreshToken: 'invented-refresh',
+                      scopes: ['read', 'issues:create'],
+                    }),
+                    KEY,
+                    destinationCredentialsContext(
+                      DESTINATION_CREDENTIALS_PURPOSE,
+                      workspace,
+                      project,
+                      sealedConnection,
+                      1,
+                    ),
+                  ),
+                }
+              : {
+                  details: encryptBound(
+                    JSON.stringify({
+                      version: 1,
+                      provider: 'linear',
+                      organizationId: 'org-1',
+                      organizationName: 'Northwind',
+                      teamId: 'team-1',
+                      teamName: 'Payments',
+                    }),
+                    KEY,
+                    destinationDetailsContext(
+                      workspace,
+                      project,
+                      'linear',
+                      sealedConnection,
+                    ),
+                  ),
+                },
+          )
+          .where(eq(destinationConnections.id, target.connectionId));
+      const [routeBefore] = await db
+        .select()
+        .from(routes)
+        .where(eq(routes.id, target.routeId));
+      const connectionBefore = await connection(target.connectionId);
+      expect(await resolve(target.routeId, refresh)).toEqual({
+        status: 'unavailable',
+        reason: 'unreadable',
+      });
+      expect(
+        (
+          await db.select().from(routes).where(eq(routes.id, target.routeId))
+        )[0],
+      ).toEqual(routeBefore);
+      expect(await connection(target.connectionId)).toEqual(connectionBefore);
+      expect(await resolve(peer.routeId, refresh)).toMatchObject({
+        status: 'ready',
+      });
+      expect(grants).toEqual([]);
+    },
+  );
+
   it('refuses a paused app, a credential error or a connection needing reconnect', async () => {
     const { refresh } = refresher();
     const { routeId, connectionId } = await linearRoute();

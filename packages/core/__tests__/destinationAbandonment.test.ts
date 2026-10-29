@@ -6,6 +6,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   DEFAULT_WORKSPACE_ID,
   DESTINATION_ABANDONED,
+  DESTINATION_CREDENTIALS_PURPOSE,
   DESTINATION_EVIDENCE_DISPOSED,
   DESTINATION_PREVIOUS_CREDENTIALS_PURPOSE,
   LINEAR_ABANDONED_EVIDENCE_MS,
@@ -275,6 +276,73 @@ describe('abandonDestination refusals', () => {
     expect(await evidenceOf(seeded.connectionId)).toBeUndefined();
     expect(await evidenceOf(busy.connectionId)).toBeUndefined();
   });
+
+  it.each([
+    {
+      name: 'the current purpose',
+      purpose: DESTINATION_CREDENTIALS_PURPOSE,
+      generation: 1,
+      otherConnection: false,
+    },
+    {
+      name: 'the next generation',
+      purpose: DESTINATION_PREVIOUS_CREDENTIALS_PURPOSE,
+      generation: 2,
+      otherConnection: false,
+    },
+    {
+      name: 'another connection',
+      purpose: DESTINATION_PREVIOUS_CREDENTIALS_PURPOSE,
+      generation: 1,
+      otherConnection: true,
+    },
+  ])(
+    'refuses previous credentials sealed for $name and writes nothing',
+    async ({ purpose, generation, otherConnection }) => {
+      const seeded = await linearRoute();
+      const other = await linearRoute();
+      await request(seeded, 'uncertain', new Date(Date.now() - 1000));
+      await db
+        .update(destinationConnections)
+        .set({
+          previousCredentials: encryptBound(
+            JSON.stringify({
+              version: 1,
+              accessToken: 'invented-old-access',
+              refreshToken: 'invented-old-refresh',
+              scopes: ['read', 'issues:create'],
+              accessExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+            }),
+            KEY,
+            destinationCredentialsContext(
+              purpose,
+              DEFAULT_WORKSPACE_ID,
+              projectId,
+              otherConnection ? other.connectionId : seeded.connectionId,
+              generation,
+            ),
+          ),
+          previousCredentialsExpiresAt: new Date(Date.now() + 60_000),
+        })
+        .where(eq(destinationConnections.id, seeded.connectionId));
+      await disconnect(seeded.routeId);
+      const [before] = await db
+        .select()
+        .from(destinationConnections)
+        .where(eq(destinationConnections.id, seeded.connectionId));
+      expect(await abandon(seeded.routeId)).toBe('unreadable');
+      await nothingWritten(seeded);
+      expect(
+        (
+          await db
+            .select()
+            .from(destinationConnections)
+            .where(eq(destinationConnections.id, seeded.connectionId))
+        )[0],
+      ).toEqual(before);
+      expect(await db.select().from(providerCleanup)).toEqual([]);
+    },
+  );
 
   it('fails closed when the stored sign-in cannot be opened and re-sealed', async () => {
     for (const field of ['credentials', 'previousCredentials'] as const) {
