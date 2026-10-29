@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  OBSERVE_SURVIVORS_MS,
   liveProcess,
   owned,
   reapGroup,
@@ -17,6 +18,7 @@ import {
 const HOLD_MS = 1500;
 const FAKE_GROUP = 2 ** 30;
 const FAKE_LIMIT_MS = 200;
+const LINGER_MS = 300;
 const ZOMBIE_GROUP = `$| = 1; my $group = $$; pipe(my $read, my $write) or die; my $keeper = fork() // die; if ($keeper == 0) { close $read; setpgrp(0, 0) or die; my $member = fork() // die; if ($member == 0) { setpgrp(0, $group) or die; print $write "joined\\n"; exit 0; } close $write; sleep 30; exit 0; } print "own=$keeper\\n"; close $write; my $joined = <$read>; die "no member\\n" unless defined $joined && $joined eq "joined\\n"; my $eof = <$read>; print "zombie-ready\\n"; exit 0;`;
 let dir: string;
 
@@ -172,5 +174,76 @@ describe('owned process groups', () => {
     );
     expect(output).toContain('listening');
     expect(code).toBeNull();
+  });
+
+  it.each([
+    { name: 'exits on its own', lingerMs: LINGER_MS, outcome: 'disappeared' },
+    { name: 'stays live', lingerMs: OBSERVE_SURVIVORS_MS * 5, outcome: 'live' },
+  ])(
+    'observes a survivor that $name without signalling it, keeps the survivor count, then reaps it',
+    async ({ lingerMs, outcome }) => {
+      const parent = `const { spawn } = require('node:child_process'); const held = spawn(process.execPath, ['-e', 'setTimeout(() => {}, ${String(lingerMs)})'], { stdio: 'ignore' }); held.unref(); console.log('held=' + held.pid);`;
+      const { code, output, survivors, observed } = await run(
+        process.execPath,
+        ['-e', parent],
+        dir,
+        { PATH: process.env.PATH },
+        { observe: true },
+      );
+      const held = Number(/held=(\d+)/.exec(output)?.[1]);
+      expect(code).toBe(0);
+      expect(survivors).toBe(1);
+      expect(observed).toMatchObject({
+        status: 'captured',
+        members: [{ pid: held, command: 'node', outcome }],
+      });
+      const [member] = observed?.members ?? [];
+      expect(member?.elapsedMs).toBeLessThanOrEqual(
+        OBSERVE_SURVIVORS_MS + HOLD_MS,
+      );
+      if (outcome === 'live')
+        expect(member?.elapsedMs).toBeGreaterThanOrEqual(
+          OBSERVE_SURVIVORS_MS / 2,
+        );
+      await expect.poll(() => liveProcess(held)).toBe(false);
+    },
+  );
+
+  it('reports a failed survivor inspection and still reaps the group', async () => {
+    const parent = `const { spawn } = require('node:child_process'); const held = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); held.unref(); console.log('held=' + held.pid);`;
+    const { survivors, observed, output } = await run(
+      process.execPath,
+      ['-e', parent],
+      dir,
+      { PATH: process.env.PATH },
+      {
+        observe: true,
+        inspect: () => {
+          throw new Error('invented inspection failure');
+        },
+      },
+    );
+    const held = Number(/held=(\d+)/.exec(output)?.[1]);
+    expect(survivors).toBe(1);
+    expect(observed).toMatchObject({
+      status: 'inspection-failed',
+      members: [],
+    });
+    await expect.poll(() => liveProcess(held)).toBe(false);
+  });
+
+  it('reports no live member captured when the survivor is gone before the first snapshot, and still reaps', async () => {
+    const parent = `const { spawn } = require('node:child_process'); const held = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' }); held.unref(); console.log('held=' + held.pid);`;
+    const { survivors, observed, output } = await run(
+      process.execPath,
+      ['-e', parent],
+      dir,
+      { PATH: process.env.PATH },
+      { observe: true, inspect: () => [] },
+    );
+    const held = Number(/held=(\d+)/.exec(output)?.[1]);
+    expect(survivors).toBe(1);
+    expect(observed).toMatchObject({ status: 'none-captured', members: [] });
+    await expect.poll(() => liveProcess(held)).toBe(false);
   });
 });

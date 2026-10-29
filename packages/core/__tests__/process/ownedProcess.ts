@@ -1,7 +1,7 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 import { errorCodeSchema } from '../../src/schemas.ts';
@@ -10,6 +10,9 @@ import { CHECKOUT } from './checkout.ts';
 export const CHILD_TIMEOUT_MS = 30_000;
 export const REAP_MS = 2000;
 const REAP_POLL_MS = 50;
+export const OBSERVE_SURVIVORS_MS = 2000;
+const OBSERVE_POLL_MS = 50;
+const OBSERVE_INSPECT_MS = 250;
 const OWN_MARKER = /^own=(\d+)$/gm;
 
 export const REPOSITORY_ROOT = CHECKOUT;
@@ -39,11 +42,37 @@ export interface GroupOps {
   members: (pid: number, timeoutMs: number) => string[];
 }
 
+export interface ProcessIdentity {
+  pid: number;
+  ppid: number;
+  pgid: number;
+  state: string;
+  command: string;
+}
+
+export interface SurvivorObservation extends ProcessIdentity {
+  outcome: 'disappeared' | 'zombie' | 'live' | 'inspection-failed';
+  elapsedMs: number;
+}
+
+export interface SurvivorReport {
+  status: 'captured' | 'none-captured' | 'inspection-failed';
+  elapsedMs: number;
+  members: SurvivorObservation[];
+}
+
+export type GroupInspector = (
+  pid: number,
+  timeoutMs: number,
+) => ProcessIdentity[];
+
 export interface RunOptions {
   timeoutMs?: number;
   ops?: GroupOps;
   until?: RegExp;
   onOutput?: (text: string) => void;
+  observe?: boolean;
+  inspect?: GroupInspector;
 }
 
 export function signalGroup(pid: number): 'sent' | 'gone' | 'denied' {
@@ -70,6 +99,78 @@ function groupStates(pid: number, timeoutMs: number) {
 }
 
 const realOps: GroupOps = { signal: signalGroup, members: groupStates };
+
+function groupIdentities(pid: number, timeoutMs: number): ProcessIdentity[] {
+  return execFileSync('ps', ['-A', '-o', 'pid=,ppid=,pgid=,stat=,comm='], {
+    encoding: 'utf8',
+    timeout: timeoutMs,
+  })
+    .split('\n')
+    .map((line) => /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/.exec(line))
+    .filter((match) => match !== null)
+    .map(([, member, parent, group, state, command]) => ({
+      pid: Number(member),
+      ppid: Number(parent),
+      pgid: Number(group),
+      state: state ?? '',
+      command: basename((command ?? '').trim()),
+    }))
+    .filter((member) => member.pgid === pid);
+}
+
+export async function observeSurvivors(
+  pid: number,
+  inspect: GroupInspector = groupIdentities,
+  limitMs = OBSERVE_SURVIVORS_MS,
+): Promise<SurvivorReport> {
+  const started = Date.now();
+  const deadline = started + limitMs;
+  const elapsed = () => Date.now() - started;
+  let found: ProcessIdentity[];
+  try {
+    found = inspect(pid, limitMs).filter(
+      (member) => !member.state.startsWith('Z'),
+    );
+  } catch {
+    return { status: 'inspection-failed', elapsedMs: elapsed(), members: [] };
+  }
+  if (found.length === 0)
+    return { status: 'none-captured', elapsedMs: elapsed(), members: [] };
+  const members: SurvivorObservation[] = found.map((member) => ({
+    ...member,
+    outcome: 'live',
+    elapsedMs: elapsed(),
+  }));
+  while (
+    Date.now() < deadline &&
+    members.some((entry) => entry.outcome === 'live')
+  ) {
+    await delay(OBSERVE_POLL_MS);
+    const remaining = deadline - Date.now();
+    if (remaining < OBSERVE_INSPECT_MS) break;
+    let states: Map<number, string>;
+    try {
+      states = new Map(
+        inspect(pid, remaining).map((member) => [member.pid, member.state]),
+      );
+    } catch {
+      for (const entry of members)
+        if (entry.outcome === 'live') {
+          entry.outcome = 'inspection-failed';
+          entry.elapsedMs = elapsed();
+        }
+      break;
+    }
+    for (const entry of members) {
+      if (entry.outcome !== 'live') continue;
+      const state = states.get(entry.pid);
+      if (state === undefined) entry.outcome = 'disappeared';
+      else if (state.startsWith('Z')) entry.outcome = 'zombie';
+      entry.elapsedMs = elapsed();
+    }
+  }
+  return { status: 'captured', elapsedMs: elapsed(), members };
+}
 
 export async function reapGroup(pid: number, ops = realOps, limitMs = REAP_MS) {
   const deadline = Date.now() + limitMs;
@@ -113,6 +214,8 @@ export function run(
     ops = realOps,
     until,
     onOutput,
+    observe = false,
+    inspect = groupIdentities,
   }: RunOptions = {},
 ) {
   const child = spawn(command, args, {
@@ -128,6 +231,7 @@ export function run(
     code: number | null;
     output: string;
     survivors: number;
+    observed: SurvivorReport | null;
   }>((done, fail) => {
     let settled = false;
     let stopping = false;
@@ -152,7 +256,7 @@ export function run(
       settled = true;
       clearTimeout(killer);
       if (pid === undefined) {
-        done({ code, output, survivors: 0 });
+        done({ code, output, survivors: 0, observed: null });
         return;
       }
       Promise.resolve()
@@ -162,9 +266,15 @@ export function run(
               .length,
         )
         .then(async (survivors) => {
-          await reapGroup(pid, ops);
-          owned.delete(pid);
-          done({ code, output, survivors });
+          let observed: SurvivorReport | null = null;
+          try {
+            if (observe && survivors > 0)
+              observed = await observeSurvivors(pid, inspect);
+          } finally {
+            await reapGroup(pid, ops);
+            owned.delete(pid);
+          }
+          done({ code, output, survivors, observed });
         })
         .catch(fail);
     };

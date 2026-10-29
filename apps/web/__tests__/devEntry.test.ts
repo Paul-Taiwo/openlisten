@@ -20,6 +20,7 @@ import {
   owned,
   reapOwned,
   run,
+  type SurvivorReport,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
 import { devListener } from '../scripts/devListener.ts';
 import type { TestDatabase } from '@openlisten/core';
@@ -108,7 +109,7 @@ function launch(
       NODE_ENV: 'development',
       NODE_OPTIONS: GUARDED_NODE_OPTIONS,
     },
-    { timeoutMs, onOutput },
+    { timeoutMs, onOutput, observe: true },
   );
 }
 
@@ -233,16 +234,34 @@ async function probePort(
   return outcomes.includes('timeout') ? 'timeout' : 'error';
 }
 
+function survivorNote(report: SurvivorReport) {
+  if (report.status === 'none-captured')
+    return `no live member captured after count, ${String(report.elapsedMs)} ms`;
+  if (report.status === 'inspection-failed')
+    return `inspection failed after ${String(report.elapsedMs)} ms`;
+  return report.members
+    .map(
+      ({ pid, ppid, pgid, state, command, outcome, elapsedMs }) =>
+        `${command} pid ${String(pid)} ppid ${String(ppid)} pgid ${String(pgid)} ${state}: ${outcome === 'live' ? 'last seen live' : outcome} after ${String(elapsedMs)} ms`,
+    )
+    .join('; ');
+}
+
 function cleanupChecks(observed: {
   code: number | null;
   survivors: number;
+  observations: SurvivorReport | null;
   output: string;
   launcher: number;
   port: number;
 }): [string, () => unknown, unknown][] {
   return [
     ['exit code', () => observed.code, 0],
-    ['survivors before reaping', () => observed.survivors, 0],
+    [
+      `survivors before reaping${observed.observations === null ? '' : ` [${survivorNote(observed.observations)}]`}`,
+      () => observed.survivors,
+      0,
+    ],
     [
       'port in output',
       () => observed.output.includes(`localhost:${String(observed.port)}`),
@@ -356,13 +375,22 @@ describe('pnpm dev', () => {
         return Promise.resolve();
       });
       process.kill(launcher, 'SIGTERM');
-      const { code, output, survivors } = await phase(
-        'stopping after SIGTERM',
-        () => running,
-      );
+      const {
+        code,
+        output,
+        survivors,
+        observed: observations,
+      } = await phase('stopping after SIGTERM', () => running);
       await runChecks(
         phase,
-        cleanupChecks({ code, survivors, output, launcher, port }),
+        cleanupChecks({
+          code,
+          survivors,
+          observations,
+          output,
+          launcher,
+          port,
+        }),
       );
     },
     READY_TIMEOUT_MS,
@@ -460,12 +488,13 @@ describe('pnpm dev', () => {
         ],
         FIXTURE_RUN_MS,
       );
-      const { code, output, survivors } = await running;
+      const { code, output, survivors, observed } = await running;
       const failure = await runChecks(
         phase,
         cleanupChecks({
           code,
           survivors,
+          observations: observed,
           output,
           launcher,
           port: await freePort(),
@@ -475,7 +504,9 @@ describe('pnpm dev', () => {
         (error: unknown) => error,
       );
       const shown = inspect(failure, { depth: 10, showHidden: true });
-      expect(shown).toContain('checking survivors before reaping (observed 1)');
+      expect(shown).toContain('checking survivors before reaping [node pid');
+      expect(shown).toContain(': last seen live after');
+      expect(shown).toContain('] (observed 1)');
       expect(shown).toContain('owned processes reaped');
       expect(liveProcess(launcher)).toBe(false);
     },
@@ -544,6 +575,37 @@ describe('pnpm dev', () => {
       const shown = inspect(failure, { depth: 10, showHidden: true });
       expect(shown).toContain('measuring launcher alive');
       expect(shown).not.toContain(secret);
+    },
+    LAUNCH_TIMEOUT_MS,
+  );
+
+  it(
+    'says no live member was captured when the counted survivor was gone before the snapshot',
+    async () => {
+      const { launcher, phase } = start(
+        dir,
+        process.execPath,
+        ['-e', 'undefined'],
+        FIXTURE_RUN_MS,
+      );
+      const failure = await runChecks(
+        phase,
+        cleanupChecks({
+          code: 0,
+          survivors: 1,
+          observations: { status: 'none-captured', elapsedMs: 0, members: [] },
+          output: '',
+          launcher,
+          port: await freePort(),
+        }),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const shown = inspect(failure, { depth: 10, showHidden: true });
+      expect(shown).toContain(
+        'checking survivors before reaping [no live member captured after count, 0 ms] (observed 1)',
+      );
     },
     LAUNCH_TIMEOUT_MS,
   );
