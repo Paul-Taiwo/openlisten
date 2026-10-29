@@ -23,7 +23,8 @@ export function processAlerts(deps: ProcessorDeps): JobProcessor {
         job,
         token,
         admission,
-        () => releaseAlertsBatch(db, batchId, batch.mentionIds),
+        () =>
+          releaseAlertsBatch(db, batch.projectId, batchId, batch.mentionIds),
         now(),
       );
     const { runtime } = admission;

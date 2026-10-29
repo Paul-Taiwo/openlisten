@@ -17,7 +17,8 @@ export function processClassify(deps: ProcessorDeps): JobProcessor {
   return async (job, token) => {
     const batchId = jobIdSchema.parse(job.id);
     const batch = mentionBatchJobSchema.parse(job.data);
-    const release = () => releaseClassifyBatch(db, batchId, batch.mentionIds);
+    const release = () =>
+      releaseClassifyBatch(db, batch.projectId, batchId, batch.mentionIds);
     const admission = await registry.forProject(batch.projectId);
     if (admission.kind !== 'run')
       return settleAdmission(job, token, admission, release, now());

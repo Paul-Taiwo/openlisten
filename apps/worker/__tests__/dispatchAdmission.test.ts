@@ -23,7 +23,7 @@ import { DISPATCH_BATCHES } from '../src/constants.ts';
 
 const { config } = testConfig();
 const redis = createRedis(config.REDIS_URL);
-const { mentions, projects, workspaces } = schema;
+const { batchExecutions, mentions, projects, workspaces } = schema;
 let testDb: TestDatabase;
 let db: Db;
 let queue: Queue;
@@ -80,6 +80,7 @@ async function mentionsIn(
 async function read(ids: string[]) {
   return db
     .select({
+      projectId: mentions.projectId,
       classifyBatchId: mentions.classifyBatchId,
       classifyQueuedAt: mentions.classifyQueuedAt,
       alertsBatchId: mentions.alertsBatchId,
@@ -110,7 +111,7 @@ describe('admitted dispatch', () => {
     if (first === undefined || first.classifyBatchId === null)
       throw new Error('not batched');
 
-    await releaseClassifyBatch(db, first.classifyBatchId, own);
+    await releaseClassifyBatch(db, first.projectId, first.classifyBatchId, own);
     expect(
       (await read(own)).every(
         (row) => row.classifyBatchId === null && row.classifyQueuedAt === null,
@@ -124,6 +125,39 @@ describe('admitted dispatch', () => {
     expect(await dispatchClassify(db, queue, config, now, [])).toBe(0);
   });
 
+  it.each(['running', 'uncertain'] as const)(
+    'never releases its own project batch while that batch is %s',
+    async (state) => {
+      const own = await mentionsIn(DEFAULT_WORKSPACE_ID);
+      await dispatchClassify(db, queue, config, () => new Date(), [
+        DEFAULT_WORKSPACE_ID,
+      ]);
+      const [first] = await read(own);
+      if (first === undefined || first.classifyBatchId === null)
+        throw new Error('not batched');
+      await db.insert(batchExecutions).values({
+        family: 'classify',
+        batchId: first.classifyBatchId,
+        projectId: first.projectId,
+        generation: 1,
+        token: randomUUID(),
+        state,
+        updatedAt: new Date(),
+      });
+      await releaseClassifyBatch(
+        db,
+        first.projectId,
+        first.classifyBatchId,
+        own,
+      );
+      expect(
+        (await read(own)).every(
+          (row) => row.classifyBatchId === first.classifyBatchId,
+        ),
+      ).toBe(true);
+    },
+  );
+
   it('releases an alerts batch so it is dispatched again', async () => {
     const own = await mentionsIn(DEFAULT_WORKSPACE_ID, {
       label: 'complaint',
@@ -134,7 +168,7 @@ describe('admitted dispatch', () => {
     const [first] = await read(own);
     if (first === undefined || first.alertsBatchId === null)
       throw new Error('not batched');
-    await releaseAlertsBatch(db, first.alertsBatchId, own);
+    await releaseAlertsBatch(db, first.projectId, first.alertsBatchId, own);
     expect(
       (await read(own)).every(
         (row) => row.alertsBatchId === null && row.alertsQueuedAt === null,

@@ -1062,3 +1062,300 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
     expect(await spentBy(later.id)).toBe(0);
   });
 });
+
+describe('cross-workspace batch references', () => {
+  const families = [
+    {
+      family: 'classify' as const,
+      process: processClassify,
+      stamp: (batchId: string) => ({
+        classifyBatchId: batchId,
+        classifyQueuedAt: new Date(),
+      }),
+      batchOf: (row: typeof schema.mentions.$inferSelect) =>
+        row.classifyBatchId,
+    },
+    {
+      family: 'alerts' as const,
+      process: processAlerts,
+      stamp: (batchId: string) => ({
+        label: 'complaint',
+        parentLabel: 'complaint' as const,
+        sentiment: 'negative' as const,
+        relevance: 90,
+        classifiedAt: new Date(Date.now() + MS_PER_HOUR),
+        alertsBatchId: batchId,
+        alertsQueuedAt: new Date(),
+      }),
+      batchOf: (row: typeof schema.mentions.$inferSelect) => row.alertsBatchId,
+    },
+  ];
+
+  async function mentionRow(id: string) {
+    const [row] = await db
+      .select()
+      .from(schema.mentions)
+      .where(eq(schema.mentions.id, id));
+    if (row === undefined) throw new Error('missing mention');
+    return row;
+  }
+
+  it.each(families)(
+    "answers a $family job naming B's queued batch and mention under A's project like an absent mention, and leaves B's batch to run",
+    async ({ family, process, stamp, batchOf }) => {
+      const deps = processors();
+      serve(deps, family, process(deps));
+      const queue = deps.queues[family];
+      const own = await project(tenants.a);
+      const theirs = await project(tenants.b);
+      await addRoute(db, KEY, {
+        projectId: theirs.id,
+        match: {},
+        output: webhook(tenants.b),
+      });
+      const theirBatch = randomUUID();
+      const [foreign] = await mentions(theirs.id, 1, {
+        text: `cross marker ${theirs.id}`,
+        ...stamp(theirBatch),
+      });
+      if (foreign === undefined) throw new Error('setup');
+      const before = await mentionRow(foreign);
+
+      await queue.add(
+        family,
+        { projectId: own.id, mentionIds: [foreign] },
+        { jobId: theirBatch },
+      );
+      const forged = await settled(queue, theirBatch);
+      const absentBatch = randomUUID();
+      await queue.add(
+        family,
+        { projectId: own.id, mentionIds: [randomUUID()] },
+        { jobId: absentBatch },
+      );
+      const absent = await settled(queue, absentBatch);
+      expect(forged?.returnvalue).toEqual({ status: 'stale' });
+      expect(absent?.returnvalue).toEqual(forged?.returnvalue);
+      expect(tenants.b.requests).toEqual([]);
+      expect(llmCalls(tenants.a, theirs.id)).toEqual([]);
+      expect(await mentionRow(foreign)).toEqual(before);
+      expect(await spentBy(theirs.id)).toBe(0);
+
+      await forged?.remove();
+      await queue.add(
+        family,
+        { projectId: theirs.id, mentionIds: [foreign] },
+        { jobId: theirBatch },
+      );
+      await settled(queue, theirBatch);
+      const after = await mentionRow(foreign);
+      expect(batchOf(after)).toBe(theirBatch);
+      expect(
+        family === 'classify'
+          ? llmCalls(tenants.b, theirs.id).every((call) =>
+              call.body.includes(tenants.b.model),
+            ) && llmCalls(tenants.b, theirs.id).length > 0
+          : hooks(tenants.b, theirs.id).length === 1,
+      ).toBe(true);
+      expect(requested.every((call) => call.workspaceId === tenants.b.id)).toBe(
+        true,
+      );
+    },
+  );
+
+  it.each(
+    families.flatMap((entry) => [
+      { ...entry, refusal: 'missing' as const },
+      { ...entry, refusal: 'suspended' as const },
+    ]),
+  )(
+    "keeps B's queued $family batch untouched when a $refusal project's job names it, and B's own batch still runs",
+    async ({ family, process, stamp, refusal }) => {
+      const deps = processors();
+      serve(deps, family, process(deps));
+      const queue = deps.queues[family];
+      const theirs = await project(tenants.b);
+      await addRoute(db, KEY, {
+        projectId: theirs.id,
+        match: {},
+        output: webhook(tenants.b),
+      });
+      const theirBatch = randomUUID();
+      const [foreign] = await mentions(theirs.id, 1, {
+        text: `refused marker ${theirs.id}`,
+        ...stamp(theirBatch),
+      });
+      if (foreign === undefined) throw new Error('setup');
+      const before = await mentionRow(foreign);
+      const refused =
+        refusal === 'missing' ? randomUUID() : (await project(tenants.a)).id;
+      if (refusal === 'suspended') await suspend(tenants.a);
+      try {
+        await queue.add(
+          family,
+          { projectId: refused, mentionIds: [foreign] },
+          { jobId: theirBatch },
+        );
+        const job = await settled(queue, theirBatch);
+        expect(job?.returnvalue).toEqual({ status: 'skipped' });
+        await job?.remove();
+      } finally {
+        await db
+          .update(schema.workspaces)
+          .set({ status: 'active' })
+          .where(eq(schema.workspaces.id, tenants.a.id));
+      }
+      expect(await mentionRow(foreign)).toEqual(before);
+      expect(tenants.b.requests).toEqual([]);
+      expect(requested).toEqual([]);
+      expect(await spentBy(theirs.id)).toBe(0);
+      expect(
+        await db
+          .select()
+          .from(schema.deliveries)
+          .where(eq(schema.deliveries.mentionId, foreign)),
+      ).toEqual([]);
+
+      await queue.add(
+        family,
+        { projectId: theirs.id, mentionIds: [foreign] },
+        { jobId: theirBatch },
+      );
+      await settled(queue, theirBatch);
+      if (family === 'classify') {
+        const calls = llmCalls(tenants.b, theirs.id);
+        expect(calls.length).toBeGreaterThan(0);
+        expect(calls.every((call) => call.body.includes(tenants.b.model))).toBe(
+          true,
+        );
+      } else expect(hooks(tenants.b, theirs.id)).toHaveLength(1);
+      expect(requested.every((call) => call.workspaceId === tenants.b.id)).toBe(
+        true,
+      );
+    },
+  );
+
+  it("refuses A's queued poll and classify work once A's settings become unreadable, keeps A's ciphertext, and still runs B", async () => {
+    const deps = processors();
+    const work = await Promise.all(
+      [tenants.a, tenants.b].map(async (tenant) => {
+        const owner = await project(tenant);
+        const [source] = await db
+          .insert(schema.sources)
+          .values({
+            projectId: owner.id,
+            type: 'rss',
+            config: {
+              url: `http://127.0.0.1:${String(tenant.port)}/feed-${owner.id}`,
+            },
+            pollIntervalMinutes: 30,
+          })
+          .returning();
+        if (source === undefined) throw new Error('no source');
+        const batchId = randomUUID();
+        const [mention] = await mentions(owner.id, 1, {
+          text: `unreadable marker ${owner.id}`,
+          classifyBatchId: batchId,
+          classifyQueuedAt: new Date(),
+        });
+        if (mention === undefined) throw new Error('setup');
+        await deps.queues['poll-source'].add(
+          'poll',
+          { sourceId: source.id },
+          { jobId: `poll-${source.id}` },
+        );
+        await deps.queues.classify.add(
+          'classify',
+          { projectId: owner.id, mentionIds: [mention] },
+          { jobId: batchId },
+        );
+        return { tenant, owner, source, batchId, mention };
+      }),
+    );
+    const [own, theirs] = work;
+    if (own === undefined || theirs === undefined) throw new Error('setup');
+    const [stored] = await db
+      .select()
+      .from(schema.workspaceSettings)
+      .where(eq(schema.workspaceSettings.workspaceId, tenants.a.id));
+    if (stored === undefined) throw new Error('no settings');
+    const middle = Math.floor(stored.value.length / 2);
+    const corrupt = `${stored.value.slice(0, middle)}${stored.value[middle] === 'A' ? 'B' : 'A'}${stored.value.slice(middle + 1)}`;
+    await db
+      .update(schema.workspaceSettings)
+      .set({ value: corrupt })
+      .where(eq(schema.workspaceSettings.workspaceId, tenants.a.id));
+    try {
+      serve(
+        deps,
+        'poll-source',
+        processPoll(deps, () => Promise.resolve(null)),
+      );
+      serve(deps, 'classify', processClassify(deps));
+      for (const { source, batchId } of work) {
+        await settled(deps.queues['poll-source'], `poll-${source.id}`);
+        await settled(deps.queues.classify, batchId);
+      }
+
+      const ownPoll = await deps.queues['poll-source'].getJob(
+        `poll-${own.source.id}`,
+      );
+      expect(ownPoll?.returnvalue).toEqual({ status: 'paused' });
+      expect(await deps.queues.classify.getJobState(own.batchId)).toBe(
+        'delayed',
+      );
+      expect(tenants.a.requests).toEqual([]);
+      expect(
+        requested.filter((call) => call.workspaceId === tenants.a.id),
+      ).toEqual([]);
+      expect(await spentBy(own.owner.id)).toBe(0);
+      const [ownSource] = await db
+        .select()
+        .from(schema.sources)
+        .where(eq(schema.sources.id, own.source.id));
+      expect(ownSource).toEqual(own.source);
+      expect(
+        await db
+          .select()
+          .from(schema.runs)
+          .where(eq(schema.runs.sourceId, own.source.id)),
+      ).toEqual([]);
+      const [ownMention] = await db
+        .select()
+        .from(schema.mentions)
+        .where(eq(schema.mentions.id, own.mention));
+      expect(ownMention).toMatchObject({
+        classifyBatchId: own.batchId,
+        classifiedAt: null,
+      });
+      const [kept] = await db
+        .select()
+        .from(schema.workspaceSettings)
+        .where(eq(schema.workspaceSettings.workspaceId, tenants.a.id));
+      expect(kept).toEqual({ ...stored, value: corrupt });
+
+      expect(
+        tenants.b.requests.filter((request) =>
+          request.path.includes(theirs.owner.id),
+        ),
+      ).toHaveLength(1);
+      expect(
+        await db
+          .select()
+          .from(schema.runs)
+          .where(eq(schema.runs.sourceId, theirs.source.id)),
+      ).toHaveLength(1);
+      const theirCalls = llmCalls(tenants.b, theirs.owner.id);
+      expect(theirCalls.length).toBeGreaterThan(0);
+      expect(
+        theirCalls.every((call) => call.body.includes(tenants.b.model)),
+      ).toBe(true);
+      expect(await spentBy(theirs.owner.id)).toBeGreaterThan(0);
+    } finally {
+      await db
+        .update(schema.workspaceSettings)
+        .set({ value: stored.value })
+        .where(eq(schema.workspaceSettings.workspaceId, tenants.a.id));
+    }
+  });
+});
