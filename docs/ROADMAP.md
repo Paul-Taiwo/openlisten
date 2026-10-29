@@ -220,10 +220,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Apart from `pnpm db:migrate` (H3), several entry points load no env file: worker dev and start, `routes:add`, `project:founders`, `worker:redrive`, `db:seed` and `packs:check-handles`, and the settings and accounts scripts only work from the root. There is no root `pnpm dev`. Give local commands one consistent infrastructure bootstrap and decide on local dev orchestration, without starting paid work implicitly.
 **Acceptance:** every listed command works from the root and its package with infrastructure from the root `.env` or the environment, tested without reading a real `.env`.
 
-### [ ] H5. Linearize membership changes with in-flight writes (investigation)
+### [x] H5. Linearize membership changes with in-flight writes (investigation)
 
 **Prompt:** Web action rechecks do not take the members advisory lock that membership removal and demotion use, so a removal or demotion may interleave with an in-flight write. First prove the interleaving and state the intended linearization point. If the contract needs serialization, the recheck and the mutation take the same relevant lock under a documented global lock order. Do not add a lock to a shared helper without that proof, and never hold membership locks across a provider or network call. A missing row lock on its own is not a bug.
 **Acceptance:** a test shows the interleaving and the chosen outcome, or a written finding that the current order already meets the contract.
+
+**Done (29 Oct 2026):** finding: each scoped write's final in-transaction authority check is its admission point; `authorizeWorkspace` reads membership, flags and session live, so a removal or role change committed first refuses the write and one committed later is ordered after it. No blanket members lock. One gap, introduced by A3, was fixed: before M9 `authorizeWorkspace` now refuses any principal whose user lost Super admin, so a write waiting on a lock can't commit after that (failing-first real-session test). Inspected-path inventory in SYNC; M8 remains the independent audit. Codex reviewed.
 
 ### [x] H6. Recheck live authority before a paid operation is admitted
 

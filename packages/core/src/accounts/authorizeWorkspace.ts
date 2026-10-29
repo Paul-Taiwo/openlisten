@@ -39,6 +39,7 @@ export async function authorizeWorkspace(
       ),
     );
   if (membership === undefined) return null;
+  if (!tenancyEnabled() && !membership.superAdmin) return null;
   if (principal.kind === 'session') {
     const [session] = await db
       .select({ id: sessions.id })
@@ -53,7 +54,6 @@ export async function authorizeWorkspace(
       );
     if (session === undefined) return null;
   } else {
-    if (!tenancyEnabled() && !membership.superAdmin) return null;
     if (principal.workspaceId !== workspaceId) return null;
     const [token] = await db
       .select({ scopes: mcpTokens.scopes })

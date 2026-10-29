@@ -904,6 +904,38 @@ describe('authority that ends while an action is running', () => {
     expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
   });
 
+  it('refuses a draft save that waited on the project lock while its author lost super admin', async () => {
+    await signInAs('admin@example.test');
+    const before = await snapshot(DEFAULT_WORKSPACE_ID);
+    const held = lockDraft(ids.ownDraft);
+    let pending: Promise<unknown> | null = null;
+    let settled: PromiseSettledResult<unknown>[] = [];
+    try {
+      await held.locked;
+      pending = saveKeywordsAction(ids.ownDraft, []);
+      await untilWaitingOnLock();
+      await db
+        .update(users)
+        .set({ superAdmin: false })
+        .where(eq(users.id, person('admin@example.test')));
+    } finally {
+      settled = await Promise.allSettled([
+        held.release(),
+        ...(pending === null ? [] : [pending]),
+      ]);
+      await db
+        .update(users)
+        .set({ superAdmin: true })
+        .where(eq(users.id, person('admin@example.test')));
+    }
+    expect(settled.map((result) => result.status)).toEqual([
+      'fulfilled',
+      'fulfilled',
+    ]);
+    expect(settled[1]).toEqual({ status: 'fulfilled', value: { ok: false } });
+    expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
+  });
+
   it('keeps the X interval when the session is revoked while a no-change cap save waits', async () => {
     await signInAs('admin@example.test');
     const before = await snapshot(DEFAULT_WORKSPACE_ID);

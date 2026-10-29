@@ -90,6 +90,9 @@ vi.mock('@openlisten/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/core')>()),
   tenancyEnabled: mockTenancy,
 }));
+vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
+  tenancyEnabled: mockTenancy,
+}));
 vi.mock('@openlisten/outputs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/outputs')>()),
   sendDigest: mockSendDigest,

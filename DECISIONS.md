@@ -1112,3 +1112,19 @@ on the live checks: sessions and MCP tokens are not revoked and work again if
 access is restored or M9 opens. The UI shows the temporary pre-M9 consequence
 ("can't sign in or use MCP while early access is limited") chosen server-side
 from the rollout gate. Workspace roles never change.
+
+## 2026-10-29: Admission point for membership changes (H5)
+
+Codex accepted the H5 finding. Membership removal and role changes only
+change the membership row and write an audit row; they cascade nothing. A
+scoped write's final authority check runs inside its write transaction
+(`lockProject`/`recheckScope`, `authorizeChange`/`liveAuthority`, or a core
+`authorize(tx)` callback) and `authorizeWorkspace` reads membership, flags and
+session live under READ COMMITTED. That check is the admission point: a change
+committed earlier refuses the write; one committed later is ordered after it.
+No blanket members lock. Work admitted earlier (Linear finish, budget
+settlement) still completes. The one gap found, introduced by A3, was that
+the session branch of `authorizeWorkspace` ignored the pre-M9 Super-admin
+flag, so a write waiting on a project lock could commit after its author lost
+Super admin; the flag check now runs for both principal kinds. This is an
+inspected-path finding, not a substitute for M8's isolation audit.
