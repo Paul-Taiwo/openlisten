@@ -39,6 +39,7 @@ const {
   mockOrigin,
   mockEnabled,
   mockLog,
+  mockForwarded,
 } = vi.hoisted(() => ({
   mockDb: vi.fn(),
   mockAccounts: vi.fn(),
@@ -46,6 +47,7 @@ const {
   mockConfig: vi.fn(),
   mockJar: new Map<string, string>(),
   mockOrigin: { value: 'http://localhost:3457' },
+  mockForwarded: { value: null as string | null },
   mockEnabled: vi.fn(() => true),
   mockLog: vi.fn(),
 }));
@@ -58,7 +60,15 @@ vi.mock('next/headers', () => ({
         return value === undefined ? undefined : { value };
       },
     }),
-  headers: () => Promise.resolve(new Headers({ origin: mockOrigin.value })),
+  headers: () =>
+    Promise.resolve(
+      new Headers({
+        origin: mockOrigin.value,
+        ...(mockForwarded.value === null
+          ? {}
+          : { 'x-forwarded-for': mockForwarded.value }),
+      }),
+    ),
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockDb }));
 vi.mock('../lib/server/serverAccounts.ts', () => ({
@@ -130,6 +140,7 @@ beforeEach(async () => {
   mockEnabled.mockReturnValue(true);
   mockJar.clear();
   mockOrigin.value = 'http://localhost:3457';
+  mockForwarded.value = null;
   await db.delete(invitations);
   await db.delete(users);
   owner = await person('owner@example.test', 'owner');
@@ -219,6 +230,40 @@ describe('membership server boundaries', () => {
       status: 'invalid',
     });
   });
+  it.each([
+    { trusted: false, expected: null },
+    { trusted: true, expected: '203.0.113.9' },
+  ])(
+    'inspects with the trusted client address only behind a trusted proxy ($trusted)',
+    async ({ trusted, expected }) => {
+      const result = await invite();
+      if (result.status !== 'invited') throw new Error('No invite');
+      const token = tokenFrom(result.url);
+      if (token === null) throw new Error('No token');
+      mockConfig.mockReturnValue({
+        ...config,
+        APP_URL: 'http://localhost:3457',
+        TRUSTED_PROXY: trusted,
+      });
+      mockForwarded.value = '198.51.100.1, 203.0.113.9';
+      mockJar.clear();
+      const inspect = vi.spyOn(service, 'inspect');
+      try {
+        expect(await inspectInvitationAction(token)).toMatchObject({
+          status: 'ready',
+        });
+        expect(inspect).toHaveBeenCalledWith(token, null, expected);
+      } finally {
+        inspect.mockRestore();
+        mockConfig.mockReturnValue({
+          ...config,
+          APP_URL: 'http://localhost:3457',
+          TRUSTED_PROXY: false,
+        });
+      }
+    },
+  );
+
   it('does not consume or inspect without Origin', async () => {
     const result = await invite();
     if (result.status !== 'invited') throw new Error('No invite');

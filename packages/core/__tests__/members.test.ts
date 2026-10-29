@@ -16,6 +16,8 @@ import { accountDigest } from '../src/accounts/accountDigest.ts';
 import {
   DEFAULT_WORKSPACE_ID,
   ACCOUNT_SESSION_MS,
+  AUTH_RATE_ADDRESS_MAX,
+  AUTH_RATE_GLOBAL_MAX,
   MEMBERS_LOCK_PREFIX,
 } from '../src/constants.ts';
 import { createDb } from '../src/db/createDb.ts';
@@ -168,7 +170,7 @@ describe('workspace membership service', () => {
     expect(
       await service.accept({ token: invite.token, password, session: null }),
     ).toEqual({ status: 'sign-in' });
-    expect(await service.inspect(invite.token, admin.token)).toEqual({
+    expect(await service.inspect(invite.token, admin.token, null)).toEqual({
       status: 'wrong-account',
     });
     expect(
@@ -454,7 +456,7 @@ describe('membership races and boundary failures', () => {
         change({ kind: 'revoke', invitationId: row.id }),
       ),
     ).toEqual({ status: 'ok' });
-    expect(await service.inspect(invite.token, null)).toEqual({
+    expect(await service.inspect(invite.token, null, null)).toEqual({
       status: 'invalid',
     });
     expect(await db.select().from(invitations)).toHaveLength(1);
@@ -578,7 +580,9 @@ describe('review regressions', () => {
       .update(sessions)
       .set({ expiresAt: new Date(now().getTime() - 1) })
       .where(eq(sessions.userId, admin.id));
-    expect(await service.inspect(invite.token, admin.token)).toMatchObject({
+    expect(
+      await service.inspect(invite.token, admin.token, null),
+    ).toMatchObject({
       status: 'ready',
       signedIn: false,
     });
@@ -595,7 +599,9 @@ describe('review regressions', () => {
       change({ kind: 'invite', email: 'admin@example.test', role: 'member' }),
     );
     if (existing.status !== 'invited') throw new Error('No invite');
-    expect(await service.inspect(existing.token, admin.token)).toMatchObject({
+    expect(
+      await service.inspect(existing.token, admin.token, null),
+    ).toMatchObject({
       status: 'ready',
       signedIn: false,
     });
@@ -619,11 +625,11 @@ describe('review regressions', () => {
     );
     if (invite.status !== 'invited') throw new Error('No invite');
     for (let index = 0; index < 15; index += 1) {
-      expect(await service.inspect(invite.token, admin.token)).toEqual({
+      expect(await service.inspect(invite.token, admin.token, null)).toEqual({
         status: 'wrong-account',
       });
     }
-    expect(await service.inspect(invite.token, null)).toMatchObject({
+    expect(await service.inspect(invite.token, null, null)).toMatchObject({
       status: 'ready',
     });
   });
@@ -653,5 +659,95 @@ describe('review regressions', () => {
       await service.accept({ token: invite.token, session: null, password }),
     ).toEqual({ status: 'invalid' });
     expect(await db.select().from(invitations)).toHaveLength(1);
+  });
+});
+
+describe('invitation inspection limits', () => {
+  const unknownToken = () => randomBytes(32).toString('base64url');
+  const limitedServices: string[] = [];
+
+  function limited() {
+    const scope = `test:members-inspect:${randomUUID()}`;
+    limitedServices.push(scope);
+    return createMembers({ db, redis, now, namespace: scope });
+  }
+
+  async function invite(email: string) {
+    const issued = await service.change(
+      owner.token,
+      change({ kind: 'invite', email, role: 'member' }),
+    );
+    if (issued.status !== 'invited') throw new Error('No invite');
+    return issued.token;
+  }
+
+  afterAll(async () => {
+    for (const scope of limitedServices) {
+      const keys = await redis.keys(`${scope}:*`);
+      if (keys.length > 0) await redis.del(...keys);
+    }
+  });
+
+  it('answers busy for valid and unknown tokens alike once distinct unknown tokens spend the shared ceiling', async () => {
+    const members = limited();
+    const valid = await invite('valid@example.test');
+    for (let attempt = 0; attempt < AUTH_RATE_GLOBAL_MAX; attempt += 1)
+      expect(await members.inspect(unknownToken(), null, null)).toEqual({
+        status: 'invalid',
+      });
+    expect(await members.inspect(valid, null, null)).toEqual({
+      status: 'busy',
+    });
+    expect(await members.inspect(unknownToken(), null, null)).toEqual({
+      status: 'busy',
+    });
+  });
+
+  it('holds one trusted address to its own allowance while another address still inspects', async () => {
+    const members = limited();
+    const valid = await invite('second@example.test');
+    for (let attempt = 0; attempt < AUTH_RATE_ADDRESS_MAX; attempt += 1)
+      await members.inspect(unknownToken(), null, '203.0.113.7');
+    expect(await members.inspect(valid, null, '203.0.113.7')).toEqual({
+      status: 'busy',
+    });
+    expect(await members.inspect(valid, null, '203.0.113.8')).toMatchObject({
+      status: 'ready',
+      email: 'second@example.test',
+    });
+    expect(await members.inspect(valid, null, null)).toMatchObject({
+      status: 'ready',
+    });
+  });
+
+  it('keeps malformed, gate and spent-token outcomes ahead of or after the limiter as before', async () => {
+    const members = limited();
+    expect(await members.inspect('short', null, null)).toEqual({
+      status: 'invalid',
+    });
+    mockEnabled.mockReturnValue(false);
+    expect(await members.inspect(unknownToken(), null, null)).toEqual({
+      status: 'gate',
+    });
+    mockEnabled.mockReturnValue(true);
+    const expired = await invite('expired@example.test');
+    await db
+      .update(invitations)
+      .set({ expiresAt: now() })
+      .where(eq(invitations.email, 'expired@example.test'));
+    const revoked = await invite('revoked@example.test');
+    await db
+      .update(invitations)
+      .set({ revokedAt: now() })
+      .where(eq(invitations.email, 'revoked@example.test'));
+    const used = await invite('used@example.test');
+    await db
+      .update(invitations)
+      .set({ acceptedAt: now() })
+      .where(eq(invitations.email, 'used@example.test'));
+    for (const token of [expired, revoked, used])
+      expect(await members.inspect(token, null, null)).toEqual({
+        status: 'invalid',
+      });
   });
 });

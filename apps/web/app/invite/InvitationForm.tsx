@@ -21,6 +21,7 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
     InvitationInspection | { status: 'failed' } | null
   >(null);
   const [result, setResult] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
   const [pending, startTransition] = useTransition();
   useEffect(() => {
     if (!link.loaded || link.token === null) return;
@@ -101,20 +102,36 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
         </Button>
       </div>
     );
-  if (inspection === null || inspection.status === 'failed')
+  if (
+    inspection === null ||
+    inspection.status === 'failed' ||
+    inspection.status === 'busy'
+  )
     return (
       <div className="auth-result">
-        <h1 className="account-title">The invitation couldn’t be loaded</h1>
-        <p className="account-lead">Check the connection and try again.</p>
+        <h1 className="account-title">
+          {inspection?.status === 'busy'
+            ? 'Too many attempts right now'
+            : 'The invitation couldn’t be loaded'}
+        </h1>
+        <p className="account-lead">
+          {inspection?.status === 'busy'
+            ? 'Try again later.'
+            : 'Check the connection and try again.'}
+        </p>
         <Button
           className="reset-return"
+          disabled={retrying}
           onClick={() => {
-            if (link.token !== null)
-              void inspectInvitationAction(link.token)
-                .then(setInspection)
-                .catch(() => {
-                  setInspection({ status: 'failed' });
-                });
+            if (link.token === null || retrying) return;
+            setRetrying(true);
+            void inspectInvitationAction(link.token)
+              .then(setInspection, () => {
+                setInspection({ status: 'failed' });
+              })
+              .finally(() => {
+                setRetrying(false);
+              });
           }}
         >
           Try again

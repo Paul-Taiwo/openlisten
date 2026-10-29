@@ -580,6 +580,7 @@ export interface MembersData {
 }
 export type InvitationInspection =
   | { status: 'invalid' }
+  | { status: 'busy' }
   | { status: 'wrong-account' }
   | { status: 'gate' }
   | {

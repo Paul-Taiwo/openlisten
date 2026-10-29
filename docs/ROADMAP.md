@@ -241,10 +241,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (29 Oct 2026):** keyword suggestions run `liveAuthority` immediately before reserving; the X preview hands its adapter a budget guard whose `reserve` runs `liveAuthority` first, after the adapter's cache awaits. Tests written first, including a real X preview held on a cache read while authority ends. Admitted requests still finish and settle. Codex reviewed.
 
-### [ ] H7. Per-client limits on invitation inspection (investigation, low priority)
+### [x] H7. Per-client limits on invitation inspection (investigation, low priority)
 
 **Prompt:** Invitation inspection is rate-limited per token only. Investigate per-client plus per-token limiting, including trusted client identity and proxy handling, with outcomes that never help enumerate tokens. Current limits stay unchanged until then.
 **Acceptance:** a decision with tests for the chosen limits, or a recorded finding that per-token limiting is sufficient.
+**Done (29 Oct 2026):** per-token plus install-wide limiting is sufficient for confidentiality (32-byte tokens; the limiter decides before the lookup). The gap was availability: one client could spend the shared ceiling and every invitee then saw a dead-link message. A refused inspection now returns `busy` and the invite page retries with the token it holds, and inspection passes the trusted client address so the existing per-address limit applies behind a trusted proxy. Limits, windows and keys are unchanged. Codex reviewed.
 
 ### [x] H8. Make migration-test process-group cleanup settle reliably
 

@@ -388,6 +388,7 @@ export function createMembers(options: AccountsOptions) {
   async function inspect(
     token: string,
     session: string | null,
+    address: string | null,
   ): Promise<InvitationInspection> {
     if (!opaqueTokenSchema.safeParse(token).success)
       return { status: 'invalid' };
@@ -395,9 +396,9 @@ export function createMembers(options: AccountsOptions) {
     const reservation = await limiter.reserve(
       'invite-inspect',
       accountDigest(token),
-      null,
+      address,
     );
-    if (reservation === null) return { status: 'invalid' };
+    if (reservation === null) return { status: 'busy' };
     const row = await invitation(token);
     if (row === null) return { status: 'invalid' };
     const actor = session === null ? null : await accounts.resolve(session);

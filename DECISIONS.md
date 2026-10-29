@@ -1181,3 +1181,20 @@ host with a port; production HTTPS and custom domains are unchanged. Rejected:
 `node --env-file` exec flags (Next propagates them into `NODE_OPTIONS`, where
 Node rejects them), plumbing a config object through every reader, and a root
 command that starts the worker.
+
+## H7 invitation inspection limits (29 Oct 2026)
+
+Claude's finding, Codex's decision. Token-only limiting is enough for
+confidentiality: invitation tokens are 32 random bytes, the install-wide
+ceiling (100 per 15 minutes) already caps unknown-token inspections, and the
+limiter refusal is decided before the lookup and is independent of token
+validity. The gap was availability: unknown tokens keep their reservation, so
+one client could spend the shared ceiling and every invitee then saw "this
+invitation can't be used". Now a refused inspection returns `busy` (still
+decided before the lookup) and the invite page retries with the token it
+holds; inspection also passes the trusted client address, so behind a
+correctly configured trusted proxy one address is held to the existing
+per-address limit. That bounds one address, not distributed clients or shared
+NATs, which still share the install-wide ceiling. Limits, windows and keys are
+unchanged. Rejected: a per-client guessing framework, releasing on unknown
+tokens, raising limits, a new proxy trust model.
