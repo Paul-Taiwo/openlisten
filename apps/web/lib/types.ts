@@ -1214,3 +1214,6 @@ export interface McpRevokeProps {
   onRevoke: () => void;
   onCancel: () => void;
 }
+export type DevListener =
+  | { status: 'ok'; host: string; port: string }
+  | { status: 'refused'; reason: string };

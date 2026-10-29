@@ -1162,3 +1162,22 @@ row (Codex's call after review): nothing in the app reads spikes yet, so the
 pile-on is shown as clustered invented complaints. The feed spike status and
 brief callout are ROADMAP U4, which adds the sample spike with its first
 reader.
+
+## H4 local entry points (29 Oct 2026)
+
+Codex's calls on Claude's design. Every local command (web dev, worker dev and
+start, migrate, seed, handle checks, routes, founders, redrive, accounts,
+settings reset, MCP) loads infrastructure through one core helper,
+`loadInfraEnv`: `--infra-env <path>` with the root `.env` as the default, a
+relative path read from where the command was typed (`INIT_CWD`), exported
+values winning even when blank. It fills only missing infrastructure keys into
+`process.env`, once, at the executable entry, so existing readers stay as they
+are. It never imports product keys or the startup controls `SETUP_SECRET`,
+`SETUP_SECRET_VERSION` and `RECOVERY_VERSION`; those must be exported or set by
+the deployment (T12). Root `pnpm dev` starts the web app only; the worker is
+always started explicitly with `pnpm worker:dev`. The dev launcher takes its
+host and port from `APP_URL` and refuses anything but plain http on a loopback
+host with a port; production HTTPS and custom domains are unchanged. Rejected:
+`node --env-file` exec flags (Next propagates them into `NODE_OPTIONS`, where
+Node rejects them), plumbing a config object through every reader, and a root
+command that starts the worker.

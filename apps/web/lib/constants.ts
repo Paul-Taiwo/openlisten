@@ -1934,3 +1934,4 @@ export const MCP_STDIO_CONFIG = JSON.stringify(
   2,
 );
 export const MCP_CLOCK_INTERVAL_MS = 60000;
+export const DEV_LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1'] as const;

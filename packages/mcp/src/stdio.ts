@@ -1,5 +1,4 @@
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import {
@@ -8,7 +7,8 @@ import {
   createLogger,
   createRedis,
   FAILURE_EXIT_CODE,
-  loadBootstrapConfigFile,
+  loadInfraEnv,
+  ROOT_ENV_PATH,
   readProtectedFile,
   safeErrorDiagnostic,
 } from '@openlisten/core';
@@ -36,18 +36,12 @@ async function main() {
   const { values } = parseArgs({
     options: {
       'token-file': { type: 'string' },
-      'infra-env': {
-        type: 'string',
-        default: fileURLToPath(new URL('../../../.env', import.meta.url)),
-      },
+      'infra-env': { type: 'string', default: ROOT_ENV_PATH },
     },
     strict: true,
     allowPositionals: false,
   });
-  const loaded = await loadBootstrapConfigFile(
-    values['infra-env'],
-    process.env,
-  );
+  const loaded = await loadInfraEnv(values['infra-env'], process.env);
   if (loaded.status !== 'ok') {
     logger.error({ reason: 'infrastructure' }, MCP_STDIO_REFUSED);
     process.exitCode = FAILURE_EXIT_CODE;

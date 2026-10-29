@@ -1,12 +1,50 @@
+import { parseArgs } from 'node:util';
+
 import { createAccounts } from '../accounts/createAccounts.ts';
-import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { ACCOUNT_WEB_NAMESPACE } from '../constants.ts';
+import { loadInfraEnv } from '../config/loadInfraEnv.ts';
+import {
+  ACCOUNT_WEB_NAMESPACE,
+  INVALID_ARGS_EXIT_CODE,
+  ROOT_ENV_PATH,
+} from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { createRedis } from '../queues/createRedis.ts';
+import { accountsUnlockArgsSchema } from '../schemas.ts';
 
-const [email, address] = process.argv.slice(2);
-const config = loadBootstrapConfig();
+function readArgs() {
+  try {
+    const { values, positionals } = parseArgs({
+      options: { 'infra-env': { type: 'string', default: ROOT_ENV_PATH } },
+      strict: true,
+      allowPositionals: true,
+    });
+    const parsed = accountsUnlockArgsSchema.safeParse(positionals);
+    return parsed.success
+      ? { infraEnv: values['infra-env'], args: parsed.data }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+const parsed = readArgs();
+if (parsed === null) {
+  createLogger({ name: 'accounts-unlock' }).error(
+    'Pass <email> and an optional trusted client address. No counters cleared.',
+  );
+  process.exit(INVALID_ARGS_EXIT_CODE);
+}
+const { infraEnv, args } = parsed;
+const [email, address] = args;
+const infra = await loadInfraEnv(infraEnv, process.env);
+if (infra.status === 'refused') {
+  createLogger({ name: 'accounts-unlock' }).error(
+    `${infra.reason}. No counters cleared.`,
+  );
+  process.exit(1);
+}
+const { config } = infra;
 const logger = createLogger({
   name: 'accounts-unlock',
   level: config.LOG_LEVEL,

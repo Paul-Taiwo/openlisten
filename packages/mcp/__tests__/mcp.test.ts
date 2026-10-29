@@ -1544,7 +1544,7 @@ describe('authenticated stdio process', () => {
       env: {
         DATABASE_URL: testDb.url,
         REDIS_URL: config.REDIS_URL,
-        NODE_OPTIONS: `--import ${join(root, 'node_modules/tsx/dist/loader.mjs')} --import ${join(root, 'packages/core/__tests__/egress/egressSetup.ts')} --import ${join(root, 'apps/worker/__tests__/fakes/denyRepositoryEnv.ts')}`,
+        NODE_OPTIONS: `--import ${join(root, 'node_modules/tsx/dist/loader.mjs')} --import ${join(root, 'packages/core/__tests__/egress/egressSetup.ts')} --import ${join(root, 'packages/core/__tests__/process/denyRepositoryEnv.ts')}`,
         MCP_BEARER_TOKEN: 'invented-retired-global-token-never-authorizes',
       },
       stderr: 'pipe',
@@ -1866,7 +1866,7 @@ describe('MCP entry-point cleanup and retirement notices', () => {
           '--import',
           join(root, 'packages/core/__tests__/egress/egressSetup.ts'),
           '--import',
-          join(root, 'apps/worker/__tests__/fakes/denyRepositoryEnv.ts'),
+          join(root, 'packages/core/__tests__/process/denyRepositoryEnv.ts'),
           join(root, `packages/mcp/src/${mode}.ts`),
           '--infra-env',
           infra,

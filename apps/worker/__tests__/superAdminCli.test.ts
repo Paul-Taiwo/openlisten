@@ -18,6 +18,10 @@ import {
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it } from 'vitest';
+import {
+  NO_INFRA_FILE,
+  withGuard,
+} from '../../../packages/core/__tests__/process/ownedProcess.ts';
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));
@@ -41,10 +45,18 @@ const ROUTE = JSON.stringify({
 const cleanups: (() => Promise<void>)[] = [];
 
 function run(script: string, args: string[], env: EnvSource, stdin = '') {
-  const child = spawn(tsx, ['--import', EGRESS_SETUP, script, ...args], {
-    cwd: workerDir,
-    env: { PATH: process.env.PATH, ...env },
-  });
+  const child = spawn(
+    tsx,
+    ['--import', EGRESS_SETUP, script, ...args, '--infra-env', NO_INFRA_FILE],
+    {
+      cwd: workerDir,
+      env: {
+        PATH: process.env.PATH,
+        NODE_OPTIONS: withGuard(undefined),
+        ...env,
+      },
+    },
+  );
   let output = '';
   child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
   child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));

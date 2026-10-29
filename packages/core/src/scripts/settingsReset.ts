@@ -1,7 +1,11 @@
 import { parseArgs } from 'node:util';
 
-import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
-import { INVALID_ARGS_EXIT_CODE, SETTINGS_RESET_EFFECT } from '../constants.ts';
+import { loadInfraEnv } from '../config/loadInfraEnv.ts';
+import {
+  INVALID_ARGS_EXIT_CODE,
+  ROOT_ENV_PATH,
+  SETTINGS_RESET_EFFECT,
+} from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { settingsResetArgsSchema } from '../schemas.ts';
@@ -16,19 +20,12 @@ function readArgs() {
           workspace: { type: 'string' },
           'dry-run': { type: 'boolean', default: false },
           yes: { type: 'boolean', default: false },
+          'infra-env': { type: 'string', default: ROOT_ENV_PATH },
         },
         strict: true,
         allowPositionals: false,
       }).values,
     );
-  } catch {
-    return null;
-  }
-}
-
-function readConfig() {
-  try {
-    return loadBootstrapConfig();
   } catch {
     return null;
   }
@@ -41,13 +38,14 @@ if (!parsed?.success) {
   );
   process.exit(INVALID_ARGS_EXIT_CODE);
 }
-const config = readConfig();
-if (config === null) {
+const infra = await loadInfraEnv(parsed.data['infra-env'], process.env);
+if (infra.status === 'refused') {
   createLogger({ name: 'settings-reset' }).error(
-    'The database or Redis settings in the environment are not valid. Nothing was changed.',
+    `${infra.reason}. Nothing was changed.`,
   );
   process.exit(1);
 }
+const { config } = infra;
 const logger = createLogger({
   name: 'settings-reset',
   level: config.LOG_LEVEL,

@@ -94,6 +94,7 @@ export {
   RELEVANCE_MAX,
   DEFAULT_WORKSPACE_ID,
   INVALID_ARGS_EXIT_CODE,
+  ROOT_ENV_PATH,
   UNKNOWN_ERROR_CODE,
   UNREADABLE_SETTINGS,
   SECONDS_PER_HOUR,
@@ -122,6 +123,7 @@ export { lockAdminSettings } from './settings/lockAdminSettings.ts';
 export { shareAdminSettings } from './settings/shareAdminSettings.ts';
 export { loadBootstrapConfig } from './config/loadBootstrapConfig.ts';
 export { loadBootstrapConfigFile } from './config/loadBootstrapConfigFile.ts';
+export { loadInfraEnv } from './config/loadInfraEnv.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
 export { readAdminSettings } from './settings/readAdminSettings.ts';

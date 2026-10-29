@@ -1,11 +1,46 @@
+import { parseArgs } from 'node:util';
+
 import { createAccounts } from '../accounts/createAccounts.ts';
-import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
+import { loadInfraEnv } from '../config/loadInfraEnv.ts';
+import { INVALID_ARGS_EXIT_CODE, ROOT_ENV_PATH } from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { createRedis } from '../queues/createRedis.ts';
+import { accountsIssueArgsSchema } from '../schemas.ts';
 
-const [purpose, email] = process.argv.slice(2);
-const config = loadBootstrapConfig();
+function readArgs() {
+  try {
+    const { values, positionals } = parseArgs({
+      options: { 'infra-env': { type: 'string', default: ROOT_ENV_PATH } },
+      strict: true,
+      allowPositionals: true,
+    });
+    const parsed = accountsIssueArgsSchema.safeParse(positionals);
+    return parsed.success
+      ? { infraEnv: values['infra-env'], args: parsed.data }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+const parsed = readArgs();
+if (parsed === null) {
+  createLogger({ name: 'accounts-issue' }).error(
+    'Pass bootstrap, or password-reset <email>. No token issued.',
+  );
+  process.exit(INVALID_ARGS_EXIT_CODE);
+}
+const { infraEnv, args } = parsed;
+const [purpose, email] = args;
+const infra = await loadInfraEnv(infraEnv, process.env);
+if (infra.status === 'refused') {
+  createLogger({ name: 'accounts-issue' }).error(
+    `${infra.reason}. No token issued.`,
+  );
+  process.exit(1);
+}
+const { config } = infra;
 const logger = createLogger({
   name: 'accounts-issue',
   level: config.LOG_LEVEL,

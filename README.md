@@ -31,6 +31,29 @@ docker compose up      # starts app, worker, postgres and redis
 # open http://localhost:3000 and follow the setup wizard
 ```
 
+## Run it locally
+
+Start Postgres and Redis with `docker compose up -d postgres redis`. Then run
+`pnpm dev` for the web app and, in a second terminal, `pnpm worker:dev` for the
+worker. `pnpm dev` starts only the web app, so nothing polls or spends until you
+start the worker.
+
+Every local command reads the infrastructure keys, such as `DATABASE_URL` and
+`REDIS_URL`, from the root `.env`. That includes `pnpm dev`, `pnpm worker:dev`,
+`pnpm db:migrate`, `pnpm db:seed` and the account, settings, route and MCP
+scripts, run from the repository root or their package folder. Values exported
+in your shell win, even blank ones. `--infra-env <path>` reads another file; a
+relative path is read from the folder you typed the command in.
+
+The file supplies infrastructure only. `SETUP_SECRET`, `SETUP_SECRET_VERSION`
+and `RECOVERY_VERSION` are not read from it: export them in your shell or set
+them in your deployment.
+
+`pnpm dev` serves the app where `APP_URL` points, which must be plain `http` on
+`localhost`, `127.0.0.1` or `[::1]` with a port, such as
+`http://localhost:3000`. It refuses anything else. HTTPS and custom domains are
+for deployed installs, not `pnpm dev`.
+
 ## Try it without keys
 
 After you create the first account, the empty Mentions page offers **Try sample data**. It adds one invented project, "Zuripay (sample)", with a Nigerian fintech pile-on of double-charge complaints, briefs and budget history. The sample project sends no real requests: its sources stay off, and no background job, MCP tool or paid action runs for it. Your own keys and settings are untouched, and they still apply to your other projects.
@@ -38,9 +61,7 @@ After you create the first account, the empty Mentions page offers **Try sample 
 ## First account and account recovery
 
 Apply the database migrations with `pnpm db:migrate` (the worker also does
-this when it starts). It reads only the infrastructure keys (such as
-`DATABASE_URL` and `REDIS_URL`) from the root `.env`, and values exported in
-your shell win; `--infra-env <path>` reads another file instead.
+this when it starts).
 
 When the web app or worker first starts on an install with no owner yet, it
 writes a one-time setup code to its log, next to the message "Openlisten

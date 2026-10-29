@@ -1,12 +1,12 @@
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import {
   bootstrapConfigEnv,
   createDb,
   createLogger,
   createRedis,
-  loadBootstrapConfigFile,
+  loadInfraEnv,
+  ROOT_ENV_PATH,
   FAILURE_EXIT_CODE,
   safeErrorDiagnostic,
 } from '@openlisten/core';
@@ -34,18 +34,12 @@ const logger = createLogger({
 async function main() {
   const { values } = parseArgs({
     options: {
-      'infra-env': {
-        type: 'string',
-        default: fileURLToPath(new URL('../../../.env', import.meta.url)),
-      },
+      'infra-env': { type: 'string', default: ROOT_ENV_PATH },
     },
     strict: true,
     allowPositionals: false,
   });
-  const loaded = await loadBootstrapConfigFile(
-    values['infra-env'],
-    process.env,
-  );
+  const loaded = await loadInfraEnv(values['infra-env'], process.env);
   if (loaded.status !== 'ok') {
     logger.error({ reason: 'infrastructure' }, MCP_HTTP_REFUSED);
     process.exitCode = FAILURE_EXIT_CODE;

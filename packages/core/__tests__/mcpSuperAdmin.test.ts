@@ -94,7 +94,7 @@ const egress = fileURLToPath(
 );
 const denyEnv = fileURLToPath(
   new URL(
-    '../../../apps/worker/__tests__/fakes/denyRepositoryEnv.ts',
+    '../../../packages/core/__tests__/process/denyRepositoryEnv.ts',
     import.meta.url,
   ),
 );

@@ -1,9 +1,10 @@
 import { parseArgs } from 'node:util';
 
 import {
+  ROOT_ENV_PATH,
   createDb,
   createLogger,
-  loadBootstrapConfig,
+  loadInfraEnv,
   schema,
   xHandleSchema,
 } from '@openlisten/core';
@@ -18,6 +19,7 @@ const { values } = parseArgs({
   options: {
     project: { type: 'string' },
     handles: { type: 'string', default: '' },
+    'infra-env': { type: 'string', default: ROOT_ENV_PATH },
   },
 });
 if (values.project === undefined) {
@@ -35,7 +37,12 @@ if (!handles.success) {
   process.exit(1);
 }
 
-const db = createDb(loadBootstrapConfig().DATABASE_URL);
+const infra = await loadInfraEnv(values['infra-env'], process.env);
+if (infra.status === 'refused') {
+  logger.fatal(`${infra.reason}. No founders were changed.`);
+  process.exit(1);
+}
+const db = createDb(infra.config.DATABASE_URL);
 const refusal = await adminSettingsRefusal(db, process.env);
 if (refusal !== null) {
   logger.fatal(refusal);

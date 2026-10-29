@@ -7,24 +7,26 @@
     "node": ">=22"
   },
   "scripts": {
-    "mcp:issue": "node --import tsx packages/core/src/scripts/mcpIssue.ts",
+    "mcp:issue": "pnpm --silent --filter @openlisten/core mcp:issue",
     "typecheck": "pnpm -r typecheck",
     "lint": "eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @openlisten/worker migrate",
-    "db:seed": "tsx packages/core/src/scripts/dbSeed.ts",
+    "db:seed": "pnpm --filter @openlisten/core db:seed",
     "routes:add": "pnpm --filter @openlisten/worker routes:add",
     "project:founders": "pnpm --filter @openlisten/worker project:founders",
     "worker:redrive": "pnpm --filter @openlisten/worker worker:redrive",
     "mcp:stdio": "pnpm --silent --filter @openlisten/mcp stdio",
     "mcp:http": "pnpm --filter @openlisten/mcp http",
     "packs:validate": "tsx packages/core/src/scripts/packsValidate.ts",
-    "packs:check-handles": "tsx packages/core/src/scripts/packsCheckHandles.ts",
-    "accounts:issue": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/accountsIssue.ts",
-    "accounts:unlock": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/accountsUnlock.ts",
-    "settings:reset": "node --env-file-if-exists=.env --import tsx packages/core/src/scripts/settingsReset.ts"
+    "packs:check-handles": "pnpm --filter @openlisten/core packs:check-handles",
+    "accounts:issue": "pnpm --silent --filter @openlisten/core accounts:issue",
+    "accounts:unlock": "pnpm --filter @openlisten/core accounts:unlock",
+    "settings:reset": "pnpm --filter @openlisten/core settings:reset",
+    "dev": "pnpm --filter @openlisten/web dev",
+    "worker:dev": "pnpm --filter @openlisten/worker dev"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

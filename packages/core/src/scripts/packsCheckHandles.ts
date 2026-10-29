@@ -1,7 +1,8 @@
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
 
-import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
+import { loadInfraEnv } from '../config/loadInfraEnv.ts';
+import { ROOT_ENV_PATH } from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
 import { checkPackHandles } from '../packs/checkPackHandles.ts';
@@ -11,13 +12,18 @@ import { verifyProjectHandles } from '../packs/verifyProjectHandles.ts';
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
-    options: { project: { type: 'string' } },
+    options: {
+      project: { type: 'string' },
+      'infra-env': { type: 'string', default: ROOT_ENV_PATH },
+    },
     allowPositionals: false,
   });
   const projectId = z
     .uuid({ error: '--project must be an existing project UUID' })
     .parse(values.project);
-  const config = loadBootstrapConfig();
+  const infra = await loadInfraEnv(values['infra-env'], process.env);
+  if (infra.status === 'refused') throw new Error(infra.reason);
+  const { config } = infra;
   const logger = createLogger({
     name: 'packs:check-handles',
     level: config.LOG_LEVEL,

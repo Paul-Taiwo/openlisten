@@ -36,6 +36,6 @@ export const jobDataSchema = z.record(z.string(), z.unknown());
 export const deferralSchema = z.object({
   deferrals: z.int().nonnegative().default(0),
 });
-export const migrateArgsSchema = z
+export const infraArgsSchema = z
   .object({ 'infra-env': z.string().min(1) })
   .strict();

@@ -95,7 +95,7 @@ Trust the TypeScript types. Do not add `typeof`, `instanceof`, `Array.isArray`, 
 pnpm install
 pnpm typecheck
 pnpm lint
-pnpm test            # Vitest, all packages
+pnpm test            # Vitest, all packages; export DATABASE_URL and REDIS_URL for disposable test services first, it never reads .env
 pnpm packs:validate  # validates every packs/*/pack.yaml
 docker compose up -d postgres redis   # local services
 pnpm db:generate     # drizzle-kit: write a migration after a schema change
@@ -105,8 +105,8 @@ pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after ed
 pnpm mcp:issue --email <email> --workspace <id> --name <name> --scopes read --password-file <path> --out <path>   # super-admin-only workspace token; owner-only files
 pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (super admin)
 pnpm settings:reset --workspace <id> --dry-run|--yes   # reset settings that can't be read (super admin)
-pnpm --filter @openlisten/web dev      # web locally
-pnpm --filter @openlisten/worker dev   # worker locally; export DATABASE_URL and REDIS_URL first, it does not read .env
+pnpm dev            # web only, on APP_URL (http loopback with a port); infrastructure from the root .env or --infra-env
+pnpm worker:dev     # worker locally, started explicitly; same infrastructure loading
 ```
 
 Tests never hit live APIs. Use recorded fixtures and mocked HTTP.

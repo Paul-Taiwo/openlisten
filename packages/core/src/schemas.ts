@@ -926,6 +926,18 @@ export const accountEmailRequestSchema = z.object({
     .default(null),
 });
 
+export const accountsIssueArgsSchema = z.union([
+  z.tuple([z.literal('bootstrap')]),
+  z.tuple([z.literal('password-reset'), accountEmailSchema]),
+]);
+export const accountsUnlockArgsSchema = z.union([
+  z.tuple([accountEmailSchema]),
+  z.tuple([
+    accountEmailSchema,
+    z.string().min(1).max(ACCOUNT_ADDRESS_MAX_LENGTH),
+  ]),
+]);
+
 export const memberRoleSchema = z.enum(INVITATION_ROLES);
 export const memberChangeSchema = z.intersection(
   z.object({
@@ -1086,6 +1098,7 @@ export const settingsResetArgsSchema = z
     workspace: z.uuid(),
     'dry-run': z.boolean(),
     yes: z.boolean(),
+    'infra-env': z.string().min(1),
   })
   .strict()
   .refine((args) => args['dry-run'] !== args.yes);
@@ -1352,7 +1365,9 @@ export const linearReceiptSchema = z.union([
   }),
 ]);
 
-export const seedArgsSchema = z.object({ workspace: z.uuid() });
+export const seedArgsSchema = z
+  .object({ workspace: z.uuid(), 'infra-env': z.string().min(1) })
+  .strict();
 
 export const sampleDataSchema = z.object({
   project: z.object({

@@ -11,7 +11,13 @@
     "./packs": "./src/packs/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "db:seed": "tsx src/scripts/dbSeed.ts",
+    "packs:check-handles": "tsx src/scripts/packsCheckHandles.ts",
+    "accounts:issue": "node --import tsx src/scripts/accountsIssue.ts",
+    "accounts:unlock": "node --import tsx src/scripts/accountsUnlock.ts",
+    "settings:reset": "node --import tsx src/scripts/settingsReset.ts",
+    "mcp:issue": "node --import tsx src/scripts/mcpIssue.ts"
   },
   "dependencies": {
     "bullmq": "^6.3.14",

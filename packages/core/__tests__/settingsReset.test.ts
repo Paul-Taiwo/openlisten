@@ -35,6 +35,7 @@ import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type { Db, TestDatabase } from '../src/types.ts';
+import { NO_INFRA_FILE, withGuard } from './process/ownedProcess.ts';
 
 const KEY = randomBytes(32).toString('base64');
 const OLD_KEY = randomBytes(32).toString('base64');
@@ -137,9 +138,10 @@ async function untilWaitingOnLock() {
 }
 
 function cli(args: string[], overrides: NodeJS.ProcessEnv = {}) {
-  return run(tsx, [script, ...args], {
+  return run(tsx, [script, ...args, '--infra-env', NO_INFRA_FILE], {
     env: {
       PATH: process.env.PATH,
+      NODE_OPTIONS: withGuard(undefined),
       DATABASE_URL: testDb.url,
       REDIS_URL: process.env.REDIS_URL,
       ENCRYPTION_KEY: KEY,

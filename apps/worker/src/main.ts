@@ -1,4 +1,8 @@
+import { parseArgs } from 'node:util';
+
 import {
+  INVALID_ARGS_EXIT_CODE,
+  ROOT_ENV_PATH,
   createDb,
   loadNetworkPolicy,
   createLogger,
@@ -6,7 +10,7 @@ import {
   createQueues,
   createRedis,
   leftoverEnvKeys,
-  loadBootstrapConfig,
+  loadInfraEnv,
   runMigrations,
   runSetupCheck,
   runRecoveryCheck,
@@ -70,15 +74,35 @@ import { processSpikes } from './spikes/processSpikes.ts';
 import { processSuggestions } from './suggestions/processSuggestions.ts';
 import { singleFlight } from './sync/singleFlight.ts';
 import { createResetMailLoop } from './accounts/createResetMailLoop.ts';
+import { infraArgsSchema } from './schemas.ts';
 
-const bootstrap = (() => {
+const args = (() => {
   try {
-    return loadBootstrapConfig();
-  } catch (error) {
-    createLogger({ name: 'worker' }).fatal({ err: error }, String(error));
-    process.exit(1);
+    return infraArgsSchema.safeParse(
+      parseArgs({
+        options: { 'infra-env': { type: 'string', default: ROOT_ENV_PATH } },
+        strict: true,
+        allowPositionals: false,
+      }).values,
+    );
+  } catch {
+    return null;
   }
 })();
+if (!args?.success) {
+  createLogger({ name: 'worker' }).fatal(
+    'Pass at most --infra-env <path>. The worker did not start.',
+  );
+  process.exit(INVALID_ARGS_EXIT_CODE);
+}
+const infra = await loadInfraEnv(args.data['infra-env'], process.env);
+if (infra.status === 'refused') {
+  createLogger({ name: 'worker' }).fatal(
+    `${infra.reason}. The worker did not start.`,
+  );
+  process.exit(1);
+}
+const bootstrap = infra.config;
 const logger = createLogger({
   name: 'worker',
   level: bootstrap.LOG_LEVEL,

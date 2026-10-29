@@ -132,6 +132,8 @@ export type BootstrapFileResult =
   | { status: 'ok'; config: InfraConfig }
   | { status: 'unreadable'; code: string }
   | { status: 'invalid'; problems: string };
+export type InfraEnvResult =
+  { status: 'ok'; config: InfraConfig } | { status: 'refused'; reason: string };
 export type RegionPack = z.infer<typeof regionPackSchema>;
 
 export type Db = ReturnType<typeof createDb>;

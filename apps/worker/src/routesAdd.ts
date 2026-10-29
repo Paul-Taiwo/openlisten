@@ -1,7 +1,12 @@
 import { text } from 'node:stream/consumers';
 import { parseArgs } from 'node:util';
 
-import { createDb, createLogger, loadBootstrapConfig } from '@openlisten/core';
+import {
+  ROOT_ENV_PATH,
+  createDb,
+  createLogger,
+  loadInfraEnv,
+} from '@openlisten/core';
 import { addRoute } from '@openlisten/outputs';
 import { z } from 'zod';
 
@@ -18,20 +23,26 @@ const { values } = parseArgs({
     'min-relevance': { type: 'string' },
     source: { type: 'string' },
     briefs: { type: 'string', default: 'on' },
+    'infra-env': { type: 'string', default: ROOT_ENV_PATH },
   },
 });
 if (!z.enum(BRIEF_SWITCH).safeParse(values.briefs).success) {
   logger.fatal('Pass --briefs on or --briefs off');
   process.exit(1);
 }
-const config = loadBootstrapConfig();
+if (values.project === undefined) {
+  logger.fatal('Pass --project <name or id>');
+  process.exit(1);
+}
+const infra = await loadInfraEnv(values['infra-env'], process.env);
+if (infra.status === 'refused') {
+  logger.fatal(`${infra.reason}. No route was added.`);
+  process.exit(1);
+}
+const { config } = infra;
 const key = config.ENCRYPTION_KEY;
 if (key === undefined) {
   logger.fatal('Set ENCRYPTION_KEY before adding routes');
-  process.exit(1);
-}
-if (values.project === undefined) {
-  logger.fatal('Pass --project <name or id>');
   process.exit(1);
 }
 

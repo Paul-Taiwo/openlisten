@@ -1,10 +1,9 @@
 import { parseArgs } from 'node:util';
-import { fileURLToPath } from 'node:url';
 
 import { bootstrapConfigEnv } from '../config/bootstrapConfigEnv.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import { issueSuperAdminMcpToken } from '../accounts/issueSuperAdminMcpToken.ts';
-import { loadBootstrapConfigFile } from '../config/loadBootstrapConfigFile.ts';
+import { loadInfraEnv } from '../config/loadInfraEnv.ts';
 import {
   ACCOUNT_WEB_NAMESPACE,
   INVALID_ARGS_EXIT_CODE,
@@ -13,6 +12,7 @@ import {
   MCP_CLI_LOGGER_NAME,
   MCP_CLI_ISSUED,
   MCP_CLI_DELIVERY_FAILED,
+  ROOT_ENV_PATH,
 } from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
 import { createLogger } from '../logger/createLogger.ts';
@@ -34,10 +34,7 @@ try {
       days: { type: 'string' },
       'password-file': { type: 'string' },
       out: { type: 'string' },
-      'infra-env': {
-        type: 'string',
-        default: fileURLToPath(new URL('../../../../.env', import.meta.url)),
-      },
+      'infra-env': { type: 'string', default: ROOT_ENV_PATH },
     },
     strict: true,
     allowPositionals: false,
@@ -56,10 +53,7 @@ try {
     logger.error(MCP_CLI_FAILED);
     process.exitCode = INVALID_ARGS_EXIT_CODE;
   } else {
-    const loaded = await loadBootstrapConfigFile(
-      values['infra-env'],
-      process.env,
-    );
+    const loaded = await loadInfraEnv(values['infra-env'], process.env);
     if (loaded.status !== 'ok') {
       logger.error(MCP_CLI_FAILED);
       process.exitCode = FAILURE_EXIT_CODE;

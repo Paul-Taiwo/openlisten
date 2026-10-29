@@ -27,6 +27,10 @@ import {
   ADMIN_SETTINGS_INVALID,
   SYNC_SCHEDULER_ID,
 } from '../src/constants.ts';
+import {
+  NO_INFRA_FILE,
+  withGuard,
+} from '../../../packages/core/__tests__/process/ownedProcess.ts';
 
 const allow = { authorize: () => Promise.resolve(true) };
 const logRecordSchema = z.object({
@@ -88,10 +92,19 @@ afterAll(async () => {
 
 const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
   const prefix = `test-worker-${randomUUID()}`;
-  const child = spawn(tsx, ['--import', EGRESS_SETUP, script], {
-    cwd: workerDir,
-    env: { PATH: process.env.PATH, QUEUE_PREFIX: prefix, ...env },
-  });
+  const child = spawn(
+    tsx,
+    ['--import', EGRESS_SETUP, script, '--infra-env', NO_INFRA_FILE],
+    {
+      cwd: workerDir,
+      env: {
+        PATH: process.env.PATH,
+        QUEUE_PREFIX: prefix,
+        NODE_OPTIONS: withGuard(undefined),
+        ...env,
+      },
+    },
+  );
   let output = '';
   child.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
   child.stderr.on('data', (chunk: Buffer) => (output += chunk.toString()));
@@ -168,6 +181,7 @@ describe('worker startup', () => {
     const { exited, output } = startWorker({ REDIS_URL });
     expect(await exited).not.toBe(0);
     expect(output()).toContain('DATABASE_URL is missing');
+    expect(output()).not.toContain('Migrations applied');
   });
 
   it('starts a fresh install on default settings', async () => {

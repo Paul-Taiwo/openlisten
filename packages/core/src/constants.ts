@@ -165,6 +165,10 @@ export const DEFAULT_PACKS_DIR = resolve(
   dirname(fileURLToPath(import.meta.url)),
   '../../../packs',
 );
+export const ROOT_ENV_PATH = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../../../.env',
+);
 export const SEMVER_PART = '(?:0|[1-9][0-9]*)';
 export const PRERELEASE_PART = '(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)';
 
