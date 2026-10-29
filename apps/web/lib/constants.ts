@@ -1465,7 +1465,7 @@ export const ADMIN_SECTION_LEADS = {
   accounts:
     'Everyone who can sign in to this server. Help someone back in when they forget their password or hit the sign-in limit.',
   'system-email':
-    'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
+    'Sends password resets. Invitations are copied as links. Workspace briefs use each workspace’s own email.',
   'connected-apps':
     'Register an app with Slack, Discord or Linear so people in every workspace can connect destinations in one click. Without an app, people can still add destinations manually.',
   network:
