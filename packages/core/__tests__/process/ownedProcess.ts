@@ -43,6 +43,7 @@ export interface RunOptions {
   timeoutMs?: number;
   ops?: GroupOps;
   until?: RegExp;
+  onOutput?: (text: string) => void;
 }
 
 export function signalGroup(pid: number): 'sent' | 'gone' | 'denied' {
@@ -107,7 +108,12 @@ export function run(
   args: string[],
   cwd: string,
   env: NodeJS.ProcessEnv,
-  { timeoutMs = CHILD_TIMEOUT_MS, ops = realOps, until }: RunOptions = {},
+  {
+    timeoutMs = CHILD_TIMEOUT_MS,
+    ops = realOps,
+    until,
+    onOutput,
+  }: RunOptions = {},
 ) {
   const child = spawn(command, args, {
     cwd,
@@ -132,7 +138,9 @@ export function run(
     };
     const killer = setTimeout(stop, timeoutMs);
     const collect = (chunk: Buffer) => {
-      output += chunk.toString();
+      const text = chunk.toString();
+      output += text;
+      onOutput?.(text);
       for (const [, adopted] of output.matchAll(OWN_MARKER))
         owned.add(Number(adopted));
       if (until?.test(output)) stop();

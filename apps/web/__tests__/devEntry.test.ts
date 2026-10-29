@@ -2,10 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
+import { inspect } from 'node:util';
 import { basename, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-import { runMigrations } from '@openlisten/core';
+import { runMigrations, safeErrorDiagnostic } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -23,7 +24,14 @@ import type { TestDatabase } from '@openlisten/core';
 
 const LAUNCH_TIMEOUT_MS = 30_000;
 const READY_TIMEOUT_MS = 180_000;
+const READY_DEADLINE_MS = 120_000;
+const RUN_TIMEOUT_MS = 165_000;
+const ATTEMPT_TIMEOUT_MS = 10_000;
 const READY_POLL_MS = 500;
+const DIAGNOSTIC_CHARS = 4000;
+const BOUNDARY_OVERLAP = 20;
+const FIXTURE_READY_MS = 1500;
+const FIXTURE_RUN_MS = 20_000;
 const INVALID_ARGS = 2;
 const WEB = join(REPOSITORY_ROOT, 'apps/web');
 const listening = z.object({ port: z.number() });
@@ -80,7 +88,13 @@ async function envFile(appUrl: string) {
   return path;
 }
 
-function launch(cwd: string, command: string, args: string[]) {
+function launch(
+  cwd: string,
+  command: string,
+  args: string[],
+  timeoutMs = RUN_TIMEOUT_MS,
+  onOutput?: (text: string) => void,
+) {
   return run(
     command,
     args,
@@ -91,18 +105,75 @@ function launch(cwd: string, command: string, args: string[]) {
       NODE_ENV: 'development',
       NODE_OPTIONS: GUARDED_NODE_OPTIONS,
     },
-    { timeoutMs: READY_TIMEOUT_MS },
+    { timeoutMs, onOutput },
   );
 }
 
-async function firstResponse(url: string) {
-  const deadline = Date.now() + READY_TIMEOUT_MS;
+function names(error: unknown) {
+  const { name, code } = safeErrorDiagnostic(error);
+  return `${name} ${code}`;
+}
+
+function redact(text: string) {
+  return text
+    .replace(
+      /((?:setupCode|password|secret|token)"?\s*[:=]\s*"?)[^\s",}]+/giu,
+      '$1[redacted]',
+    )
+    .replace(/(bearer\s+)\S+/giu, '$1[redacted]')
+    .replace(/(\w+:\/\/[^:/\s]+:)[^@\s]+@/gu, '$1[redacted]@');
+}
+
+function start(
+  cwd: string,
+  command: string,
+  args: string[],
+  timeoutMs = RUN_TIMEOUT_MS,
+) {
+  let seen = '';
+  const before = new Set(owned);
+  const running = launch(cwd, command, args, timeoutMs, (text) => {
+    seen += text;
+  });
+  const [launcher] = [...owned].filter((pid) => !before.has(pid));
+  if (launcher === undefined)
+    throw new Error('The launcher process is not owned');
+  const phase = async <T>(name: string, step: () => Promise<T>) => {
+    try {
+      return await step();
+    } catch (error) {
+      const reaped = await reapOwned().then(
+        () => 'reaped',
+        (reapError: unknown) => names(reapError),
+      );
+      const exit = await running.then(
+        ({ code }) => `exit ${String(code)}`,
+        (runError: unknown) => names(runError),
+      );
+      throw new Error(
+        `pnpm dev failed while ${name} (${names(error)}; owned processes ${reaped}; ${exit}). Child output, redacted:\n${redact(seen).slice(-DIAGNOSTIC_CHARS)}`,
+      );
+    }
+  };
+  return { running, launcher, phase };
+}
+
+async function firstPage(url: string, deadlineMs = READY_DEADLINE_MS) {
+  const deadline = Date.now() + deadlineMs;
   while (Date.now() < deadline) {
-    const response = await fetch(url, { redirect: 'manual' }).catch(() => null);
-    if (response !== null) return response;
+    const page = await fetch(url, {
+      redirect: 'manual',
+      signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS),
+    })
+      .then(async (response) => ({
+        status: response.status,
+        body: await response.text(),
+      }))
+      .catch(() => null);
+    if (page !== null) return page;
     await delay(READY_POLL_MS);
   }
-  throw new Error(`No response from ${url}`);
+  throw new Error(`No page within ${String(deadlineMs)} ms`);
 }
 
 describe('devListener', () => {
@@ -154,30 +225,35 @@ describe('pnpm dev', () => {
     'serves the app on the APP_URL port, and stops Next with it when only the launcher gets SIGTERM',
     async () => {
       const port = await freePort();
-      const before = new Set(owned);
-      const running = launch(copy, process.execPath, [
+      const url = `http://localhost:${String(port)}/login`;
+      const { running, launcher, phase } = start(copy, process.execPath, [
         'scripts/dev.ts',
         '--infra-env',
         await envFile(`http://localhost:${String(port)}`),
       ]);
-      const response = await firstResponse(
-        `http://localhost:${String(port)}/login`,
+      const page = await phase('waiting for the first page', () =>
+        firstPage(url),
       );
-      expect(response.status).toBe(200);
-      expect(await response.text()).toContain('Openlisten');
-      const [launcher] = [...owned].filter((pid) => !before.has(pid));
-      if (launcher === undefined)
-        throw new Error('The launcher process is not owned');
+      await phase('checking the first page', () => {
+        expect(page.status).toBe(200);
+        expect(page.body).toContain('Openlisten');
+        return Promise.resolve();
+      });
       process.kill(launcher, 'SIGTERM');
-      const { code, output, survivors } = await running;
-      expect(code).toBe(0);
-      expect(survivors).toBe(0);
-      expect(output).toContain(`localhost:${String(port)}`);
-      expect(output).not.toContain('is not allowed in NODE_OPTIONS');
-      expect(liveProcess(launcher)).toBe(false);
-      await expect(
-        fetch(`http://localhost:${String(port)}/login`),
-      ).rejects.toThrow();
+      const { code, output, survivors } = await phase(
+        'stopping after SIGTERM',
+        () => running,
+      );
+      await phase('checking the exit and cleanup', async () => {
+        expect(code).toBe(0);
+        expect(survivors).toBe(0);
+        expect(output).toContain(`localhost:${String(port)}`);
+        expect(output).not.toContain('is not allowed in NODE_OPTIONS');
+        expect(liveProcess(launcher)).toBe(false);
+        await expect(
+          fetch(url, { signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) }),
+        ).rejects.toThrow();
+      });
     },
     READY_TIMEOUT_MS,
   );
@@ -210,5 +286,55 @@ describe('pnpm dev', () => {
       }
     },
     READY_TIMEOUT_MS,
+  );
+
+  it(
+    'keeps redacted child output and reaps the child when no page ever comes',
+    async () => {
+      const secret = randomBytes(32).toString('base64url');
+      const after = [
+        '","msg":"starting slowly"}',
+        `Authorization: Bearer ${secret}`,
+        `postgres://user:${secret}@127.0.0.1/db`,
+        '',
+      ].join('\n');
+      const printed = `{"setupCode":"${secret}${after}${'x'.repeat(DIAGNOSTIC_CHARS - BOUNDARY_OVERLAP - after.length)}\n`;
+      const { launcher, phase } = start(
+        dir,
+        process.execPath,
+        [
+          '-e',
+          `process.stdout.write(${JSON.stringify(printed)}); setInterval(() => undefined, 1000);`,
+        ],
+        FIXTURE_RUN_MS,
+      );
+      const port = await freePort();
+      const failure = await phase('waiting for the first page', () =>
+        firstPage(`http://127.0.0.1:${String(port)}/login`, FIXTURE_READY_MS),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const quoted = await phase('checking the first page', () =>
+        Promise.reject(new Error(`expected ${secret} to be absent`)),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const shown = inspect([failure, quoted], {
+        depth: 10,
+        showHidden: true,
+      });
+      expect(shown).toContain('waiting for the first page');
+      expect(shown).toContain('owned processes reaped');
+      expect(shown).toContain('checking the first page (Error');
+      expect(shown).toContain('starting slowly');
+      expect(shown).toContain('Bearer [redacted]');
+      expect(shown).toContain('user:[redacted]@');
+      for (const part of [secret, secret.slice(-10), secret.slice(0, 10)])
+        expect(shown).not.toContain(part);
+      expect(liveProcess(launcher)).toBe(false);
+    },
+    LAUNCH_TIMEOUT_MS,
   );
 });

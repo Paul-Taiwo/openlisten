@@ -14,9 +14,10 @@ import {
   createTestDatabase,
   seedLinearRoute,
 } from '@openlisten/core/testing';
-import { asc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { LINEAR_REQUEST_MARGIN_MS } from '../../core/src/constants.ts';
 import { oauthApplicationContext } from '../../core/src/crypto/oauthApplicationContext.ts';
 import {
   connectedLinearTransport,
@@ -58,16 +59,41 @@ function mention() {
   return { project: { id: projectId, name: 'Zuripay' }, mention: first };
 }
 
+async function databaseNow() {
+  const [clock] = await db.execute<{ now: number }>(
+    sql`select (extract(epoch from clock_timestamp()) * 1000)::float8 as now`,
+  );
+  if (clock === undefined) throw new Error('no database clock');
+  return new Date(clock.now);
+}
+
+function watchAdmissions() {
+  let admittedAt = 0;
+  const watched: Db = Object.create(db) as Db;
+  watched.transaction = async (...args) => {
+    const result = await db.transaction(...args);
+    const [latest] = await db
+      .select({ at: destinationRequests.admittedAt })
+      .from(destinationRequests)
+      .orderBy(desc(destinationRequests.admittedAt))
+      .limit(1);
+    if (latest !== undefined) admittedAt = latest.at.getTime();
+    return result;
+  };
+  return { db: watched, after: (ms: number) => new Date(admittedAt + ms) };
+}
+
 async function transport(
   responses: (Response | (() => Promise<Response>))[],
   options: { now?: () => Date; db?: Db } = {},
 ) {
   const store = options.db ?? db;
+  const fixtureStart = await databaseNow();
   const { routeId, connectionId } = await seedLinearRoute(db, KEY, {
     workspaceId: DEFAULT_WORKSPACE_ID,
     projectId,
     applicationId: appId,
-    accessExpiresAt: new Date(Date.now() + 3_600_000),
+    accessExpiresAt: new Date(fixtureStart.getTime() + 3_600_000),
   });
   const ready = await resolveLinearAccess(
     store,
@@ -76,7 +102,7 @@ async function transport(
       routeId,
       projectId,
       workspaceId: DEFAULT_WORKSPACE_ID,
-      now: () => new Date(),
+      now: () => fixtureStart,
       authorize: () => Promise.resolve(true),
     },
     () => Promise.reject(new Error('no refresh expected')),
@@ -104,7 +130,7 @@ async function transport(
       expiresAt: ready.expiresAt ?? new Date(),
       authorize: () => Promise.resolve(true),
     },
-    { fetch, now: options.now ?? (() => new Date()), timeoutMs: 10_000 },
+    { fetch, now: options.now ?? (() => fixtureStart), timeoutMs: 10_000 },
   );
   return { linear, calls, connectionId };
 }
@@ -436,8 +462,10 @@ describe('connectedLinearTransport', () => {
     expect((await rows()).map((row) => row.state)).toEqual(['finished']);
     await db.delete(destinationRequests);
 
+    const lateWatch = watchAdmissions();
     const late = await transport([], {
-      now: () => new Date(Date.now() + 60_000),
+      db: lateWatch.db,
+      now: () => lateWatch.after(LINEAR_REQUEST_MARGIN_MS + 60_000),
     });
     const resumed = await createLinearIssue(late.linear, mention()).catch(
       (caught: unknown) => caught,
@@ -449,6 +477,33 @@ describe('connectedLinearTransport', () => {
       result: { receipt: { outcome: 'unsent' } },
     });
   });
+
+  it.each([
+    { offset: 0, sent: true },
+    { offset: 1, sent: false },
+  ])(
+    '$offset ms past the real admitted deadline, sends: $sent',
+    async ({ offset, sent }) => {
+      const watch = watchAdmissions();
+      const timed = await transport([jsonResponse(linkedAttachments)], {
+        db: watch.db,
+        now: () => watch.after(LINEAR_REQUEST_MARGIN_MS + offset),
+      });
+      const outcome = await createLinearIssue(timed.linear, mention()).catch(
+        (caught: unknown) => caught,
+      );
+      expect(timed.calls).toHaveLength(sent ? 1 : 0);
+      if (sent)
+        expect(outcome).toEqual({ created: false, issueUrl: issue.url });
+      else {
+        expect(outcome).toMatchObject({ reason: 'dispatch-expired' });
+        expect((await rows())[0]).toMatchObject({
+          state: 'finished',
+          result: { receipt: { outcome: 'unsent' } },
+        });
+      }
+    },
+  );
 
   it('never treats a request past its deadline as drained', async () => {
     const held = await transport([jsonResponse(linkedAttachments)]);
