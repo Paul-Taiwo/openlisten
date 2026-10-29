@@ -116,7 +116,7 @@ vi.mock('@openlisten/sources', async (importOriginal) => ({
   createXAdapter: mockCreateXAdapter,
 }));
 
-const { projects, sources } = schema;
+const { budgetReservations, budgets, projects, sources } = schema;
 const PREVIEW = {
   sampledPosts: 4,
   sampleCostUsd: 0.02,
@@ -464,8 +464,17 @@ describe('previewXAction', () => {
     );
     const fetch = vi.fn<typeof globalThis.fetch>();
     mockWorkspaceFetch.mockReturnValueOnce(fetch);
-    const counter = `budget:${draftId}:x:${new Date().toISOString().slice(0, 7)}`;
-    const before = await redis.get(counter);
+    const spend = async () => ({
+      budgets: await db
+        .select()
+        .from(budgets)
+        .where(eq(budgets.projectId, draftId)),
+      reservations: await db
+        .select()
+        .from(budgetReservations)
+        .where(eq(budgetReservations.projectId, draftId)),
+    });
+    const before = await spend();
     let outcome: Promise<unknown> = Promise.resolve();
     try {
       outcome = previewXAction(draftId, true, null);
@@ -476,7 +485,7 @@ describe('previewXAction', () => {
     }
     expect(await outcome).toEqual({ status: 'invalid' });
     expect(fetch).not.toHaveBeenCalled();
-    expect(await redis.get(counter)).toBe(before);
+    expect(await spend()).toEqual(before);
     mockServerRedis.mockReturnValue(redis);
     mockLiveAuthority.mockImplementation(() => Promise.resolve(true));
   });
