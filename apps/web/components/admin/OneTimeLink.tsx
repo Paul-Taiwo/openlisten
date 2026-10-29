@@ -1,40 +1,52 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 import { ACCOUNTS_COPY } from '../../lib/constants.ts';
-import type { AccountResetLinkProps } from '../../lib/types.ts';
+import type { OneTimeLinkProps } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
 
-export function AccountResetLink({
+export function OneTimeLink({
+  title,
+  body,
   link,
   copied,
   onCopy,
   onDone,
-}: AccountResetLinkProps) {
+}: OneTimeLinkProps) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
+  const id = useId();
   useEffect(() => {
     heading.current?.focus();
   }, []);
   return (
     <section>
       <h2 ref={heading} tabIndex={-1} className="settings-heading outline-none">
-        {ACCOUNTS_COPY.linkTitle}
+        {title}
       </h2>
-      <p className="settings-lead">{ACCOUNTS_COPY.linkBody}</p>
+      <p className="settings-lead">{body}</p>
       <textarea
-        id="account-reset-link"
+        ref={field}
+        id={id}
         readOnly
         rows={3}
         spellCheck={false}
         autoComplete="off"
-        aria-label={ACCOUNTS_COPY.linkTitle}
+        aria-label={title}
         value={link}
         className="w-full rounded-lg border bg-(--field-surface) p-3 font-mono text-sm break-all"
       />
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="outline" onClick={onCopy}>
+        <Button
+          variant="outline"
+          onClick={() => {
+            onCopy(() => {
+              field.current?.select();
+            });
+          }}
+        >
           <Icon name={copied ? 'check' : 'copy'} />
           {ACCOUNTS_COPY.copy}
         </Button>

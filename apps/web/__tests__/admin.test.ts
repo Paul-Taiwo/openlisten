@@ -217,6 +217,7 @@ describe('admin access', () => {
     mockLoader.mockResolvedValue({
       section: 'workspaces',
       rows: [],
+      creationOpen: false,
     } satisfies AdminData);
     await AdminPage({ searchParams: Promise.resolve({}) });
     expect(mockLoader).toHaveBeenCalledWith('workspaces');

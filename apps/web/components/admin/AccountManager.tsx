@@ -24,7 +24,7 @@ import { ReadFacts } from '../settings/ReadFacts.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
-import { AccountResetLink } from './AccountResetLink.tsx';
+import { OneTimeLink } from './OneTimeLink.tsx';
 import { SuperAdminAccess } from './SuperAdminAccess.tsx';
 
 export function AccountManager({ account }: AccountManagerProps) {
@@ -96,20 +96,19 @@ export function AccountManager({ account }: AccountManagerProps) {
 
   if (link !== null)
     return (
-      <AccountResetLink
+      <OneTimeLink
+        title={ACCOUNTS_COPY.linkTitle}
+        body={ACCOUNTS_COPY.linkBody}
         link={link}
         copied={copied}
-        onCopy={() => {
+        onCopy={(select) => {
           const shown = reveal.current;
           navigator.clipboard.writeText(link).then(
             () => {
               if (reveal.current === shown) setCopied(true);
             },
             () => {
-              if (reveal.current !== shown) return;
-              document
-                .querySelector<HTMLTextAreaElement>('#account-reset-link')
-                ?.select();
+              if (reveal.current === shown) select();
             },
           );
         }}

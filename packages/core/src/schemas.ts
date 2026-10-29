@@ -88,6 +88,7 @@ import {
   IPV4_MAPPED_PREFIX,
   NETWORK_EXCEPTION_LABEL_MAX,
   SMTP_TLS_MODES,
+  WORKSPACE_NAME_MAX,
 } from './constants.ts';
 import { canonicalHost } from './network/canonicalHost.ts';
 import { classifyAddress } from './network/classifyAddress.ts';
@@ -831,6 +832,15 @@ export const accountEmailSchema = z
   .toLowerCase()
   .max(ACCOUNT_EMAIL_MAX_LENGTH)
   .pipe(z.email());
+export const createWorkspaceSchema = z
+  .object({
+    name: z.string().trim().min(1).max(WORKSPACE_NAME_MAX),
+    ownerEmail: accountEmailSchema,
+  })
+  .strict();
+export const reissueOwnerLinkSchema = z
+  .object({ workspaceId: z.uuid(), ownerEmail: accountEmailSchema })
+  .strict();
 export const superAdminMcpTokenSchema = issueMcpTokenSchema
   .extend({
     email: accountEmailSchema,

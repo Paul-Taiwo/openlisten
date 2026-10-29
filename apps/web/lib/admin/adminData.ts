@@ -14,6 +14,8 @@ import {
   readOAuthApplications,
   readAdminSettings,
   schema,
+  firstOwnerState,
+  tenancyEnabled,
 } from '@openlisten/core';
 import { asc, count, eq } from 'drizzle-orm';
 
@@ -55,16 +57,21 @@ export async function adminData(
         .where(eq(projects.draft, false))
         .groupBy(projects.workspaceId),
     ]);
+    const states = await Promise.all(
+      rows.map(({ id }) => firstOwnerState(db, id)),
+    );
     const total = (list: CountRow[], id: string) =>
       list.find((entry) => entry.id === id)?.total ?? 0;
     return {
       section,
-      rows: rows.map(({ id, name, status }) => ({
+      creationOpen: tenancyEnabled(),
+      rows: rows.map(({ id, name, status }, index) => ({
         id,
         name,
         status,
         members: total(members, id),
         projects: total(owned, id),
+        awaitingOwner: states[index] === 'awaiting',
       })),
     };
   }

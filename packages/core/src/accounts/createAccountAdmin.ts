@@ -1,11 +1,17 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import {
   AUTH_RATE_WINDOW_SECONDS,
   MS_PER_SECOND,
   RESET_PAGE_PATH,
 } from '../constants.ts';
-import { securityEvents, users } from '../db/schema.ts';
+import {
+  invitations,
+  securityEvents,
+  users,
+  workspaces,
+} from '../db/schema.ts';
+import { createWorkspaceSchema, reissueOwnerLinkSchema } from '../schemas.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import { readSystemEmail } from '../settings/readSystemEmail.ts';
 import type {
@@ -15,6 +21,9 @@ import type {
   AdminResetOutcome,
   AdminResetRequest,
   AdminUnlockOutcome,
+  CreateWorkspaceOutcome,
+  SuperAdminInputRequest,
+  ReissueOwnerLinkOutcome,
   DbTransaction,
   SignInStatus,
   SuperAdminOutcome,
@@ -22,9 +31,13 @@ import type {
 } from '../types.ts';
 import { accountLinkUrl } from './accountLinkUrl.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
+import { issueOwnerInvitation } from './issueOwnerInvitation.ts';
 import { lockRecipient } from './lockRecipient.ts';
 import { lockSuperAdmins } from './lockSuperAdmins.ts';
+import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
+import { firstOwnerState } from './firstOwnerState.ts';
 import { superAdminDemotion } from './superAdminDemotion.ts';
+import { tenancyEnabled } from './tenancyEnabled.ts';
 import { mintResetGrant } from './mintResetGrant.ts';
 import { queueResetMail } from './queueResetMail.ts';
 import { resetCooling } from './resetCooling.ts';
@@ -173,5 +186,123 @@ export function createAccountAdmin(options: AccountsOptions) {
     });
   }
 
-  return { reset, unlock, signInStatus, setSuperAdmin };
+  async function createWorkspace(
+    request: SuperAdminInputRequest,
+  ): Promise<CreateWorkspaceOutcome> {
+    const parsed = createWorkspaceSchema.safeParse(request.input);
+    if (!parsed.success) return { status: 'invalid' };
+    if (!tenancyEnabled()) return { status: 'gate' };
+    const { name, ownerEmail } = parsed.data;
+    return db.transaction(async (tx): Promise<CreateWorkspaceOutcome> => {
+      await lockSuperAdmins(tx);
+      const actorId = await request.authorize(tx);
+      if (actorId === null) return { status: 'password' };
+      const [workspace] = await tx
+        .insert(workspaces)
+        .values({ name })
+        .returning({ id: workspaces.id });
+      if (workspace === undefined) throw new Error('Workspace was not created');
+      const invitation = await issueOwnerInvitation(tx, {
+        workspaceId: workspace.id,
+        email: ownerEmail,
+        issuer: actorId,
+        now: now(),
+      });
+      await tx.insert(securityEvents).values([
+        {
+          at: now(),
+          actorUserId: actorId,
+          workspaceId: workspace.id,
+          operation: 'workspace.created',
+          result: 'ok',
+          targetType: 'workspace',
+          targetId: workspace.id,
+        },
+        {
+          at: now(),
+          actorUserId: actorId,
+          workspaceId: workspace.id,
+          operation: 'invitation.created',
+          result: 'ok',
+          targetType: 'invitation',
+          targetId: invitation.id,
+        },
+      ]);
+      return {
+        status: 'created',
+        workspaceId: workspace.id,
+        token: invitation.token,
+        expiresAt: invitation.expiresAt,
+      };
+    });
+  }
+
+  async function reissueOwnerLink(
+    request: SuperAdminInputRequest,
+  ): Promise<ReissueOwnerLinkOutcome> {
+    const parsed = reissueOwnerLinkSchema.safeParse(request.input);
+    if (!parsed.success) return { status: 'invalid' };
+    if (!tenancyEnabled()) return { status: 'gate' };
+    const { workspaceId, ownerEmail } = parsed.data;
+    return db.transaction(async (tx): Promise<ReissueOwnerLinkOutcome> => {
+      await lockSuperAdmins(tx);
+      await lockWorkspaceMembers(tx, workspaceId);
+      const actorId = await request.authorize(tx);
+      if (actorId === null) return { status: 'password' };
+      const state = await firstOwnerState(tx, workspaceId);
+      if (state !== 'awaiting') return { status: state };
+      const revoked = await tx
+        .update(invitations)
+        .set({ revokedAt: now() })
+        .where(
+          and(
+            eq(invitations.workspaceId, workspaceId),
+            eq(invitations.role, 'owner'),
+            isNull(invitations.acceptedAt),
+            isNull(invitations.revokedAt),
+          ),
+        )
+        .returning({ id: invitations.id });
+      const invitation = await issueOwnerInvitation(tx, {
+        workspaceId,
+        email: ownerEmail,
+        issuer: actorId,
+        now: now(),
+      });
+      await tx.insert(securityEvents).values([
+        ...revoked.map(({ id }) => ({
+          at: now(),
+          actorUserId: actorId,
+          workspaceId,
+          operation: 'invitation.revoked',
+          result: 'ok',
+          targetType: 'invitation',
+          targetId: id,
+        })),
+        {
+          at: now(),
+          actorUserId: actorId,
+          workspaceId,
+          operation: 'invitation.created',
+          result: 'ok',
+          targetType: 'invitation',
+          targetId: invitation.id,
+        },
+      ]);
+      return {
+        status: 'issued',
+        token: invitation.token,
+        expiresAt: invitation.expiresAt,
+      };
+    });
+  }
+
+  return {
+    reset,
+    unlock,
+    signInStatus,
+    setSuperAdmin,
+    createWorkspace,
+    reissueOwnerLink,
+  };
 }

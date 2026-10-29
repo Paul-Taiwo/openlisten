@@ -887,6 +887,7 @@ export interface AdminWorkspace {
   members: number;
   projects: number;
   status: string;
+  awaitingOwner: boolean;
 }
 
 export interface AdminPack {
@@ -907,7 +908,7 @@ export interface AdminEmail {
 }
 
 export type AdminData =
-  | { section: 'workspaces'; rows: AdminWorkspace[] }
+  | { section: 'workspaces'; rows: AdminWorkspace[]; creationOpen: boolean }
   | { section: 'system-email'; revision: number; email: AdminEmail }
   | { section: 'packs'; revision: number; packs: AdminPack[] }
   | {
@@ -961,10 +962,12 @@ export interface SuperAdminAccessProps {
   pending: boolean;
   onChange: (superAdmin: boolean, acknowledged: boolean) => void;
 }
-export interface AccountResetLinkProps {
+export interface OneTimeLinkProps {
+  title: string;
+  body: string;
   link: string;
   copied: boolean;
-  onCopy: () => void;
+  onCopy: (select: () => void) => void;
   onDone: () => void;
 }
 export type SuperAdminResult =
@@ -1217,3 +1220,25 @@ export interface McpRevokeProps {
 export type DevListener =
   | { status: 'ok'; host: string; port: string }
   | { status: 'refused'; reason: string };
+export interface OwnerLinkFormProps {
+  invitationDays: number;
+  workspace?: { id: string; name: string };
+}
+export interface WorkspacesTableProps {
+  rows: AdminWorkspace[];
+  creationOpen: boolean;
+  invitationDays: number;
+}
+export type OwnerLinkResult =
+  | { status: 'created'; url: string }
+  | {
+      status:
+        | 'invalid'
+        | 'gate'
+        | 'password'
+        | 'forbidden'
+        | 'failed'
+        | 'missing'
+        | 'initialized'
+        | 'ineligible';
+    };

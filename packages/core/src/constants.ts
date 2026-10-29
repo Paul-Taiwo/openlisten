@@ -343,6 +343,7 @@ export const MCP_TOKEN_PREFIX = 'olt_';
 export const MCP_TOKEN_BYTES = 32;
 export const MCP_TOKEN_ENCODED_LENGTH = Math.ceil((MCP_TOKEN_BYTES * 8) / 6);
 export const MCP_TOKEN_NAME_MAX = 80;
+export const WORKSPACE_NAME_MAX = 80;
 export const MCP_TOKEN_LIFETIMES = [7, 30, 90] as const;
 export const MCP_TOKEN_DEFAULT_DAYS = 90;
 export const MCP_TOKEN_LAST_USED_MS = 60_000;

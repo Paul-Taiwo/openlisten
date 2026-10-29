@@ -1,3 +1,4 @@
+import { INVITATION_TTL_DAYS } from '@openlisten/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -92,7 +93,11 @@ export default async function AdminPage({
             ) : data.section === 'accounts' ? (
               <AccountsTable data={data.accounts} />
             ) : data.section === 'workspaces' ? (
-              <WorkspacesTable rows={data.rows} />
+              <WorkspacesTable
+                rows={data.rows}
+                creationOpen={data.creationOpen}
+                invitationDays={INVITATION_TTL_DAYS}
+              />
             ) : data.section === 'system-email' ? (
               <SystemEmailForm
                 key={data.revision}

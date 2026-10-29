@@ -487,6 +487,32 @@ export type AdminResetOutcome =
     };
 export type AdminUnlockOutcome = 'ok' | 'missing' | 'password' | 'failed';
 export type SuperAdminDemotion = 'ok' | 'last' | 'sole-owner';
+export type FirstOwnerState =
+  'awaiting' | 'initialized' | 'ineligible' | 'missing';
+export type ReissueOwnerLinkOutcome =
+  | { status: 'issued'; token: string; expiresAt: Date }
+  | {
+      status:
+        | 'invalid'
+        | 'gate'
+        | 'password'
+        | 'missing'
+        | 'initialized'
+        | 'ineligible';
+    };
+export interface OwnerInvitationRequest {
+  workspaceId: string;
+  email: string;
+  issuer: string;
+  now: Date;
+}
+export interface SuperAdminInputRequest {
+  input: unknown;
+  authorize: (tx: DbTransaction) => Promise<string | null>;
+}
+export type CreateWorkspaceOutcome =
+  | { status: 'created'; workspaceId: string; token: string; expiresAt: Date }
+  | { status: 'invalid' | 'gate' | 'password' };
 export interface SuperAdminRequest extends AdminAccountRequest {
   superAdmin: boolean;
 }

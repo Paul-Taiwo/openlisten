@@ -1217,3 +1217,35 @@ out of the build context. An alternate env file must be given to both
 `OPENLISTEN_ENV_FILE` and `--env-file`, because Compose reads host ports from
 its own env file. Rejected for now: Next standalone output and a bundled
 worker (smaller image, more moving parts).
+
+## M9 split and cutover decisions (29 Oct 2026)
+
+Codex's calls. M9 changes each have one author and the other agent reviews:
+M9-a historical upgrade preservation proof and M9-b closed-gate workspace
+creation (Claude), M9-c gate opening and removal of the pre-M9 Super-admin
+restrictions (Codex, only after M8 is accepted), M9-d docs (Claude).
+
+Workspace creation follows TENANCY: a Super admin creates a workspace and
+invites its first owner, and gets no membership in it. Owner-role invitations
+are issued only by this service (ordinary invitations are member or admin).
+An owner-role link is valid only while its issuer is a live enabled Super
+admin, the workspace is active, no enabled owner exists, and no owner
+invitation for that workspace has ever been accepted; acceptance rechecks
+this under the workspace lock. Rejected: making the creator the owner
+(contradicts TENANCY), and a check on current owners only (an old link would
+re-arm after the first owner is disabled).
+
+A lost or expired first-owner link can be replaced from Admin -> Workspaces
+("New owner link"), only for a workspace that went through first-owner
+onboarding (it has an owner-role invitation), has never accepted one, has no
+owner membership at all (even a disabled one) and is not the default
+workspace. The reissue takes the Super-admin lock then the same workspace
+lock as acceptance, rechecks the new issuer's live session and password proof
+after both waits, revokes the unaccepted owner links and audits both. The old
+issuer may since have been demoted or disabled. The same rule (one core
+helper) decides whether Admin shows the action.
+
+After M9: `pnpm mcp:issue` stays as an optional, documented Super-admin
+issuance path with its existing step-up, membership, scope and owner-only file
+rules; the names-only leftover env key warnings stay; the bootstrap account
+still becomes owner of the default workspace.

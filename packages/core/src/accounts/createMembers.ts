@@ -6,7 +6,6 @@ import {
   ACCOUNT_EMAIL_LOCK_PREFIX,
   ACCOUNT_TOKEN_BYTES,
   INVITATION_TTL_MS,
-  MEMBERS_LOCK_PREFIX,
 } from '../constants.ts';
 import {
   invitations,
@@ -33,6 +32,8 @@ import { accountDigest } from './accountDigest.ts';
 import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
 import { lockSuperAdmins } from './lockSuperAdmins.ts';
+import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
+import { ownerAccepted } from './ownerAccepted.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 import { tenancyEnabled } from './tenancyEnabled.ts';
@@ -43,11 +44,6 @@ export function createMembers(options: AccountsOptions) {
   const limiter = createAccountLimiter(options);
   const passwords = createPasswordHasher();
 
-  async function lock(tx: DbTransaction, workspaceId: string) {
-    await tx.execute(
-      sql`select pg_advisory_xact_lock(hashtextextended(${MEMBERS_LOCK_PREFIX + workspaceId}, 0))`,
-    );
-  }
   async function event(
     tx: DbTransaction,
     workspaceId: string,
@@ -182,7 +178,7 @@ export function createMembers(options: AccountsOptions) {
     const outcome = await db.transaction(
       async (tx): Promise<MemberChangeResult> => {
         if (!tenancyEnabled()) await lockSuperAdmins(tx);
-        await lock(tx, request.workspaceId);
+        await lockWorkspaceMembers(tx, request.workspaceId);
         const fresh = await accounts.resolve(session, tx);
         if (
           fresh?.sessionId !== actor.sessionId ||
@@ -349,6 +345,36 @@ export function createMembers(options: AccountsOptions) {
     if (outcome.status !== 'password') await limiter.release(reservation);
     return outcome;
   }
+  async function firstOwnerOpen(
+    tx: Db | DbTransaction,
+    workspaceId: string,
+    issuer: string,
+  ) {
+    const [liveIssuer] = await tx
+      .select({ id: users.id })
+      .from(users)
+      .where(
+        and(
+          eq(users.id, issuer),
+          eq(users.superAdmin, true),
+          isNull(users.disabledAt),
+        ),
+      );
+    if (liveIssuer === undefined) return false;
+    const [owner] = await tx
+      .select({ id: memberships.userId })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(
+        and(
+          eq(memberships.workspaceId, workspaceId),
+          eq(memberships.role, 'owner'),
+          isNull(users.disabledAt),
+        ),
+      );
+    if (owner !== undefined) return false;
+    return !(await ownerAccepted(tx, workspaceId));
+  }
   async function invitation(token: string, tx: Db | DbTransaction = db) {
     const [row] = await tx
       .select({
@@ -371,6 +397,10 @@ export function createMembers(options: AccountsOptions) {
         ),
       );
     if (row === undefined || row.invitedBy === null) return null;
+    if (row.role === 'owner')
+      return (await firstOwnerOpen(tx, row.workspaceId, row.invitedBy))
+        ? row
+        : null;
     const [inviter] = await tx
       .select({ role: memberships.role })
       .from(memberships)
@@ -451,7 +481,7 @@ export function createMembers(options: AccountsOptions) {
         : null;
     const outcome = await db.transaction(
       async (tx): Promise<InvitationAcceptance> => {
-        await lock(tx, preliminary.workspaceId);
+        await lockWorkspaceMembers(tx, preliminary.workspaceId);
         await tx.execute(
           sql`select pg_advisory_xact_lock(hashtextextended(${ACCOUNT_EMAIL_LOCK_PREFIX + preliminary.email.toLowerCase()}, 0))`,
         );

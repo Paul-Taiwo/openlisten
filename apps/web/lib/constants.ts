@@ -1031,6 +1031,37 @@ export const ADMIN_FORBIDDEN_TITLE = 'Only the super admin can open this';
 export const ADMIN_FORBIDDEN_BODY = 'Ask your super admin.';
 export const ADMIN_CREATE_REASON =
   'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
+export const WORKSPACE_CREATE_COPY = {
+  open: 'Create workspace',
+  name: 'Workspace name',
+  owner: 'First owner’s email',
+  ownerHelp: 'They get a link to join as owner. You don’t join the workspace.',
+  password: 'Your password',
+  submit: 'Create workspace',
+  pending: 'Creating…',
+  cancel: 'Cancel',
+  linkTitle: 'Link for the first owner',
+  linkBody: (days: number) =>
+    `Send this link to the first owner. It works once and expires in ${String(days)} days.`,
+  problems: {
+    invalid: 'Enter a name of up to 80 characters and a valid email.',
+    password: 'Check your password and try again.',
+    forbidden: 'Only a Super admin can create workspaces.',
+    gate: ADMIN_CREATE_REASON,
+    failed: 'The workspace wasn’t created. Try again.',
+    missing:
+      'This workspace no longer exists or is suspended. Reload the list.',
+    initialized:
+      'This workspace already has an owner. Its owners manage members now.',
+    ineligible:
+      'This workspace didn’t start with a first-owner link, so it can’t get a new one.',
+  },
+  waitingTitle: 'Waiting for a first owner',
+  reissueOpen: 'New owner link',
+  reissueTitle: (name: string) => `New owner link for ${name}`,
+  reissueHelp: 'The old link stops working.',
+  reissueSubmit: 'Create link',
+} as const;
 export const ADMIN_EMAIL_STATUS =
   'Sends password reset emails. Invitations are still copied as links.';
 export const ADMIN_ACCOUNTS_LIMIT = 50;
