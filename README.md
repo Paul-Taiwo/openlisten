@@ -6,7 +6,7 @@ Openlisten is a free, self-hosted tool that watches where people talk about your
 
 Your keys, your data, your LLM (even a local one through Ollama). Nothing leaves your server except calls to the APIs you configure.
 
-> Status: pre-alpha. Docs only, code is being built. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> Status: pre-alpha, under active development. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Features (v1)
 
@@ -23,13 +23,49 @@ Your keys, your data, your LLM (even a local one through Ollama). Nothing leaves
 
 ## Quickstart
 
-Coming soon. The target is one command:
+You need Docker with Compose.
 
 ```bash
-cp .env.example .env   # set DATABASE_URL and REDIS_URL hosts to postgres and redis
-docker compose up      # starts app, worker, postgres and redis
-# open http://localhost:3000 and follow the setup wizard
+cp .env.example .env   # then set ENCRYPTION_KEY: openssl rand -base64 32
+docker compose up --build
 ```
+
+Compose builds one image, applies the database migrations, then starts the app, the worker, Postgres and Redis. Either the app or the worker writes the one-time setup code, so check both logs:
+
+```bash
+docker compose logs app worker | grep setupCode
+```
+
+Open `http://localhost:3000/bootstrap` and paste only the code itself, the value after `"setupCode":`, not the whole log line. If you set `SETUP_SECRET` instead, no code is logged; use your secret. Add your keys in the app afterwards.
+
+Compose points the app and worker at its own `postgres` and `redis` services, so `DATABASE_URL` and `REDIS_URL` in `.env` only apply outside Docker. `APP_URL` is the address people open in a browser, so keep it on the host port. If a host port is taken, set `APP_PORT`, `POSTGRES_PORT` or `REDIS_PORT` in `.env`.
+
+To use an env file other than `.env`, pass it twice: once for the containers and once for Compose's own port settings.
+
+```bash
+OPENLISTEN_ENV_FILE=/path/to/openlisten.env docker compose --env-file /path/to/openlisten.env up --build
+```
+
+## Screenshots
+
+Screenshots of the mentions feed, the daily brief and the budget page go here before launch.
+
+## Sources
+
+| Source         | Access                                      | Cost                        | v1                  |
+| -------------- | ------------------------------------------- | --------------------------- | ------------------- |
+| X              | Official API v2 recent search, your own key | Pay per use, under your cap | Core, on by default |
+| Hacker News    | Algolia API, no key                         | Free                        | Yes, default        |
+| GitHub         | Issues and discussions, your own token      | Free                        | Yes                 |
+| Bluesky        | AT Protocol search, app password            | Free                        | Yes                 |
+| RSS/Atom       | Any feed                                    | Free                        | Yes                 |
+| Lobsters       | Public JSON                                 | Free                        | Yes                 |
+| Reddit         | Official API, your own OAuth app            | Free for personal use       | Yes, optional       |
+| Dev.to         | Forem API                                   | Free                        | v1.1                |
+| Stack Overflow | Stack Exchange API, free app key            | Free, daily quota           | v1.1                |
+| Mastodon       | Per-instance search                         | Free                        | v1.1                |
+
+Details, limits and terms are in [docs/SOURCES.md](docs/SOURCES.md).
 
 ## Run it locally
 

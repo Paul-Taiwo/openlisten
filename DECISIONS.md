@@ -1198,3 +1198,22 @@ per-address limit. That bounds one address, not distributed clients or shared
 NATs, which still share the install-wide ceiling. Limits, windows and keys are
 unchanged. Rejected: a per-client guessing framework, releasing on unknown
 tokens, raising limits, a new proxy trust model.
+
+## T12 Docker (29 Oct 2026)
+
+Claude's preparation, for Codex's review. One image (`node:22-bookworm-slim`,
+full pnpm install, `next build` at build time) runs the web app by default and
+the worker or migrations by command; the worker keeps running TypeScript
+through tsx, as decided at T1. Compose adds a one-shot `migrate` service that
+the app and worker wait for, so the web setup check never meets an empty
+schema. Compose sets `DATABASE_URL` and `REDIS_URL` to its own services and
+reads everything else from `${OPENLISTEN_ENV_FILE:-.env}`; host ports come
+from `APP_PORT`, `POSTGRES_PORT` and `REDIS_PORT`. Startup controls
+(`SETUP_SECRET` and friends) reach the containers through that env file.
+The app healthcheck is liveness only (`/login` answers below 500), not proof
+that the database or product works. `.dockerignore` keeps every `.env`
+variant except `.env.example`, local agent folders, design and docs/agents
+out of the build context. An alternate env file must be given to both
+`OPENLISTEN_ENV_FILE` and `--env-file`, because Compose reads host ports from
+its own env file. Rejected for now: Next standalone output and a bundled
+worker (smaller image, more moving parts).
