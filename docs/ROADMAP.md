@@ -242,6 +242,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Invitation inspection is rate-limited per token only. Investigate per-client plus per-token limiting, including trusted client identity and proxy handling, with outcomes that never help enumerate tokens. Current limits stay unchanged until then.
 **Acceptance:** a decision with tests for the chosen limits, or a recorded finding that per-token limiting is sufficient.
 
+### [x] H8. Make migration-test process-group cleanup settle reliably
+
+**Prompt:** `migrateEnv.test.ts` captured an unhandled `kill EPERM` from its owned process-group cleanup in the child exit handler, followed by the test's 5-second timeout. Investigate group membership and reaping on macOS; the captured error does not by itself establish that only zombies remained. Keep this test-infrastructure fix separate from U2 behavior.
+**Acceptance:** failed spawn, normal exit, timeout with a held descendant, a TERM-resistant descendant, and a parent that exits first all settle exactly once with bounded cleanup. Handle signal errors through the returned promise rather than an unhandled event-handler exception. Treat only demonstrably exited/zombie-only owned groups as gone; do not swallow EPERM for a live or uninspectable group. No name/port kills, real `.env` reads, shared-service cleanup or orphan children. Preserve the repository-env guard and real wrapper coverage, with meaningful cleanup deadlines rather than merely loosening the test timeout.
+**Done (29 Oct 2026):** the cause, reproduced on macOS: a process group whose only member is a zombie answers every group signal with EPERM, and the harness threw that inside its exit handler. Cleanup now re-signals until the group is gone or `ps` shows a non-empty, zombie-only group, within a 2 second deadline and a bounded `ps`; every failure rejects the run's promise. Processes a fixture announces are owned and cleaned even when a run fails. Tests cover the zombie-only group (failing first against the old harness), a SIGTERM-ignoring descendant, a parent that exits first, an escaped keeper after an inspection failure, and injected denied, unobservable and timed-out inspection. Codex reviewed.
+
 ## After v1 (backlog)
 
 ### [ ] U3. Reconnect OAuth destinations in place
