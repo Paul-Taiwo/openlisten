@@ -176,6 +176,8 @@ export interface BudgetCard {
   custom: boolean;
   requestedUsd: number | null;
   projectedUsd: number;
+  estimatedUsd: number;
+  reservedUsd: number;
   warning: boolean;
   exhausted: boolean;
   local: boolean;

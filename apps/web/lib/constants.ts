@@ -23,6 +23,12 @@ export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_PATH = '/login';
 export const BOOTSTRAP_PATH = '/bootstrap';
 export const FORGOT_PATH = '/forgot';
+export const BUDGET_COPY = {
+  estimated: (amount: string) =>
+    `Includes ${amount} estimated where usage wasn't reported.`,
+  reserved: (amount: string) =>
+    `${amount} is reserved for requests in progress.`,
+} as const;
 export const RECOVER_COPY = {
   title: 'Recover super admin access',
   lead: 'For when no super admin can sign in. The person running the server turns on recovery and finds the code in the server log.',

@@ -204,10 +204,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (29 Oct 2026):** every failed paid request closes its reservation through `closeAfterFailure`; if that close fails, one error log keeps both safe identities with the project, provider and a fixed `PaidOperation`, and the accounting error is still thrown, so retries are unchanged. Tests cover a failed release and a failed settle (spend kept, counter not refunded, closed once) and a real X preview whose search text never reaches the log. Codex reviewed.
 
-### [ ] H2. Recover a failed spend settlement durably
+### [x] H2. Recover a failed spend settlement durably
 
 **Prompt:** Design recovery for a settle that fails after the paid request (crash, Postgres or Redis failure). Keep the conservative reservation while spend is uncertain. Never subtract a reservation just because a row is missing or a settle threw, since the request may already have been billed. Establish the accounting invariant and the recovery design, with durable evidence of completed usage, before writing code.
 **Acceptance:** failure-injection tests prove no lost spend, no double settlement and no cap bypass.
+
+**Done (29 Oct 2026):** Postgres alone admits paid requests. Each request gets a `budget_reservations` row in the same transaction that checks the fresh cap and open exposure under the budget-row lock; settle, release and worker recovery are conditional transitions, recovery posts stale holds at worst case and a late actual can only raise that once. `budgets.spent_usd` is unbounded numeric; Redis budget counters are gone. 23 failure-injection tests (races, lost acknowledgements, recovery orders, cap lowered mid-wait, old-limit overrun, retention). Migration 0046 is generated, not applied to Paul's database. Codex reviewed.
 
 ### [x] H3. Root `pnpm db:migrate` loads the infrastructure env
 

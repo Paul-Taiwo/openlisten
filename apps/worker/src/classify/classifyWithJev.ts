@@ -46,9 +46,14 @@ export async function classifyWithJev(
     );
   let reservation: BudgetReservation;
   try {
-    reservation = await context.budget.reserve(
-      group.reduce((total, mention) => total + worstFor(mention), 0),
-    );
+    reservation = await context.budget.reserve({
+      worstCaseUsd: group.reduce(
+        (total, mention) => total + worstFor(mention),
+        0,
+      ),
+      queryKey: JEV_QUERY_KEY,
+      operation: 'jev-classify',
+    });
   } catch (error) {
     if (!(error instanceof BudgetExceededError)) throw error;
     deps.logger.warn(
@@ -121,14 +126,9 @@ export async function classifyWithJev(
     }
   });
   if (firstFailure !== null)
-    await reservation.closeAfterFailure(
-      firstFailure,
-      spent,
-      JEV_QUERY_KEY,
-      'jev-classify',
-    );
+    await reservation.closeAfterFailure(firstFailure, spent);
   else if (spent === 0) await reservation.release();
-  else await reservation.settle(spent, JEV_QUERY_KEY);
+  else await reservation.settle(spent, 'reported');
   await saveClassifications(context, labels);
   return {
     exhausted: false,

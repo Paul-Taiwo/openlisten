@@ -486,14 +486,19 @@ describe('previewXAction', () => {
       typeof import('@openlisten/sources')
     >('@openlisten/sources');
     mockCreateXAdapter.mockImplementationOnce(createXAdapter);
-    mockServerRedis.mockReturnValue(
-      Object.assign(Object.create(redis) as typeof redis, {
-        incrby: () =>
-          Promise.reject(
-            Object.assign(new Error('invented redis secretredis'), {
-              code: 'ECONNREFUSED',
-            }),
-          ),
+    let transactions = 0;
+    mockServerDb.mockReturnValue(
+      Object.assign(Object.create(db) as typeof db, {
+        transaction: (...args: Parameters<typeof db.transaction>) => {
+          transactions += 1;
+          return transactions === 1
+            ? db.transaction(...args)
+            : Promise.reject(
+                Object.assign(new Error('invented database secretdb'), {
+                  code: 'ECONNREFUSED',
+                }),
+              );
+        },
       }),
     );
     mockWorkspaceFetch.mockReturnValueOnce(
@@ -519,7 +524,7 @@ describe('previewXAction', () => {
         ],
       });
     } finally {
-      mockServerRedis.mockReturnValue(redis);
+      mockServerDb.mockReturnValue(db);
     }
     const paired = logLines.find((line) =>
       line.includes('closing its budget reservation also failed'),
@@ -531,7 +536,7 @@ describe('previewXAction', () => {
       failure: { name: 'TypeError', code: 'ECONNRESET' },
       accounting: { name: 'Error', code: 'ECONNREFUSED' },
     });
-    for (const secret of ['Zqxsentinelquery', 'secretredis', 'secretprov'])
+    for (const secret of ['Zqxsentinelquery', 'secretdb', 'secretprov'])
       expect(paired).not.toContain(secret);
   });
 

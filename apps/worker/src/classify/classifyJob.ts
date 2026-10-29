@@ -93,7 +93,6 @@ export async function classifyJob(
       hashOf: new Map(pending.map((row) => [row.id, row.contentHash])),
       budget: createBudgetGuard({
         db,
-        redis: deps.redis,
         logger: deps.logger,
         projectId: project.id,
         provider: 'llm',

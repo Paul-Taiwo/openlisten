@@ -7,12 +7,12 @@ import { loadPacks } from '../src/packs/loadPacks.ts';
 import type { BudgetGuard, RegionPack } from '../src/types.ts';
 
 function closeVia(
-  settle: (usd: number, key: string) => Promise<unknown>,
+  settle: (usd: number, basis: 'reported' | 'conservative') => Promise<unknown>,
   release: () => Promise<unknown>,
 ) {
-  return async (failure: unknown, spentUsd: number, key: string) => {
+  return async (failure: unknown, spentUsd: number) => {
     if (spentUsd === 0) await release();
-    else await settle(spentUsd, key);
+    else await settle(spentUsd, 'conservative');
   };
 }
 
@@ -86,8 +86,12 @@ describe('watchlist handle checks', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
     const url = z.instanceof(URL).parse(fetch.mock.calls[0]?.[0]);
     expect(url.origin + url.pathname).toBe('https://api.x.com/2/users/by');
-    expect(reserve).toHaveBeenCalledWith(0.02);
-    expect(settle).toHaveBeenCalledWith(0.02, 'packs:check-handles');
+    expect(reserve).toHaveBeenCalledWith({
+      worstCaseUsd: 0.02,
+      queryKey: 'packs:check-handles',
+      operation: 'x-handle-lookup',
+    });
+    expect(settle).toHaveBeenCalledWith(0.02, 'reported');
     expect(fetch.mock.calls[0]?.[1]?.redirect).toBe('error');
   });
   it('reserves each batch separately and makes no request after cap refusal', async () => {
@@ -101,7 +105,9 @@ describe('watchlist handle checks', () => {
       options,
     );
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(reserve.mock.calls.map(([cost]) => cost)).toEqual([1, 0.01]);
+    expect(reserve.mock.calls.map(([request]) => request.worstCaseUsd)).toEqual(
+      [1, 0.01],
+    );
     reserve.mockRejectedValue(new BudgetExceededError('x', 0));
     fetch.mockClear();
     await expect(
@@ -122,7 +128,7 @@ describe('watchlist handle checks', () => {
     await expect(
       checkPackHandles([pack(['present', 'missing'])], options),
     ).rejects.toThrow('missing');
-    expect(settle).toHaveBeenCalledWith(0.01, 'packs:check-handles');
+    expect(settle).toHaveBeenCalledWith(0.01, 'reported');
   });
   it('records worst-case spend for timeout and malformed success bodies, retaining causes', async () => {
     const { options, fetch, settle } = setup();

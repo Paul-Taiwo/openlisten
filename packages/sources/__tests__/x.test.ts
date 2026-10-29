@@ -17,12 +17,12 @@ import { xPollIntervalMinutes } from '../src/x/xPollIntervalMinutes.ts';
 import fixture from './fixtures/x.json';
 
 function closeVia(
-  settle: (usd: number, key: string) => Promise<unknown>,
+  settle: (usd: number, basis: 'reported' | 'conservative') => Promise<unknown>,
   release: () => Promise<unknown>,
 ) {
-  return async (failure: unknown, spentUsd: number, key: string) => {
+  return async (failure: unknown, spentUsd: number) => {
     if (spentUsd === 0) await release();
-    else await settle(spentUsd, key);
+    else await settle(spentUsd, 'conservative');
   };
 }
 
@@ -123,8 +123,12 @@ describe('X adapter', () => {
     expect(url.pathname).toBe('/2/tweets/search/recent');
     expect(url.searchParams.get('expansions')).toBe('author_id');
     expect(url.searchParams.get('since_id')).toBe('2000000000000000000');
-    expect(reserve).toHaveBeenCalledWith(0.5);
-    expect(settle).toHaveBeenCalledWith(0.01, url.searchParams.get('query'));
+    expect(reserve).toHaveBeenCalledWith({
+      worstCaseUsd: 0.5,
+      queryKey: url.searchParams.get('query'),
+      operation: 'x-recent-search',
+    });
+    expect(settle).toHaveBeenCalledWith(0.01, 'reported');
   });
   it('drains pages keeping the original since_id and newest id', async () => {
     const { input, fetch } = setup();
@@ -426,7 +430,9 @@ describe('X adapter', () => {
     expect(first.lowerBound).toBe(false);
     expect(await adapter.preview(input)).toEqual(first);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(reserve).toHaveBeenCalledWith(0.05);
+    expect(reserve).toHaveBeenCalledWith(
+      expect.objectContaining({ worstCaseUsd: 0.05 }),
+    );
     expect(set.mock.calls.at(-1)?.slice(2, 4)).toEqual(['EX', 900]);
   });
   it('keeps the original sample time on a cache hit and treats an old cached value as a miss', async () => {
@@ -522,8 +528,7 @@ describe('X adapter', () => {
     expect(result.mentions.every((mention) => mention.author === null)).toBe(
       true,
     );
-    const url = new URL(z.string().parse(fetch.mock.calls[0]?.[0]));
-    expect(settle).toHaveBeenCalledWith(0.01, url.searchParams.get('query'));
+    expect(settle).toHaveBeenCalledWith(0.01, 'reported');
   });
   it('bounds first polls and retains the same start time when resuming', async () => {
     const { input, fetch, reserve, settle, release } = setup();

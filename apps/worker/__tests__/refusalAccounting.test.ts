@@ -4,7 +4,6 @@ import tls from 'node:tls';
 
 import {
   DEFAULT_WORKSPACE_ID,
-  budgetMonth,
   capRule,
   createBudgetGuard,
   createDb,
@@ -62,7 +61,6 @@ const { config, limits } = testConfig({
 });
 const redis = createRedis(config.REDIS_URL);
 const logger = createLogger({ name: 'test', level: 'silent' });
-const usedKeys: string[] = [];
 const listening = z.object({ port: z.number() });
 const redirects = { port: 0, hits: 0 };
 let redirectServer: Server;
@@ -88,7 +86,6 @@ afterEach(() => {
 });
 
 afterAll(async () => {
-  if (usedKeys.length > 0) await redis.del(...usedKeys);
   await new Promise((done) => redirectServer.close(done));
   await alertsQueue.obliterate({ force: true });
   await alertsQueue.close();
@@ -135,10 +132,6 @@ async function newProject(): Promise<string> {
     })
     .returning({ id: schema.projects.id });
   if (project === undefined) throw new Error('no project');
-  usedKeys.push(
-    `budget:${project.id}:x:${budgetMonth(new Date())}`,
-    `budget:${project.id}:llm:${budgetMonth(new Date())}`,
-  );
   return project.id;
 }
 
@@ -158,13 +151,21 @@ async function ledger(projectId: string, provider: BudgetProvider) {
   return {
     spentUsd: row?.spentUsd ?? 0,
     perQuery: row?.perQuery ?? {},
-    counter: await redis.get(
-      `budget:${projectId}:${provider}:${budgetMonth(new Date())}`,
-    ),
+    reservations: (
+      await db
+        .select({ state: schema.budgetReservations.state })
+        .from(schema.budgetReservations)
+        .where(
+          and(
+            eq(schema.budgetReservations.projectId, projectId),
+            eq(schema.budgetReservations.provider, provider),
+          ),
+        )
+    ).map(({ state }) => state),
   };
 }
 
-const untouched = { spentUsd: 0, perQuery: {}, counter: '0' };
+const untouched = { spentUsd: 0, perQuery: {}, reservations: ['released'] };
 
 async function searchX(projectId: string, fetch: OutboundFetch) {
   const xConfig = xConfigFromEnv(config, { projectId });
@@ -180,7 +181,6 @@ async function searchX(projectId: string, fetch: OutboundFetch) {
       budget: createBudgetGuard({
         logger,
         db,
-        redis,
         projectId,
         provider: 'x',
         cap: capRule('x', config, limits),

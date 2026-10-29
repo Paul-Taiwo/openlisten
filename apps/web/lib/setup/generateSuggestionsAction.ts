@@ -30,7 +30,6 @@ import {
 import { runtimeConfig } from '../server/runtimeConfig.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverLogger } from '../server/serverLogger.ts';
-import { serverRedis } from '../server/serverRedis.ts';
 import type { SuggestOutcome } from '../types.ts';
 import { keywordChoices } from './keywordChoices.ts';
 import { lockProject } from '../projects/lockProject.ts';
@@ -72,7 +71,6 @@ export async function generateSuggestionsAction(
   const budget = createBudgetGuard({
     logger: serverLogger(),
     db: serverDb(),
-    redis: serverRedis(),
     projectId: draft.id,
     provider: 'llm',
     cap: capRule('llm', config, limits),
@@ -82,7 +80,11 @@ export async function generateSuggestionsAction(
   if (!(await liveAuthority(context)(serverDb(), context.capabilities)))
     return { status: 'failed' };
   try {
-    const reservation = await budget.reserve(worstCase);
+    const reservation = await budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey: SUGGEST_QUERY_KEY,
+      operation: 'llm-keyword-suggestions',
+    });
     let result: SuggestResult;
     try {
       result = await suggestKeywords(setup.provider, input);
@@ -92,14 +94,12 @@ export async function generateSuggestionsAction(
         error instanceof LlmRejectedError || refusedBeforeDispatch(error)
           ? 0
           : worstCase,
-        SUGGEST_QUERY_KEY,
-        'llm-keyword-suggestions',
       );
       throw error;
     }
     await reservation.settle(
       result.usage === null ? worstCase : llmCostUsd(setup, result.usage),
-      SUGGEST_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     const { suggestions } = result;
     if (suggestions === null) return { status: 'failed' };

@@ -2,10 +2,10 @@ import { eq } from 'drizzle-orm';
 
 import { CAP_COLUMNS } from '../constants.ts';
 import { projects } from '../db/schema.ts';
-import type { BudgetProvider, CapRule, Db } from '../types.ts';
+import type { BudgetProvider, CapRule, Db, DbTransaction } from '../types.ts';
 
 export async function projectCap(
-  db: Db,
+  db: Db | DbTransaction,
   projectId: string,
   provider: BudgetProvider,
   rule: CapRule,

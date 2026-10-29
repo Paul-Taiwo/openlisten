@@ -7,11 +7,12 @@ import {
   createRedis,
   leftoverEnvKeys,
   loadBootstrapConfig,
-  rebuildBudgetCounters,
   runMigrations,
   runSetupCheck,
   runRecoveryCheck,
   runResetMail,
+  recoverReservations,
+  pruneReservations,
   pruneResetMail,
   RESET_MAIL_TICK_MS,
   RESET_MAIL_TIMEOUT_MS,
@@ -105,8 +106,6 @@ const loaded = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
 });
 const packs: PackHolder = { current: loaded };
 logger.info({ packs: loaded.map((pack) => pack.id) }, 'Region packs loaded');
-const rebuilt = await rebuildBudgetCounters(db, redis, now());
-logger.info({ rebuilt }, 'Budget counters rebuilt');
 
 const queues = createQueues(redis, bootstrap.QUEUE_PREFIX);
 const queueConnection = { connection: redis, prefix: bootstrap.QUEUE_PREFIX };
@@ -207,6 +206,8 @@ async function controlPass() {
   await pruneRetainedGrants(db, process.env);
   await pruneFinishedRequests(db);
   await pruneResetMail(db, now());
+  await recoverReservations(db, logger);
+  await pruneReservations(db, now());
   await runProviderCleanup({
     db,
     env: process.env,

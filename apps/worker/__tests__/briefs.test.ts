@@ -548,7 +548,7 @@ describe('daily brief', () => {
     expect(calls).toHaveLength(1);
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({
-        err: new Error('Budget row disappeared during a request'),
+        err: new Error('Budget row is missing'),
       }),
       'LLM brief unavailable; building the brief without it',
     );

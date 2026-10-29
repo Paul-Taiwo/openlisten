@@ -1,6 +1,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import {
   type AnyPgColumn,
+  bigint,
   boolean,
   check,
   date,
@@ -21,6 +22,9 @@ import {
 
 import {
   ACCOUNT_MAIL_STATES,
+  MAX_BUDGET_MICROS,
+  PAID_OPERATIONS,
+  RESERVATION_STATES,
   ACCOUNT_TOKEN_PURPOSES,
   BATCH_FAMILIES,
   CLAIM_TOKEN_PURPOSES,
@@ -59,6 +63,10 @@ import type {
   DestinationRequestState,
   LinearRequestOperation,
   AccountMailState,
+  BudgetProvider,
+  CostBasis,
+  PaidOperation,
+  ReservationState,
   AccountTokenPurpose,
   BatchFamily,
   BriefQuietDay,
@@ -1208,7 +1216,7 @@ export const budgets = pgTable(
     provider: text().$type<'x' | 'llm'>().notNull(),
     month: text().notNull(),
     capUsd: usd().notNull(),
-    spentUsd: usd().notNull().default(0),
+    spentUsd: numeric({ mode: 'number' }).notNull().default(0),
     perQuery: jsonb().$type<Record<string, number>>().notNull().default({}),
   },
   (t) => [
@@ -1217,6 +1225,69 @@ export const budgets = pgTable(
       t.provider,
       t.month,
     ),
+  ],
+);
+
+const micros = (column: AnyPgColumn) =>
+  sql`${column} >= 0 and ${column} <= ${sql.raw(String(MAX_BUDGET_MICROS))}`;
+
+export const budgetReservations = pgTable(
+  'budget_reservations',
+  {
+    id: uuid().primaryKey(),
+    projectId: uuid().notNull(),
+    provider: text().$type<BudgetProvider>().notNull(),
+    month: text().notNull(),
+    operation: text().$type<PaidOperation>().notNull(),
+    queryKey: text().notNull(),
+    worstMicros: bigint({ mode: 'number' }).notNull(),
+    state: text().$type<ReservationState>().notNull(),
+    basis: text().$type<CostBasis>(),
+    countedMicros: bigint({ mode: 'number' }),
+    actualMicros: bigint({ mode: 'number' }),
+    createdAt: timestamp({ withTimezone: true }).notNull(),
+    recoverAfter: timestamp({ withTimezone: true }).notNull(),
+    closedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.projectId, t.provider, t.month],
+      foreignColumns: [budgets.projectId, budgets.provider, budgets.month],
+    }).onDelete('cascade'),
+    check('budget_reservations_provider', oneOf(t.provider, ['x', 'llm'])),
+    check(
+      'budget_reservations_month',
+      sql`${t.month} ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'`,
+    ),
+    check('budget_reservations_operation', oneOf(t.operation, PAID_OPERATIONS)),
+    check('budget_reservations_state', oneOf(t.state, RESERVATION_STATES)),
+    check('budget_reservations_worst', micros(t.worstMicros)),
+    check(
+      'budget_reservations_amounts',
+      sql`(${t.countedMicros} is null or (${micros(t.countedMicros)})) and (${t.actualMicros} is null or (${micros(t.actualMicros)}))`,
+    ),
+    check(
+      'budget_reservations_deadline',
+      sql`${t.recoverAfter} > ${t.createdAt}`,
+    ),
+    check(
+      'budget_reservations_lifecycle',
+      sql`case
+        when ${t.state} = 'open' then ${t.basis} is null and ${t.countedMicros} is null and ${t.actualMicros} is null and ${t.closedAt} is null
+        when ${t.state} = 'released' then ${t.closedAt} is not null and ${t.basis} is null and ${t.countedMicros} is null and ${t.actualMicros} is null
+        when ${t.state} = 'settled' then ${t.closedAt} is not null and ${t.countedMicros} is not null and ${t.basis} is not null and (
+          (${t.basis} in ('reported', 'conservative') and ${t.actualMicros} is not null and ${t.actualMicros} = ${t.countedMicros})
+          or (${t.basis} = 'recovered' and (${t.actualMicros} is null or (${t.actualMicros} is not null and ${t.countedMicros} >= ${t.actualMicros})))
+        )
+        else false
+      end`,
+    ),
+    index('budget_reservations_open')
+      .on(t.projectId, t.provider, t.month)
+      .where(sql`${t.state} = 'open'`),
+    index('budget_reservations_recovery')
+      .on(t.recoverAfter)
+      .where(sql`${t.state} = 'open'`),
   ],
 );
 

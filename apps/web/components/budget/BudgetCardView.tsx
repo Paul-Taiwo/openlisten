@@ -4,6 +4,7 @@ import {
   BUDGET_NAMES,
   CAPS_REASON_ID,
   PERCENT_FULL,
+  BUDGET_COPY,
 } from '../../lib/constants.ts';
 import { budgetStatus } from '../../lib/budget/budgetStatus.ts';
 import { formatCents } from '../../lib/format/formatCents.ts';
@@ -118,6 +119,16 @@ export function BudgetCardView({
           </dd>
         </div>
       </dl>
+      {card.estimatedUsd > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {BUDGET_COPY.estimated(formatCents(card.estimatedUsd))}
+        </p>
+      ) : null}
+      {card.reservedUsd > 0 ? (
+        <p className="text-xs text-muted-foreground">
+          {BUDGET_COPY.reserved(formatCents(card.reservedUsd))}
+        </p>
+      ) : null}
     </section>
   );
 }

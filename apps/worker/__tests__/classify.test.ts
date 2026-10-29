@@ -1005,7 +1005,7 @@ describe('classifyJob with Jev', () => {
     expect(outcome.classified).toBe(1);
     expect(warn).toHaveBeenCalledWith(
       expect.objectContaining({
-        err: new Error('Budget row disappeared during a request'),
+        err: new Error('Budget row is missing'),
       }),
       'Summaries skipped; mentions keep their labels',
     );

@@ -87,23 +87,21 @@ export async function discoverSuggestions(
     const reservation = await createBudgetGuard({
       logger: deps.logger,
       db,
-      redis: deps.redis,
       projectId,
       provider: 'llm',
       cap: capRule('llm', config, deps.limits),
       warningPercent: config.BUDGET_WARNING_PERCENT,
       now,
-    }).reserve(worstCase);
+    }).reserve({
+      worstCaseUsd: worstCase,
+      queryKey: SUGGEST_QUERY_KEY,
+      operation: 'llm-keyword-discovery',
+    });
     const result = await discoverKeywords(llm.provider, input).catch(
       async (error: unknown) => {
         const unsent =
           error instanceof LlmRejectedError || refusedBeforeDispatch(error);
-        await reservation.closeAfterFailure(
-          error,
-          unsent ? 0 : worstCase,
-          SUGGEST_QUERY_KEY,
-          'llm-keyword-discovery',
-        );
+        await reservation.closeAfterFailure(error, unsent ? 0 : worstCase);
         if (stoppedWork(error)) throw error;
         throw new ProviderOutcomeError('Keyword discovery failed', {
           cause: error,
@@ -114,7 +112,7 @@ export async function discoverSuggestions(
     );
     await reservation.settle(
       result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-      SUGGEST_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     if (result.terms === null)
       throw new ProviderOutcomeError(

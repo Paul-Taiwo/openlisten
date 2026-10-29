@@ -51,9 +51,11 @@ export async function classifyWithLlm(
     });
   let reservation: BudgetReservation;
   try {
-    reservation = await context.budget.reserve(
-      CLASSIFY_ATTEMPTS * attemptWorstCase,
-    );
+    reservation = await context.budget.reserve({
+      worstCaseUsd: CLASSIFY_ATTEMPTS * attemptWorstCase,
+      queryKey: BUDGET_QUERY_KEY,
+      operation: 'llm-classify',
+    });
   } catch (error) {
     if (!(error instanceof BudgetExceededError)) throw error;
     deps.logger.warn(
@@ -74,7 +76,7 @@ export async function classifyWithLlm(
       result.usage === null
         ? CLASSIFY_ATTEMPTS * attemptWorstCase
         : llmCostUsd(llm, result.usage),
-      BUDGET_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     if (result.refused) {
       deps.logger.warn(
@@ -97,12 +99,7 @@ export async function classifyWithLlm(
         ? error.completedAttempts * attemptWorstCase
         : llmCostUsd(llm, error.usage)) +
       (error.definitive || refusedBeforeDispatch(error) ? 0 : attemptWorstCase);
-    await reservation.closeAfterFailure(
-      error,
-      spent,
-      BUDGET_QUERY_KEY,
-      'llm-classify',
-    );
+    await reservation.closeAfterFailure(error, spent);
     if (stoppedWork(error))
       return {
         exhausted: false,

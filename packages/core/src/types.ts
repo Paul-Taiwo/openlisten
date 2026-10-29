@@ -8,6 +8,8 @@ import type {
   OUTBOUND_SCHEMES,
   ACCOUNT_MAIL_STATES,
   PAID_OPERATIONS,
+  COST_BASES,
+  RESERVATION_STATES,
   ACCOUNT_TOKEN_PURPOSES,
   SETUP_NOTICES,
   RECOVERY_NOTICES,
@@ -141,6 +143,8 @@ export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
 export type AccountMailState = (typeof ACCOUNT_MAIL_STATES)[number];
 export type PaidOperation = (typeof PAID_OPERATIONS)[number];
+export type CostBasis = (typeof COST_BASES)[number];
+export type ReservationState = (typeof RESERVATION_STATES)[number];
 export type McpScope = (typeof MCP_SCOPES)[number];
 export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
@@ -159,19 +163,34 @@ export interface BudgetStatus {
   overrunUsd: number;
 }
 
+export interface AdmissionCheck extends Record<string, unknown> {
+  over: boolean;
+  at: string;
+}
+
+export interface ReservationRecovery {
+  inspected: number;
+  recovered: number;
+  skipped: number;
+}
+
+export interface BudgetRequest {
+  worstCaseUsd: number;
+  queryKey: string;
+  operation: PaidOperation;
+}
+
 export interface BudgetReservation {
-  settle(actualUsd: number, queryKey: string): Promise<BudgetStatus>;
+  settle(
+    actualUsd: number,
+    basis: Exclude<CostBasis, 'recovered'>,
+  ): Promise<BudgetStatus>;
   release(): Promise<void>;
-  closeAfterFailure(
-    failure: unknown,
-    spentUsd: number,
-    queryKey: string,
-    operation: PaidOperation,
-  ): Promise<void>;
+  closeAfterFailure(failure: unknown, spentUsd: number): Promise<void>;
 }
 
 export interface BudgetGuard {
-  reserve(worstCaseUsd: number): Promise<BudgetReservation>;
+  reserve(request: BudgetRequest): Promise<BudgetReservation>;
 }
 
 export interface Spend {
@@ -180,6 +199,8 @@ export interface Spend {
   perQuery: Record<string, number>;
   projectedUsd: number;
   recorded: boolean;
+  estimatedUsd: number;
+  reservedUsd: number;
 }
 
 export interface CapRule {
@@ -188,7 +209,6 @@ export interface CapRule {
 }
 export interface BudgetGuardOptions {
   db: Db;
-  redis: Redis;
   projectId: string;
   provider: BudgetProvider;
   cap: CapRule;
@@ -219,7 +239,6 @@ export interface HandleCheckResult {
 
 export interface HandleVerification {
   db: Db;
-  redis: Redis;
   env: EnvSource;
   projectId: string;
   packs: RegionPack[];

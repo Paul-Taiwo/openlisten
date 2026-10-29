@@ -9,7 +9,6 @@ import type { HandleCheckResult, HandleVerification } from '../types.ts';
 
 export async function verifyProjectHandles({
   db,
-  redis,
   env,
   projectId,
   packs,
@@ -39,7 +38,6 @@ export async function verifyProjectHandles({
     budget: createBudgetGuard({
       logger,
       db,
-      redis,
       projectId,
       provider: 'x',
       cap: capRule('x', config, limits),

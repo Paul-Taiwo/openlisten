@@ -16,7 +16,6 @@ import { runMigrations } from '../src/db/runMigrations.ts';
 import { projects } from '../src/db/schema.ts';
 import { createLogger } from '../src/logger/createLogger.ts';
 import { verifyProjectHandles } from '../src/packs/verifyProjectHandles.ts';
-import { createRedis } from '../src/queues/createRedis.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
@@ -38,7 +37,6 @@ vi.mock('../src/network/workspaceFetch.ts', async (importOriginal) => {
 const KEY = randomBytes(32).toString('base64');
 const NOW = new Date('2026-10-16T09:00:00Z');
 const env = { ...testEnv(), ENCRYPTION_KEY: KEY };
-const redis = createRedis(process.env.REDIS_URL ?? '');
 const logger = createLogger({ name: 'test', level: 'silent' });
 let testDb: TestDatabase;
 let db: Db;
@@ -47,7 +45,6 @@ let projectId: string;
 function verify(database: Db) {
   return verifyProjectHandles({
     db: database,
-    redis,
     env,
     projectId,
     packs: [],
@@ -75,7 +72,6 @@ beforeEach(() => {
 });
 
 afterAll(async () => {
-  await redis.quit();
   await db.$client.end();
   await testDb.drop();
 });

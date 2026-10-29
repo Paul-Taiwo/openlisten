@@ -96,7 +96,6 @@ export async function pollSource(
       budget: createBudgetGuard({
         logger: deps.logger,
         db,
-        redis,
         projectId: project.id,
         provider: 'x',
         cap: capRule('x', config, deps.limits),

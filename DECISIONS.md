@@ -1128,3 +1128,18 @@ the session branch of `authorizeWorkspace` ignored the pre-M9 Super-admin
 flag, so a write waiting on a project lock could commit after its author lost
 Super admin; the flag check now runs for both principal kinds. This is an
 inspected-path finding, not a substitute for M8's isolation audit.
+
+## 2026-10-29: Postgres alone admits paid requests (H2)
+
+Codex's calls on H2. Redis budget counters and their boot rebuild are gone:
+Redis could be lost between a reservation and its durable record, and a late
+negative adjustment after a rebuild could undercount. Every paid request now
+gets a `budget_reservations` row in the same transaction that checks the cap
+under the project/provider/month budget-row lock, before anything is sent.
+Settle, release and worker recovery are conditional transitions in the
+budget-row-then-reservation lock order. Stale open rows are settled at worst
+case as `recovered`; a later actual may raise that once and is never
+refunded. Each settlement records its cost basis (reported, conservative,
+recovered). `budgets.spent_usd` became unbounded numeric so a known overrun is
+always recorded; caps stay numeric(12,6). Recovered rows are never pruned, so
+no late overrun is lost to retention.

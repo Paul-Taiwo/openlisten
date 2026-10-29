@@ -30,7 +30,7 @@ LinkedIn (no API, scraping banned), YouTube, public SaaS sign-up, billing, reply
 - `apps/web`: Next.js (App Router) + Tailwind.
 - `apps/worker`: Node worker run with tsx. BullMQ on Redis: repeatable jobs schedule polling, and queues handle `poll-source`, `classify`, `alerts` (routing, spikes) and `briefs`.
 - Postgres 16 is the only supported database in v1 (`DATABASE_URL`). Drizzle ORM with drizzle-kit migrations. SQLite is not planned.
-- Redis 7 (`REDIS_URL`) for BullMQ, short-lived caches (cost previews, X user lookups) and atomic rate limit and budget counters. Postgres stays the source of truth for spend; Redis counters are a fast pre-check reconciled to Postgres.
+- Redis 7 (`REDIS_URL`) for BullMQ, short-lived caches (cost previews, X user lookups) and atomic rate limit counters. Postgres alone admits paid requests and records spend.
 - zod for every external boundary (API responses, LLM JSON, pack files, env).
 - Official MCP TypeScript SDK.
 - Vitest for tests. ESLint + Prettier. GitHub Actions CI with Postgres and Redis service containers.

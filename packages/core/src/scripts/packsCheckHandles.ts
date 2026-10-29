@@ -8,7 +8,6 @@ import { checkPackHandles } from '../packs/checkPackHandles.ts';
 import { loadPacks } from '../packs/loadPacks.ts';
 import { packCodes } from '../packs/packCodes.ts';
 import { verifyProjectHandles } from '../packs/verifyProjectHandles.ts';
-import { createRedis } from '../queues/createRedis.ts';
 
 async function main(): Promise<void> {
   const { values } = parseArgs({
@@ -26,11 +25,9 @@ async function main(): Promise<void> {
   });
   const packs = await loadPacks(await packCodes());
   const db = createDb(config.DATABASE_URL);
-  const redis = createRedis(config.REDIS_URL);
   try {
     const result = await verifyProjectHandles({
       db,
-      redis,
       env: process.env,
       projectId,
       packs,
@@ -40,7 +37,6 @@ async function main(): Promise<void> {
     });
     logger.info(result, 'Watchlist handles verified');
   } finally {
-    await redis.quit();
     await db.$client.end();
   }
 }

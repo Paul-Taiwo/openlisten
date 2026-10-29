@@ -45,7 +45,6 @@ export async function draftBrief(
   const budget = createBudgetGuard({
     logger: logger,
     db: deps.db,
-    redis: deps.redis,
     projectId: project.id,
     provider: 'llm',
     cap: capRule('llm', config, deps.limits),
@@ -53,7 +52,11 @@ export async function draftBrief(
     now,
   });
   try {
-    const reservation = await budget.reserve(worstCase);
+    const reservation = await budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey: BRIEF_QUERY_KEY,
+      operation: 'llm-brief',
+    });
     const result = await writeBrief(llm.provider, input).catch(
       async (error: unknown) => {
         await reservation.closeAfterFailure(
@@ -61,15 +64,13 @@ export async function draftBrief(
           error instanceof LlmRejectedError || refusedBeforeDispatch(error)
             ? 0
             : worstCase,
-          BRIEF_QUERY_KEY,
-          'llm-brief',
         );
         throw error;
       },
     );
     await reservation.settle(
       result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-      BRIEF_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     return result.draft;
   } catch (error) {

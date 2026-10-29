@@ -39,7 +39,11 @@ export async function summarizeRelevant(
       outputTokens: deps.config.LLM_MAX_OUTPUT_TOKENS,
     });
   try {
-    const reservation = await context.budget.reserve(worstCase);
+    const reservation = await context.budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey: SUMMARY_QUERY_KEY,
+      operation: 'llm-summary',
+    });
     const result = await summarizeBatch(llm.provider, input).catch(
       async (error: unknown) => {
         await reservation.closeAfterFailure(
@@ -47,15 +51,13 @@ export async function summarizeRelevant(
           error instanceof LlmRejectedError || refusedBeforeDispatch(error)
             ? 0
             : worstCase,
-          SUMMARY_QUERY_KEY,
-          'llm-summary',
         );
         throw error;
       },
     );
     await reservation.settle(
       result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-      SUMMARY_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     await saveSummaries(context, result.summaries);
     return result.summaries.size;

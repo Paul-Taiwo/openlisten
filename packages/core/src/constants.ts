@@ -141,21 +141,13 @@ export const SUGGEST_INTERVAL_DAYS = 7;
 
 export const MICROS_PER_USD = 1_000_000;
 export const NANOS_PER_MICRO = 1000;
-export const COUNTER_TTL_SECONDS = 40 * 24 * 60 * 60;
-export const RESERVE_SCRIPT = `
-local used = tonumber(redis.call('GET', KEYS[1]))
-if used + tonumber(ARGV[1]) > tonumber(ARGV[2]) then return 0 end
-redis.call('INCRBY', KEYS[1], ARGV[1])
-return 1
-`;
-
-export const RAISE_SCRIPT = `
-local used = tonumber(redis.call('GET', KEYS[1]) or '-1')
-if used < tonumber(ARGV[1]) then
-  redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2])
-end
-return 1
-`;
+export const MAX_BUDGET_MICROS = 999_999_999_999;
+export const RESERVATION_STATES = ['open', 'settled', 'released'] as const;
+export const COST_BASES = ['reported', 'conservative', 'recovered'] as const;
+export const RESERVATION_RECOVERY_MS = 60 * 60 * 1000;
+export const RESERVATION_RECOVERY_BATCH = 50;
+export const RESERVATION_PRUNE_BATCH = 500;
+export const RESERVATION_RETENTION_MONTHS = 2;
 
 export const LINK = /https?:\/\/\S+/g;
 

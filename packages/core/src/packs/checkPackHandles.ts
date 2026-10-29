@@ -28,8 +28,12 @@ export async function checkPackHandles(
   for (let index = 0; index < handles.length; index += X_MAX_USERS_PER_LOOKUP) {
     const batch = handles.slice(index, index + X_MAX_USERS_PER_LOOKUP);
     const worstCase = batch.length * options.pricePerUserRead;
-    const reservation = await options.budget.reserve(worstCase);
     const queryKey = 'packs:check-handles';
+    const reservation = await options.budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey,
+      operation: 'x-handle-lookup',
+    });
     const url = new URL('https://api.x.com/2/users/by');
     url.searchParams.set('usernames', batch.join(','));
     let response: Response;
@@ -41,22 +45,12 @@ export async function checkPackHandles(
       });
     } catch (cause) {
       if (refusedBeforeDispatch(cause)) {
-        await reservation.closeAfterFailure(
-          cause,
-          0,
-          queryKey,
-          'x-handle-lookup',
-        );
+        await reservation.closeAfterFailure(cause, 0);
         throw new Error('X handle lookup was refused before sending', {
           cause,
         });
       }
-      await reservation.closeAfterFailure(
-        cause,
-        worstCase,
-        queryKey,
-        'x-handle-lookup',
-      );
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new Error('X handle lookup failed; worst-case spend recorded', {
         cause,
       });
@@ -68,12 +62,7 @@ export async function checkPackHandles(
           .parse(await response.json());
         if (body.data?.length) throw new Error('Users in an error response');
       } catch (cause) {
-        await reservation.closeAfterFailure(
-          cause,
-          worstCase,
-          queryKey,
-          'x-handle-lookup',
-        );
+        await reservation.closeAfterFailure(cause, worstCase);
         throw new Error(
           'Ambiguous X lookup response; worst-case spend recorded',
           { cause },
@@ -82,12 +71,7 @@ export async function checkPackHandles(
       const failure = new Error(
         `X handle lookup failed (HTTP ${String(response.status)})`,
       );
-      await reservation.closeAfterFailure(
-        failure,
-        0,
-        queryKey,
-        'x-handle-lookup',
-      );
+      await reservation.closeAfterFailure(failure, 0);
       throw failure;
     }
     let users: z.infer<typeof handleLookupResponseSchema>;
@@ -101,19 +85,14 @@ export async function checkPackHandles(
       )
         throw new Error('X returned unexpected users');
     } catch (cause) {
-      await reservation.closeAfterFailure(
-        cause,
-        worstCase,
-        queryKey,
-        'x-handle-lookup',
-      );
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new Error(
         'Invalid X handle lookup response; worst-case spend recorded',
         { cause },
       );
     }
     const actual = users.data.length * options.pricePerUserRead;
-    await reservation.settle(actual, queryKey);
+    await reservation.settle(actual, 'reported');
     costUsd += actual;
     const found = new Set(
       users.data.map((user) => user.username.toLowerCase()),

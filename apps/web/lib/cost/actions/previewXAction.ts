@@ -84,7 +84,6 @@ export async function previewXAction(
   const guard = createBudgetGuard({
     logger: serverLogger(),
     db: serverDb(),
-    redis: serverRedis(),
     projectId: project.id,
     provider: 'x',
     cap: capRule('x', config, limits),

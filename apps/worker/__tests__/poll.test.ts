@@ -319,7 +319,11 @@ describe('pollSource', () => {
     let paid = false;
     const { source, deps } = await setup(async (context) => {
       ({ surgeActive } = context);
-      await context.budget.reserve(0.01);
+      await context.budget.reserve({
+        worstCaseUsd: 0.01,
+        queryKey: 'q',
+        operation: 'x-recent-search',
+      });
       paid = true;
       return { mentions: [], nextCursor: null, costUsd: 0 };
     });

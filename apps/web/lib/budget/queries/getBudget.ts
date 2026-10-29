@@ -67,6 +67,8 @@ export async function getBudget(
       custom: stored !== null,
       requestedUsd: stored !== null && stored > capUsd ? stored : null,
       projectedUsd: spend.projectedUsd,
+      estimatedUsd: spend.estimatedUsd,
+      reservedUsd: spend.reservedUsd,
       warning:
         spentUsd * PERCENT_FULL >= capUsd * config.BUDGET_WARNING_PERCENT,
       exhausted: spentUsd >= capUsd,

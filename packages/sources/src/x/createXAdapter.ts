@@ -60,7 +60,11 @@ export function createXAdapter(options: XOptions): SourceAdapter<
     if (!input.budget) throw new Error('X requires a BudgetGuard');
     const queryKey = spendKey(input, params.get('query') ?? '');
     const worstCase = maxResults * input.config.pricePerPostRead;
-    const reservation = await input.budget.reserve(worstCase);
+    const reservation = await input.budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey,
+      operation: 'x-recent-search',
+    });
     let response: Response;
     try {
       response = await send(
@@ -72,22 +76,12 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       );
     } catch (cause) {
       if (refusedBeforeDispatch(cause)) {
-        await reservation.closeAfterFailure(
-          cause,
-          0,
-          queryKey,
-          'x-recent-search',
-        );
+        await reservation.closeAfterFailure(cause, 0);
         throw new XRequestError('X request was refused before sending', {
           cause,
         });
       }
-      await reservation.closeAfterFailure(
-        cause,
-        worstCase,
-        queryKey,
-        'x-recent-search',
-      );
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new XRequestError(
         'X request failed; worst-case spend recorded',
         { cause },
@@ -101,12 +95,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
           .parse(await response.json());
         if (body.data?.length) throw new Error('Posts in error response');
       } catch (cause) {
-        await reservation.closeAfterFailure(
-          cause,
-          worstCase,
-          queryKey,
-          'x-recent-search',
-        );
+        await reservation.closeAfterFailure(cause, worstCase);
         throw new XRequestError(
           `Ambiguous X error (HTTP ${String(response.status)}); worst-case spend recorded`,
           { cause },
@@ -116,12 +105,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       const failure = new XRequestError(
         `X search failed (HTTP ${String(response.status)})`,
       );
-      await reservation.closeAfterFailure(
-        failure,
-        0,
-        queryKey,
-        'x-recent-search',
-      );
+      await reservation.closeAfterFailure(failure, 0);
       throw failure;
     }
     let data: z.infer<typeof xResponseSchema>;
@@ -133,12 +117,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       )
         throw new Error('Incomplete X response');
     } catch (cause) {
-      await reservation.closeAfterFailure(
-        cause,
-        worstCase,
-        queryKey,
-        'x-recent-search',
-      );
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new XRequestError(
         'Invalid X response; worst-case spend recorded',
         { cause },
@@ -146,7 +125,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       );
     }
     const costUsd = data.data.length * input.config.pricePerPostRead;
-    await reservation.settle(costUsd, queryKey);
+    await reservation.settle(costUsd, 'reported');
     return { data, costUsd };
   };
   const parameters = (input: XInput, maxResults: number) =>
