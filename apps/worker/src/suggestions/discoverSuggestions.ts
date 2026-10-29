@@ -98,8 +98,12 @@ export async function discoverSuggestions(
       async (error: unknown) => {
         const unsent =
           error instanceof LlmRejectedError || refusedBeforeDispatch(error);
-        if (unsent) await reservation.release();
-        else await reservation.settle(worstCase, SUGGEST_QUERY_KEY);
+        await reservation.closeAfterFailure(
+          error,
+          unsent ? 0 : worstCase,
+          SUGGEST_QUERY_KEY,
+          'llm-keyword-discovery',
+        );
         if (stoppedWork(error)) throw error;
         throw new ProviderOutcomeError('Keyword discovery failed', {
           cause: error,

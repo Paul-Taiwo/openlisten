@@ -5,6 +5,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   SECONDS_PER_HOUR,
   createDb,
+  createLogger,
   createRedis,
   loadBootstrapConfig,
   loadPacks,
@@ -70,10 +71,13 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
-vi.mock(
-  '../lib/auth/liveAuthority.ts',
-  () => import('./fakes/liveAuthority.ts'),
-);
+const { logLines } = vi.hoisted(() => ({ logLines: [] as string[] }));
+const { mockLiveAuthority } = vi.hoisted(() => ({
+  mockLiveAuthority: vi.fn(() => Promise.resolve(true)),
+}));
+vi.mock('../lib/auth/liveAuthority.ts', () => ({
+  liveAuthority: () => mockLiveAuthority,
+}));
 vi.mock('../lib/auth/stepUpGate.ts', async () => ({
   stepUpGate: (await import('./fakes/stepUpGate.ts')).fakeStepUpGate(
     mockConfirmAdminPassword,
@@ -93,7 +97,11 @@ vi.mock('../lib/server/serverPacks.ts', () => ({
   serverPacks: () => loadPacks(['ng']),
 }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
-  serverLogger: () => ({ info: vi.fn(), warn: vi.fn() }),
+  serverLogger: () =>
+    createLogger({
+      name: 'test',
+      destination: { write: (line: string) => logLines.push(line) },
+    }),
 }));
 const { mockWorkspaceFetch } = vi.hoisted(() => ({
   mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
@@ -420,6 +428,113 @@ describe('saveCostAction', () => {
 });
 
 describe('previewXAction', () => {
+  it('admits no paid preview when authority ends while the preview waits on its cache', async () => {
+    const { createXAdapter } = await vi.importActual<
+      typeof import('@openlisten/sources')
+    >('@openlisten/sources');
+    mockCreateXAdapter.mockImplementationOnce(createXAdapter);
+    let authorityOn = true;
+    mockLiveAuthority.mockImplementation(() => Promise.resolve(authorityOn));
+    let release = (): void => {
+      throw new Error('cache read not held');
+    };
+    let held = release;
+    const released = new Promise<void>((resolve) => {
+      release = () => {
+        resolve();
+      };
+    });
+    const holding = new Promise<void>((resolve) => {
+      held = () => {
+        resolve();
+      };
+    });
+    let first = true;
+    mockServerRedis.mockReturnValue(
+      Object.assign(Object.create(redis) as typeof redis, {
+        get: async (key: string) => {
+          if (first) {
+            first = false;
+            held();
+            await released;
+          }
+          return redis.get(key);
+        },
+      }),
+    );
+    const fetch = vi.fn<typeof globalThis.fetch>();
+    mockWorkspaceFetch.mockReturnValueOnce(fetch);
+    const counter = `budget:${draftId}:x:${new Date().toISOString().slice(0, 7)}`;
+    const before = await redis.get(counter);
+    let outcome: Promise<unknown> = Promise.resolve();
+    try {
+      outcome = previewXAction(draftId, true, null);
+      await holding;
+      authorityOn = false;
+    } finally {
+      release();
+    }
+    expect(await outcome).toEqual({ status: 'invalid' });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(await redis.get(counter)).toBe(before);
+    mockServerRedis.mockReturnValue(redis);
+    mockLiveAuthority.mockImplementation(() => Promise.resolve(true));
+  });
+
+  it('logs a failed preview whose budget close also fails without the search text', async () => {
+    const { createXAdapter } = await vi.importActual<
+      typeof import('@openlisten/sources')
+    >('@openlisten/sources');
+    mockCreateXAdapter.mockImplementationOnce(createXAdapter);
+    mockServerRedis.mockReturnValue(
+      Object.assign(Object.create(redis) as typeof redis, {
+        incrby: () =>
+          Promise.reject(
+            Object.assign(new Error('invented redis secretredis'), {
+              code: 'ECONNREFUSED',
+            }),
+          ),
+      }),
+    );
+    mockWorkspaceFetch.mockReturnValueOnce(
+      vi.fn<typeof globalThis.fetch>(() =>
+        Promise.reject(
+          Object.assign(new TypeError('invented provider secretprov'), {
+            code: 'ECONNRESET',
+          }),
+        ),
+      ),
+    );
+    logLines.length = 0;
+    try {
+      await previewXAction(draftId, true, {
+        kind: 'keywords',
+        choices: [
+          {
+            term: 'Zqxsentinelquery',
+            group: 'brand',
+            position: null,
+            kept: true,
+          },
+        ],
+      });
+    } finally {
+      mockServerRedis.mockReturnValue(redis);
+    }
+    const paired = logLines.find((line) =>
+      line.includes('closing its budget reservation also failed'),
+    );
+    expect(JSON.parse(paired ?? '{}')).toMatchObject({
+      projectId: draftId,
+      provider: 'x',
+      operation: 'x-recent-search',
+      failure: { name: 'TypeError', code: 'ECONNRESET' },
+      accounting: { name: 'Error', code: 'ECONNREFUSED' },
+    });
+    for (const secret of ['Zqxsentinelquery', 'secretredis', 'secretprov'])
+      expect(paired).not.toContain(secret);
+  });
+
   it('runs only with consent and returns the estimate fields', async () => {
     mockPreview.mockResolvedValue(PREVIEW);
     mockWorkspaceFetch.mockClear();

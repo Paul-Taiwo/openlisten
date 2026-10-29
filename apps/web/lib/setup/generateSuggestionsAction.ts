@@ -21,6 +21,7 @@ import {
 } from '@openlisten/llm';
 
 import { actionScope } from '../auth/actionScope.ts';
+import { liveAuthority } from '../auth/liveAuthority.ts';
 import {
   KEYWORD_CHOICES_MAX,
   SUGGEST_QUERY_KEY,
@@ -78,15 +79,22 @@ export async function generateSuggestionsAction(
     warningPercent: config.BUDGET_WARNING_PERCENT,
     now: () => new Date(),
   });
+  if (!(await liveAuthority(context)(serverDb(), context.capabilities)))
+    return { status: 'failed' };
   try {
     const reservation = await budget.reserve(worstCase);
     let result: SuggestResult;
     try {
       result = await suggestKeywords(setup.provider, input);
     } catch (error) {
-      if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-        await reservation.release();
-      else await reservation.settle(worstCase, SUGGEST_QUERY_KEY);
+      await reservation.closeAfterFailure(
+        error,
+        error instanceof LlmRejectedError || refusedBeforeDispatch(error)
+          ? 0
+          : worstCase,
+        SUGGEST_QUERY_KEY,
+        'llm-keyword-suggestions',
+      );
       throw error;
     }
     await reservation.settle(

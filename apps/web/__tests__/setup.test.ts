@@ -70,10 +70,12 @@ vi.mock('../lib/auth/actionOrigin.ts', () => import('./fakes/actionOrigin.ts'));
 vi.mock('../lib/auth/actionScope.ts', () => import('./fakes/actionScope.ts'));
 vi.mock('../lib/auth/pageScope.ts', () => import('./fakes/pageScope.ts'));
 vi.mock('../lib/auth/recheckScope.ts', () => import('./fakes/recheckScope.ts'));
-vi.mock(
-  '../lib/auth/liveAuthority.ts',
-  () => import('./fakes/liveAuthority.ts'),
-);
+const { mockLiveAuthority } = vi.hoisted(() => ({
+  mockLiveAuthority: vi.fn(() => Promise.resolve(true)),
+}));
+vi.mock('../lib/auth/liveAuthority.ts', () => ({
+  liveAuthority: () => mockLiveAuthority,
+}));
 vi.mock('../lib/projects/selectProject.ts', () => ({
   selectProject: mockSelectProject,
 }));
@@ -342,6 +344,20 @@ describe('saveKeywordsAction', () => {
 });
 
 describe('generateSuggestionsAction', () => {
+  it('admits no paid call when authority is gone by the time of the request', async () => {
+    const id = await newDraft();
+    const calls: LlmRequest<unknown>[] = [];
+    mockResolveLlm.mockReturnValue(
+      provider({ suggestions: [{ term: 'Zuripay', group: 'brand' }] }, calls),
+    );
+    mockLiveAuthority.mockResolvedValueOnce(false);
+    expect(await generateSuggestionsAction(id)).toEqual({ status: 'failed' });
+    expect(calls).toEqual([]);
+    expect(
+      await db.select().from(budgets).where(eq(budgets.projectId, id)),
+    ).toEqual([]);
+  });
+
   it('reports no AI when no provider is set up', async () => {
     mockResolveLlm.mockReturnValue({ status: 'disabled', reason: 'none' });
     mockWorkspaceFetch.mockClear();

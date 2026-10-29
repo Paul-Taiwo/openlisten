@@ -13,6 +13,7 @@ import { createXAdapter, type XCostPreview } from '@openlisten/sources';
 import { and, eq } from 'drizzle-orm';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
+import { liveAuthority } from '../../auth/liveAuthority.ts';
 import { recheckScope } from '../../auth/recheckScope.ts';
 import {
   PREVIEWS_KEY,
@@ -79,6 +80,18 @@ export async function previewXAction(
   )
     return { status: 'busy' };
   const now = () => new Date();
+  const authority = liveAuthority(context);
+  const guard = createBudgetGuard({
+    logger: serverLogger(),
+    db: serverDb(),
+    redis: serverRedis(),
+    projectId: project.id,
+    provider: 'x',
+    cap: capRule('x', config, limits),
+    warningPercent: config.BUDGET_WARNING_PERCENT,
+    now,
+  });
+  const admission = { ended: false };
   let preview: XCostPreview;
   let capUsd: number;
   try {
@@ -88,16 +101,15 @@ export async function previewXAction(
       fetch: workspaceFetch(serverDb(), context.workspaceId, 'credentialed'),
     }).preview({
       ...input,
-      budget: createBudgetGuard({
-        logger: serverLogger(),
-        db: serverDb(),
-        redis: serverRedis(),
-        projectId: project.id,
-        provider: 'x',
-        cap: capRule('x', config, limits),
-        warningPercent: config.BUDGET_WARNING_PERCENT,
-        now,
-      }),
+      budget: {
+        async reserve(worstCaseUsd) {
+          if (!(await authority(serverDb(), context.capabilities))) {
+            admission.ended = true;
+            throw new Error('Authority ended before the X preview request');
+          }
+          return guard.reserve(worstCaseUsd);
+        },
+      },
     });
     capUsd = await projectCap(
       serverDb(),
@@ -106,6 +118,7 @@ export async function previewXAction(
       capRule('x', config, limits),
     );
   } catch (error) {
+    if (admission.ended) return { status: 'invalid' };
     serverLogger().warn(
       { err: error, projectId: project.id },
       'X cost preview did not run',

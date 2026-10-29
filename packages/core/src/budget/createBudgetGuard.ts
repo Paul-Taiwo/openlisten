@@ -13,9 +13,11 @@ import { budgets } from '../db/schema.ts';
 import { microsUp } from './microsUp.ts';
 import { nanos } from './nanos.ts';
 import { projectCap } from './projectCap.ts';
+import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import type {
   BudgetGuard,
   BudgetGuardOptions,
+  BudgetReservation,
   BudgetStatus,
 } from '../types.ts';
 
@@ -86,7 +88,7 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
         if (!open) throw new Error('Budget reservation already closed');
         open = false;
       };
-      return {
+      const reservation: BudgetReservation = {
         async settle(actualUsd, queryKey) {
           const actualMicros = microsUp(actualUsd);
           close();
@@ -128,7 +130,26 @@ export function createBudgetGuard(options: BudgetGuardOptions): BudgetGuard {
           close();
           await redis.incrby(key, -worstMicros);
         },
+        async closeAfterFailure(failure, spentUsd, queryKey, operation) {
+          try {
+            if (spentUsd === 0) await reservation.release();
+            else await reservation.settle(spentUsd, queryKey);
+          } catch (accounting) {
+            logger.error(
+              {
+                projectId,
+                provider,
+                operation,
+                failure: safeErrorDiagnostic(failure),
+                accounting: safeErrorDiagnostic(accounting),
+              },
+              'A paid request failed and closing its budget reservation also failed',
+            );
+            throw accounting;
+          }
+        },
       };
+      return reservation;
     },
   };
 }

@@ -72,12 +72,22 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       );
     } catch (cause) {
       if (refusedBeforeDispatch(cause)) {
-        await reservation.release();
+        await reservation.closeAfterFailure(
+          cause,
+          0,
+          queryKey,
+          'x-recent-search',
+        );
         throw new XRequestError('X request was refused before sending', {
           cause,
         });
       }
-      await reservation.settle(worstCase, queryKey);
+      await reservation.closeAfterFailure(
+        cause,
+        worstCase,
+        queryKey,
+        'x-recent-search',
+      );
       throw new XRequestError(
         'X request failed; worst-case spend recorded',
         { cause },
@@ -91,17 +101,28 @@ export function createXAdapter(options: XOptions): SourceAdapter<
           .parse(await response.json());
         if (body.data?.length) throw new Error('Posts in error response');
       } catch (cause) {
-        await reservation.settle(worstCase, queryKey);
+        await reservation.closeAfterFailure(
+          cause,
+          worstCase,
+          queryKey,
+          'x-recent-search',
+        );
         throw new XRequestError(
           `Ambiguous X error (HTTP ${String(response.status)}); worst-case spend recorded`,
           { cause },
           worstCase,
         );
       }
-      await reservation.release();
-      throw new XRequestError(
+      const failure = new XRequestError(
         `X search failed (HTTP ${String(response.status)})`,
       );
+      await reservation.closeAfterFailure(
+        failure,
+        0,
+        queryKey,
+        'x-recent-search',
+      );
+      throw failure;
     }
     let data: z.infer<typeof xResponseSchema>;
     try {
@@ -112,7 +133,12 @@ export function createXAdapter(options: XOptions): SourceAdapter<
       )
         throw new Error('Incomplete X response');
     } catch (cause) {
-      await reservation.settle(worstCase, queryKey);
+      await reservation.closeAfterFailure(
+        cause,
+        worstCase,
+        queryKey,
+        'x-recent-search',
+      );
       throw new XRequestError(
         'Invalid X response; worst-case spend recorded',
         { cause },

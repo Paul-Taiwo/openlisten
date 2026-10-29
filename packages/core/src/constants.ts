@@ -586,6 +586,16 @@ export const SETUP_NOTICES = {
 } as const;
 export const BOOTSTRAP_LOCK = 'accounts:bootstrap';
 export const RECIPIENT_LOCK = 'accounts:recipient:';
+export const PAID_OPERATIONS = [
+  'x-recent-search',
+  'x-handle-lookup',
+  'llm-classify',
+  'llm-summary',
+  'llm-brief',
+  'llm-keyword-discovery',
+  'llm-keyword-suggestions',
+  'jev-classify',
+] as const;
 export const SUPER_ADMIN_LOCK = 'accounts:super-admins';
 export const RESET_MAIL_COOLDOWN_MS = 5 * 60 * MS_PER_SECOND;
 export const RESET_MAIL_STALE_MS = 5 * 60 * MS_PER_SECOND;

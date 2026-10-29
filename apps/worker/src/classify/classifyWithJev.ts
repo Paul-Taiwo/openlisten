@@ -120,7 +120,14 @@ export async function classifyWithJev(
       if (!policyRefusal(outcome.reason)) attributable = true;
     }
   });
-  if (spent === 0) await reservation.release();
+  if (firstFailure !== null)
+    await reservation.closeAfterFailure(
+      firstFailure,
+      spent,
+      JEV_QUERY_KEY,
+      'jev-classify',
+    );
+  else if (spent === 0) await reservation.release();
   else await reservation.settle(spent, JEV_QUERY_KEY);
   await saveClassifications(context, labels);
   return {

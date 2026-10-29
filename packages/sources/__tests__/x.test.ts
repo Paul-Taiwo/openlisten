@@ -16,6 +16,16 @@ import { xConfigFromEnv } from '../src/x/xConfigFromEnv.ts';
 import { xPollIntervalMinutes } from '../src/x/xPollIntervalMinutes.ts';
 import fixture from './fixtures/x.json';
 
+function closeVia(
+  settle: (usd: number, key: string) => Promise<unknown>,
+  release: () => Promise<unknown>,
+) {
+  return async (failure: unknown, spentUsd: number, key: string) => {
+    if (spentUsd === 0) await release();
+    else await settle(spentUsd, key);
+  };
+}
+
 const clock = () => new Date('2026-10-14T12:00:00Z');
 
 function setup() {
@@ -26,9 +36,11 @@ function setup() {
     exhausted: false,
   });
   const release = vi.fn().mockResolvedValue(undefined);
-  const reserve = vi
-    .fn<BudgetGuard['reserve']>()
-    .mockResolvedValue({ settle, release });
+  const reserve = vi.fn<BudgetGuard['reserve']>().mockResolvedValue({
+    settle,
+    release,
+    closeAfterFailure: closeVia(settle, release),
+  });
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockImplementation(() =>
@@ -226,7 +238,11 @@ describe('X adapter', () => {
     const owner = new AbortController();
     reserve.mockImplementationOnce(() => {
       owner.abort();
-      return Promise.resolve({ settle, release });
+      return Promise.resolve({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      });
     });
     const cursor = '1999999999999999999';
     expect(
@@ -280,7 +296,11 @@ describe('X adapter', () => {
       );
       if (failure === 'budget')
         reserve
-          .mockResolvedValueOnce({ settle, release })
+          .mockResolvedValueOnce({
+            settle,
+            release,
+            closeAfterFailure: closeVia(settle, release),
+          })
           .mockRejectedValueOnce(new BudgetExceededError('x', 0.5));
       else
         fetch.mockResolvedValueOnce(
@@ -350,7 +370,11 @@ describe('X adapter', () => {
       ),
     );
     reserve
-      .mockResolvedValueOnce({ settle, release })
+      .mockResolvedValueOnce({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      })
       .mockRejectedValueOnce(new BudgetExceededError('x', 1));
     const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
@@ -512,7 +536,11 @@ describe('X adapter', () => {
       ),
     );
     reserve
-      .mockResolvedValueOnce({ settle, release })
+      .mockResolvedValueOnce({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      })
       .mockRejectedValueOnce(new BudgetExceededError('x', 1));
     const date = new Date('2026-10-13T12:00:00Z');
     const adapter = createXAdapter({ fetch, now: () => date });

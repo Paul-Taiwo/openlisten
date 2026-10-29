@@ -41,12 +41,22 @@ export async function checkPackHandles(
       });
     } catch (cause) {
       if (refusedBeforeDispatch(cause)) {
-        await reservation.release();
+        await reservation.closeAfterFailure(
+          cause,
+          0,
+          queryKey,
+          'x-handle-lookup',
+        );
         throw new Error('X handle lookup was refused before sending', {
           cause,
         });
       }
-      await reservation.settle(worstCase, queryKey);
+      await reservation.closeAfterFailure(
+        cause,
+        worstCase,
+        queryKey,
+        'x-handle-lookup',
+      );
       throw new Error('X handle lookup failed; worst-case spend recorded', {
         cause,
       });
@@ -58,16 +68,27 @@ export async function checkPackHandles(
           .parse(await response.json());
         if (body.data?.length) throw new Error('Users in an error response');
       } catch (cause) {
-        await reservation.settle(worstCase, queryKey);
+        await reservation.closeAfterFailure(
+          cause,
+          worstCase,
+          queryKey,
+          'x-handle-lookup',
+        );
         throw new Error(
           'Ambiguous X lookup response; worst-case spend recorded',
           { cause },
         );
       }
-      await reservation.release();
-      throw new Error(
+      const failure = new Error(
         `X handle lookup failed (HTTP ${String(response.status)})`,
       );
+      await reservation.closeAfterFailure(
+        failure,
+        0,
+        queryKey,
+        'x-handle-lookup',
+      );
+      throw failure;
     }
     let users: z.infer<typeof handleLookupResponseSchema>;
     try {
@@ -80,7 +101,12 @@ export async function checkPackHandles(
       )
         throw new Error('X returned unexpected users');
     } catch (cause) {
-      await reservation.settle(worstCase, queryKey);
+      await reservation.closeAfterFailure(
+        cause,
+        worstCase,
+        queryKey,
+        'x-handle-lookup',
+      );
       throw new Error(
         'Invalid X handle lookup response; worst-case spend recorded',
         { cause },

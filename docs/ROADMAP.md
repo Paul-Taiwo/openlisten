@@ -197,10 +197,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 ## Hardening backlog
 
-### [ ] H1. Keep provider and accounting failures together
+### [x] H1. Keep provider and accounting failures together
 
 **Prompt:** When a paid call fails and closing its budget reservation (release or worst-case settle) also fails, keep both error identities in the log with the operation and project, instead of the accounting error replacing the provider error. The accounting failure stays visible to operators. Log no raw request, credential, provider body or endpoint secret. This is observability only, not a retry change.
 **Acceptance:** a test forces a provider rejection plus an accounting rejection and asserts both errors are kept and the reservation is closed only once; when cleanup succeeds, behaviour is unchanged.
+
+**Done (29 Oct 2026):** every failed paid request closes its reservation through `closeAfterFailure`; if that close fails, one error log keeps both safe identities with the project, provider and a fixed `PaidOperation`, and the accounting error is still thrown, so retries are unchanged. Tests cover a failed release and a failed settle (spend kept, counter not refunded, closed once) and a real X preview whose search text never reaches the log. Codex reviewed.
 
 ### [ ] H2. Recover a failed spend settlement durably
 
@@ -223,10 +225,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Web action rechecks do not take the members advisory lock that membership removal and demotion use, so a removal or demotion may interleave with an in-flight write. First prove the interleaving and state the intended linearization point. If the contract needs serialization, the recheck and the mutation take the same relevant lock under a documented global lock order. Do not add a lock to a shared helper without that proof, and never hold membership locks across a provider or network call. A missing row lock on its own is not a bug.
 **Acceptance:** a test shows the interleaving and the chosen outcome, or a written finding that the current order already meets the contract.
 
-### [ ] H6. Recheck live authority before a paid operation is admitted
+### [x] H6. Recheck live authority before a paid operation is admitted
 
 **Prompt:** Paid web operations (keyword generation, the X cost preview) reserve and send their request before any fresh authority check after earlier awaits or step-up. Add a fresh live capability check immediately before reservation and request admission, keeping the final transaction-time authorization. Revocation after admission does not cancel an admitted request or refund real spend. No lock is held across the paid call.
 **Acceptance:** a behaviour test written first shows a revoked or demoted actor admits no new paid request.
+
+**Done (29 Oct 2026):** keyword suggestions run `liveAuthority` immediately before reserving; the X preview hands its adapter a budget guard whose `reserve` runs `liveAuthority` first, after the adapter's cache awaits. Tests written first, including a real X preview held on a cache read while authority ends. Admitted requests still finish and settle. Codex reviewed.
 
 ### [ ] H7. Per-client limits on invitation inspection (investigation, low priority)
 

@@ -97,8 +97,12 @@ export async function classifyWithLlm(
         ? error.completedAttempts * attemptWorstCase
         : llmCostUsd(llm, error.usage)) +
       (error.definitive || refusedBeforeDispatch(error) ? 0 : attemptWorstCase);
-    if (spent === 0) await reservation.release();
-    else await reservation.settle(spent, BUDGET_QUERY_KEY);
+    await reservation.closeAfterFailure(
+      error,
+      spent,
+      BUDGET_QUERY_KEY,
+      'llm-classify',
+    );
     if (stoppedWork(error))
       return {
         exhausted: false,

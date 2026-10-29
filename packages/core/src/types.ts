@@ -7,6 +7,7 @@ import type {
   OUTBOUND_PURPOSES,
   OUTBOUND_SCHEMES,
   ACCOUNT_MAIL_STATES,
+  PAID_OPERATIONS,
   ACCOUNT_TOKEN_PURPOSES,
   SETUP_NOTICES,
   RECOVERY_NOTICES,
@@ -139,6 +140,7 @@ export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
 export type AccountMailState = (typeof ACCOUNT_MAIL_STATES)[number];
+export type PaidOperation = (typeof PAID_OPERATIONS)[number];
 export type McpScope = (typeof MCP_SCOPES)[number];
 export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
@@ -160,6 +162,12 @@ export interface BudgetStatus {
 export interface BudgetReservation {
   settle(actualUsd: number, queryKey: string): Promise<BudgetStatus>;
   release(): Promise<void>;
+  closeAfterFailure(
+    failure: unknown,
+    spentUsd: number,
+    queryKey: string,
+    operation: PaidOperation,
+  ): Promise<void>;
 }
 
 export interface BudgetGuard {

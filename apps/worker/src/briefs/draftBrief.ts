@@ -56,9 +56,14 @@ export async function draftBrief(
     const reservation = await budget.reserve(worstCase);
     const result = await writeBrief(llm.provider, input).catch(
       async (error: unknown) => {
-        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-          await reservation.release();
-        else await reservation.settle(worstCase, BRIEF_QUERY_KEY);
+        await reservation.closeAfterFailure(
+          error,
+          error instanceof LlmRejectedError || refusedBeforeDispatch(error)
+            ? 0
+            : worstCase,
+          BRIEF_QUERY_KEY,
+          'llm-brief',
+        );
         throw error;
       },
     );

@@ -6,6 +6,16 @@ import { checkPackHandles } from '../src/packs/checkPackHandles.ts';
 import { loadPacks } from '../src/packs/loadPacks.ts';
 import type { BudgetGuard, RegionPack } from '../src/types.ts';
 
+function closeVia(
+  settle: (usd: number, key: string) => Promise<unknown>,
+  release: () => Promise<unknown>,
+) {
+  return async (failure: unknown, spentUsd: number, key: string) => {
+    if (spentUsd === 0) await release();
+    else await settle(spentUsd, key);
+  };
+}
+
 let ng: RegionPack;
 beforeAll(async () => {
   const [pack] = await loadPacks(['ng']);
@@ -31,9 +41,11 @@ function setup() {
     exhausted: false,
   });
   const release = vi.fn().mockResolvedValue(undefined);
-  const reserve = vi
-    .fn<BudgetGuard['reserve']>()
-    .mockResolvedValue({ settle, release });
+  const reserve = vi.fn<BudgetGuard['reserve']>().mockResolvedValue({
+    settle,
+    release,
+    closeAfterFailure: closeVia(settle, release),
+  });
   const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation((url) => {
     const names =
       z.instanceof(URL).parse(url).searchParams.get('usernames')?.split(',') ??

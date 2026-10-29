@@ -2,7 +2,7 @@ import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { randomUUID } from 'node:crypto';
 
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { BudgetExceededError } from '../src/budget/budgetExceededError.ts';
 import { budgetMonth } from '../src/budget/budgetMonth.ts';
@@ -411,5 +411,115 @@ describe('getSpend', () => {
       projectedUsd: 0,
       recorded: false,
     });
+  });
+});
+
+describe('closing a reservation after a failed paid request', () => {
+  async function failingGuard(incrby: typeof redis.incrby) {
+    const projectId = randomUUID();
+    await db.insert(projects).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      id: projectId,
+      name: 'p',
+      description: 'd',
+    });
+    usedKeys.push(`budget:${projectId}:x:${budgetMonth(now)}`);
+    const lines: string[] = [];
+    const guard = createBudgetGuard({
+      db,
+      redis: Object.assign(Object.create(redis) as typeof redis, { incrby }),
+      projectId,
+      provider: 'x',
+      cap: rule(10),
+      warningPercent: 80,
+      now: () => now,
+      logger: createLogger({
+        name: 'test',
+        destination: { write: (line: string) => lines.push(line) },
+      }),
+    });
+    return { projectId, guard, lines };
+  }
+
+  const provider = Object.assign(new TypeError('provider body sentinel'), {
+    code: 'ECONNRESET',
+  });
+
+  it('logs both errors once, keeps the accounting error and closes only once', async () => {
+    const accounting = Object.assign(new Error('redis sentinel'), {
+      code: 'ECONNREFUSED',
+    });
+    const incrby = vi.fn(() => Promise.reject(accounting));
+    const { projectId, guard, lines } = await failingGuard(incrby);
+    const reservation = await guard.reserve(0.5);
+    await expect(
+      reservation.closeAfterFailure(provider, 0, 'x:search', 'x-recent-search'),
+    ).rejects.toBe(accounting);
+    expect(lines).toHaveLength(1);
+    const [logged] = lines;
+    await expect(
+      reservation.closeAfterFailure(provider, 0, 'x:search', 'x-recent-search'),
+    ).rejects.toThrow('already closed');
+    expect(incrby).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(logged ?? '{}')).toMatchObject({
+      projectId,
+      provider: 'x',
+      operation: 'x-recent-search',
+      failure: { name: 'TypeError', code: 'ECONNRESET' },
+      accounting: { name: 'Error', code: 'ECONNREFUSED' },
+    });
+    expect(logged).not.toContain('sentinel');
+  });
+
+  it('keeps the settled spend and the reserved counter when the settle half fails', async () => {
+    const accounting = Object.assign(new Error('redis sentinel'), {
+      code: 'ECONNREFUSED',
+    });
+    const incrby = vi.fn(() => Promise.reject(accounting));
+    const { projectId, guard, lines } = await failingGuard(incrby);
+    const reservation = await guard.reserve(0.5);
+    const counter = `budget:${projectId}:x:${budgetMonth(now)}`;
+    const reserved = await redis.get(counter);
+    await expect(
+      reservation.closeAfterFailure(
+        provider,
+        0.5,
+        'x:search',
+        'x-recent-search',
+      ),
+    ).rejects.toBe(accounting);
+    await expect(
+      reservation.closeAfterFailure(
+        provider,
+        0.5,
+        'x:search',
+        'x-recent-search',
+      ),
+    ).rejects.toThrow('already closed');
+    expect(incrby).toHaveBeenCalledTimes(1);
+    const [row] = await db
+      .select({ spentUsd: budgets.spentUsd })
+      .from(budgets)
+      .where(eq(budgets.projectId, projectId));
+    expect(row?.spentUsd).toBeCloseTo(0.5);
+    expect(await redis.get(counter)).toBe(reserved);
+    expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({
+      failure: { name: 'TypeError', code: 'ECONNRESET' },
+      accounting: { name: 'Error', code: 'ECONNREFUSED' },
+    });
+  });
+
+  it('closes quietly when cleanup succeeds', async () => {
+    const { guard, lines } = await failingGuard(redis.incrby.bind(redis));
+    const reservation = await guard.reserve(0.5);
+    await expect(
+      reservation.closeAfterFailure(
+        provider,
+        0.5,
+        'x:search',
+        'x-recent-search',
+      ),
+    ).resolves.toBeUndefined();
+    expect(lines).toEqual([]);
   });
 });

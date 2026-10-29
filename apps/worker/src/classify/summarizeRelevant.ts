@@ -42,9 +42,14 @@ export async function summarizeRelevant(
     const reservation = await context.budget.reserve(worstCase);
     const result = await summarizeBatch(llm.provider, input).catch(
       async (error: unknown) => {
-        if (error instanceof LlmRejectedError || refusedBeforeDispatch(error))
-          await reservation.release();
-        else await reservation.settle(worstCase, SUMMARY_QUERY_KEY);
+        await reservation.closeAfterFailure(
+          error,
+          error instanceof LlmRejectedError || refusedBeforeDispatch(error)
+            ? 0
+            : worstCase,
+          SUMMARY_QUERY_KEY,
+          'llm-summary',
+        );
         throw error;
       },
     );
