@@ -15,6 +15,7 @@ export async function findProjects(
     .where(
       and(
         eq(projects.draft, false),
+        eq(projects.sample, false),
         id.success
           ? or(eq(projects.id, id.data), eq(projects.name, nameOrId))
           : eq(projects.name, nameOrId),

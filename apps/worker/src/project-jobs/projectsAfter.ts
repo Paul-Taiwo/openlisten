@@ -12,6 +12,7 @@ export async function projectsAfter(
   const live = and(
     eq(projects.workspaceId, workspaceId),
     eq(projects.draft, false),
+    eq(projects.sample, false),
   );
   const after = await db
     .select()

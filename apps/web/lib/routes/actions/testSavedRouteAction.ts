@@ -41,6 +41,7 @@ import { serverLogger } from '../../server/serverLogger.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../../types.ts';
 import { sendRouteTest } from '../sendRouteTest.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 const { projects, routes } = schema;
 
@@ -57,6 +58,7 @@ export async function testSavedRouteAction(
     );
     if (admitted.status === 'refused') return 'unavailable';
     if (admitted.status === 'invalid') return 'invalid';
+    if (await getSampleProject(projectId)) return 'unavailable';
     const { context, input } = admitted;
     const { principal } = context;
     const token = (await cookies()).get(SESSION_COOKIE)?.value;

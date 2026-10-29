@@ -15,6 +15,7 @@ import { serverDb } from '../../server/serverDb.ts';
 import { settingsDb } from '../../server/settingsDb.ts';
 import type { RouteTestOutcome } from '../../types.ts';
 import { sendRouteTest } from '../sendRouteTest.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function testRouteAction(
   projectId: string,
@@ -29,6 +30,7 @@ export async function testRouteAction(
   );
   if (admitted.status === 'refused') return 'unavailable';
   if (admitted.status === 'invalid') return 'invalid';
+  if (await getSampleProject(projectId)) return 'unavailable';
   const { context, input } = admitted;
   if ((await settingsDb(context)).state !== 'ready') return 'unavailable';
   const effective = await runtimeConfig(context);

@@ -20,6 +20,7 @@ import { settingsDb } from '../../server/settingsDb.ts';
 import { lockProject } from '../../projects/lockProject.ts';
 import type { RoutesSave, RoutesSaveOutcome } from '../../types.ts';
 import { recoverable } from '../recoverable.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 const { projects, routes } = schema;
 
@@ -35,6 +36,7 @@ export async function saveRoutesAction(
   );
   if (admitted.status === 'refused') return 'failed';
   if (admitted.status === 'invalid') return 'invalid';
+  if (await getSampleProject(projectId)) return 'failed';
   const { context, input } = admitted;
   const { add, remove, password } = input.save;
   const removable =

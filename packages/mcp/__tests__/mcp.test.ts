@@ -304,9 +304,19 @@ describe('projects', () => {
       description: 'draft',
       draft: true,
     });
+    await db.insert(schema.projects).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Demo',
+      description: 'sample',
+      sample: true,
+    });
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()),
     ).toHaveLength(1);
+    expect(
+      (await call('search_mentions', { query: 'charged', project: 'Demo' }))
+        .isError,
+    ).toBe(true);
     await project('Other');
     const ambiguous = await call('search_mentions', { query: 'charged' });
     expect(ambiguous.isError).toBe(true);

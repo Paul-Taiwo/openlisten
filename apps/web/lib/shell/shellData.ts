@@ -32,7 +32,9 @@ export async function shellData(
     workspaces: scope.workspaces,
   };
   const list =
-    choice === null ? [] : choice.all.map(({ id, name }) => ({ id, name }));
+    choice === null
+      ? []
+      : choice.all.map(({ id, name, sample }) => ({ id, name, sample }));
   const current = choice === null ? null : choice.current;
   if (current === null || scope.workspace === null) {
     return {
@@ -74,7 +76,7 @@ export async function shellData(
   return {
     identity,
     projects: list,
-    project: { id: current.id, name: current.name },
+    project: { id: current.id, name: current.name, sample: current.sample },
     packNames: packs
       .filter((pack) => current.packs.includes(pack.id))
       .map((pack) => pack.name),

@@ -55,6 +55,7 @@ import {
   BLUESKY_MAX_PAGE_SIZE,
   BRIEF_QUIET_DAY_MODES,
   CORE_LABELS,
+  KEYWORD_GROUPS,
   GITHUB_MAX_PAGE_SIZE,
   GITHUB_MIN_BACKOFF_MS,
   HN_MAX_HITS_PER_PAGE,
@@ -1350,3 +1351,73 @@ export const linearReceiptSchema = z.union([
     outcome: z.literal('unknown'),
   }),
 ]);
+
+export const seedArgsSchema = z.object({ workspace: z.uuid() });
+
+export const sampleDataSchema = z.object({
+  project: z.object({
+    name: z.string(),
+    website: z.string(),
+    description: z.string(),
+    xHandle: z.string(),
+    packs: z.array(z.string()),
+    keywords: z.array(z.string()),
+    negativeKeywords: z.array(z.string()),
+  }),
+  sources: z.array(z.string()),
+  mentions: z.array(
+    z.object({
+      source: z.string(),
+      author: z.string(),
+      minutesAgo: z.number().int().nonnegative(),
+      text: z.string(),
+      matched: z.array(z.string()),
+      label: z.string().nullable(),
+      parent: z.enum(CORE_LABELS).nullable(),
+      sentiment: z.enum(SENTIMENTS).nullable(),
+      relevance: z.number().int().nullable(),
+      summary: z.string().nullable(),
+      handled: z.boolean().optional(),
+      copies: z
+        .array(z.object({ source: z.string(), author: z.string() }))
+        .optional(),
+    }),
+  ),
+  budgets: z.array(
+    z.object({
+      provider: z.enum(['x', 'llm']),
+      capUsd: z.number(),
+      spentUsd: z.number(),
+      perQuery: z.record(z.string(), z.number()),
+    }),
+  ),
+  briefs: z.array(
+    z.object({
+      daysAgo: z.number().int().nonnegative(),
+      mentionsSeen: z.number().int(),
+      relevantCount: z.number().int(),
+      overview: z.string().nullable(),
+      groups: z.array(
+        z.object({
+          label: z.string(),
+          summary: z.string().nullable(),
+          mentions: z.array(z.number().int()),
+        }),
+      ),
+      actions: z.array(
+        z.object({
+          mention: z.number().int(),
+          reason: z.string().nullable(),
+        }),
+      ),
+      quiet: z.boolean(),
+    }),
+  ),
+  suggestions: z.array(
+    z.object({
+      term: z.string(),
+      group: z.enum(KEYWORD_GROUPS),
+      estMonthlyCost: z.number(),
+    }),
+  ),
+});

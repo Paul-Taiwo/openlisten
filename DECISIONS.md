@@ -1143,3 +1143,22 @@ refunded. Each settlement records its cost basis (reported, conservative,
 recovered). `budgets.spent_usd` became unbounded numeric so a known overrun is
 always recorded; caps stay numeric(12,6). Recovered rows are never pruned, so
 no late overrun is lost to retention.
+
+## T13 sample project (29 Oct 2026)
+
+A sample project is a real `projects` row with `sample = true`, at most one per
+workspace, loaded under an advisory lock with authority rechecked after the
+lock. Every `draft = false` exclusion also excludes `sample`, so the worker,
+briefs, suggestions, verification and MCP never act on it, and provider
+actions refuse it. Found in browser QA: Settings still let an admin turn on X
+and paid polling for the sample, which the worker would ignore. The Sources,
+Destinations and Brief sections now show one "Sample projects don't listen"
+notice with Start setup, and `saveSettingsTabAction` refuses a sample project.
+The Project section stays editable. Rejected: disabling each control with its
+own help line (more UI for a project nobody configures).
+Workspace-only saves (AI, keys) still work with the sample selected; only
+source, brief and brief-destination changes are refused. No sample `spikes`
+row (Codex's call after review): nothing in the app reads spikes yet, so the
+pile-on is shown as clustered invented complaints. The feed spike status and
+brief callout are ROADMAP U4, which adds the sample spike with its first
+reader.

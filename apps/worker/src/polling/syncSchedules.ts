@@ -30,7 +30,11 @@ export async function syncSchedules(
       eq(schema.projects.id, schema.sources.projectId),
     )
     .where(
-      and(eq(schema.sources.enabled, true), eq(schema.projects.draft, false)),
+      and(
+        eq(schema.sources.enabled, true),
+        eq(schema.projects.draft, false),
+        eq(schema.projects.sample, false),
+      ),
     );
   const admissions = new Map<string, WorkspaceAdmission | null>();
   const wanted = new Set<string>();

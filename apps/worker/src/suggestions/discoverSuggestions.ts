@@ -35,7 +35,13 @@ export async function discoverSuggestions(
     const [project] = await tx
       .select()
       .from(projects)
-      .where(and(eq(projects.id, projectId), eq(projects.draft, false)));
+      .where(
+        and(
+          eq(projects.id, projectId),
+          eq(projects.draft, false),
+          eq(projects.sample, false),
+        ),
+      );
     if (project === undefined) return 'missing';
     if (!suggestionDue(project.suggestedAt, now())) return 'not-due';
     if (llm === null) return 'no-llm';

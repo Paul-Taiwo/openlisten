@@ -32,6 +32,7 @@ import { proposedProject } from '../../settings/proposedProject.ts';
 import type { PreviewOutcome, ProjectChange } from '../../types.ts';
 import { rememberPreview } from '../rememberPreview.ts';
 import { xPreviewInput } from '../xPreviewInput.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 const { projects } = schema;
 
@@ -47,6 +48,7 @@ export async function previewXAction(
     { projectId, change, consent },
   );
   if (admitted.status !== 'admitted') return { status: 'invalid' };
+  if (await getSampleProject(projectId)) return { status: 'invalid' };
   const { context, input: request } = admitted;
   const effective = await runtimeConfig(context);
   if (effective.status !== 'ok') return { status: 'failed' };

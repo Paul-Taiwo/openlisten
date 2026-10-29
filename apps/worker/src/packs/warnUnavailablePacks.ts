@@ -4,7 +4,7 @@ import {
   type Logger,
   type RegionPack,
 } from '@openlisten/core';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 export async function warnUnavailablePacks(
   db: Db,
@@ -15,7 +15,9 @@ export async function warnUnavailablePacks(
   const projects = await db
     .select({ id: schema.projects.id, packs: schema.projects.packs })
     .from(schema.projects)
-    .where(eq(schema.projects.draft, false));
+    .where(
+      and(eq(schema.projects.draft, false), eq(schema.projects.sample, false)),
+    );
   let warned = 0;
   for (const project of projects) {
     const unavailable = project.packs.filter((code) => !available.has(code));

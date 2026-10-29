@@ -82,6 +82,8 @@ async function saveSettingsTab({
       ? { status: 'locked' as const }
       : await classifySettings(db, process.env, workspaceId);
   const changing = Object.keys(set).length > 0 || clear.length > 0;
+  const projectBound =
+    choices !== null || brief !== null || briefRoutes !== null;
   if (
     health.status === 'ok' ||
     (health.status === 'damaged' && settingsRepairable(health.problems))
@@ -120,7 +122,7 @@ async function saveSettingsTab({
             input.projectId,
             false,
           );
-          if (project === null) {
+          if (project === null || (project.sample && projectBound)) {
             refused.outcome = 'failed';
             return false;
           }
@@ -176,7 +178,7 @@ async function saveSettingsTab({
         ? effective.config
         : null;
     const project = await lockProject(tx, context, input.projectId, false);
-    if (project === null) return 'failed';
+    if (project === null || (project.sample && projectBound)) return 'failed';
     if (!(await live(tx))) return 'failed';
     if (
       briefRoutes !== null &&

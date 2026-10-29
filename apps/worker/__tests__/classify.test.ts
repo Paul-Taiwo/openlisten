@@ -223,27 +223,33 @@ describe('classifyJob', () => {
     expect(systems.join('\n')).not.toContain('double_debit');
   });
 
-  it('leaves mentions of a draft project for later without calling the AI', async () => {
-    const calls: string[] = [];
-    const { project, original, deps } = await setup(
-      fakeProvider((request) => {
-        calls.push(request.prompt);
-        return labelAll('complaint')(request);
-      }),
-    );
-    await db
-      .update(schema.projects)
-      .set({ draft: true })
-      .where(eq(schema.projects.id, project.id));
-    expect(
-      await classifyJob(deps, 'draft-batch', {
-        projectId: project.id,
-        mentionIds: [original],
-      }),
-    ).toEqual({ classified: 0, unclassified: 0, alerted: 0, stopped: false });
-    expect(calls).toEqual([]);
-    expect((await mention(original))?.classifiedAt).toBeNull();
-  });
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])(
+    'leaves mentions of $name for later without calling the AI',
+    async ({ draft, sample }) => {
+      const calls: string[] = [];
+      const { project, original, deps } = await setup(
+        fakeProvider((request) => {
+          calls.push(request.prompt);
+          return labelAll('complaint')(request);
+        }),
+      );
+      await db
+        .update(schema.projects)
+        .set({ draft, sample })
+        .where(eq(schema.projects.id, project.id));
+      expect(
+        await classifyJob(deps, 'draft-batch', {
+          projectId: project.id,
+          mentionIds: [original],
+        }),
+      ).toEqual({ classified: 0, unclassified: 0, alerted: 0, stopped: false });
+      expect(calls).toEqual([]);
+      expect((await mention(original))?.classifiedAt).toBeNull();
+    },
+  );
 
   it('labels the original and its duplicates, records spend and queues alerts', async () => {
     const { project, original, copy, deps } = await setup(

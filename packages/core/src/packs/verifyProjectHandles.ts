@@ -19,7 +19,13 @@ export async function verifyProjectHandles({
   const [project] = await db
     .select({ id: projects.id, workspaceId: projects.workspaceId })
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.draft, false)));
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.draft, false),
+        eq(projects.sample, false),
+      ),
+    );
   if (project === undefined)
     throw new Error(
       '--project must identify an existing project; handle costs are charged to its X budget',

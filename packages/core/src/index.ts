@@ -8,6 +8,7 @@ export { runRecoveryCheck } from './accounts/runRecoveryCheck.ts';
 export { runResetMail } from './accounts/runResetMail.ts';
 export { createAccountAdmin } from './accounts/createAccountAdmin.ts';
 export { recoverReservations } from './budget/recoverReservations.ts';
+export { loadSampleData } from './samples/loadSampleData.ts';
 export { pruneReservations } from './budget/pruneReservations.ts';
 export { superAdminDemotion } from './accounts/superAdminDemotion.ts';
 export { pruneResetMail } from './accounts/pruneResetMail.ts';

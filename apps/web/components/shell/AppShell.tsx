@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 
-import { HOME_PATH } from '../../lib/constants.ts';
+import { HOME_PATH, SAMPLE_COPY } from '../../lib/constants.ts';
 import { currentTheme } from '../../lib/theme/currentTheme.ts';
 import type { ShellData } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -65,7 +65,17 @@ export async function AppShell({
             />
           </div>
         </header>
-        <main className="flex min-h-0 grow flex-col">{children}</main>
+        <main className="flex min-h-0 grow flex-col">
+          {shell.project?.sample === true ? (
+            <p
+              role="status"
+              className="border-b bg-fill px-6 py-2 text-sm max-sm:px-4"
+            >
+              {SAMPLE_COPY.banner}
+            </p>
+          ) : null}
+          {children}
+        </main>
       </div>
       {shell.identity.workspace === null ? null : (
         <BottomTabs theme={theme} shell={shell} />

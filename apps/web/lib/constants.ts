@@ -23,6 +23,16 @@ export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_PATH = '/login';
 export const BOOTSTRAP_PATH = '/bootstrap';
 export const FORGOT_PATH = '/forgot';
+export const SAMPLE_COPY = {
+  load: 'Try sample data',
+  pending: 'Loading sample data…',
+  failed: 'Sample data couldn’t be loaded. Try again.',
+  lead: 'Or look around with an invented project first.',
+  banner:
+    'Sample project. Its mentions are invented, and it sends no real requests.',
+  settingsTitle: 'Sample projects don’t listen',
+  settingsBody: 'Start setup to listen for your own product.',
+} as const;
 export const BUDGET_COPY = {
   estimated: (amount: string) =>
     `Includes ${amount} estimated where usage wasn't reported.`,

@@ -168,6 +168,12 @@ export interface AdmissionCheck extends Record<string, unknown> {
   at: string;
 }
 
+export interface SampleDataRequest {
+  workspaceId: string;
+  now: Date;
+  authorize: (tx: DbTransaction) => Promise<boolean>;
+}
+
 export interface ReservationRecovery {
   inspected: number;
   recovered: number;

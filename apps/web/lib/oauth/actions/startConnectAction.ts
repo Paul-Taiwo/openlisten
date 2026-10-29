@@ -13,6 +13,7 @@ import { serverLogger } from '../../server/serverLogger.ts';
 import type { StartConnectOutcome } from '../../types.ts';
 import { callbackUrl } from '../callbackUrl.ts';
 import { liveRouteAuthority } from '../liveRouteAuthority.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function startConnectAction(
   projectId: string,
@@ -26,6 +27,7 @@ export async function startConnectAction(
       { provider },
     );
     if (admitted.status !== 'admitted') return { status: 'refused' };
+    if (await getSampleProject(projectId)) return { status: 'refused' };
     const { context, input } = admitted;
     const token = (await cookies()).get(SESSION_COOKIE)?.value;
     if (context.principal.kind !== 'session' || token === undefined)

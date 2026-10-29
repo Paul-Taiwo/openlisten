@@ -53,6 +53,7 @@ import { scheduledInstant } from '../src/briefs/scheduledInstant.ts';
 import { planBriefJobs } from '../src/briefs/planBriefJobs.ts';
 import { runBriefProject } from '../src/briefs/runBriefProject.ts';
 import { lockProjectBrief } from '../src/locks/lockProjectBrief.ts';
+import { projectsAfter } from '../src/project-jobs/projectsAfter.ts';
 import { jobLlm } from '../src/runtime/jobLlm.ts';
 import {
   BRIEF_BUILD_JOB,
@@ -68,10 +69,12 @@ import { admitted } from './fakes/admitted.ts';
 async function sendDailyBriefs(deps: BriefDeps) {
   const outcome = { built: 0, sent: 0, failed: 0 };
   let retry: unknown = null;
-  for (const project of await deps.db
-    .select()
-    .from(schema.projects)
-    .where(eq(schema.projects.draft, false))) {
+  for (const project of await projectsAfter(
+    deps.db,
+    DEFAULT_WORKSPACE_ID,
+    null,
+    Number.MAX_SAFE_INTEGER,
+  )) {
     for (const request of await planBriefJobs(deps, project, deps.now())) {
       const period =
         request.name === BRIEF_BUILD_JOB
@@ -557,12 +560,15 @@ describe('daily brief', () => {
     });
   });
 
-  it('skips a project whose setup is still a draft', async () => {
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('skips $name', async ({ draft, sample }) => {
     const { project, labelled } = await day();
     await labelled('complaint', 10, 1);
     await db
       .update(schema.projects)
-      .set({ draft: true })
+      .set({ draft, sample })
       .where(eq(schema.projects.id, project.id));
     const { outputs, sent } = fakeOutputs();
     await sendDailyBriefs(deps(outputs));

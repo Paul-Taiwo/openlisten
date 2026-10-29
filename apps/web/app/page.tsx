@@ -6,11 +6,16 @@ import { Button } from '../components/ui/button.tsx';
 import { Feed } from '../components/feed/Feed.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../components/shell/NoWorkspace.tsx';
+import { SampleDataButton } from '../components/samples/SampleDataButton.tsx';
 import { getFeedMentions } from '../lib/feed/queries/getFeedMentions.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { getLabelOptions } from '../lib/feed/queries/getLabelOptions.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
-import { NO_PROJECT_MEMBER, SETUP_PATH } from '../lib/constants.ts';
+import {
+  NO_PROJECT_MEMBER,
+  SAMPLE_COPY,
+  SETUP_PATH,
+} from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
 import { shellData } from '../lib/shell/shellData.ts';
 
@@ -44,9 +49,15 @@ export default async function MentionsPage({
           {roleAllows(page.scope.context.role, 'manage-project') ? (
             <>
               <p>Set up a project to start listening.</p>
-              <Button asChild className="mt-5 h-9 max-sm:h-11">
-                <Link href={SETUP_PATH}>Start setup</Link>
-              </Button>
+              <div className="flex flex-wrap gap-3">
+                <Button asChild className="mt-5 h-9 max-sm:h-11">
+                  <Link href={SETUP_PATH}>Start setup</Link>
+                </Button>
+                <SampleDataButton
+                  workspaceId={page.scope.context.workspaceId}
+                />
+              </div>
+              <p className="mt-3 text-sm">{SAMPLE_COPY.lead}</p>
             </>
           ) : (
             <p>{NO_PROJECT_MEMBER}</p>

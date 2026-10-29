@@ -89,6 +89,7 @@ export type BrandIconName = (typeof BRAND_ICON_NAMES)[number];
 export interface ShellProject {
   id: string;
   name: string;
+  sample: boolean;
 }
 
 export interface ReadyConfig {
@@ -145,6 +146,7 @@ export interface ProjectRow {
   id: string;
   name: string;
   packs: string[];
+  sample: boolean;
 }
 
 export interface ProjectChoice {
@@ -942,6 +944,11 @@ export interface AdminAccountDetail extends AdminAccountRow {
   mailer: SystemMailer['status'];
   demotion: SuperAdminDemotion;
   earlyAccess: boolean;
+}
+export type SampleOutcome =
+  { status: 'ok'; projectId: string } | { status: 'refused' | 'failed' };
+export interface SampleDataButtonProps {
+  workspaceId: string;
 }
 export interface AccountsTableProps {
   data: AdminAccounts;

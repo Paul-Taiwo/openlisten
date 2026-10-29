@@ -78,10 +78,15 @@ export async function alertsJob(
   let delivering = false;
   try {
     const [project] = await db
-      .select({ id: projects.id, name: projects.name, draft: projects.draft })
+      .select({
+        id: projects.id,
+        name: projects.name,
+        draft: projects.draft,
+        sample: projects.sample,
+      })
       .from(projects)
       .where(eq(projects.id, job.projectId));
-    if (project === undefined || project.draft) {
+    if (project === undefined || project.draft || project.sample) {
       await release();
       return outcome;
     }

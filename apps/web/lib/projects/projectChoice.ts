@@ -13,7 +13,12 @@ export async function projectChoice(
   workspaceId: string,
 ): Promise<ProjectChoice> {
   const all = await serverDb()
-    .select({ id: projects.id, name: projects.name, packs: projects.packs })
+    .select({
+      id: projects.id,
+      name: projects.name,
+      packs: projects.packs,
+      sample: projects.sample,
+    })
     .from(projects)
     .where(
       and(eq(projects.workspaceId, workspaceId), eq(projects.draft, false)),

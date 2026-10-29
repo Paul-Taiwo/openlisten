@@ -19,6 +19,7 @@ import { reserveScopedLimit } from '../../server/reserveScopedLimit.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import type { CheckOutcome, ConnectionsForm } from '../../types.ts';
 import { formConfig } from '../formConfig.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function testConnectionAction(
   projectId: string,
@@ -33,6 +34,7 @@ export async function testConnectionAction(
     { kind, form, password },
   );
   if (admitted.status !== 'admitted') return 'invalid';
+  if (await getSampleProject(projectId)) return 'invalid';
   const { context, input } = admitted;
   const [config, saved] = await Promise.all([
     formConfig(context, input.form),

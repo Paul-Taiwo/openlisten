@@ -48,6 +48,7 @@ import { selectProject } from '../lib/projects/selectProject.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { saveRoutesAction } from '../lib/routes/actions/saveRoutesAction.ts';
 import { testRouteAction } from '../lib/routes/actions/testRouteAction.ts';
+import { loadSampleDataAction } from '../lib/samples/actions/loadSampleDataAction.ts';
 import { reserveScopedLimit } from '../lib/server/reserveScopedLimit.ts';
 import { saveProjectAction } from '../lib/settings/actions/saveProjectAction.ts';
 import { saveSettingsTabAction } from '../lib/settings/actions/saveSettingsTabAction.ts';
@@ -1026,5 +1027,113 @@ describe('connection and route test limits', () => {
     expect(await redis.get(key)).toBe('1');
     expect(await ttlOf(key)).toBeGreaterThan(0);
     expect(await ttlOf(`${key}:workspace:${workspace}`)).toBeGreaterThan(0);
+  });
+});
+
+describe('sample data', () => {
+  async function sampleIn(workspaceId: string) {
+    return db
+      .select({ id: projects.id })
+      .from(projects)
+      .where(
+        and(eq(projects.workspaceId, workspaceId), eq(projects.sample, true)),
+      );
+  }
+
+  beforeEach(async () => {
+    await db
+      .delete(projects)
+      .where(and(eq(projects.sample, true), eq(projects.draft, false)));
+    await db
+      .update(memberships)
+      .set({ role: 'admin' })
+      .where(eq(memberships.userId, person('solo@example.test')));
+  });
+
+  it('loads one sample project into the selected workspace only', async () => {
+    await signInAs('solo@example.test');
+    const loaded = await loadSampleDataAction(emptyWorkspace);
+    expect(loaded.status).toBe('ok');
+    expect(await loadSampleDataAction(emptyWorkspace)).toEqual(loaded);
+    expect(await sampleIn(emptyWorkspace)).toHaveLength(1);
+    expect(await loadSampleDataAction(otherWorkspace)).toEqual({
+      status: 'refused',
+    });
+    expect(await sampleIn(otherWorkspace)).toEqual([]);
+  });
+
+  it('refuses a member without project management', async () => {
+    await signInAs('solo@example.test');
+    await db
+      .update(memberships)
+      .set({ role: 'member' })
+      .where(eq(memberships.userId, person('solo@example.test')));
+    expect(await loadSampleDataAction(emptyWorkspace)).toEqual({
+      status: 'refused',
+    });
+    expect(await sampleIn(emptyWorkspace)).toEqual([]);
+  });
+
+  it('writes nothing when authority ends while the load waits on its lock', async () => {
+    await signInAs('solo@example.test');
+    let release = (): void => {
+      throw new Error('not held');
+    };
+    let locked = release;
+    const released = new Promise<void>((resolve) => {
+      release = () => {
+        resolve();
+      };
+    });
+    const ready = new Promise<void>((resolve) => {
+      locked = () => {
+        resolve();
+      };
+    });
+    const holder = db.transaction(async (tx) => {
+      await tx.execute(
+        sql`select pg_advisory_xact_lock(hashtextextended(${`sample:${emptyWorkspace}`}, 0))`,
+      );
+      locked();
+      await released;
+    });
+    let pending: Promise<unknown> = Promise.resolve();
+    let settled: PromiseSettledResult<unknown>[] = [];
+    try {
+      await ready;
+      pending = loadSampleDataAction(emptyWorkspace);
+      await untilWaitingOnLock();
+      await db
+        .update(memberships)
+        .set({ role: 'member' })
+        .where(eq(memberships.userId, person('solo@example.test')));
+    } finally {
+      release();
+      settled = await Promise.allSettled([holder, pending]);
+    }
+    expect(settled[1]).toEqual({
+      status: 'fulfilled',
+      value: { status: 'refused' },
+    });
+    expect(await sampleIn(emptyWorkspace)).toEqual([]);
+  });
+
+  it('refuses provider actions for a sample project before any request', async () => {
+    await signInAs('solo@example.test');
+    const loaded = await loadSampleDataAction(emptyWorkspace);
+    if (loaded.status !== 'ok') throw new Error('sample not loaded');
+    mockReserve.mockClear();
+    expect(await previewXAction(loaded.projectId, true, null)).toEqual({
+      status: 'invalid',
+    });
+    expect(
+      await testRouteAction(
+        loaded.projectId,
+        { kind: 'slack', webhookUrl: 'https://hooks.slack.com/services/fake' },
+        password,
+      ),
+    ).toBe('unavailable');
+    expect(mockReserve).not.toHaveBeenCalled();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 });

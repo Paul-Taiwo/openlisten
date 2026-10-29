@@ -330,6 +330,13 @@
       "when": 1793269463243,
       "tag": "0046_volatile_black_cat",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1793271367114,
+      "tag": "0047_true_synch",
+      "breakpoints": true
     }
   ]
 }

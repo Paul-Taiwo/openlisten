@@ -95,6 +95,7 @@ export async function runProjectJob<T>(
           and(
             eq(schema.projects.id, spec.projectId),
             eq(schema.projects.draft, false),
+            eq(schema.projects.sample, false),
           ),
         );
       if (project === undefined || signal.aborted) {

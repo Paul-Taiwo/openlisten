@@ -1,0 +1,40 @@
+name: New source
+description: Suggest a place Openlisten should listen to.
+labels: [source]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Openlisten only uses official APIs with each user's own credentials, and never scrapes a site whose terms forbid it. See CONTRIBUTING.md, "Add a source".
+  - type: input
+    id: name
+    attributes:
+      label: Source
+      placeholder: e.g. Dev.to
+    validations:
+      required: true
+  - type: input
+    id: api
+    attributes:
+      label: Official API
+      description: A link to the API docs. If there's no official API, say so.
+    validations:
+      required: true
+  - type: input
+    id: terms
+    attributes:
+      label: Terms of use
+      description: A link to the terms that cover API use.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why it matters
+      description: Who talks about products there, and what you'd want to catch.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to build this myself.

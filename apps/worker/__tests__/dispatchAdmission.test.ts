@@ -47,11 +47,16 @@ async function mentionsIn(
   workspaceId: string,
   values: Partial<typeof mentions.$inferInsert> = {},
   count = 2,
-  draft = false,
+  flags: Pick<typeof projects.$inferInsert, 'draft' | 'sample'> = {},
 ) {
   const [project] = await db
     .insert(projects)
-    .values({ workspaceId, name: `P ${randomUUID()}`, description: 'd', draft })
+    .values({
+      workspaceId,
+      name: `P ${randomUUID()}`,
+      description: 'd',
+      ...flags,
+    })
     .returning({ id: projects.id });
   if (project === undefined) throw new Error('no project');
   const rows = await db
@@ -188,7 +193,7 @@ describe('admitted dispatch', () => {
     expect(await batched()).toBe(cap + 5);
   });
 
-  it('still batches a quiet workspace while a busy one is at its cap, and leaves drafts alone', async () => {
+  it('still batches a quiet workspace while a busy one is at its cap, and leaves drafts and samples alone', async () => {
     const [busy, quiet] = await db
       .insert(workspaces)
       .values([{ name: 'Busy' }, { name: 'Quiet' }])
@@ -203,7 +208,8 @@ describe('admitted dispatch', () => {
     };
     await mentionsIn(busy.id, {}, DISPATCH_BATCHES + 5);
     const waiting = await mentionsIn(quiet.id, {}, 1);
-    const drafted = await mentionsIn(quiet.id, {}, 1, true);
+    const drafted = await mentionsIn(quiet.id, {}, 1, { draft: true });
+    const sampled = await mentionsIn(quiet.id, {}, 1, { sample: true });
     const now = () => new Date();
     await dispatchClassify(db, queue, tight, now, [busy.id]);
     await dispatchClassify(db, queue, tight, now, [busy.id, quiet.id]);
@@ -211,6 +217,8 @@ describe('admitted dispatch', () => {
     expect(row?.classifyBatchId).not.toBeNull();
     const [draft] = await read(drafted);
     expect(draft?.classifyBatchId).toBeNull();
+    const [sample] = await read(sampled);
+    expect(sample?.classifyBatchId).toBeNull();
   });
 
   it('never dispatches settled alerts again and does not count them as outstanding', async () => {

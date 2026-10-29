@@ -1,0 +1,33 @@
+name: Region pack
+description: Propose a new region pack or changes to one.
+labels: [region-pack]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Region packs are data only. Examples must be fake or paraphrased, never a real person's post. Every watchlist handle needs a public source link. See CONTRIBUTING.md, "Add a region pack".
+  - type: input
+    id: region
+    attributes:
+      label: Region and pack code
+      placeholder: e.g. Kenya, ke
+    validations:
+      required: true
+  - type: input
+    id: languages
+    attributes:
+      label: Languages
+      placeholder: e.g. en, sw
+    validations:
+      required: true
+  - type: textarea
+    id: labels
+    attributes:
+      label: Local labels
+      description: The complaint or topic labels this region needs, and the core label each one belongs under.
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Building it
+      options:
+        - label: I'd like to build this myself.

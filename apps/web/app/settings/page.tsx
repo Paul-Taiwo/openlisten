@@ -33,6 +33,7 @@ import {
   NO_PROJECT_MEMBER,
   PROJECT_SETTINGS_SECTIONS,
   READ_ONLY_SETTINGS,
+  SAMPLE_COPY,
   SETTINGS_SECTION_NAMES,
   SETUP_PATH,
   WORKSPACE_SETTINGS_SECTIONS,
@@ -154,7 +155,19 @@ export default async function SettingsPage({
                   workspaceName={workspace.name}
                   userId={context.principal.userId}
                 />
-              ) : project === null ? null : (
+              ) : project === null ? null : shell.project?.sample === true &&
+                inProject &&
+                section !== 'project' ? (
+                <EmptyState
+                  title={SAMPLE_COPY.settingsTitle}
+                  body={SAMPLE_COPY.settingsBody}
+                  action={
+                    <Button asChild className="h-8 max-sm:h-11">
+                      <Link href={SETUP_PATH}>Start setup</Link>
+                    </Button>
+                  }
+                />
+              ) : (
                 <>
                   {section === 'project' ? (
                     editable ? (

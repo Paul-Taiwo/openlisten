@@ -190,10 +190,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Add a single Dockerfile (one image, app and worker commands), docker-compose.yml with app, worker, postgres and redis services, healthchecks and named volumes, and update README with a 60 second quickstart, screenshot placeholders, the source table from docs/SOURCES.md and the Octolens comparison. Keep .env.example in sync.
 **Acceptance:** `docker compose up` on a clean machine reaches the setup wizard; worker logs show queues connected to Redis and migrations applied to Postgres.
 
-### [ ] T13. Polish for launch
+### [x] T13. Polish for launch
 
 **Prompt:** Add a demo mode with seeded fake mentions (including a Nigerian fintech pile-on example, no real brand shamed) so people can try the UI without keys. Add CONTRIBUTING.md ("how to add a source in one file", "how to add a region pack"), issue templates, and a good first issue list: Dev.to, Stack Overflow, Mastodon, YouTube adapters; region packs for Kenya, India, Brazil; Nigerian founder handles with source links.
 **Acceptance:** demo mode works with zero keys; CONTRIBUTING covers both guides.
+**Done (29 Oct 2026):** "Try sample data" on the empty state (and `pnpm db:seed --workspace <id>`) loads one invented, paused Zuripay project per workspace in one locked transaction: 22 mentions across seven sources, including eight Nigerian double-debit complaints within one hour, plus briefs, budget history and suggestions. Sample projects are excluded wherever drafts are: no polling, classification, alerts, briefs, suggestions, handle checks or MCP, and provider actions and project-bound settings saves refuse them. CONTRIBUTING.md covers adding a source and a region pack, with good first issues; bug, source request and region pack issue forms. Migration 0047 is generated, not applied to Paul's database. Codex reviewed.
 
 ## Hardening backlog
 
@@ -247,6 +248,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Prompt:** Follow-up to U2's disconnect-and-new-Connect recovery for Slack, Discord and Linear. Design same-channel or same-organization/team identity verification and a new credential generation under the existing intent/step-up protocol. A different channel/team remains a new destination id. Do not share or revoke provider installations implicitly.
 **Acceptance:** fixture races prove old requests cannot overwrite a replacement, the verified channel or organization/team is unchanged, and settled deliveries or captured brief/spike destinations are not replayed or retargeted. This does not block U2 or M8; truthful unavailable-grant health, safe disconnect/restart and delivery admission remain U2 requirements.
+
+### [ ] U4. Show spikes in the feed and the brief
+
+**Prompt:** Nothing in the app reads the `spikes` table yet; spikes only drive alert delivery and surge. Build the feed spike status (`components/feed/SpikeBanner.tsx`, design/redesign-calm/IMPLEMENTATION.md) and the brief's spike callout as their first readers. Add a sample spike row to the T13 sample project tied to that reader, inert like the rest of the sample. No chart or sparkline scope implied.
+**Acceptance:** an open spike shows in the live feed and disappears from it when it ends, while that period's stored brief keeps its spike callout; the sample project shows its spike without delivery jobs, surge or polling; browser evidence at 1440 and 375, light and dark.
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
 

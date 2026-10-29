@@ -21,6 +21,7 @@ import type { LinearTeamsOutcome } from '../../types.ts';
 import { scopeWorkspace } from '../../workspaces/scopeWorkspace.ts';
 import { callbackUrl } from '../callbackUrl.ts';
 import { liveRouteAuthority } from '../liveRouteAuthority.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function loadLinearTeamsAction(
   projectId: string,
@@ -35,6 +36,7 @@ export async function loadLinearTeamsAction(
       { intentId, more },
     );
     if (admitted.status !== 'admitted') return 'failed';
+    if (await getSampleProject(projectId)) return 'failed';
     const { context, input } = admitted;
     const { principal } = context;
     const token = (await cookies()).get(SESSION_COOKIE)?.value;

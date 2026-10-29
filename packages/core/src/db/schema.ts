@@ -422,6 +422,7 @@ export const projects = pgTable(
     negativeKeywords: jsonb().$type<string[]>().notNull().default([]),
     founderHandles: jsonb().$type<string[]>().notNull().default([]),
     draft: boolean().notNull().default(false),
+    sample: boolean().notNull().default(false),
     xCapUsd: usd(),
     llmBudgetUsd: usd(),
     briefTime: text(),
@@ -433,6 +434,9 @@ export const projects = pgTable(
     uniqueIndex('projects_one_draft')
       .on(t.workspaceId)
       .where(sql`${t.draft}`),
+    uniqueIndex('projects_one_sample')
+      .on(t.workspaceId)
+      .where(sql`${t.sample}`),
     index('projects_workspace').on(t.workspaceId),
   ],
 );

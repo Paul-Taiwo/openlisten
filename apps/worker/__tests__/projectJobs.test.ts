@@ -559,20 +559,14 @@ describe('redriveWork for project jobs', () => {
 });
 
 describe('scheduleProjectJobs', () => {
-  it('bounds each tick and the backlog per workspace, serves a quiet workspace, and skips drafts', async () => {
+  it('bounds each tick and the backlog per workspace, serves a quiet workspace, and skips drafts and samples', async () => {
     const queue = freshQueue();
     const busy = await workspaceWith(OUTSTANDING_PER_WORKSPACE + 2);
     const quiet = await workspaceWith(1);
-    const [draft] = await db
-      .insert(schema.projects)
-      .values({
-        workspaceId: quiet.id,
-        name: 'Draft',
-        description: 'd',
-        draft: true,
-      })
-      .returning({ id: schema.projects.id });
-    if (draft === undefined) throw new Error('no draft');
+    await db.insert(schema.projects).values([
+      { workspaceId: quiet.id, name: 'Draft', description: 'd', draft: true },
+      { workspaceId: quiet.id, name: 'Sample', description: 'd', sample: true },
+    ]);
     const both = await runtimesFor([busy.id, quiet.id]);
     expect(await tick(queue, both)).toBe(TICK_PROJECTS_PER_WORKSPACE + 1);
     expect(await tick(queue, both)).toBe(TICK_PROJECTS_PER_WORKSPACE);

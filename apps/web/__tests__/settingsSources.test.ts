@@ -235,6 +235,35 @@ describe('saveSettingsTabAction sources', () => {
     expect(await rows()).toEqual([]);
   });
 
+  it('refuses project changes for a sample project but saves workspace settings from it', async () => {
+    const sampleId = await newProject(false);
+    await db
+      .update(projects)
+      .set({ sample: true })
+      .where(eq(projects.id, sampleId));
+    expect(
+      await save(
+        {
+          sources: choices({ listen: { ...choices().listen, hn: true } }),
+        },
+        sampleId,
+      ),
+    ).toBe('failed');
+    expect(await rows(sampleId)).toEqual([]);
+
+    expect(
+      await save(
+        { set: { GITHUB_TOKEN: 'gh-token' }, password: 'right', sources: null },
+        sampleId,
+      ),
+    ).toBe('ok');
+    const settings = await readSettings(db, KEY, DEFAULT_WORKSPACE_ID);
+    expect(settings.status === 'ok' && settings.secrets).toMatchObject({
+      GITHUB_TOKEN: 'gh-token',
+    });
+    expect(await rows(sampleId)).toEqual([]);
+  });
+
   it('never turns a source on just because its key was added', async () => {
     expect(
       await save({ set: { GITHUB_TOKEN: 'gh-token' }, password: 'right' }),

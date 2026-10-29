@@ -31,6 +31,10 @@ docker compose up      # starts app, worker, postgres and redis
 # open http://localhost:3000 and follow the setup wizard
 ```
 
+## Try it without keys
+
+After you create the first account, the empty Mentions page offers **Try sample data**. It adds one invented project, "Zuripay (sample)", with a Nigerian fintech pile-on of double-charge complaints, briefs and budget history. The sample project sends no real requests: its sources stay off, and no background job, MCP tool or paid action runs for it. Your own keys and settings are untouched, and they still apply to your other projects.
+
 ## First account and account recovery
 
 Apply the database migrations with `pnpm db:migrate` (the worker also does
@@ -185,7 +189,7 @@ The super admin registers one OAuth app per provider under **Admin → Connected
 
 ## Contributing
 
-New source adapters and region packs are the best first contributions (one folder or one YAML file each). A CONTRIBUTING.md is coming. Want a pack for Kenya, India, Brazil or your region? Open an issue.
+New sources and region packs are the best first contributions. A source is an adapter folder plus a few registration steps; a region pack is one YAML file. [CONTRIBUTING.md](CONTRIBUTING.md) walks through both and lists good first issues.
 
 ## Credits
 

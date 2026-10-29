@@ -17,6 +17,7 @@ export async function resolveProject(
       and(
         eq(schema.projects.workspaceId, workspaceId),
         eq(schema.projects.draft, false),
+        eq(schema.projects.sample, false),
       ),
     );
   const isId = projectIdSchema.safeParse(nameOrId).success;

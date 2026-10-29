@@ -257,7 +257,10 @@ describe('pollSource', () => {
     await redis.del(`poll-lock:${source.id}`);
   });
 
-  it('skips a source whose project is still a setup draft', async () => {
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('skips a source whose project is $name', async ({ draft, sample }) => {
     let called = false;
     const { project, source, deps } = await setup(() => {
       called = true;
@@ -265,7 +268,7 @@ describe('pollSource', () => {
     });
     await db
       .update(schema.projects)
-      .set({ draft: true })
+      .set({ draft, sample })
       .where(eq(schema.projects.id, project.id));
     expect(await pollSource(deps, source.id)).toEqual({ status: 'skipped' });
     expect(called).toBe(false);

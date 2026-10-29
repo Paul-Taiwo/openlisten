@@ -276,13 +276,16 @@ describe('alertsJob', () => {
     expect(outcome).toEqual({ sent: 2, failed: 0, stopped: false });
   });
 
-  it('sends nothing for a project whose setup is a draft', async () => {
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('sends nothing for $name', async ({ draft, sample }) => {
     const { project, insert, addRoute } = await setup();
     const complaint = await insert({});
     await addRoute({ minRelevance: 0 }, slack);
     await db
       .update(schema.projects)
-      .set({ draft: true })
+      .set({ draft, sample })
       .where(eq(schema.projects.id, project.id));
     const { outputs, sent } = fakeOutputs();
     expect(

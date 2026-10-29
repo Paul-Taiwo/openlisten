@@ -100,7 +100,7 @@ pnpm packs:validate  # validates every packs/*/pack.yaml
 docker compose up -d postgres redis   # local services
 pnpm db:generate     # drizzle-kit: write a migration after a schema change
 pnpm db:migrate      # apply migrations; reads only the infrastructure keys from the root .env, exported values win (the worker also applies them on boot)
-pnpm db:seed         # invented demo project, sources and mentions for local UI work
+pnpm db:seed --workspace <id>   # the invented sample project (same as "Try sample data" in the app)
 pnpm --filter @openlisten/web icons   # rebuild the bundled icon subset after editing UI_ICON_NAMES or BRAND_ICON_NAMES
 pnpm mcp:issue --email <email> --workspace <id> --name <name> --scopes read --password-file <path> --out <path>   # super-admin-only workspace token; owner-only files
 pnpm worker:redrive --workspace <id> --family <family>   # release quarantined work (super admin)

@@ -589,6 +589,7 @@ export const PAID_OPERATIONS = [
   'jev-classify',
 ] as const;
 export const SUPER_ADMIN_LOCK = 'accounts:super-admins';
+export const SAMPLE_LOCK_PREFIX = 'sample:';
 export const RESET_MAIL_COOLDOWN_MS = 5 * 60 * MS_PER_SECOND;
 export const RESET_MAIL_STALE_MS = 5 * 60 * MS_PER_SECOND;
 export const RESET_MAIL_TIMEOUT_MS = 30 * MS_PER_SECOND;

@@ -20,6 +20,7 @@ import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
 import { lockProject } from '../projects/lockProject.ts';
 import { xQuery } from './xQuery.ts';
+import { getSampleProject } from '../projects/queries/getSampleProject.ts';
 
 const { keywordSuggestions, projects, sources } = schema;
 
@@ -36,6 +37,7 @@ export async function startListeningAction(
     : ['manage-project'];
   const context = await actionScope(needed, { projectId: id.data });
   if (context === null) return 'failed';
+  if (await getSampleProject(id.data)) return 'failed';
   const packs = await serverPacks();
   const scope = await settingsDb(context);
   if (scope.state !== 'ready') return 'failed';

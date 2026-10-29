@@ -42,11 +42,11 @@ let testDb: TestDatabase;
 let db: Db;
 let projectId: string;
 
-function verify(database: Db) {
+function verify(database: Db, id = projectId) {
   return verifyProjectHandles({
     db: database,
     env,
-    projectId,
+    projectId: id,
     packs: [],
     check: mockCheck,
     logger,
@@ -119,5 +119,22 @@ describe('verifyProjectHandles', () => {
     expect(mockCheck.mock.calls[0]?.[1].fetch).toBe(
       mockWorkspaceFetch.mock.results[0]?.value,
     );
+  });
+
+  it('refuses a sample project before any lookup', async () => {
+    const [sample] = await db
+      .insert(projects)
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'sample',
+        description: 'd',
+        sample: true,
+      })
+      .returning({ id: projects.id });
+    if (sample === undefined) throw new Error('no project');
+    await expect(verify(db, sample.id)).rejects.toThrow(
+      '--project must identify an existing project',
+    );
+    expect(mockCheck).not.toHaveBeenCalled();
   });
 });

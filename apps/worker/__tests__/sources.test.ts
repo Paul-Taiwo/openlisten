@@ -48,6 +48,7 @@ const project: Project = {
   negativeKeywords: [],
   founderHandles: [],
   draft: false,
+  sample: false,
   xCapUsd: null,
   llmBudgetUsd: null,
   briefTime: null,

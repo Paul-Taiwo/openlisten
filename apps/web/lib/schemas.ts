@@ -409,6 +409,8 @@ export const adminParamsSchema = z.object({
 
 export const adminAccountTargetSchema = z.uuid();
 
+export const sampleRequestSchema = z.object({}).strict();
+
 export const superAdminChangeSchema = z
   .object({
     targetId: z.uuid(),

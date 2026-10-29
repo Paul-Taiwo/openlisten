@@ -26,6 +26,7 @@ import type { ConnectRouteInput, ConnectSaveOutcome } from '../../types.ts';
 import { scopeWorkspace } from '../../workspaces/scopeWorkspace.ts';
 import { callbackUrl } from '../callbackUrl.ts';
 import { liveRouteAuthority } from '../liveRouteAuthority.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function activateConnectAction(
   projectId: string,
@@ -42,6 +43,7 @@ export async function activateConnectAction(
     );
     if (admitted.status === 'refused') return 'failed';
     if (admitted.status === 'invalid') return 'invalid';
+    if (await getSampleProject(projectId)) return 'failed';
     const { context, input } = admitted;
     const { principal } = context;
     const token = (await cookies()).get(SESSION_COOKIE)?.value;

@@ -88,26 +88,30 @@ describe('warnUnavailablePacks', () => {
 });
 
 describe('syncSchedules', () => {
-  it('schedules nothing for a project whose setup is a draft', async () => {
-    const [draft] = await db
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('schedules nothing for $name', async ({ name, draft, sample }) => {
+    const [skipped] = await db
       .insert(schema.projects)
       .values({
         workspaceId: DEFAULT_WORKSPACE_ID,
-        name: 'draft',
+        name,
         description: 'd',
-        draft: true,
+        draft,
+        sample,
       })
       .returning();
-    if (!draft) throw new Error('no project');
+    if (!skipped) throw new Error('no project');
     const [source] = await db
       .insert(schema.sources)
-      .values({ projectId: draft.id, type: 'hn', pollIntervalMinutes: 30 })
+      .values({ projectId: skipped.id, type: 'hn', pollIntervalMinutes: 30 })
       .returning();
     if (!source) throw new Error('no source');
     await syncSchedules(db, queue, registry, now, silent);
     const keys = (await queue.getJobSchedulers()).map((s) => s.key);
     expect(keys).not.toContain(`source:${source.id}`);
-    expect(await findProjects(db, 'draft')).toEqual([]);
+    expect(await findProjects(db, name)).toEqual([]);
   });
 
   it('keeps one scheduler per enabled source across restarts', async () => {

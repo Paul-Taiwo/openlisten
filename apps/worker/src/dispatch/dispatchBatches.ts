@@ -41,7 +41,11 @@ export async function dispatchBatches(
         .select({ id: projects.id })
         .from(projects)
         .where(
-          and(eq(projects.workspaceId, workspaceId), eq(projects.draft, false)),
+          and(
+            eq(projects.workspaceId, workspaceId),
+            eq(projects.draft, false),
+            eq(projects.sample, false),
+          ),
         ),
     );
     const assigned = await db.transaction(async (tx) => {

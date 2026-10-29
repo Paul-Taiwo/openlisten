@@ -53,6 +53,9 @@ const admitted = (action: string): ActionEntry => ({
 
 const INVENTORY: Record<string, ActionEntry> = {
   'lib/mcp/actions/issueMcpTokenAction.ts': admitted('issueMcpTokenAction'),
+  'lib/samples/actions/loadSampleDataAction.ts': admitted(
+    'loadSampleDataAction',
+  ),
   'lib/oauth/actions/startConnectAction.ts': admitted('startConnectAction'),
   'lib/oauth/actions/activateConnectAction.ts': admitted(
     'activateConnectAction',

@@ -22,6 +22,7 @@ import { destinationSubmitted } from '../destinationSubmitted.ts';
 import { planRouteUpdate } from '../planRouteUpdate.ts';
 import { recoverable } from '../recoverable.ts';
 import { routeUntouched } from '../routeUntouched.ts';
+import { getSampleProject } from '../../projects/queries/getSampleProject.ts';
 
 export async function saveRouteAction(
   projectId: string,
@@ -36,6 +37,7 @@ export async function saveRouteAction(
   );
   if (admitted.status === 'refused') return 'failed';
   if (admitted.status === 'invalid') return 'invalid';
+  if (await getSampleProject(projectId)) return 'failed';
   const { context, input } = admitted;
   const request = input.change;
   const scope = await settingsDb(context);

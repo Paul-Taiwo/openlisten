@@ -304,8 +304,8 @@ describe('getSuggestions and the nav count', () => {
         workspaces: [],
       },
       {
-        all: [{ id: projectId, name: 'Zuripay', packs: [] }],
-        current: { id: projectId, name: 'Zuripay', packs: [] },
+        all: [{ id: projectId, name: 'Zuripay', packs: [], sample: false }],
+        current: { id: projectId, name: 'Zuripay', packs: [], sample: false },
       },
       NOW,
     );

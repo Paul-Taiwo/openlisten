@@ -246,6 +246,18 @@ describe('discoverSuggestions', () => {
     expect(await scannedAt()).toBeNull();
   });
 
+  it('skips a sample project without calling the LLM or marking a scan', async () => {
+    await post('ZuriPee');
+    await db
+      .update(schema.projects)
+      .set({ sample: true })
+      .where(eq(schema.projects.id, projectId));
+    const { llm, calls } = fakeLlm(answer([]));
+    expect(await discoverSuggestions(deps({ llm }), projectId)).toBe('missing');
+    expect(calls).toHaveLength(0);
+    expect(await scannedAt()).toBeNull();
+  });
+
   it('marks a scan with no relevant posts as done', async () => {
     const { llm, calls } = fakeLlm(answer([]));
     expect(await discoverSuggestions(deps({ llm }), projectId)).toBe(
