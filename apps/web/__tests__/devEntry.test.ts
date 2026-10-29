@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { lookup } from 'node:dns/promises';
 import { cp, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
+import { connect, Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { inspect } from 'node:util';
 import { basename, join } from 'node:path';
@@ -32,6 +34,7 @@ const DIAGNOSTIC_CHARS = 4000;
 const BOUNDARY_OVERLAP = 20;
 const FIXTURE_READY_MS = 1500;
 const FIXTURE_RUN_MS = 20_000;
+const FIXTURE_PROBE_MS = 200;
 const INVALID_ARGS = 2;
 const WEB = join(REPOSITORY_ROOT, 'apps/web');
 const listening = z.object({ port: z.number() });
@@ -158,6 +161,119 @@ function start(
   return { running, launcher, phase };
 }
 
+function probeAddress(
+  host: string,
+  port: number,
+  timeoutMs: number,
+  open: (host: string, port: number) => Socket,
+) {
+  return new Promise<'listening' | 'refused' | 'timeout' | 'error'>((done) => {
+    const socket = open(host, port);
+    const timer = setTimeout(() => {
+      finish('timeout');
+    }, timeoutMs);
+    function finish(outcome: 'listening' | 'refused' | 'timeout' | 'error') {
+      clearTimeout(timer);
+      socket.destroy();
+      done(outcome);
+    }
+    socket.once('connect', () => {
+      finish('listening');
+    });
+    socket.once('error', (error) => {
+      finish(
+        safeErrorDiagnostic(error).code === 'ECONNREFUSED'
+          ? 'refused'
+          : 'error',
+      );
+    });
+  });
+}
+
+async function resolveWithin(
+  timeoutMs: number,
+  resolve: () => Promise<{ address: string }[]>,
+) {
+  let timer: NodeJS.Timeout | undefined;
+  const expiry = new Promise<'timeout'>((done) => {
+    timer = setTimeout(() => {
+      done('timeout');
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([
+      resolve().catch(() => 'error' as const),
+      expiry,
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function probePort(
+  port: number,
+  timeoutMs = ATTEMPT_TIMEOUT_MS,
+  open = (host: string, port: number) => connect({ host, port }),
+  resolve: () => Promise<{ address: string }[]> = () =>
+    lookup('localhost', { all: true }),
+) {
+  const deadline = Date.now() + timeoutMs;
+  const addresses = await resolveWithin(timeoutMs, resolve);
+  if (addresses === 'timeout' || addresses === 'error') return addresses;
+  if (addresses.length === 0) return 'error';
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) return 'timeout';
+  const outcomes = await Promise.all(
+    addresses.map(({ address }) =>
+      probeAddress(address, port, remaining, open),
+    ),
+  );
+  if (outcomes.includes('listening')) return 'listening';
+  if (outcomes.every((outcome) => outcome === 'refused')) return 'refused';
+  return outcomes.includes('timeout') ? 'timeout' : 'error';
+}
+
+function cleanupChecks(observed: {
+  code: number | null;
+  survivors: number;
+  output: string;
+  launcher: number;
+  port: number;
+}): [string, () => unknown, unknown][] {
+  return [
+    ['exit code', () => observed.code, 0],
+    ['survivors before reaping', () => observed.survivors, 0],
+    [
+      'port in output',
+      () => observed.output.includes(`localhost:${String(observed.port)}`),
+      true,
+    ],
+    [
+      'NODE_OPTIONS refusal in output',
+      () => observed.output.includes('is not allowed in NODE_OPTIONS'),
+      false,
+    ],
+    ['launcher alive', () => liveProcess(observed.launcher), false],
+    ['listener after exit', () => probePort(observed.port), 'refused'],
+  ];
+}
+
+async function runChecks(
+  phase: ReturnType<typeof start>['phase'],
+  checks: [string, () => unknown, unknown][],
+) {
+  for (const [label, measure, expected] of checks) {
+    const actual = await phase(`measuring ${label}`, async () => {
+      const measured: unknown = await measure();
+      return measured;
+    });
+    await phase(`checking ${label} (observed ${String(actual)})`, () => {
+      expect(actual).toBe(expected);
+      return Promise.resolve();
+    });
+  }
+}
+
 async function firstPage(url: string, deadlineMs = READY_DEADLINE_MS) {
   const deadline = Date.now() + deadlineMs;
   while (Date.now() < deadline) {
@@ -244,16 +360,10 @@ describe('pnpm dev', () => {
         'stopping after SIGTERM',
         () => running,
       );
-      await phase('checking the exit and cleanup', async () => {
-        expect(code).toBe(0);
-        expect(survivors).toBe(0);
-        expect(output).toContain(`localhost:${String(port)}`);
-        expect(output).not.toContain('is not allowed in NODE_OPTIONS');
-        expect(liveProcess(launcher)).toBe(false);
-        await expect(
-          fetch(url, { signal: AbortSignal.timeout(ATTEMPT_TIMEOUT_MS) }),
-        ).rejects.toThrow();
-      });
+      await runChecks(
+        phase,
+        cleanupChecks({ code, survivors, output, launcher, port }),
+      );
     },
     READY_TIMEOUT_MS,
   );
@@ -334,6 +444,106 @@ describe('pnpm dev', () => {
       for (const part of [secret, secret.slice(-10), secret.slice(0, 10)])
         expect(shown).not.toContain(part);
       expect(liveProcess(launcher)).toBe(false);
+    },
+    LAUNCH_TIMEOUT_MS,
+  );
+
+  it(
+    'names the failing cleanup check with a safe observation',
+    async () => {
+      const { running, launcher, phase } = start(
+        dir,
+        process.execPath,
+        [
+          '-e',
+          "require('node:child_process').spawn(process.execPath, ['-e', 'setInterval(() => undefined, 1000)'], { stdio: 'ignore' }).unref();",
+        ],
+        FIXTURE_RUN_MS,
+      );
+      const { code, output, survivors } = await running;
+      const failure = await runChecks(
+        phase,
+        cleanupChecks({
+          code,
+          survivors,
+          output,
+          launcher,
+          port: await freePort(),
+        }),
+      ).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const shown = inspect(failure, { depth: 10, showHidden: true });
+      expect(shown).toContain('checking survivors before reaping (observed 1)');
+      expect(shown).toContain('owned processes reaped');
+      expect(liveProcess(launcher)).toBe(false);
+    },
+    LAUNCH_TIMEOUT_MS,
+  );
+
+  it('tells a refused, listening and timed-out port apart', async () => {
+    const closed = await freePort();
+    const held: Server = createServer();
+    await new Promise<void>((done) => held.listen(0, 'localhost', done));
+    const { port: open } = listening.parse(held.address());
+    try {
+      expect(await probePort(closed)).toBe('refused');
+      expect(await probePort(open)).toBe('listening');
+      expect(
+        await probePort(closed, FIXTURE_PROBE_MS, () => new Socket()),
+      ).toBe('timeout');
+      let opened = 0;
+      const counting = () => {
+        opened += 1;
+        return new Socket();
+      };
+      expect(
+        await probePort(closed, FIXTURE_PROBE_MS, counting, () =>
+          Promise.reject(new Error('invented resolver failure')),
+        ),
+      ).toBe('error');
+      expect(
+        await probePort(closed, FIXTURE_PROBE_MS, counting, () =>
+          Promise.resolve([]),
+        ),
+      ).toBe('error');
+      const late = delay(FIXTURE_PROBE_MS * 2).then(() => [
+        { address: '127.0.0.1' },
+      ]);
+      expect(
+        await probePort(closed, FIXTURE_PROBE_MS, counting, () => late),
+      ).toBe('timeout');
+      await late;
+      expect(opened).toBe(0);
+    } finally {
+      await new Promise((done) => held.close(done));
+    }
+  });
+
+  it(
+    'keeps the check label but not the error text when a measurement fails',
+    async () => {
+      const secret = randomBytes(16).toString('base64url');
+      const { phase } = start(
+        dir,
+        process.execPath,
+        ['-e', 'undefined'],
+        FIXTURE_RUN_MS,
+      );
+      const failure = await runChecks(phase, [
+        [
+          'launcher alive',
+          () => Promise.reject(new Error(`invented ${secret}`)),
+          false,
+        ],
+      ]).then(
+        () => null,
+        (error: unknown) => error,
+      );
+      const shown = inspect(failure, { depth: 10, showHidden: true });
+      expect(shown).toContain('measuring launcher alive');
+      expect(shown).not.toContain(secret);
     },
     LAUNCH_TIMEOUT_MS,
   );
