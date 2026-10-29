@@ -163,10 +163,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (29 Oct 2026):** Admin → Accounts grants and removes Super admin with step-up, an explicit removal acknowledgement checked on the server, and actor audit. A global `accounts:super-admins` lock serializes it with pre-M9 membership topology changes, which now re-resolve their session after the locks. Removal never leaves zero enabled Super admins, nor, before M9, a workspace without an enabled Super-admin owner. Sessions and MCP tokens are kept; live checks refuse them before M9. Codex reviewed; keyboard and browser QA on an isolated database. Workspace roles never change.
 
-### [ ] U1. Explain and guide settings connections
+### [x] U1. Explain and guide settings connections
 
 **Prompt:** Start with the Routes empty state and destination setup, then sources, AI and email: explain purpose, optionality, requirements, safe defaults and next actions. Offer guided manual credentials when OAuth is unavailable; distinguish Connect, Add API key and Add webhook honestly. Preserve capabilities, step-up, confirmations, budgets and existing behavior. No automatic enabling, test sends or shared-shell redesign. Coordinate separately with M7c.
 **Acceptance:** reviewed desktop/mobile/keyboard states show why setup is needed and how to finish it, including connected, needs-reconnect, app-not-configured and paused states with one next action each, plus localhost fallback. Paul chose direct implementation in the current Routes screens instead of a U1 prototype; clarify copy review still applies. No credential leakage or changed execution defaults. U1 guidance precedes U2.
+
+**Done (29 Oct 2026):** Manual guidance shipped with U2 in `bd38de1`; Sources and Brief guidance and the accepted Settings layout shipped in `83f594e`. Owner reconciliation accepts the recorded desktop/mobile/keyboard and fallback evidence plus the isolated ordinary-owner app-missing/app-attention card check in light/dark at 1440/375. Super admins see app setup links; ordinary owners see manual fallback. This closes guidance acceptance only; independent OAuth isolation, M8 and M9 remain open.
 
 ### [ ] U2. Connect destinations with operator-owned OAuth apps
 
