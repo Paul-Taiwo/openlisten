@@ -198,6 +198,20 @@ const INVENTORY: Record<string, ActionEntry> = {
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
+  'lib/admin/actions/resetAccountAction.ts': {
+    action: 'resetAccountAction',
+    kind: 'super-admin',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
+  'lib/admin/actions/unlockAccountAction.ts': {
+    action: 'unlockAccountAction',
+    kind: 'super-admin',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
   'lib/members/inspectInvitationAction.ts': {
     action: 'inspectInvitationAction',
     kind: 'public',
@@ -221,6 +235,20 @@ const INVENTORY: Record<string, ActionEntry> = {
   },
   'app/login/login.ts': {
     action: 'login',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'app/forgot/requestReset.ts': {
+    action: 'requestReset',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
+  'app/recover/recoverAccount.ts': {
+    action: 'recoverAccount',
     kind: 'public',
     guards: ['actionOrigin'],
     parse: IN_CORE,

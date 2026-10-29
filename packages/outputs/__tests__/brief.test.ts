@@ -21,7 +21,7 @@ import {
 } from '../src/index.ts';
 import type {
   Brief,
-  BriefEmailMessage,
+  EmailMessage,
   DigestOutputConfig,
   SmtpConfig,
   SmtpNetwork,
@@ -117,7 +117,7 @@ function brief(): Brief {
 function transport() {
   return {
     sendMail: vi
-      .fn<(message: BriefEmailMessage) => Promise<unknown>>()
+      .fn<(message: EmailMessage) => Promise<unknown>>()
       .mockResolvedValue({ rejected: [] }),
     close: vi.fn(),
   };

@@ -4,6 +4,11 @@ export { readProtectedFile } from './accounts/readProtectedFile.ts';
 export { bootstrapConfigEnv } from './config/bootstrapConfigEnv.ts';
 export { createAccounts } from './accounts/createAccounts.ts';
 export { runSetupCheck } from './accounts/runSetupCheck.ts';
+export { runRecoveryCheck } from './accounts/runRecoveryCheck.ts';
+export { runResetMail } from './accounts/runResetMail.ts';
+export { createAccountAdmin } from './accounts/createAccountAdmin.ts';
+export { pruneResetMail } from './accounts/pruneResetMail.ts';
+export { queueResetMail } from './accounts/queueResetMail.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
 export { roleAllows } from './accounts/roleAllows.ts';
 export { createPasswordHasher } from './accounts/createPasswordHasher.ts';
@@ -116,6 +121,7 @@ export { loadBootstrapConfigFile } from './config/loadBootstrapConfigFile.ts';
 export { classifySettings } from './settings/classifySettings.ts';
 export { readSettings } from './settings/readSettings.ts';
 export { readAdminSettings } from './settings/readAdminSettings.ts';
+export { readSystemEmail } from './settings/readSystemEmail.ts';
 export { openOAuthApplication } from './oauth/openOAuthApplication.ts';
 export { readOAuthApplications } from './oauth/readOAuthApplications.ts';
 export { saveOAuthApplication } from './oauth/saveOAuthApplication.ts';
@@ -233,6 +239,12 @@ export type {
   StepUpProof,
   SystemEmail,
   SystemEmailChange,
+  SystemMailer,
+  ResetMail,
+  AccountMailState,
+  AdminResetOutcome,
+  AdminUnlockOutcome,
+  SignInStatus,
   AdminLimits,
   WorkspaceConfig,
   MemberChangeResult,
@@ -359,6 +371,7 @@ export {
   PROVIDER_CLEANUP_BATCH,
   PROVIDER_CLEANUP_INSPECTIONS,
 } from './constants.ts';
+export { RESET_MAIL_TICK_MS, RESET_MAIL_TIMEOUT_MS } from './constants.ts';
 export {
   OWNER_ONLY_FILE_MODE,
   GROUP_WORLD_FILE_MODE,

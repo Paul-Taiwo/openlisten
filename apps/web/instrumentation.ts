@@ -14,10 +14,12 @@ export async function register() {
     const ignored = leftoverEnvKeys(process.env);
     if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_UNUSED);
 
-    const { createDb, runSetupCheck } = await import('@openlisten/core');
+    const { createDb, runRecoveryCheck, runSetupCheck } =
+      await import('@openlisten/core');
     const db = createDb(loadBootstrapConfig().DATABASE_URL);
     try {
       await runSetupCheck(db, process.env, logger, new Date());
+      await runRecoveryCheck(db, process.env, logger, new Date());
     } finally {
       await db.$client.end();
     }

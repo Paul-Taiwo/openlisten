@@ -6,8 +6,10 @@ import type { z } from 'zod';
 import type {
   OUTBOUND_PURPOSES,
   OUTBOUND_SCHEMES,
+  ACCOUNT_MAIL_STATES,
   ACCOUNT_TOKEN_PURPOSES,
   SETUP_NOTICES,
+  RECOVERY_NOTICES,
   BRIEF_QUIET_DAY_MODES,
   CAPABILITIES,
   CORE_LABELS,
@@ -136,6 +138,7 @@ export type BriefQuietDay = (typeof BRIEF_QUIET_DAY_MODES)[number];
 export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
+export type AccountMailState = (typeof ACCOUNT_MAIL_STATES)[number];
 export type McpScope = (typeof MCP_SCOPES)[number];
 export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
@@ -395,15 +398,78 @@ export interface SetupNotice {
   expiresAt: Date | null;
   keys: readonly string[];
 }
+export type SystemMailer =
+  | { status: 'unset' | 'unusable' }
+  | (SystemEmail & { status: 'ok'; password: string | undefined });
+export interface ClaimedMail {
+  id: string;
+  claimedAt: Date;
+}
+export interface ResetMailDeps {
+  db: Db;
+  key: string | undefined;
+  appUrl: string;
+  now: () => Date;
+  logger: Logger;
+  send: (
+    smtp: Extract<SystemMailer, { status: 'ok' }>,
+    mail: ResetMail,
+  ) => Promise<void>;
+}
+export interface ResetMail {
+  to: string;
+  link: string;
+  expiresAt: Date;
+}
+export interface AccountUser {
+  id: string;
+  email: string;
+}
+export interface MintResetGrantRequest {
+  userId: string;
+  actorUserId: string | null;
+  now: Date;
+}
+export interface QueueResetMailRequest {
+  email: string;
+  userId: string | null;
+  requestedBy: string | null;
+  now: Date;
+}
+export interface AdminAccountRequest {
+  targetId: string;
+  authorize: (tx: DbTransaction) => Promise<string | null>;
+}
+export interface AdminResetRequest extends AdminAccountRequest {
+  key: string | undefined;
+  appUrl: string;
+}
+export type AdminResetOutcome =
+  | { status: 'sent' }
+  | { status: 'link'; link: string }
+  | {
+      status: 'missing' | 'self' | 'password' | 'cooldown' | 'email-broken';
+    };
+export type AdminUnlockOutcome = 'ok' | 'missing' | 'password' | 'failed';
+export interface SignInStatus {
+  status: 'limited' | 'clear' | 'unavailable';
+  until: Date;
+}
+export interface RecoveryNotice {
+  kind: keyof typeof RECOVERY_NOTICES;
+  version: number | null;
+  code: string | null;
+  expiresAt: Date | null;
+}
 export interface AccountsOptions {
   db: Db;
   redis: Redis;
   now: () => Date;
   namespace: string;
+  logger?: Logger;
 }
 export interface McpTokensOptions extends AccountsOptions {
   env: EnvSource;
-  logger?: Logger;
 }
 export interface McpTokenMetadata {
   id: string;

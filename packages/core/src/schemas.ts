@@ -609,6 +609,10 @@ export const systemEmailSchema = z
   })
   .strict();
 
+export const systemEmailSecretsSchema = z.object({
+  emailPassword: z.string().min(1),
+});
+
 export const adminSettingsSchema = z
   .object({
     values: adminValuesSchema.default({}),
@@ -851,6 +855,12 @@ export const setupEnvSchema = z.object({
     z.string().optional(),
   ),
 });
+export const recoveryEnvSchema = z.object({
+  RECOVERY_VERSION: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().optional(),
+  ),
+});
 export const setupSecretVersionSchema = z
   .string()
   .regex(/^[1-9][0-9]*$/)
@@ -877,6 +887,18 @@ export const issueAccountTokenSchema = z.discriminatedUnion('purpose', [
   z.object({ purpose: z.literal('password-reset'), email: accountEmailSchema }),
 ]);
 
+export const recoverAccountSchema = z.object({
+  token: z.string().trim().pipe(opaqueTokenSchema),
+  email: accountEmailSchema,
+  password: accountPasswordSchema,
+  address: z
+    .string()
+    .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+    .nullable()
+    .optional()
+    .default(null),
+});
+
 export const resetAccountSchema = z.object({
   token: opaqueTokenSchema,
   password: accountPasswordSchema,
@@ -893,7 +915,7 @@ export const accountChangeSchema = z.object({
   password: accountPasswordSchema,
 });
 
-export const unlockAccountSchema = z.object({
+export const accountEmailRequestSchema = z.object({
   email: accountEmailSchema,
   address: z
     .string()

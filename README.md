@@ -52,8 +52,21 @@ set a fresh one and a higher version. Once setup is done, these settings are
 ignored and can be removed. `pnpm accounts:issue bootstrap` still prints a
 setup link if you need one immediately. There is no `ADMIN_PASSWORD` login.
 
-Account offers password change and sign-out from every browser. If you cannot
-sign in, the person running the server can issue a one-hour recovery link:
+Account offers password change and sign-out from every browser. If you forget
+your password, use "Forgot password?" on the sign-in page. When Admin → System
+email is set up, a one-hour reset link is emailed to the account; the page gives
+the same reply whether or not the email has an account. Without system email, a
+super admin opens Admin → Accounts, confirms their own password and creates a
+one-time link to pass on. Admin → Accounts can also clear an account's sign-in
+limit after too many wrong passwords.
+
+If no super admin can sign in, set `RECOVERY_VERSION` to a higher whole number
+and restart. The web or worker log then shows a one-time recovery code next to
+"Openlisten recovery"; open `/recover`, enter it with a super admin's email and a
+new password. The code works once, for one hour. Raise the number again for a new
+code; removing it stops new codes but doesn't cancel one already issued.
+
+The person running the server can still issue a one-hour link from a terminal:
 
 ```bash
 pnpm accounts:issue password-reset you@example.com
@@ -73,8 +86,10 @@ pnpm accounts:unlock you@example.com
 pnpm accounts:unlock you@example.com 203.0.113.10
 ```
 
-This is not a remote unlock endpoint. A sustained attack may exhaust the limits
-again; restrict exposure at the trusted proxy while investigating.
+Admin → Accounts clears only one account's sign-in and password-check limits;
+this command can also clear limits for a client address. A sustained attack may
+exhaust the limits again; restrict exposure at the trusted proxy while
+investigating.
 
 If a workspace's saved settings can't be read, because `ENCRYPTION_KEY` was lost
 or changed or the saved data is damaged, the person running the server can reset them. The

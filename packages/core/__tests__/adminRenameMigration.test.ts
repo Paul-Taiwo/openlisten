@@ -131,7 +131,9 @@ describe('renaming instance and operator to admin and super admin', () => {
         'admin_settings',
         'admin_state',
       ]);
-      expect(await client`select * from admin_state`).toEqual([
+      expect(
+        await client`select id, bootstrap_completed_at, network_policy_revision, setup_secret_version, setup_secret_digest from admin_state`,
+      ).toEqual([
         {
           id: 'admin',
           bootstrap_completed_at: AT,

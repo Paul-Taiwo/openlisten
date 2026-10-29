@@ -6,7 +6,11 @@ import { useActionState } from 'react';
 import { PasswordField } from '../../components/accounts/PasswordField.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { useAccountLink } from '../../hooks/accounts/useAccountLink.ts';
-import { ACCOUNT_INITIAL_STATE, LOGIN_PATH } from '../../lib/constants.ts';
+import {
+  ACCOUNT_INITIAL_STATE,
+  FORGOT_PATH,
+  LOGIN_PATH,
+} from '../../lib/constants.ts';
 import type { AccountFormRules } from '../../lib/types.ts';
 import { resetPassword } from './resetPassword.ts';
 
@@ -38,7 +42,9 @@ export function ResetForm({ rules }: { rules: AccountFormRules }) {
         </p>
         {state.completed ? null : (
           <p className="account-reset-help">
-            Ask your super admin for a reset link.
+            <Link href={FORGOT_PATH} className="account-return">
+              Get a new link
+            </Link>
           </p>
         )}
         <Button asChild className="reset-return">

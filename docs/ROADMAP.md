@@ -149,10 +149,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (24 Oct 2026):** shipped in `07f80a4`. Paul confirmed Settings opens on his migrated install with no upgrade banner after 0039–0041 were applied. Codex cleared the removal and the custom 0040 relabel migration. Claude verified the exact committed snapshot: typecheck/lint and 160 files / 1992 tests pass. The one unconsumed historical legacy claim was deleted by Paul's separate choice, not by the migration.
 
-### [ ] A2. Password recovery and sign-in unlock in the UI
+### [x] A2. Password recovery and sign-in unlock in the UI
 
 **Prompt:** Give recovery and unlock browser flows after A1, preserving account/session safeguards. Use system SMTP when configured, plus an audited, stepped-up server-admin recovery UI when it is not. Workspace ownership alone does not authorize a global account reset or disclosure of another account's reset bearer. Separately design deployment-controlled last-resort recovery when no server admin can sign in; never reopen bootstrap or reuse its consumed secret. Keep CLI recovery optional for break-glass use.
 **Acceptance:** reviewed no-SMTP and SMTP recovery/unlock flows, safe recipient and role rules, short-lived single-use reset grants, session revocation/password-change semantics, no account enumeration or public rate-limit bypass, scoped targeted unlock with audit, and explicit last-server-admin recovery trust root; fixtures prove replay, privilege, cross-workspace/global-account and concurrency refusals. Existing membership and M9 gates remain closed until their own acceptance.
+
+**Done (29 Oct 2026):** Paul chose the four recovery paths; Claude built them and Codex reviewed each part (docs/agents/a2-plan.md, SYNC). Public "Forgot password?" queues to the `account_mail` outbox and the worker sends one link per request with a 5-minute cooldown; Admin → Accounts sends that email or, without system email, reveals a one-time link, and clears one account's sign-in limit, all stepped up and audited; `RECOVERY_VERSION` issues a one-time `/recover` code for a Super admin. Migration 0045 is generated, not applied to Paul's database. Checks: typecheck, changed-file ESLint and Prettier pass; project-batched tests pass. Not exercised live: real SMTP delivery and the worker process.
 
 ### [ ] A3. Add and remove super admins in the UI
 

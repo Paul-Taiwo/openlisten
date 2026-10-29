@@ -3,6 +3,7 @@ import 'server-only';
 import { createAccounts, ACCOUNT_WEB_NAMESPACE } from '@openlisten/core';
 
 import { serverDb } from './serverDb.ts';
+import { serverLogger } from './serverLogger.ts';
 import { serverRedis } from './serverRedis.ts';
 
 let accounts: ReturnType<typeof createAccounts> | undefined;
@@ -13,6 +14,7 @@ export function serverAccounts(): ReturnType<typeof createAccounts> {
     redis: serverRedis(),
     now: () => new Date(),
     namespace: ACCOUNT_WEB_NAMESPACE,
+    logger: serverLogger(),
   });
   return accounts;
 }

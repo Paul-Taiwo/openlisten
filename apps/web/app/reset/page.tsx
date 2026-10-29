@@ -5,7 +5,10 @@ import { ResetForm } from './ResetForm.tsx';
 
 import { accountFormRules } from '../../lib/accounts/accountFormRules.ts';
 
-export const metadata: Metadata = { title: 'Choose a new password' };
+export const metadata: Metadata = {
+  title: 'Choose a new password',
+  referrer: 'no-referrer',
+};
 
 export default function ResetPage() {
   return (

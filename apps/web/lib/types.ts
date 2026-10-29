@@ -2,6 +2,10 @@ import type { ReactNode } from 'react';
 import type { z } from 'zod';
 
 import type {
+  AccountMailState,
+  AdminResetOutcome,
+  SignInStatus,
+  SystemMailer,
   MemberChangeResult,
   TeamDiscoveryResult,
   McpTokenMetadata,
@@ -38,6 +42,7 @@ import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 import type {
   BRAND_ICON_NAMES,
   DEFAULTS_KEYS,
+  ACCOUNTS_COPY,
   ADMIN_SECTIONS,
   LISTEN_SOURCE_TYPES,
   NETWORK_FORM_KEYS,
@@ -821,6 +826,15 @@ export interface AccountActionState {
   unavailable?: boolean;
 }
 
+export interface RecoverFormProps {
+  rules: AccountFormRules;
+}
+
+export interface ForgotFormProps {
+  rules: AccountFormRules;
+  byEmail: boolean;
+}
+
 export interface AccountFormRules {
   passwordMin: number;
   passwordMax: number;
@@ -904,6 +918,40 @@ export type AdminData =
   | { section: 'connected-apps'; apps: OAuthApplicationView[] }
   | ({ section: 'network' } & NetworkData);
 
+export interface AdminAccountRow {
+  id: string;
+  email: string;
+  superAdmin: boolean;
+  disabled: boolean;
+}
+export interface AdminAccounts {
+  rows: AdminAccountRow[];
+  more: boolean;
+  filter: string;
+  selected: AdminAccountDetail | null;
+}
+export interface AdminAccountDetail extends AdminAccountRow {
+  createdAt: Date;
+  self: boolean;
+  signIn: SignInStatus;
+  lastMail: AccountMailState | null;
+  mailer: SystemMailer['status'];
+}
+export interface AccountsTableProps {
+  data: AdminAccounts;
+}
+export interface AccountManagerProps {
+  account: AdminAccountDetail;
+}
+export interface AccountResetLinkProps {
+  link: string;
+  copied: boolean;
+  onCopy: () => void;
+  onDone: () => void;
+}
+export type AccountProblem = keyof typeof ACCOUNTS_COPY.problems;
+export type AdminResetResult =
+  AdminResetOutcome | { status: 'forbidden' | 'failed' };
 export interface NetworkData {
   workspaces: NetworkWorkspace[];
   exceptions: NetworkExceptionRow[];

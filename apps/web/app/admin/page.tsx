@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { AccountsTable } from '../../components/admin/AccountsTable.tsx';
 import { AdminBar } from '../../components/admin/AdminBar.tsx';
 import { AdminNav } from '../../components/admin/AdminNav.tsx';
 import { AdminValuesForm } from '../../components/admin/AdminValuesForm.tsx';
@@ -21,6 +22,7 @@ import {
   SETTINGS_PATH,
   SETTINGS_UNREADABLE,
 } from '../../lib/constants.ts';
+import { getAdminAccounts } from '../../lib/admin/queries/getAdminAccounts.ts';
 import { adminData } from '../../lib/admin/adminData.ts';
 import { adminParamsSchema } from '../../lib/schemas.ts';
 import { roleLine } from '../../lib/shell/roleLine.ts';
@@ -54,8 +56,14 @@ export default async function AdminPage({
         </main>
       </div>
     );
-  const { section } = adminParamsSchema.parse(await searchParams);
-  const data = await adminData(section);
+  const { section, q, account } = adminParamsSchema.parse(await searchParams);
+  const data =
+    section === 'accounts'
+      ? {
+          section,
+          accounts: await getAdminAccounts(q, account, actor.userId),
+        }
+      : await adminData(section);
   return (
     <div className="min-h-dvh">
       {bar}
@@ -81,6 +89,8 @@ export default async function AdminPage({
               <p role="status" className="rounded-md bg-fill p-4">
                 {SETTINGS_UNREADABLE}
               </p>
+            ) : data.section === 'accounts' ? (
+              <AccountsTable data={data.accounts} />
             ) : data.section === 'workspaces' ? (
               <WorkspacesTable rows={data.rows} />
             ) : data.section === 'system-email' ? (

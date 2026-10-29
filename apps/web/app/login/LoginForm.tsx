@@ -7,7 +7,11 @@ import { PasswordField } from '../../components/accounts/PasswordField.tsx';
 import { Button } from '../../components/ui/button.tsx';
 import { Input } from '../../components/ui/input.tsx';
 import { Label } from '../../components/ui/label.tsx';
-import { BOOTSTRAP_PATH, SETUP_COPY } from '../../lib/constants.ts';
+import {
+  BOOTSTRAP_PATH,
+  FORGOT_PATH,
+  SETUP_COPY,
+} from '../../lib/constants.ts';
 import type { AccountFormRules, LoginState } from '../../lib/types.ts';
 import { login } from './login.ts';
 
@@ -68,10 +72,9 @@ export function LoginForm({
         {pending ? 'Signing in…' : 'Sign in'}
       </Button>
       <p className="account-reset-help">
-        <strong className="block font-medium text-ink">
-          Need a password reset?
-        </strong>
-        Ask your super admin for a reset link.
+        <Link href={FORGOT_PATH} className="account-return">
+          Forgot password?
+        </Link>
       </p>
       {setupPending && (
         <p className="account-reset-help">

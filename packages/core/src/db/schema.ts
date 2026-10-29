@@ -20,6 +20,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import {
+  ACCOUNT_MAIL_STATES,
   ACCOUNT_TOKEN_PURPOSES,
   BATCH_FAMILIES,
   CLAIM_TOKEN_PURPOSES,
@@ -44,6 +45,7 @@ import {
   OUTBOUND_SCHEMES,
   OUTBOUND_SCOPE_KINDS,
   PASSWORD_RESET_PURPOSE,
+  RECOVERY_PURPOSE,
   PROJECT_JOB_KINDS,
   PROJECT_RUN_DISPOSITIONS,
   PROJECT_RUN_STATES,
@@ -56,6 +58,7 @@ import type {
   LinearRefreshOutcomeKind,
   DestinationRequestState,
   LinearRequestOperation,
+  AccountMailState,
   AccountTokenPurpose,
   BatchFamily,
   BriefQuietDay,
@@ -109,8 +112,10 @@ export const adminState = pgTable(
     networkPolicyRevision: integer().notNull().default(0),
     setupSecretVersion: integer(),
     setupSecretDigest: text(),
+    recoveryVersion: integer().notNull().default(0),
   },
   (t) => [
+    check('admin_state_recovery_version', sql`${t.recoveryVersion} >= 0`),
     check(
       'admin_state_setup_secret_pair',
       sql`(${t.setupSecretVersion} is null) = (${t.setupSecretDigest} is null)`,
@@ -238,6 +243,40 @@ export const accountTokens = pgTable(
       .where(
         sql`${oneOf(t.purpose, CLAIM_TOKEN_PURPOSES)} and ${t.consumedAt} is null and ${t.revokedAt} is null`,
       ),
+    uniqueIndex('account_tokens_one_recovery')
+      .on(sql`(true)`)
+      .where(
+        sql`${t.purpose} = ${literals([RECOVERY_PURPOSE])} and ${t.consumedAt} is null and ${t.revokedAt} is null`,
+      ),
+  ],
+);
+
+export const accountMail = pgTable(
+  'account_mail',
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    email: text().notNull(),
+    userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    requestedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
+    requestedAt: timestamp({ withTimezone: true }).notNull(),
+    state: text().$type<AccountMailState>().notNull(),
+    claimedAt: timestamp({ withTimezone: true }),
+    finishedAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [
+    check('account_mail_state', oneOf(t.state, ACCOUNT_MAIL_STATES)),
+    check(
+      'account_mail_lifecycle',
+      sql`case ${t.state}
+        when 'pending' then ${t.claimedAt} is null and ${t.finishedAt} is null
+        when 'sending' then ${t.claimedAt} is not null and ${t.finishedAt} is null
+        else ${t.claimedAt} is not null and ${t.finishedAt} is not null
+      end`,
+    ),
+    uniqueIndex('account_mail_one_open')
+      .on(sql`lower(${t.email})`)
+      .where(sql`${t.state} in ('pending', 'sending')`),
+    index('account_mail_scan').on(t.state, t.requestedAt, t.id),
   ],
 );
 

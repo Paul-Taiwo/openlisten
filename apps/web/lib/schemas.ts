@@ -403,7 +403,11 @@ export const adminRevisionSchema = z.int().nonnegative();
 
 export const adminParamsSchema = z.object({
   section: adminSectionSchema.catch('workspaces'),
+  q: z.string().trim().max(ADMIN_FIELD_MAX_LENGTH).catch(''),
+  account: z.uuid().optional().catch(undefined),
 });
+
+export const adminAccountTargetSchema = z.uuid();
 
 export const acknowledgementSchema = z.boolean();
 

@@ -139,8 +139,35 @@ shell. Setup/reset fragments are captured once after hydration and removed from
 browser history; only the extracted token is submitted to its schema-validated
 Server Action. Reset never asks users to paste the token. Missing or refused
 reset links show the unavailable-link view, and infrastructure failures retain
-a retryable error. M2 recovery is super-admin-CLI-only; system-email requests arrive
-with M5a. Account shell projects are limited to current memberships in active
+a retryable error.
+
+Password reset mail (A2) goes through the `account_mail` outbox, never the web
+request. A request inserts a row under a per-recipient advisory lock
+(`accounts:recipient:<email>`) unless the recipient is cooling down: an open
+row, a sent or failed attempt finished in the last 5 minutes, or a reset link
+created in that time. The worker claims up to 10 pending rows every 30 seconds
+with `skip locked`, then per row, under recipient → user → own claim locks
+with a fresh clock, skips it unless the user is enabled and unchanged, the
+request is under an hour old and newer than the last password change, no
+newer link exists and system email is usable. It mints one link, sends once
+(30-second SMTP timeout, Admin network policy) and finishes only its own claim.
+A claim older than 5 minutes becomes `failed` and is never resent; `failed`
+means delivery is unconfirmed, not that no email went out. Finished rows,
+which hold the address, are pruned after a day.
+
+Super admin recovery is armed by `RECOVERY_VERSION`. Under the bootstrap lock,
+a version higher than `admin_state.recovery_version` records it, revokes any
+live recovery code and mints one (1 hour, single use), logged after commit.
+Equal, lower or missing versions do nothing, so replicas and old processes
+never re-arm or cancel a code; a lost log needs a higher version. Recovery
+codes have their own purpose and partial unique index and are never setup
+codes. `recover()` takes bootstrap → user → code locks, needs an enabled Super
+admin and leaves the code unused on a wrong email. After a committed reset or
+recovery, releasing the attempt and clearing that account's login and step-up
+limits are best effort; a Redis failure is logged without identities and the
+change still succeeds.
+
+Account shell projects are limited to current memberships in active
 workspaces, including when the project cookie names a different workspace.
 Every mutating server action checks the exact configured Origin first, before
 any no-op exit; a missing Origin is refused. actionScope then resolves the live
@@ -171,8 +198,10 @@ no quota and every counter has an expiry.
 Attempt ceilings can deny legitimate sign-in during a sustained attack. The local
 super admin can run `pnpm accounts:unlock email [trusted-client-address]`; it clears
 only relevant current-window counters in the web auth namespace, never sessions,
-passwords, tokens, bootstrap completion or Redis as a whole. It is not exposed
-through an HTTP action. Lost-key recovery is super-admin-local too: `pnpm settings:reset --workspace <id> --dry-run|--yes` resets one workspace's settings only when they can't be read under the current key (wrong key, damaged ciphertext or invalid stored values). Readable settings, Admin settings problems and unreadable routes are not grounds for a reset. Under the settings lock it re-checks eligibility and the revision, seals empty settings, clears defaults and the legacy marker, stops the workspace's X sources and writes a `workspace-settings.reset` security event with no actor and result `ok` (successful completion, as for every security event), all in one transaction. The authority is shell access to the server's environment and database, so the null actor means the local super admin. The web app has no reset action. When settings are damaged it says they need attention and to ask whoever runs the server; a missing key keeps its own restore-the-key notice. Address limits require a trusted proxy which overwrites
+passwords, tokens, bootstrap completion or Redis as a whole. The web equivalent
+is Admin → Accounts: a stepped-up Super admin action that clears only that
+account's current-window login and step-up identity keys, after committing an
+`account.unlock-requested` audit row; address and global limits stay. Lost-key recovery is super-admin-local too: `pnpm settings:reset --workspace <id> --dry-run|--yes` resets one workspace's settings only when they can't be read under the current key (wrong key, damaged ciphertext or invalid stored values). Readable settings, Admin settings problems and unreadable routes are not grounds for a reset. Under the settings lock it re-checks eligibility and the revision, seals empty settings, clears defaults and the legacy marker, stops the workspace's X sources and writes a `workspace-settings.reset` security event with no actor and result `ok` (successful completion, as for every security event), all in one transaction. The authority is shell access to the server's environment and database, so the null actor means the local super admin. The web app has no reset action. When settings are damaged it says they need attention and to ask whoever runs the server; a missing key keeps its own restore-the-key notice. Address limits require a trusted proxy which overwrites
 forwarded headers; without it, the app uses identity/install-wide limits and ignores
 untrusted X-Forwarded-For. The only claim purpose is bootstrap, under one durable
 guard.

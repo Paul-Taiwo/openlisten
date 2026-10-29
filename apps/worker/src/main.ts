@@ -1,5 +1,6 @@
 import {
   createDb,
+  loadNetworkPolicy,
   createLogger,
   loadPacks,
   createQueues,
@@ -9,6 +10,11 @@ import {
   rebuildBudgetCounters,
   runMigrations,
   runSetupCheck,
+  runRecoveryCheck,
+  runResetMail,
+  pruneResetMail,
+  RESET_MAIL_TICK_MS,
+  RESET_MAIL_TIMEOUT_MS,
   adminConfig,
   expireDestinationIntents,
   pruneAbandonedEvidence,
@@ -23,6 +29,7 @@ import {
   refreshLinearGrant,
   sendBrief,
   sendBriefEmail,
+  sendResetEmail,
   sendDigest,
   sendSpikeAlert,
   deleteDiscordWebhook,
@@ -61,6 +68,7 @@ import { syncSchedules } from './polling/syncSchedules.ts';
 import { processSpikes } from './spikes/processSpikes.ts';
 import { processSuggestions } from './suggestions/processSuggestions.ts';
 import { singleFlight } from './sync/singleFlight.ts';
+import { createResetMailLoop } from './accounts/createResetMailLoop.ts';
 
 const bootstrap = (() => {
   try {
@@ -82,6 +90,7 @@ const now = () => new Date();
 const redis = createRedis(bootstrap.REDIS_URL);
 const db = createDb(bootstrap.DATABASE_URL);
 await runSetupCheck(db, process.env, logger, now());
+await runRecoveryCheck(db, process.env, logger, now());
 const adminConfigState = await adminConfig(db, process.env);
 if (adminConfigState.status !== 'ok') {
   logger.fatal(ADMIN_SETTINGS_INVALID);
@@ -197,6 +206,7 @@ async function controlPass() {
   await pruneRemovalEvidence(db);
   await pruneRetainedGrants(db, process.env);
   await pruneFinishedRequests(db);
+  await pruneResetMail(db, now());
   await runProviderCleanup({
     db,
     env: process.env,
@@ -347,8 +357,30 @@ for (const worker of [
     logger.error({ err: error, queue: worker.name }, 'Worker stopped');
   });
 
+const resetMail = createResetMailLoop(
+  () =>
+    runResetMail({
+      db,
+      key: bootstrap.ENCRYPTION_KEY,
+      appUrl: config.APP_URL,
+      now,
+      logger,
+      send: (smtp, mail) =>
+        sendResetEmail({ ...smtp, user: smtp.user, to: [mail.to] }, mail, {
+          timeoutMs: RESET_MAIL_TIMEOUT_MS,
+          network: {
+            scope: { kind: 'admin' },
+            loadPolicy: () => loadNetworkPolicy(db, { kind: 'admin' }),
+          },
+        }),
+    }),
+  logger,
+  RESET_MAIL_TICK_MS,
+);
+
 const shutdown = async () => {
   logger.info('Shutting down');
+  await resetMail.stop();
   await pollWorker.close();
   await classifyWorker.close();
   await alertsWorker.close();

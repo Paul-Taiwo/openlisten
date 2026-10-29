@@ -5,6 +5,7 @@ import {
   ACCOUNT_SESSION_MS,
   DEFAULT_WORKSPACE_ID,
   CLAIM_TOKEN_PURPOSES,
+  RECOVERY_PURPOSE,
   SETTINGS_ROW_ID,
 } from '../constants.ts';
 import {
@@ -18,8 +19,9 @@ import {
 import {
   accountLoginSchema,
   accountChangeSchema,
+  recoverAccountSchema,
   resetAccountSchema,
-  unlockAccountSchema,
+  accountEmailRequestSchema,
   bootstrapAccountSchema,
   issueAccountTokenSchema,
   opaqueTokenSchema,
@@ -27,6 +29,7 @@ import {
 import type {
   AccountSession,
   AccountsOptions,
+  AccountUser,
   Db,
   DbTransaction,
   SessionPrincipal,
@@ -38,24 +41,78 @@ import { lockBootstrap } from './lockBootstrap.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { tenancyEnabled } from './tenancyEnabled.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
+import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
+import { queueResetMail } from './queueResetMail.ts';
 
 export function createAccounts(
   options: AccountsOptions,
   passwords = createPasswordHasher(),
 ) {
-  const { db, now } = options;
+  const { db, now, logger } = options;
   const limiter = createAccountLimiter(options);
   let dummyHash: Promise<string> | undefined;
 
-  async function event(tx: DbTransaction, operation: string, userId: string) {
+  async function event(
+    tx: DbTransaction,
+    operation: string,
+    userId: string,
+    actorUserId: string | null = userId,
+  ) {
     await tx.insert(securityEvents).values({
       at: now(),
-      actorUserId: userId,
+      actorUserId,
       operation,
       result: 'ok',
       targetType: 'user',
       targetId: userId,
     });
+  }
+
+  async function replacePassword(
+    tx: DbTransaction,
+    userId: string,
+    passwordHash: string,
+    tokenId: string,
+  ) {
+    await tx
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: now() })
+      .where(eq(users.id, userId));
+    await tx
+      .update(accountTokens)
+      .set({ consumedAt: now() })
+      .where(eq(accountTokens.id, tokenId));
+    await tx
+      .update(accountTokens)
+      .set({ revokedAt: now() })
+      .where(
+        and(
+          eq(accountTokens.userId, userId),
+          isNull(accountTokens.consumedAt),
+          isNull(accountTokens.revokedAt),
+        ),
+      );
+    await tx
+      .update(sessions)
+      .set({ revokedAt: now() })
+      .where(eq(sessions.userId, userId));
+  }
+
+  async function afterPasswordChange(reservation: string[], user: AccountUser) {
+    const cleanup = await Promise.allSettled([
+      limiter.release(reservation),
+      limiter.clearIdentity('login', user.email.toLowerCase()),
+      limiter.clearIdentity('step-up', user.id),
+    ]);
+    for (const step of cleanup)
+      if (step.status === 'rejected')
+        logger?.warn(
+          {
+            operation: 'account.clear-limits',
+            ...safeErrorDiagnostic(step.reason),
+          },
+          'Sign-in limits were not cleared',
+        );
   }
 
   async function issueToken(input: unknown): Promise<string | null> {
@@ -436,7 +493,7 @@ export function createAccounts(
         .from(users)
         .where(eq(users.id, userId))
         .for('update');
-      if (user?.disabledAt !== null) return false;
+      if (user?.disabledAt !== null) return null;
       const [reset] = await tx
         .select()
         .from(accountTokens)
@@ -451,41 +508,78 @@ export function createAccounts(
           ),
         )
         .for('update');
-      if (reset === undefined) return false;
-      await tx
-        .update(users)
-        .set({
-          passwordHash,
-          passwordChangedAt: now(),
-        })
-        .where(eq(users.id, user.id));
-      await tx
-        .update(accountTokens)
-        .set({ consumedAt: now() })
-        .where(eq(accountTokens.id, reset.id));
-      await tx
-        .update(accountTokens)
-        .set({ revokedAt: now() })
-        .where(
-          and(
-            eq(accountTokens.userId, user.id),
-            isNull(accountTokens.consumedAt),
-            isNull(accountTokens.revokedAt),
-          ),
-        );
-      await tx
-        .update(sessions)
-        .set({ revokedAt: now() })
-        .where(eq(sessions.userId, user.id));
+      if (reset === undefined) return null;
+      await replacePassword(tx, user.id, passwordHash, reset.id);
       await event(tx, 'account.password-reset', user.id);
-      return true;
+      return user;
     });
-    if (changed) await limiter.release(reservation);
-    return changed;
+    if (changed === null) return false;
+    await afterPasswordChange(reservation, changed);
+    return true;
+  }
+
+  async function requestReset(input: unknown): Promise<void> {
+    const parsed = accountEmailRequestSchema.safeParse(input);
+    if (!parsed.success) return;
+    const { email, address } = parsed.data;
+    if ((await limiter.reserve('reset-request', email, address)) === null)
+      return;
+    await db.transaction((tx) =>
+      queueResetMail(tx, {
+        email,
+        userId: null,
+        requestedBy: null,
+        now: now(),
+      }),
+    );
+  }
+
+  async function recover(input: unknown): Promise<boolean> {
+    const parsed = recoverAccountSchema.safeParse(input);
+    if (!parsed.success) return false;
+    const { token, email, password, address } = parsed.data;
+    const digest = accountDigest(token);
+    const reservation = await limiter.reserve('recover', digest, address);
+    if (reservation === null) return false;
+    const live = () =>
+      and(
+        eq(accountTokens.tokenDigest, digest),
+        eq(accountTokens.purpose, RECOVERY_PURPOSE),
+        isNull(accountTokens.consumedAt),
+        isNull(accountTokens.revokedAt),
+        gt(accountTokens.expiresAt, now()),
+      );
+    const [candidate] = await db
+      .select({ id: accountTokens.id })
+      .from(accountTokens)
+      .where(live());
+    if (candidate === undefined) return false;
+    const passwordHash = await passwords.hash(password);
+    const recovered = await db.transaction(async (tx) => {
+      await lockBootstrap(tx);
+      const [user] = await tx
+        .select()
+        .from(users)
+        .where(sql`lower(${users.email}) = ${email}`)
+        .for('update');
+      if (user?.disabledAt !== null || !user.superAdmin) return null;
+      const [grant] = await tx
+        .select({ id: accountTokens.id })
+        .from(accountTokens)
+        .where(live())
+        .for('update');
+      if (grant === undefined) return null;
+      await replacePassword(tx, user.id, passwordHash, grant.id);
+      await event(tx, 'account.recovered', user.id, null);
+      return user;
+    });
+    if (recovered === null) return false;
+    await afterPasswordChange(reservation, recovered);
+    return true;
   }
 
   async function unlockAccount(input: unknown): Promise<boolean> {
-    const parsed = unlockAccountSchema.safeParse(input);
+    const parsed = accountEmailRequestSchema.safeParse(input);
     if (!parsed.success) return false;
     const { email, address } = parsed.data;
     const [user] = await db
@@ -501,6 +595,8 @@ export function createAccounts(
 
   return {
     issueToken,
+    recover,
+    requestReset,
     unlockAccount,
     bootstrap,
     login,

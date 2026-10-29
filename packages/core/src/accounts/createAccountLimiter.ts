@@ -29,35 +29,46 @@ export function createAccountLimiter({
   namespace,
   now,
 }: Pick<AccountsOptions, 'redis' | 'namespace' | 'now'>) {
+  function prefix(operation: string) {
+    const generation = Math.floor(
+      now().getTime() / (AUTH_RATE_WINDOW_SECONDS * MS_PER_SECOND),
+    );
+    return `${namespace}:${operation}:${String(generation)}`;
+  }
+
+  function identityKey(window: string, identity: string) {
+    return `${window}:identity:${accountDigest(identity)}`;
+  }
+
+  function addressKey(window: string, address: string) {
+    return `${window}:address:${accountDigest(address)}`;
+  }
+
   return {
     async unlock(
       operation: string,
       identity: string | null,
       address: string | null,
     ) {
-      const generation = Math.floor(
-        now().getTime() / (AUTH_RATE_WINDOW_SECONDS * MS_PER_SECOND),
-      );
-      const prefix = `${namespace}:${operation}:${String(generation)}`;
-      const keys = [`${prefix}:global`];
-      if (identity !== null)
-        keys.push(`${prefix}:identity:${accountDigest(identity)}`);
-      if (address !== null)
-        keys.push(`${prefix}:address:${accountDigest(address)}`);
+      const window = prefix(operation);
+      const keys = [`${window}:global`];
+      if (identity !== null) keys.push(identityKey(window, identity));
+      if (address !== null) keys.push(addressKey(window, address));
       await redis.del(...keys);
     },
+    async clearIdentity(operation: string, identity: string) {
+      await redis.del(identityKey(prefix(operation), identity));
+    },
+    async identityLimited(operation: string, identity: string) {
+      const count = await redis.get(identityKey(prefix(operation), identity));
+      return Number(count ?? 0) >= AUTH_RATE_IDENTITY_MAX;
+    },
     async reserve(operation: string, identity: string, address: string | null) {
-      const generation = Math.floor(
-        now().getTime() / (AUTH_RATE_WINDOW_SECONDS * MS_PER_SECOND),
-      );
-      const prefix = `${namespace}:${operation}:${String(generation)}`;
-      const keys = [
-        `${prefix}:global`,
-        `${prefix}:identity:${accountDigest(identity)}`,
-      ];
+      const window = prefix(operation);
+      const keys = [`${window}:global`, identityKey(window, identity)];
       const limits = [AUTH_RATE_GLOBAL_MAX, AUTH_RATE_IDENTITY_MAX];
       if (address !== null) {
-        keys.push(`${prefix}:address:${accountDigest(address)}`);
+        keys.push(addressKey(window, address));
         limits.push(AUTH_RATE_ADDRESS_MAX);
       }
       const allowed = await redis.eval(

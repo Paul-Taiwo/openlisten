@@ -12,11 +12,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import { createEmailTransport } from '../src/email/createEmailTransport.ts';
-import type {
-  BriefEmailMessage,
-  SmtpConfig,
-  SmtpNetwork,
-} from '../src/types.ts';
+import type { EmailMessage, SmtpConfig, SmtpNetwork } from '../src/types.ts';
 
 const FIXTURES = new URL('../../core/__tests__/fixtures/', import.meta.url);
 const TRUSTED = {
@@ -44,7 +40,7 @@ const scope: OutboundScope = {
   kind: 'workspace',
   workspaceId: '00000000-0000-4000-8000-0000000000aa',
 };
-const message: BriefEmailMessage = {
+const message: EmailMessage = {
   from: 'brief@invented.test',
   to: ['team@invented.test'],
   subject: 'Invented brief',

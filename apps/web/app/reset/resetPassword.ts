@@ -15,8 +15,7 @@ export async function resetPassword(
 ): Promise<AccountActionState> {
   if (!(await actionOrigin()))
     return {
-      error:
-        'The password could not be changed. Ask your super admin for a reset link.',
+      error: 'The password could not be changed. Try again.',
       completed: false,
     };
   const changed = await serverAccounts()

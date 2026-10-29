@@ -22,6 +22,33 @@ export const SECONDS_PER_DAY = 24 * 60 * SECONDS_PER_MINUTE;
 export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_PATH = '/login';
 export const BOOTSTRAP_PATH = '/bootstrap';
+export const FORGOT_PATH = '/forgot';
+export const RECOVER_COPY = {
+  title: 'Recover super admin access',
+  lead: 'For when no super admin can sign in. The person running the server turns on recovery and finds the code in the server log.',
+  codeLabel: 'Recovery code',
+  codeHelp:
+    'Set RECOVERY_VERSION to a higher number and restart. The code appears in the log next to “Openlisten recovery”.',
+  emailLabel: 'Super admin email',
+  passwordLabel: 'New password',
+  submit: 'Set new password',
+  pending: 'Setting password…',
+  failed:
+    'That didn’t work. Check the code and that the email belongs to a super admin. Codes work once, for 1 hour.',
+  unavailable: 'Recovery is unavailable. Try again.',
+  passwordHelp: (min: number) => `Use at least ${String(min)} characters.`,
+  signIn: 'Sign in',
+  back: 'Back to sign in',
+  doneTitle: 'Password changed',
+  doneLead:
+    'Sign in with your new password. You can remove RECOVERY_VERSION now; the used code no longer works.',
+} as const;
+export const FORGOT_COPY = {
+  sent: 'If an account uses that email, a reset link is on its way. It works for 1 hour.',
+  noEmail:
+    'This server can’t send email yet. Ask your super admin for a reset link.',
+  failed: 'Couldn’t send the request. Try again.',
+} as const;
 export const HOME_PATH = '/';
 export const FORWARDED_FOR_HEADER = 'x-forwarded-for';
 export const HTTPS_PROTOCOL = 'https:';
@@ -964,6 +991,7 @@ export const ENV_KEYS_UNUSED =
 export const ADMIN_PATH = '/admin';
 export const ADMIN_SECTIONS = [
   'workspaces',
+  'accounts',
   'system-email',
   'connected-apps',
   'network',
@@ -974,6 +1002,7 @@ export const ADMIN_SECTIONS = [
 ] as const;
 export const ADMIN_SECTION_NAMES = {
   workspaces: 'Workspaces',
+  accounts: 'Accounts',
   'system-email': 'System email',
   'connected-apps': 'Connected apps',
   network: 'Network exceptions',
@@ -987,7 +1016,70 @@ export const ADMIN_FORBIDDEN_BODY = 'Ask your super admin.';
 export const ADMIN_CREATE_REASON =
   'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
 export const ADMIN_EMAIL_STATUS =
-  'Not used yet. Invitations are copied as links.';
+  'Sends password reset emails. Invitations are still copied as links.';
+export const ADMIN_ACCOUNTS_LIMIT = 50;
+export const ACCOUNTS_COPY = {
+  email: 'Email',
+  filter: 'Filter by email',
+  apply: 'Filter',
+  none: 'No accounts match.',
+  more: `Showing the first ${String(ADMIN_ACCOUNTS_LIMIT)}. Filter by email to find others.`,
+  open: 'Manage',
+  back: 'All accounts',
+  superAdmin: 'Super admin',
+  disabled: 'Disabled',
+  you: 'You',
+  facts: {
+    role: 'Role',
+    created: 'Joined',
+    limit: 'Sign-in limit',
+    lastEmail: 'Last reset email',
+  },
+  roleMember: 'Member',
+  limited: (until: string) => `Reached. It clears at ${until}.`,
+  clear: 'Not reached.',
+  unavailable: 'Can’t check right now.',
+  limitHelp:
+    'Too many wrong passwords from any address, or too many requests from this network, can still pause sign-in.',
+  mail: {
+    pending: 'Waiting to send',
+    sending: 'Sending',
+    sent: 'Sent',
+    failed: 'Not confirmed. It may still arrive.',
+    skipped: 'Not sent',
+  },
+  password: 'Your password',
+  passwordHelp:
+    'Changing someone else’s sign-in is a server-wide action, so confirm it’s you.',
+  sendReset: 'Send reset email',
+  sendResetHelp:
+    'Emails a link that works for 1 hour. Their current password keeps working until they use it.',
+  createLink: 'Create reset link',
+  createLinkHelp:
+    'System email isn’t set up, so you’ll get a link to pass on yourself. It works once, for 1 hour.',
+  selfReset: 'To change your own password, use Account.',
+  unlock: 'Clear sign-in limit',
+  unlockHelp: 'Lets this person try their password again right away.',
+  linkTitle: 'Reset link',
+  linkBody:
+    'Send this to them privately. It’s shown only once and works for 1 hour. Anyone with it can set a new password.',
+  copy: 'Copy link',
+  copied: 'Link copied.',
+  done: 'Done',
+  sent: 'Reset email queued. Its state shows under Last reset email.',
+  unlocked: 'Sign-in limit cleared.',
+  problems: {
+    password: `Check your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+    cooldown:
+      'A reset was requested or a link was created in the last 5 minutes. Wait a few minutes, then try again.',
+    'email-broken':
+      'System email is set up but can’t be used. Fix it in System email first.',
+    missing: 'This account no longer exists or is disabled. Reload the list.',
+    self: 'To change your own password, use Account.',
+    forbidden: 'Only a super admin can do this.',
+    failed: 'That didn’t work. Try again.',
+  },
+} as const;
 export const ADMIN_PASSWORD_HELP = 'Needed to save admin settings.';
 export const ADMIN_FIELD_MAX_LENGTH = 2048;
 export const JEV_MODELS_SEPARATOR = /[\s,]+/;
@@ -1327,6 +1419,8 @@ export const DEFAULTS_PROBLEMS = {
 export const ADMIN_SECTION_LEADS = {
   workspaces:
     'All workspaces. Listing one gives you no access to its posts or keys.',
+  accounts:
+    'Everyone who can sign in to this server. Help someone back in when they forget their password or hit the sign-in limit.',
   'system-email':
     'Sends invitations and password resets. Workspace briefs use each workspace’s own email.',
   'connected-apps':

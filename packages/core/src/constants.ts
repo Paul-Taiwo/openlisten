@@ -329,9 +329,18 @@ export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
 export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
 export const CLAIM_TOKEN_PURPOSES = ['bootstrap'] as const;
 export const PASSWORD_RESET_PURPOSE = 'password-reset';
+export const RECOVERY_PURPOSE = 'recovery';
 export const ACCOUNT_TOKEN_PURPOSES = [
   ...CLAIM_TOKEN_PURPOSES,
   PASSWORD_RESET_PURPOSE,
+  RECOVERY_PURPOSE,
+] as const;
+export const ACCOUNT_MAIL_STATES = [
+  'pending',
+  'sending',
+  'sent',
+  'failed',
+  'skipped',
 ] as const;
 export const MCP_SCOPES = ['read', 'triage', 'linear-write'] as const;
 export const MCP_TOKEN_PREFIX = 'olt_';
@@ -576,6 +585,28 @@ export const SETUP_NOTICES = {
   failed: 'Openlisten setup check failed',
 } as const;
 export const BOOTSTRAP_LOCK = 'accounts:bootstrap';
+export const RECIPIENT_LOCK = 'accounts:recipient:';
+export const RESET_MAIL_COOLDOWN_MS = 5 * 60 * MS_PER_SECOND;
+export const RESET_MAIL_STALE_MS = 5 * 60 * MS_PER_SECOND;
+export const RESET_MAIL_TIMEOUT_MS = 30 * MS_PER_SECOND;
+export const RESET_MAIL_TICK_MS = 30 * MS_PER_SECOND;
+export const RESET_MAIL_BATCH = 10;
+export const RESET_MAIL_PRUNE_BATCH = 100;
+export const RESET_MAIL_RETENTION_MS = 24 * 60 * 60 * MS_PER_SECOND;
+export const RESET_PAGE_PATH = '/reset';
+export const LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '[::1]'] as const;
+export const RECOVERY_PAGE_PATH = '/recover';
+export const RECOVERY_NOTICES = {
+  issued:
+    'Openlisten recovery: open the recovery page and enter this code with a super admin email',
+  used: 'Openlisten recovery: this RECOVERY_VERSION already issued its code. Use the code from the earlier log, or raise RECOVERY_VERSION for a new one',
+  invalidVersion:
+    'Openlisten recovery: RECOVERY_VERSION must be a whole number from 1 to 2147483647',
+  notReady: 'Openlisten recovery skipped: first-account setup is not complete',
+  notMigrated:
+    'Openlisten recovery check skipped: the database is not migrated yet',
+  failed: 'Openlisten recovery check failed',
+} as const;
 export const AUTH_RATE_WINDOW_SECONDS = 15 * 60;
 export const AUTH_RATE_GLOBAL_MAX = 100;
 export const AUTH_RATE_IDENTITY_MAX = 10;

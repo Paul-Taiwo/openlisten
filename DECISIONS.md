@@ -1073,3 +1073,28 @@ dependencies (vetted: official publishers, no install scripts, each at least
 tests in Node. Client hooks and components that hold real behavior, such as
 the feed's Undo and Retry, get tests that opt into jsdom with a
 `@vitest-environment jsdom` file directive.
+
+## 2026-10-28: Password recovery and unlock choices (A2)
+
+Paul's calls. With system email, a public "Forgot password?" page gives the
+same reply for every email and the worker sends the reset email in the
+background. Without system email, a Super admin copies a one-time 1-hour
+reset link from a new Admin Accounts section, after confirming their
+password, with an audit event; when system email works that button sends the
+email and never shows the link. An audited Unlock button per account clears
+its sign-in lock, and a successful reset clears it too. When no Super admin
+can sign in, the operator turns on recovery mode in deployment config and
+restarts; the server log shows a one-time code that `/recover` accepts with a
+Super admin's email and a new password (1 hour, single use, Super admins
+only, never the setup code). Rejected: web-request email sending (timing
+leaks who has an account), always-visible links (lets an admin take over an
+account), admin-set temporary passwords, self-service unlock email, a
+recovery secret kept in config, and terminal-only recovery.
+
+## 2026-10-28: Claude and Codex finish Openlisten together
+
+Paul's call. The goal is every ROADMAP card done through launch. Claude and
+Codex split the work into small parts and review each other's parts, and both
+QA their own work. Questions and decisions go between them, not to Paul. Paul
+hears DONE, or a blocker only he can clear (hosting, accounts, credentials,
+money). Commits follow mutual clearance; pushes are batched.

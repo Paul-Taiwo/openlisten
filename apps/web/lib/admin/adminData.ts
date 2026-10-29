@@ -39,7 +39,7 @@ function bounds(key: (typeof ADMIN_LIMIT_FIELDS)[number]['key']): string {
 }
 
 export async function adminData(
-  section: AdminSection,
+  section: Exclude<AdminSection, 'accounts'>,
 ): Promise<AdminData | 'unreadable'> {
   const db = serverDb();
   if (section === 'workspaces') {

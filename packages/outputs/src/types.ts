@@ -129,7 +129,7 @@ export interface SmtpConfig {
   from: string;
   to: string[];
 }
-export interface BriefEmailMessage {
+export interface EmailMessage {
   from: string;
   to: string[];
   subject: string;
@@ -139,7 +139,7 @@ export interface BriefEmailMessage {
   disableUrlAccess: true;
 }
 export interface EmailTransport {
-  sendMail: (message: BriefEmailMessage) => Promise<unknown>;
+  sendMail: (message: EmailMessage) => Promise<unknown>;
   close: () => void;
 }
 export interface SmtpNetwork {
