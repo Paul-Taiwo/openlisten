@@ -262,6 +262,51 @@ describe('saveOAuthApplication', () => {
       ),
     ).toBe('unreadable');
   });
+
+  it('reads an app carrying another same-provider app id seal as invalid, while that app still opens under its own id', async () => {
+    await save(change());
+    const first = await current();
+    await save(
+      change({
+        applicationId: first.applicationId,
+        revision: first.revision,
+        clientId: 'client-two',
+        clientSecret: 'secret-two',
+      }),
+      { acknowledged: true },
+    );
+    const [older, newer] = await rows();
+    if (older === undefined || newer === undefined) throw new Error('setup');
+    await db
+      .update(oauthApplications)
+      .set({ secrets: older.secrets })
+      .where(eq(oauthApplications.id, newer.id));
+    const latest = await current();
+    expect(latest.applicationId).toBe(newer.id);
+    expect(latest.status).toBe('invalid');
+    expect(
+      await save(
+        change({
+          applicationId: latest.applicationId,
+          revision: latest.revision,
+          clientId: null,
+          clientSecret: 'secret-three',
+        }),
+      ),
+    ).toBe('unreadable');
+    const [kept] = await db
+      .select({ secrets: oauthApplications.secrets })
+      .from(oauthApplications)
+      .where(eq(oauthApplications.id, newer.id));
+    expect(kept?.secrets).toBe(older.secrets);
+    expect(
+      decryptBound(
+        older.secrets,
+        KEY,
+        oauthApplicationContext('slack', older.id),
+      ),
+    ).toContain('client-one');
+  });
 });
 
 describe('credential error marker', () => {

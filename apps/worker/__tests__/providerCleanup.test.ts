@@ -196,6 +196,45 @@ describe('claimProviderCleanup', () => {
     expect(calls).toEqual([]);
   });
 
+  it.each(['application', 'cleanup'] as const)(
+    'never dispatches a valid deletion sealed for another %s id, while a correctly sealed peer is cleaned up',
+    async (dimension) => {
+      const id = randomUUID();
+      const sealed = encryptBound(
+        JSON.stringify({
+          operation: 'discord-webhook-delete',
+          webhookId: '9999',
+          webhookToken: 'invented-foreign-token',
+        }),
+        KEY,
+        providerCleanupContext(
+          'discord',
+          dimension === 'application' ? randomUUID() : appId,
+          dimension === 'cleanup' ? randomUUID() : id,
+        ),
+      );
+      await queued({ id, payload: sealed });
+      const peer = await queued();
+      const calls: string[] = [];
+      for (let pass = 0; pass < 2; pass += 1)
+        await run((webhookId) => {
+          calls.push(webhookId);
+          return Promise.resolve('deleted');
+        });
+      const settled = await row(id);
+      expect(settled).toMatchObject({
+        state: 'manual',
+        reason: 'manual-required',
+      });
+      expect(settled.payload).toBe(sealed);
+      expect(calls).toEqual(['1234']);
+      expect(await row(peer)).toMatchObject({
+        state: 'succeeded',
+        payload: null,
+      });
+    },
+  );
+
   it('inspects a bounded number of rows per pass, so healthy work behind a backlog is reached later', async () => {
     for (let index = 0; index < PROVIDER_CLEANUP_INSPECTIONS + 10; index += 1)
       await queued({
