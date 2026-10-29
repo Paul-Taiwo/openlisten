@@ -403,5 +403,11 @@
       "group": "brand",
       "estMonthlyCost": 0.76
     }
-  ]
+  ],
+  "spike": {
+    "minutesAgo": 10,
+    "windowMinutes": 60,
+    "openHours": 3,
+    "label": "double_debit"
+  }
 }

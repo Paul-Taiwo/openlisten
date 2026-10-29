@@ -1212,3 +1212,165 @@ describe('daily brief durability', () => {
     expect(paidCalls).toBe(1);
   });
 });
+
+describe('pile-ons in the daily brief', () => {
+  const start = hoursAgo(24);
+  const after = (date: Date, ms: number) => new Date(date.getTime() + ms);
+
+  async function spike(
+    projectId: string,
+    detectedAt: Date,
+    alert: unknown = {
+      project: { id: projectId, name: 'Zuripay' },
+      detectedAt,
+      windowMinutes: 60,
+      mentions: 12,
+      authors: 9,
+      weightedCount: 12,
+      baselinePerWindow: 1,
+      founderTags: 2,
+      labelCounts: [],
+      topPosts: [],
+      surge: null,
+    },
+  ) {
+    await db.insert(schema.spikes).values({
+      projectId,
+      detectedAt,
+      cooldownUntil: after(detectedAt, MS_PER_HOUR),
+      alert,
+    });
+  }
+
+  it('carries the pile-ons detected after the last brief up to this one, even on a quiet day', async () => {
+    const { project } = await day();
+    const [other] = await db
+      .insert(schema.projects)
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'Other',
+        description: 'other app',
+      })
+      .returning();
+    if (!other) throw new Error('no project');
+    await spike(project.id, start);
+    await spike(project.id, after(start, 1));
+    await spike(project.id, now);
+    await spike(project.id, after(now, 1));
+    await spike(other.id, hoursAgo(2));
+    const logger = createLogger({ name: 'test', level: 'silent' });
+    const error = vi.spyOn(logger, 'error');
+    await spike(project.id, hoursAgo(3), { not: 'an alert' });
+    await spike(project.id, hoursAgo(5), {
+      project: { id: project.id, name: 'Zuripay' },
+      detectedAt: hoursAgo(6),
+      windowMinutes: 60,
+      mentions: 12,
+      authors: 9,
+      weightedCount: 12,
+      baselinePerWindow: 1,
+      founderTags: 0,
+      labelCounts: [],
+      topPosts: [],
+      surge: null,
+    });
+    await spike(project.id, hoursAgo(4), {
+      project: { id: other.id, name: 'Other' },
+      detectedAt: hoursAgo(4),
+      windowMinutes: 60,
+      mentions: 12,
+      authors: 9,
+      weightedCount: 12,
+      baselinePerWindow: 1,
+      founderTags: 0,
+      labelCounts: [],
+      topPosts: [],
+      surge: null,
+    });
+    const { outputs, sent } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs, { logger }));
+    const pileOns = [
+      {
+        detectedAt: after(start, 1),
+        windowMinutes: 60,
+        mentions: 12,
+        authors: 9,
+        founderTags: 2,
+      },
+      {
+        detectedAt: now,
+        windowMinutes: 60,
+        mentions: 12,
+        authors: 9,
+        founderTags: 2,
+      },
+    ];
+    expect(
+      sent.map(({ brief }) => [brief.project.id, brief.quiet, brief.pileOns]),
+    ).toEqual(
+      expect.arrayContaining([
+        [project.id, true, pileOns],
+        [other.id, true, [{ ...pileOns[1], detectedAt: hoursAgo(2) }]],
+      ]),
+    );
+    expect(error).toHaveBeenCalledTimes(3);
+    expect(
+      briefSchema.parse((await storedBrief(project.id))?.data).pileOns,
+    ).toEqual(pileOns);
+  });
+
+  it('puts a pile-on detected exactly between two briefs in the earlier one only', async () => {
+    const { project } = await day();
+    await spike(project.id, start);
+    const { outputs, sent } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs, { now: () => start }));
+    await sendDailyBriefs(deps(outputs));
+    expect(sent.map(({ brief }) => brief.pileOns.length)).toEqual([1, 0]);
+  });
+
+  it('still sends a pile-on on a quiet day when quiet days are skipped', async () => {
+    const { project } = await day();
+    await spike(project.id, hoursAgo(2));
+    const { outputs, sent } = fakeOutputs();
+    await sendDailyBriefs(
+      deps(outputs, { config: { ...config, BRIEF_QUIET_DAY: 'skip' } }),
+    );
+    expect(
+      sent.map(({ brief }) => [brief.quiet, brief.pileOns.length]),
+    ).toEqual([[true, 1]]);
+  });
+
+  it('keeps the stored pile-ons when the brief is resent later', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    await addRoute(db, key, {
+      projectId: project.id,
+      match: {},
+      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+    });
+    await spike(project.id, hoursAgo(2));
+    const flaky = fakeOutputs((destination) =>
+      destination === 'slack' ? new Error('socket hang up') : undefined,
+    );
+    await expect(sendDailyBriefs(deps(flaky.outputs))).rejects.toThrow();
+    await spike(project.id, hoursAgo(1));
+    await db
+      .delete(schema.spikes)
+      .where(eq(schema.spikes.detectedAt, hoursAgo(2)));
+    const healthy = fakeOutputs();
+    await sendDailyBriefs(deps(healthy.outputs));
+    expect(
+      healthy.sent.map(({ brief }) => brief.pileOns.map((p) => p.detectedAt)),
+    ).toEqual([[hoursAgo(2)]]);
+  });
+
+  it('reads a brief stored before pile-ons existed', async () => {
+    const { project } = await day();
+    await sendDailyBriefs(deps(fakeOutputs().outputs));
+    const { pileOns, ...stored } = briefSchema.parse(
+      (await storedBrief(project.id))?.data,
+    );
+    expect(pileOns).toEqual([]);
+    expect(briefSchema.parse(stored).pileOns).toEqual([]);
+  });
+});

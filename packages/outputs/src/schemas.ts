@@ -175,6 +175,13 @@ export const briefActionSchema = z.object({
   mention: alertMentionSchema,
   reason: z.string().nullable(),
 });
+export const briefPileOnSchema = z.object({
+  detectedAt: z.coerce.date(),
+  windowMinutes: z.int().positive(),
+  mentions: z.int().nonnegative(),
+  authors: z.int().nonnegative(),
+  founderTags: z.int().nonnegative(),
+});
 export const briefSchema = z
   .object({
     project: z.object({ id: z.string().min(1), name: z.string() }),
@@ -187,6 +194,7 @@ export const briefSchema = z
     groups: z.array(briefGroupSchema),
     actions: z.array(briefActionSchema).max(BRIEF_MAX_ACTIONS),
     quiet: z.boolean(),
+    pileOns: z.array(briefPileOnSchema).default([]),
   })
   .refine(
     (brief) => brief.periodStart < brief.periodEnd,

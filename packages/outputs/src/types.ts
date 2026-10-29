@@ -18,6 +18,7 @@ import type {
   outputConfigSchema,
   outputPatchSchema,
   linearIssueSchema,
+  briefPileOnSchema,
   spikeAlertSchema,
   spikePostSchema,
   spikeSurgeSchema,
@@ -104,6 +105,7 @@ export interface NewRoute {
 export type SpikePost = z.infer<typeof spikePostSchema>;
 export type SpikeSurge = z.infer<typeof spikeSurgeSchema>;
 export type SpikeAlert = z.infer<typeof spikeAlertSchema>;
+export type BriefPileOn = z.infer<typeof briefPileOnSchema>;
 export type LabelCount = z.infer<typeof labelCountSchema>;
 export interface ChatSection {
   text: string;

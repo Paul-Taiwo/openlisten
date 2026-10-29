@@ -8,6 +8,7 @@ import { briefDestinations } from './briefDestinations.ts';
 import { composeBrief } from './composeBrief.ts';
 import { draftBrief } from './draftBrief.ts';
 import { gatherBriefMentions } from './gatherBriefMentions.ts';
+import { gatherPileOns } from './gatherPileOns.ts';
 
 const { briefs, mentions } = schema;
 
@@ -33,7 +34,17 @@ export async function ensureBrief(
       period,
       deps.config,
     );
-    if (gathered.mentions.length === 0 && quietDay === 'skip') {
+    const pileOns = await gatherPileOns(
+      deps.db,
+      deps.logger,
+      project.id,
+      period,
+    );
+    if (
+      gathered.mentions.length === 0 &&
+      pileOns.length === 0 &&
+      quietDay === 'skip'
+    ) {
       return false;
     }
     const brief = composeBrief(
@@ -41,6 +52,7 @@ export async function ensureBrief(
       period,
       gathered,
       await draftBrief(deps, project, gathered.mentions, now),
+      pileOns,
     );
     const [row] = await tx
       .insert(briefs)

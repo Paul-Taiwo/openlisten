@@ -262,10 +262,11 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Prompt:** Follow-up to U2's disconnect-and-new-Connect recovery for Slack, Discord and Linear. Design same-channel or same-organization/team identity verification and a new credential generation under the existing intent/step-up protocol. A different channel/team remains a new destination id. Do not share or revoke provider installations implicitly.
 **Acceptance:** fixture races prove old requests cannot overwrite a replacement, the verified channel or organization/team is unchanged, and settled deliveries or captured brief/spike destinations are not replayed or retargeted. This does not block U2 or M8; truthful unavailable-grant health, safe disconnect/restart and delivery admission remain U2 requirements.
 
-### [ ] U4. Show spikes in the feed and the brief
+### [x] U4. Show spikes in the feed and the brief
 
 **Prompt:** Nothing in the app reads the `spikes` table yet; spikes only drive alert delivery and surge. Build the feed spike status (`components/feed/SpikeBanner.tsx`, design/redesign-calm/IMPLEMENTATION.md) and the brief's spike callout as their first readers. Add a sample spike row to the T13 sample project tied to that reader, inert like the rest of the sample. No chart or sparkline scope implied.
 **Acceptance:** an open spike shows in the live feed and disappears from it when it ends, while that period's stored brief keeps its spike callout; the sample project shows its spike without delivery jobs, surge or polling; browser evidence at 1440 and 375, light and dark.
+**Done (29 Oct 2026):** the Mentions page shows a pile-on banner while the latest spike's cooldown is open, with Review expanding the saved labels and top posts. Each brief stores a code-built pile-on line for spikes detected in its `(start, end]` period, kept on quiet days, through retries and after the spike ends; briefs stored earlier read as having none. A saved alert that fails validation, or names another project or detection time, is skipped and logged by id. The sample project adds one spike tied to its double-debit pile-on, with a three-hour demo window from load and no deliveries or surge. With quiet days set to skip, a day with a pile-on still gets its brief. Codex reviewed.
 
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
 

@@ -1445,4 +1445,10 @@ export const sampleDataSchema = z.object({
       estMonthlyCost: z.number(),
     }),
   ),
+  spike: z.object({
+    minutesAgo: z.number().int().nonnegative(),
+    windowMinutes: z.number().int().positive(),
+    openHours: z.number().int().positive(),
+    label: z.string(),
+  }),
 });

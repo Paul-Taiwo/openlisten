@@ -92,7 +92,7 @@ for deployed installs, not `pnpm dev`.
 
 ## Try it without keys
 
-After you create the first account, the empty Mentions page offers **Try sample data**. It adds one invented project, "Zuripay (sample)", with a Nigerian fintech pile-on of double-charge complaints, briefs and budget history. The sample project sends no real requests: its sources stay off, and no background job, MCP tool or paid action runs for it. Your own keys and settings are untouched, and they still apply to your other projects.
+After you create the first account, the empty Mentions page offers **Try sample data**. It adds one invented project, "Zuripay (sample)", with a Nigerian fintech pile-on of double-charge complaints, briefs and budget history. The pile-on banner stays up for three hours after you load the sample, so you can see it; a real one stays up for the surge hours setting. The sample project sends no real requests: its sources stay off, and no background job, MCP tool or paid action runs for it. Your own keys and settings are untouched, and they still apply to your other projects.
 
 ## First account and account recovery
 

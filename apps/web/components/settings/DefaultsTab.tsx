@@ -12,6 +12,7 @@ import {
   DEFAULTS_PROBLEMS,
   DEFAULTS_RAISE_HELP,
   SELECT_CLASS,
+  QUIET_DAY_SEND_LABEL,
 } from '../../lib/constants.ts';
 import { defaultsPasswordAsked } from '../../lib/settings/defaultsPasswordAsked.ts';
 import { heldNote } from '../../lib/settings/heldNote.ts';
@@ -159,7 +160,7 @@ function DefaultsForm({
                   }}
                   className={CHECKBOX_CLASS}
                 />
-                Send a short note on quiet days
+                {QUIET_DAY_SEND_LABEL}
               </label>
             ) : null}
           </section>

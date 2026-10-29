@@ -112,6 +112,7 @@ function brief(): Brief {
     ],
     actions: [{ mention, reason: 'ACTION DATA' }],
     quiet: false,
+    pileOns: [],
   };
 }
 function transport() {
@@ -198,6 +199,27 @@ describe('brief rendering and delivery', () => {
     expect(rendered).toContain(String(input.mentionsSeen));
     expect(rendered).toContain(String(input.relevantCount));
   });
+  it.each([false, true])(
+    'lists pile-ons right after the heading when quiet is %s',
+    (quiet) => {
+      const input = brief();
+      input.quiet = quiet;
+      const pileOn = {
+        detectedAt: new Date('2026-10-14T05:00:00Z'),
+        windowMinutes: 45,
+        mentions: 31,
+        authors: 27,
+        founderTags: 0,
+      };
+      input.pileOns = [pileOn, { ...pileOn, founderTags: 3 }];
+      const rendered = briefText(input);
+      const first = rendered.indexOf('31 mentions from 27 people in 45');
+      expect(first).toBeGreaterThan(rendered.indexOf(input.date));
+      expect(rendered.indexOf('31 mentions', first + 1)).toBeGreaterThan(first);
+      expect(rendered.match(/3 tagging founders/gu)).toHaveLength(1);
+      if (!quiet) expect(first).toBeLessThan(rendered.indexOf('ACTION DATA'));
+    },
+  );
   it.each([slack, discord])(
     'escapes untrusted fields for $kind',
     async (output) => {
@@ -372,6 +394,33 @@ describe('SMTP brief', () => {
       sendBriefEmail(smtp, brief(), { timeoutMs, network }),
     ).rejects.not.toThrow('private-password');
   });
+  it.each([
+    { name: 'a pile-on', pileOns: 1, quietClaim: false },
+    { name: 'nothing', pileOns: 0, quietClaim: true },
+  ])(
+    'claims a quiet day in text and HTML only when it had $name',
+    async ({ pileOns, quietClaim }) => {
+      const input = brief();
+      input.quiet = true;
+      input.pileOns = Array.from({ length: pileOns }, () => ({
+        detectedAt: new Date('2026-10-14T05:00:00Z'),
+        windowMinutes: 45,
+        mentions: 31,
+        authors: 27,
+        founderTags: 0,
+      }));
+      const fake = transport();
+      await sendBriefEmail(smtp, input, {
+        transport: fake,
+        timeoutMs,
+        network,
+      });
+      const message = fake.sendMail.mock.calls[0]?.[0];
+      if (message === undefined) throw new Error('no email');
+      for (const body of [message.text, message.html])
+        expect(body.includes('Quiet day')).toBe(quietClaim);
+    },
+  );
   it('uses briefText and escapes HTML fields and normalised links', async () => {
     const input = brief();
     input.project.name = '<img src=x onerror="bad">\r\nBcc: fake@example.com';

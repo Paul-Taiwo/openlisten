@@ -9,6 +9,7 @@ import {
   QUIET_DAY_NAMES,
   SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
+  QUIET_DAY_SEND_LABEL,
 } from '../../lib/constants.ts';
 import { keysSavable } from '../../lib/connections/keysSavable.ts';
 import { changeAsksPassword } from '../../lib/settings/changeAsksPassword.ts';
@@ -153,7 +154,7 @@ function BriefForm({
                 }}
                 className={CHECKBOX_CLASS}
               />
-              Send a short note on quiet days
+              {QUIET_DAY_SEND_LABEL}
             </label>
           </>
         )}

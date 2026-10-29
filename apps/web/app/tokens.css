@@ -25,6 +25,10 @@
   --match-highlight-text: #151419;
   --danger: #a2191f;
   --source-x: #000000;
+  --spike-bg: #fff6f4;
+  --spike-line: #f6d2c9;
+  --spike-ink: #8f2a12;
+  --spike-dot: #e5532d;
   --source-github: #181717;
   --source-hn: #ff6600;
   --source-reddit: #ff4500;
@@ -111,6 +115,10 @@
   --match-highlight-text: #151419;
   --danger: #ff8389;
   --source-x: #f7f8f8;
+  --spike-bg: #24130f;
+  --spike-line: #4a2219;
+  --spike-ink: #ffb8a3;
+  --spike-dot: #ff6b45;
   --source-github: #f7f8f8;
   --source-hn: #ff6600;
   --source-reddit: #ff4500;

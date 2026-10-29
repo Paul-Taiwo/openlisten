@@ -1242,3 +1242,21 @@ export type OwnerLinkResult =
         | 'initialized'
         | 'ineligible';
     };
+export interface OpenSpike {
+  id: string;
+  detectedAt: string;
+  windowMinutes: number;
+  mentions: number;
+  authors: number;
+  founderTags: number;
+  labelCounts: { label: string; count: number }[];
+  topPosts: {
+    url: string;
+    sourceType: string;
+    author: string | null;
+    text: string;
+  }[];
+}
+export interface SpikeBannerProps {
+  spike: OpenSpike;
+}

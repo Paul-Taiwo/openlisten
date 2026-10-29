@@ -32,7 +32,7 @@ export function BriefList({
             <span
               className={cn('text-xs', !current && 'text-muted-foreground')}
             >
-              {entry.brief.quiet
+              {entry.brief.quiet && entry.brief.pileOns.length === 0
                 ? 'Quiet day'
                 : plural(
                     entry.brief.relevantCount,

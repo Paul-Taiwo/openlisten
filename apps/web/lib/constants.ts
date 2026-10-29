@@ -304,6 +304,8 @@ export const QUIET_DAY_NAMES = {
   send: 'short note on quiet days',
   skip: 'no brief on quiet days',
 } as const;
+export const QUIET_DAY_SEND_LABEL =
+  'Send a short note on days with no relevant mentions or pile-ons';
 export const QUIET_DAY_FACTS = {
   send: 'Send a short note',
   skip: 'Send nothing',
@@ -1966,3 +1968,17 @@ export const MCP_STDIO_CONFIG = JSON.stringify(
 );
 export const MCP_CLOCK_INTERVAL_MS = 60000;
 export const DEV_LOOPBACK_HOSTS = ['localhost', '127.0.0.1', '::1'] as const;
+export const SPIKE_ALERT_UNREADABLE = 'A saved spike could not be read';
+export const SPIKE_TOP_POSTS = 3;
+export const SPIKE_TOP_LABELS = 3;
+export const SPIKE_COPY = {
+  title: 'Pile-on',
+  summary: (mentions: number, authors: number, minutes: number) =>
+    `${String(mentions)} mentions from ${String(authors)} people in ${String(minutes)} minutes`,
+  founders: (count: number) => `${String(count)} tagging founders`,
+  review: 'Review',
+  hide: 'Hide',
+  labels: 'Most common labels',
+  posts: 'Top posts',
+  open: 'Open post',
+} as const;

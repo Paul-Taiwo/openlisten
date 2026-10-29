@@ -5,6 +5,7 @@ import { briefDay } from '../../lib/briefs/briefDay.ts';
 import { labelName } from '../../lib/feed/labelName.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { plural } from '../../lib/format/plural.ts';
+import { SPIKE_COPY } from '../../lib/constants.ts';
 import type { BriefSchedule } from '@openlisten/core';
 
 import type { BriefEntry } from '../../lib/types.ts';
@@ -22,8 +23,10 @@ export function BriefView({
 }) {
   const { brief } = entry;
   const withAi = brief.overview !== null;
+  const quietDay = brief.quiet && brief.pileOns.length === 0;
   let badge = 'Daily brief';
-  if (brief.quiet) badge = 'Quiet day';
+  if (quietDay) badge = 'Quiet day';
+  else if (brief.quiet) badge = SPIKE_COPY.title;
   else if (!withAi) badge = 'Built without AI';
   return (
     <article className="w-full max-w-(--reading-width) rounded-lg bg-paper p-8 max-sm:p-4 dark:border">
@@ -52,7 +55,40 @@ export function BriefView({
         {plural(brief.mentionsSeen, 'mention', 'mentions')} seen
         {brief.quiet ? null : ` · ${String(brief.relevantCount)} relevant`}
       </p>
-      {brief.quiet ? (
+      {brief.pileOns.map((pileOn) => (
+        <p
+          key={`${pileOn.detectedAt.toISOString()}-${String(pileOn.mentions)}`}
+          className="mb-6 flex flex-wrap items-center gap-2 rounded-md border border-(--spike-line) bg-(--spike-bg) px-3 py-2 text-(--spike-ink)"
+        >
+          <span
+            aria-hidden="true"
+            className="size-2 shrink-0 rounded-full bg-(--spike-dot)"
+          />
+          <span className="font-semibold">{SPIKE_COPY.title}</span>
+          <span>
+            {SPIKE_COPY.summary(
+              pileOn.mentions,
+              pileOn.authors,
+              pileOn.windowMinutes,
+            )}
+            {pileOn.founderTags > 0
+              ? ` · ${SPIKE_COPY.founders(pileOn.founderTags)}`
+              : null}
+          </span>
+        </p>
+      ))}
+      {brief.quiet && !quietDay ? (
+        <p>
+          No new relevant mentions were ready for this brief.{' '}
+          <Link
+            href={feedUrl({ project: brief.project.id })}
+            className="font-medium text-brand"
+          >
+            View mentions
+          </Link>
+        </p>
+      ) : null}
+      {quietDay ? (
         <div className="flex min-h-[300px] flex-col items-center justify-center text-center">
           <StateIllustration name="caught-up" centered />
           <h2 className="text-lg leading-[1.4] font-semibold max-sm:text-[18px]">
@@ -74,7 +110,7 @@ export function BriefView({
             View mentions
           </Link>
         </div>
-      ) : (
+      ) : brief.quiet ? null : (
         <>
           {withAi ? (
             <>

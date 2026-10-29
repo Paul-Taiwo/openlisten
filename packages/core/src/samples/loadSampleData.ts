@@ -1,7 +1,11 @@
 import { and, eq, sql } from 'drizzle-orm';
 
 import { budgetMonth } from '../budget/budgetMonth.ts';
-import { MINUTES_PER_DAY, SAMPLE_LOCK_PREFIX } from '../constants.ts';
+import {
+  MINUTES_PER_DAY,
+  MINUTES_PER_HOUR,
+  SAMPLE_LOCK_PREFIX,
+} from '../constants.ts';
 import { localDate } from '../dates/localDate.ts';
 import {
   briefs,
@@ -10,6 +14,7 @@ import {
   mentions,
   projects,
   sources,
+  spikes,
 } from '../db/schema.ts';
 import { contentHash } from '../mentions/contentHash.ts';
 import { sampleDataSchema } from '../schemas.ts';
@@ -18,6 +23,8 @@ import sample from './zuripay.json' with { type: 'json' };
 
 const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = MINUTES_PER_DAY * MS_PER_MINUTE;
+const MS_PER_HOUR = MINUTES_PER_HOUR * MS_PER_MINUTE;
+const SAMPLE_TOP_POSTS = 3;
 
 export async function loadSampleData(
   db: Db,
@@ -123,12 +130,67 @@ export async function loadSampleData(
       };
     };
     const summary = { id: projectId, name: data.project.name };
+    const detectedAt = minutesAgo(data.spike.minutesAgo);
+    const pileOn = data.mentions
+      .map((seed, index) => ({ seed, index }))
+      .filter(
+        ({ seed }) =>
+          seed.label === data.spike.label &&
+          seed.minutesAgo >= data.spike.minutesAgo &&
+          seed.minutesAgo < data.spike.minutesAgo + data.spike.windowMinutes,
+      );
+    const counts = {
+      windowMinutes: data.spike.windowMinutes,
+      mentions: pileOn.length,
+      authors: new Set(pileOn.map(({ seed }) => seed.author)).size,
+      founderTags: 0,
+    };
+    await tx.insert(spikes).values({
+      projectId,
+      detectedAt,
+      cooldownUntil: new Date(
+        now.getTime() + data.spike.openHours * MS_PER_HOUR,
+      ),
+      alert: {
+        project: summary,
+        detectedAt: detectedAt.toISOString(),
+        ...counts,
+        weightedCount: counts.mentions,
+        baselinePerWindow: 0,
+        labelCounts: [{ label: data.spike.label, count: counts.mentions }],
+        topPosts: [...pileOn]
+          .sort(
+            (left, right) =>
+              (right.seed.relevance ?? 0) - (left.seed.relevance ?? 0),
+          )
+          .slice(0, SAMPLE_TOP_POSTS)
+          .map(({ index }) => {
+            const post = briefMention(index);
+            return {
+              url: post.url,
+              sourceType: post.sourceType,
+              author: post.author,
+              text: post.text,
+              summary: post.summary,
+              label: post.label,
+              relevance: post.relevance,
+              createdAt: post.createdAt,
+              foundersTagged: [],
+            };
+          }),
+        surge: null,
+      },
+    });
     await tx.insert(briefs).values(
       data.briefs.map((brief) => {
         const date = localDate(
           new Date(now.getTime() - brief.daysAgo * MS_PER_DAY),
           'UTC',
         );
+        const periodStart = new Date(
+          now.getTime() - (brief.daysAgo + 1) * MS_PER_DAY,
+        );
+        const periodEnd = new Date(now.getTime() - brief.daysAgo * MS_PER_DAY);
         return {
           projectId,
           date,
@@ -136,12 +198,8 @@ export async function loadSampleData(
           data: {
             project: summary,
             date,
-            periodStart: new Date(
-              now.getTime() - (brief.daysAgo + 1) * MS_PER_DAY,
-            ).toISOString(),
-            periodEnd: new Date(
-              now.getTime() - brief.daysAgo * MS_PER_DAY,
-            ).toISOString(),
+            periodStart: periodStart.toISOString(),
+            periodEnd: periodEnd.toISOString(),
             mentionsSeen: brief.mentionsSeen,
             relevantCount: brief.relevantCount,
             overview: brief.overview,
@@ -155,6 +213,10 @@ export async function loadSampleData(
               reason: action.reason,
             })),
             quiet: brief.quiet,
+            pileOns:
+              detectedAt > periodStart && detectedAt <= periodEnd
+                ? [{ detectedAt: detectedAt.toISOString(), ...counts }]
+                : [],
           },
         };
       }),

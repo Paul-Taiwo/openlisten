@@ -1249,3 +1249,24 @@ After M9: `pnpm mcp:issue` stays as an optional, documented Super-admin
 issuance path with its existing step-up, membership, scope and owner-only file
 rules; the names-only leftover env key warnings stay; the bootstrap account
 still becomes owner of the default workspace.
+
+## U4 pile-ons in the feed and brief (29 Oct 2026)
+
+Codex's calls. The feed banner means "a saved detection still inside its
+cooldown", not "volume is still high": open is `detected_at <= now <
+cooldown_until`, newest first, read only through the admitted page project.
+The brief captures pile-ons when it is built, over the same `(start, end]`
+period as its mentions and regardless of cooldown, and never re-reads live
+spikes when it is resent. A saved alert is trusted only if it parses and its
+project id and detection time match the row; otherwise it is skipped with a
+fixed log line and ids, and the feed and brief still work. Rejected: a chart
+or sparkline, new filters, and any detector, threshold or surge change. The
+sample spike's cooldown runs three hours from load so the banner is visible;
+reloading the sample adds nothing and does not extend it.
+
+A pile-on overrides `BRIEF_QUIET_DAY=skip`: a day with a pile-on but no
+relevant mentions still gets a brief. That brief is never called a quiet day in
+the web, chat or email; it shows the pile-ons and says no new relevant
+mentions were ready. A stored alert that is corrupt or names another project
+or time is left out of the brief for good and logged by id; a failed database
+read still throws and retries.

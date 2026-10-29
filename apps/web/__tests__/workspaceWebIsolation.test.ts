@@ -40,6 +40,7 @@ import { briefHistory } from '../lib/briefs/briefHistory.ts';
 import { changeMembershipAction } from '../lib/members/changeMembershipAction.ts';
 import { membersData } from '../lib/members/membersData.ts';
 import { getMcpTokens } from '../lib/mcp/queries/getMcpTokens.ts';
+import { getOpenSpike } from '../lib/feed/queries/getOpenSpike.ts';
 import { revokeMcpTokenAction } from '../lib/mcp/actions/revokeMcpTokenAction.ts';
 import { SESSION_COOKIE, WORKSPACE_COOKIE } from '../lib/constants.ts';
 import { briefParamsSchema } from '../lib/schemas.ts';
@@ -119,6 +120,7 @@ const {
   invitations,
   mcpTokens,
   securityEvents,
+  spikes,
 } = schema;
 let scratch: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -466,6 +468,39 @@ describe.each(MODES)('$name', ({ tenant, superAdmin }) => {
     expect(
       JSON.stringify(await briefHistory(peer.choice.current.id)),
     ).not.toContain('A private');
+  });
+
+  it('shows an open pile-on only on its own admitted project', async () => {
+    const now = new Date();
+    await db.delete(spikes).where(eq(spikes.projectId, b.project));
+    await db.insert(spikes).values({
+      projectId: b.project,
+      detectedAt: now,
+      cooldownUntil: new Date(now.getTime() + 60_000),
+      alert: {
+        project: { id: b.project, name: 'B' },
+        detectedAt: now,
+        windowMinutes: 60,
+        mentions: 12,
+        authors: 9,
+        weightedCount: 12,
+        baselinePerWindow: 1,
+        founderTags: 0,
+        labelCounts: [],
+        topPosts: [],
+        surge: null,
+      },
+    });
+    const own = await pageProject('read', a.project);
+    if (!own?.choice.current) throw new Error('Missing project');
+    expect(await getOpenSpike(own.choice.current.id, now)).toBeNull();
+    await expect(pageProject('read', b.project)).rejects.toThrow('not-found');
+    use(b);
+    const peer = await pageProject('read', b.project);
+    if (!peer?.choice.current) throw new Error('Missing peer project');
+    expect((await getOpenSpike(peer.choice.current.id, now))?.mentions).toBe(
+      12,
+    );
   });
 
   it('refuses a foreign invitation ID in an owned workspace on mutation and no-op paths', async () => {

@@ -66,6 +66,7 @@ export type {
   SpikeAlert,
   LabelCount,
   Brief,
+  BriefPileOn,
   SmtpConfig,
   EmailOptions,
 } from './types.ts';

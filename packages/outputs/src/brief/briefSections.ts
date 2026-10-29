@@ -7,7 +7,12 @@ import {
 } from '../constants.ts';
 import { clipText } from '../text/clipText.ts';
 import { markdownSafeUrl } from '../text/markdownSafeUrl.ts';
-import type { AlertMention, Brief, ChatSection } from '../types.ts';
+import type {
+  AlertMention,
+  Brief,
+  BriefPileOn,
+  ChatSection,
+} from '../types.ts';
 
 function aiLine(text: string): string {
   return `${AI_SUMMARY_LABEL} ${text}`;
@@ -27,11 +32,28 @@ function mentionSection(
   };
 }
 
+function pileOnLine(pileOn: BriefPileOn): string {
+  const tags =
+    pileOn.founderTags > 0
+      ? `, ${String(pileOn.founderTags)} tagging founders`
+      : '';
+  return `Pile-on: ${String(pileOn.mentions)} mentions from ${String(pileOn.authors)} people in ${String(pileOn.windowMinutes)} minutes${tags}.`;
+}
+
 export function briefSections(brief: Brief): ChatSection[] {
   const heading = `${clipText(brief.project.name, BRIEF_PROJECT_DISPLAY_LIMIT)} · ${brief.date} · ${String(brief.mentionsSeen)} mentions seen · ${String(brief.relevantCount)} relevant`;
-  if (brief.quiet) return [{ text: `${heading}\nQuiet day.` }];
+  const pileOns = brief.pileOns.map((pileOn) => ({ text: pileOnLine(pileOn) }));
+  if (brief.quiet && pileOns.length === 0)
+    return [{ text: `${heading}\nQuiet day.` }];
+  if (brief.quiet)
+    return [
+      { text: heading },
+      ...pileOns,
+      { text: 'No new relevant mentions were ready for this brief.' },
+    ];
   return [
     { text: heading },
+    ...pileOns,
     ...brief.actions.flatMap(({ mention, reason }, index) => [
       { text: `Action ${String(index + 1)}` },
       mentionSection(mention, reason),

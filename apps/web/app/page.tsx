@@ -4,10 +4,12 @@ import Link from 'next/link';
 
 import { Button } from '../components/ui/button.tsx';
 import { Feed } from '../components/feed/Feed.tsx';
+import { SpikeBanner } from '../components/feed/SpikeBanner.tsx';
 import { AppShell } from '../components/shell/AppShell.tsx';
 import { NoWorkspace } from '../components/shell/NoWorkspace.tsx';
 import { SampleDataButton } from '../components/samples/SampleDataButton.tsx';
 import { getFeedMentions } from '../lib/feed/queries/getFeedMentions.ts';
+import { getOpenSpike } from '../lib/feed/queries/getOpenSpike.ts';
 import { filterOptions } from '../lib/feed/filterOptions.ts';
 import { getLabelOptions } from '../lib/feed/queries/getLabelOptions.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
@@ -66,12 +68,14 @@ export default async function MentionsPage({
       </AppShell>
     );
   }
-  const [result, labels] = await Promise.all([
+  const [result, labels, spike] = await Promise.all([
     getFeedMentions(current.id, params, now),
     getLabelOptions(current.packs),
+    getOpenSpike(current.id, now),
   ]);
   return (
     <AppShell shell={shell} title="Mentions">
+      {spike === null ? null : <SpikeBanner key={spike.id} spike={spike} />}
       <Feed
         listKey={JSON.stringify([current.id, params])}
         projectId={current.id}

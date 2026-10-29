@@ -1,6 +1,6 @@
 import { BRIEF_MAX_ACTIONS } from '@openlisten/core';
 import type { BriefDraft } from '@openlisten/llm';
-import type { AlertProject, Brief } from '@openlisten/outputs';
+import type { AlertProject, Brief, BriefPileOn } from '@openlisten/outputs';
 
 import type { BriefMentions, BriefPeriod } from '../types.ts';
 
@@ -9,6 +9,7 @@ export function composeBrief(
   period: BriefPeriod,
   gathered: BriefMentions,
   draft: BriefDraft | null,
+  pileOns: BriefPileOn[],
 ): Brief {
   const byLabel = new Map<string, Brief['groups'][number]['mentions']>();
   for (const mention of gathered.mentions) {
@@ -53,5 +54,6 @@ export function composeBrief(
       })),
     actions,
     quiet: gathered.mentions.length === 0,
+    pileOns,
   };
 }

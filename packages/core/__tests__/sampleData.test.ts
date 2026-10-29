@@ -10,7 +10,11 @@ import {
   mentions,
   projects,
   sources,
+  spikeDeliveries,
+  spikes,
 } from '../src/db/schema.ts';
+import { z } from 'zod';
+
 import { loadSampleData } from '../src/samples/loadSampleData.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import type { Db, DbTransaction, TestDatabase } from '../src/types.ts';
@@ -19,6 +23,9 @@ let testDb: TestDatabase;
 let db: Db;
 const now = new Date('2026-10-29T12:00:00Z');
 const allow = () => Promise.resolve(true);
+const pileOnsSchema = z.object({
+  pileOns: z.array(z.object({ detectedAt: z.coerce.date() })).default([]),
+});
 
 beforeAll(async () => {
   testDb = await createTestDatabase();
@@ -84,6 +91,31 @@ describe('sample data', () => {
     expect(
       await db.select().from(budgets).where(eq(budgets.projectId, projectId)),
     ).toHaveLength(2);
+  });
+
+  it('adds one inert spike tied to the pile-on, and today’s brief carries it', async () => {
+    const projectId = await load();
+    if (projectId === null) throw new Error('Sample was not loaded');
+    const [first] = await db
+      .select()
+      .from(spikes)
+      .where(eq(spikes.projectId, projectId));
+    if (first === undefined) throw new Error('Sample spike was not saved');
+    expect(first.cooldownUntil.getTime()).toBeGreaterThan(now.getTime());
+    expect(first.detectedAt.getTime()).toBeLessThan(now.getTime());
+    await loadSampleData(db, {
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      now: new Date(now.getTime() + 60_000),
+      authorize: allow,
+    });
+    expect(
+      await db.select().from(spikes).where(eq(spikes.projectId, projectId)),
+    ).toEqual([first]);
+    expect(await db.select().from(spikeDeliveries)).toEqual([]);
+    const pileOns = (
+      await db.select().from(briefs).where(eq(briefs.projectId, projectId))
+    ).flatMap(({ data }) => pileOnsSchema.parse(data).pileOns);
+    expect(pileOns).toEqual([{ detectedAt: first.detectedAt }]);
   });
 
   it('creates one project when two loads race', async () => {
