@@ -156,10 +156,12 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (29 Oct 2026):** Paul chose the four recovery paths; Claude built them and Codex reviewed each part (docs/agents/a2-plan.md, SYNC). Public "Forgot password?" queues to the `account_mail` outbox and the worker sends one link per request with a 5-minute cooldown; Admin → Accounts sends that email or, without system email, reveals a one-time link, and clears one account's sign-in limit, all stepped up and audited; `RECOVERY_VERSION` issues a one-time `/recover` code for a Super admin. Migration 0045 is generated, not applied to Paul's database. Checks: typecheck, changed-file ESLint and Prettier pass; project-batched tests pass. Not exercised live: real SMTP delivery and the worker process.
 
-### [ ] A3. Add and remove super admins in the UI
+### [x] A3. Add and remove super admins in the UI
 
 **Prompt:** Today only first-account setup makes someone a Super admin (the `superAdmin` flag), and nothing in the app or CLI can grant or remove it. Let a Super admin promote another signed-up account to Super admin, and demote one, from the Admin area, with step-up, audit, and a rule that the last Super admin can't remove themselves.
 **Acceptance:** reviewed screens for promote, demote and last-admin refusal; tests for authority, step-up, audit and the last-admin guard; no change to workspace roles.
+
+**Done (29 Oct 2026):** Admin → Accounts grants and removes Super admin with step-up, an explicit removal acknowledgement checked on the server, and actor audit. A global `accounts:super-admins` lock serializes it with pre-M9 membership topology changes, which now re-resolve their session after the locks. Removal never leaves zero enabled Super admins, nor, before M9, a workspace without an enabled Super-admin owner. Sessions and MCP tokens are kept; live checks refuse them before M9. Codex reviewed; keyboard and browser QA on an isolated database. Workspace roles never change.
 
 ### [ ] U1. Explain and guide settings connections
 

@@ -11,17 +11,21 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountManager } from '../components/admin/AccountManager.tsx';
 import { ToastProvider } from '../components/toast/ToastProvider.tsx';
-import { ACCOUNTS_COPY } from '../lib/constants.ts';
+import { ACCOUNTS_COPY, LOGIN_PATH } from '../lib/constants.ts';
 import type { AdminAccountDetail, AdminResetResult } from '../lib/types.ts';
 
-const { mockReset, mockRefresh } = vi.hoisted(() => ({
+const { mockReset, mockRefresh, mockSetSuperAdmin } = vi.hoisted(() => ({
   mockReset:
     vi.fn<(target: unknown, password: unknown) => Promise<AdminResetResult>>(),
   mockRefresh: vi.fn(),
+  mockSetSuperAdmin: vi.fn(),
 }));
 
 vi.mock('../lib/admin/actions/resetAccountAction.ts', () => ({
   resetAccountAction: mockReset,
+}));
+vi.mock('../lib/admin/actions/setSuperAdminAction.ts', () => ({
+  setSuperAdminAction: mockSetSuperAdmin,
 }));
 vi.mock('../lib/admin/actions/unlockAccountAction.ts', () => ({
   unlockAccountAction: vi.fn(),
@@ -43,6 +47,8 @@ const account: AdminAccountDetail = {
   signIn: { status: 'clear', until: new Date('2026-10-29T10:15:00Z') },
   lastMail: null,
   mailer: 'unset',
+  demotion: 'ok',
+  earlyAccess: true,
 };
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -80,6 +86,7 @@ const linkShown = () => screen.queryByDisplayValue(/invented-/) !== null;
 
 beforeEach(() => {
   mockReset.mockReset();
+  mockSetSuperAdmin.mockReset();
   mockRefresh.mockReset();
   Object.assign(navigator, {
     clipboard: { writeText: vi.fn(() => Promise.resolve()) },
@@ -183,5 +190,88 @@ describe('one-time reset link', () => {
     });
     expect(screen.getByDisplayValue(SECOND)).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('');
+  });
+});
+
+describe('super admin access', () => {
+  const superAdmin = { ...account, superAdmin: true };
+
+  function typePassword() {
+    fireEvent.change(screen.getByLabelText(ACCOUNTS_COPY.password), {
+      target: { value: 'invented-admin-password' },
+    });
+  }
+
+  it('removes access only after the consequence is ticked', async () => {
+    mockSetSuperAdmin.mockResolvedValue('ok');
+    render(<AccountManager account={superAdmin} />, { wrapper });
+    typePassword();
+    const remove = screen.getByRole('button', {
+      name: ACCOUNTS_COPY.access.revoke,
+    });
+    expect(remove).toHaveProperty('disabled', true);
+    fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirmEarly));
+    await act(async () => {
+      fireEvent.click(remove);
+      await Promise.resolve();
+    });
+    expect(mockSetSuperAdmin).toHaveBeenCalledWith(
+      { targetId: account.id, superAdmin: false, acknowledged: true },
+      'invented-admin-password',
+    );
+  });
+
+  it('leaves Admin after removing your own access', async () => {
+    mockSetSuperAdmin.mockResolvedValue('ok');
+    const assign = vi.fn();
+    vi.stubGlobal('location', { assign });
+    render(<AccountManager account={{ ...superAdmin, self: true }} />, {
+      wrapper,
+    });
+    typePassword();
+    fireEvent.click(
+      screen.getByLabelText(ACCOUNTS_COPY.access.confirmSelfEarly),
+    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
+      );
+      await Promise.resolve();
+    });
+    expect(assign).toHaveBeenCalledWith(LOGIN_PATH);
+    vi.unstubAllGlobals();
+  });
+
+  it('offers no removal for the last super admin or a sole owner', () => {
+    render(<AccountManager account={{ ...superAdmin, demotion: 'last' }} />, {
+      wrapper,
+    });
+    expect(screen.getByText(ACCOUNTS_COPY.access.last)).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
+    ).toBeNull();
+    cleanup();
+    render(
+      <AccountManager account={{ ...superAdmin, demotion: 'sole-owner' }} />,
+      { wrapper },
+    );
+    expect(screen.getByText(ACCOUNTS_COPY.access.soleOwner)).toBeTruthy();
+  });
+
+  it('moves focus to the password after a wrong one', async () => {
+    mockSetSuperAdmin.mockResolvedValue('password');
+    render(<AccountManager account={account} />, { wrapper });
+    typePassword();
+    const grant = screen.getByRole('button', {
+      name: ACCOUNTS_COPY.access.grant,
+    });
+    grant.focus();
+    await act(async () => {
+      fireEvent.click(grant);
+      await Promise.resolve();
+    });
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(ACCOUNTS_COPY.password),
+    );
   });
 });

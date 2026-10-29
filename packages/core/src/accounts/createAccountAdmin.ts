@@ -17,10 +17,14 @@ import type {
   AdminUnlockOutcome,
   DbTransaction,
   SignInStatus,
+  SuperAdminOutcome,
+  SuperAdminRequest,
 } from '../types.ts';
 import { accountLinkUrl } from './accountLinkUrl.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { lockRecipient } from './lockRecipient.ts';
+import { lockSuperAdmins } from './lockSuperAdmins.ts';
+import { superAdminDemotion } from './superAdminDemotion.ts';
 import { mintResetGrant } from './mintResetGrant.ts';
 import { queueResetMail } from './queueResetMail.ts';
 import { resetCooling } from './resetCooling.ts';
@@ -139,5 +143,35 @@ export function createAccountAdmin(options: AccountsOptions) {
     }
   }
 
-  return { reset, unlock, signInStatus };
+  async function setSuperAdmin(
+    request: SuperAdminRequest,
+  ): Promise<SuperAdminOutcome> {
+    return db.transaction(async (tx): Promise<SuperAdminOutcome> => {
+      await lockSuperAdmins(tx);
+      const user = await lockTarget(tx, request.targetId);
+      if (user === null) return 'missing';
+      const actorId = await request.authorize(tx);
+      if (actorId === null) return 'password';
+      if (user.superAdmin === request.superAdmin) return 'unchanged';
+      if (!request.superAdmin) {
+        const demotion = await superAdminDemotion(tx, user.id);
+        if (demotion !== 'ok') return demotion;
+      }
+      await tx
+        .update(users)
+        .set({ superAdmin: request.superAdmin })
+        .where(eq(users.id, user.id));
+      await audit(
+        tx,
+        request.superAdmin
+          ? 'account.super-admin-granted'
+          : 'account.super-admin-revoked',
+        actorId,
+        user.id,
+      );
+      return 'ok';
+    });
+  }
+
+  return { reset, unlock, signInStatus, setSuperAdmin };
 }

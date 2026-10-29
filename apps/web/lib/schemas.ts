@@ -409,6 +409,15 @@ export const adminParamsSchema = z.object({
 
 export const adminAccountTargetSchema = z.uuid();
 
+export const superAdminChangeSchema = z
+  .object({
+    targetId: z.uuid(),
+    superAdmin: z.boolean(),
+    acknowledged: z.boolean(),
+  })
+  .strict()
+  .refine((change) => change.superAdmin || change.acknowledged);
+
 export const acknowledgementSchema = z.boolean();
 
 const networkText = z.string().max(ADMIN_FIELD_MAX_LENGTH);

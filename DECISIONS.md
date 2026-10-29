@@ -1098,3 +1098,17 @@ Codex split the work into small parts and review each other's parts, and both
 QA their own work. Questions and decisions go between them, not to Paul. Paul
 hears DONE, or a blocker only he can clear (hosting, accounts, credentials,
 money). Commits follow mutual clearance; pushes are batched.
+
+## 2026-10-29: Super admin access changes (A3)
+
+Codex's calls on the A3 plan. A Super admin may remove their own access when
+another enabled Super admin remains, after ticking a consequence statement
+and giving their password; they then leave Admin (sign-in before M9, Account
+after). The last enabled Super admin can't be removed by anyone. Before M9 a
+removal is also refused if the target is the last enabled Super-admin owner of
+any workspace they own, and membership role, transfer, remove and leave share
+the global Super-admin lock so the two checks can't interleave. Removal relies
+on the live checks: sessions and MCP tokens are not revoked and work again if
+access is restored or M9 opens. The UI shows the temporary pre-M9 consequence
+("can't sign in or use MCP while early access is limited") chosen server-side
+from the rollout gate. Workspace roles never change.

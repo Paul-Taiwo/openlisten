@@ -205,6 +205,13 @@ const INVENTORY: Record<string, ActionEntry> = {
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
+  'lib/admin/actions/setSuperAdminAction.ts': {
+    action: 'setSuperAdminAction',
+    kind: 'super-admin',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
   'lib/admin/actions/unlockAccountAction.ts': {
     action: 'unlockAccountAction',
     kind: 'super-admin',

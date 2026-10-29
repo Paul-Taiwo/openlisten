@@ -4,8 +4,13 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import { ACCOUNTS_COPY } from '../../lib/constants.ts';
+import {
+  ACCOUNT_PATH,
+  ACCOUNTS_COPY,
+  LOGIN_PATH,
+} from '../../lib/constants.ts';
 import { resetAccountAction } from '../../lib/admin/actions/resetAccountAction.ts';
+import { setSuperAdminAction } from '../../lib/admin/actions/setSuperAdminAction.ts';
 import { unlockAccountAction } from '../../lib/admin/actions/unlockAccountAction.ts';
 import { signInLine } from '../../lib/admin/signInLine.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
@@ -13,12 +18,14 @@ import type {
   AccountManagerProps,
   AccountProblem,
   AdminResetResult,
+  SuperAdminResult,
 } from '../../lib/types.ts';
 import { ReadFacts } from '../settings/ReadFacts.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { AccountResetLink } from './AccountResetLink.tsx';
+import { SuperAdminAccess } from './SuperAdminAccess.tsx';
 
 export function AccountManager({ account }: AccountManagerProps) {
   const router = useRouter();
@@ -31,6 +38,8 @@ export function AccountManager({ account }: AccountManagerProps) {
   const busy = useRef(false);
   const epoch = useRef(0);
   const reveal = useRef(0);
+  const passwordField = useRef<HTMLInputElement>(null);
+  const accessHeading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     const clear = () => {
@@ -57,6 +66,7 @@ export function AccountManager({ account }: AccountManagerProps) {
 
   const finish = (problem: AccountProblem | null, success: string) => {
     setWrongPassword(problem === 'password');
+    if (problem === 'password') passwordField.current?.focus();
     if (problem !== null && problem !== 'password')
       toast(ACCOUNTS_COPY.problems[problem], 'error');
     if (problem !== null) return;
@@ -71,12 +81,16 @@ export function AccountManager({ account }: AccountManagerProps) {
   ) => {
     if (busy.current) return;
     busy.current = true;
+    const trigger = document.querySelector<HTMLElement>(':focus');
     setPending(true);
     const version = epoch.current;
     const result = await action();
     if (epoch.current !== version) return;
     busy.current = false;
-    setPending(false);
+    flushSync(() => {
+      setPending(false);
+    });
+    trigger?.focus();
     done(result);
   };
 
@@ -154,6 +168,7 @@ export function AccountManager({ account }: AccountManagerProps) {
         >
           <div className="sm:max-w-sm">
             <SetupField
+              ref={passwordField}
               id="account-admin-password"
               label={ACCOUNTS_COPY.password}
               help={ACCOUNTS_COPY.passwordHelp}
@@ -241,6 +256,48 @@ export function AccountManager({ account }: AccountManagerProps) {
               <p className="mt-2 text-xs text-muted-foreground">
                 {ACCOUNTS_COPY.unlockHelp}
               </p>
+            </div>
+            <div className="border-t pt-5">
+              <h3
+                ref={accessHeading}
+                tabIndex={-1}
+                className="mb-3 font-medium outline-none"
+              >
+                {ACCOUNTS_COPY.access.title}
+              </h3>
+              <SuperAdminAccess
+                key={String(account.superAdmin)}
+                account={account}
+                pending={pending}
+                onChange={(superAdmin, acknowledged) => {
+                  void run(
+                    () =>
+                      setSuperAdminAction(
+                        { targetId: account.id, superAdmin, acknowledged },
+                        password,
+                      ).catch((): SuperAdminResult => 'failed'),
+                    (result) => {
+                      if (result === 'unchanged') {
+                        router.refresh();
+                        return;
+                      }
+                      if (result === 'ok' && account.self && !superAdmin) {
+                        window.location.assign(
+                          account.earlyAccess ? LOGIN_PATH : ACCOUNT_PATH,
+                        );
+                        return;
+                      }
+                      finish(
+                        result === 'ok' ? null : result,
+                        superAdmin
+                          ? ACCOUNTS_COPY.access.granted
+                          : ACCOUNTS_COPY.access.revoked,
+                      );
+                      if (result === 'ok') accessHeading.current?.focus();
+                    },
+                  );
+                }}
+              />
             </div>
           </div>
         </form>

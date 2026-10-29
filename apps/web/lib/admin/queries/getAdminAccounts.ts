@@ -1,6 +1,11 @@
 import 'server-only';
 
-import { readSystemEmail, schema } from '@openlisten/core';
+import {
+  readSystemEmail,
+  schema,
+  superAdminDemotion,
+  tenancyEnabled,
+} from '@openlisten/core';
 import { asc, desc, eq, ilike } from 'drizzle-orm';
 
 import { ADMIN_ACCOUNTS_LIMIT } from '../../constants.ts';
@@ -50,9 +55,10 @@ export async function getAdminAccounts(
     .where(eq(accountMail.email, user.email.toLowerCase()))
     .orderBy(desc(accountMail.requestedAt))
     .limit(1);
-  const [signIn, mailer] = await Promise.all([
+  const [signIn, mailer, demotion] = await Promise.all([
     serverAccountAdmin().signInStatus(user),
     readSystemEmail(db, serverConfig().ENCRYPTION_KEY),
+    superAdminDemotion(db, user.id),
   ]);
   return {
     rows,
@@ -68,6 +74,8 @@ export async function getAdminAccounts(
       signIn,
       lastMail: mail?.state ?? null,
       mailer: mailer.status,
+      demotion,
+      earlyAccess: !tenancyEnabled(),
     },
   };
 }

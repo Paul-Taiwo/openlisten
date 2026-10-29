@@ -201,7 +201,20 @@ only relevant current-window counters in the web auth namespace, never sessions,
 passwords, tokens, bootstrap completion or Redis as a whole. The web equivalent
 is Admin → Accounts: a stepped-up Super admin action that clears only that
 account's current-window login and step-up identity keys, after committing an
-`account.unlock-requested` audit row; address and global limits stay. Lost-key recovery is super-admin-local too: `pnpm settings:reset --workspace <id> --dry-run|--yes` resets one workspace's settings only when they can't be read under the current key (wrong key, damaged ciphertext or invalid stored values). Readable settings, Admin settings problems and unreadable routes are not grounds for a reset. Under the settings lock it re-checks eligibility and the revision, seals empty settings, clears defaults and the legacy marker, stops the workspace's X sources and writes a `workspace-settings.reset` security event with no actor and result `ok` (successful completion, as for every security event), all in one transaction. The authority is shell access to the server's environment and database, so the null actor means the local super admin. The web app has no reset action. When settings are damaged it says they need attention and to ask whoever runs the server; a missing key keeps its own restore-the-key notice. Address limits require a trusted proxy which overwrites
+`account.unlock-requested` audit row; address and global limits stay.
+
+Admin → Accounts also grants and removes Super admin (A3). The action checks
+Origin, the live Super admin and a password step-up, and a removal must carry
+an explicit acknowledgement. Core takes the global `accounts:super-admins`
+advisory lock, then the target user row, rechecks the actor's session, proof
+and Super admin flag, and only then reports `unchanged`. A removal is refused
+when no other enabled Super admin would remain, and, while tenancy is closed,
+when the target is the last enabled Super-admin owner of any workspace they
+own (including suspended ones). Before M9, membership role, transfer, remove
+and leave take the same global lock before their workspace lock, so these
+checks can't interleave. Lock order: global Super-admin lock → workspace
+membership lock → user and token rows. Sessions and MCP tokens are not revoked;
+the existing live checks refuse them before M9 while the flag is off. Lost-key recovery is super-admin-local too: `pnpm settings:reset --workspace <id> --dry-run|--yes` resets one workspace's settings only when they can't be read under the current key (wrong key, damaged ciphertext or invalid stored values). Readable settings, Admin settings problems and unreadable routes are not grounds for a reset. Under the settings lock it re-checks eligibility and the revision, seals empty settings, clears defaults and the legacy marker, stops the workspace's X sources and writes a `workspace-settings.reset` security event with no actor and result `ok` (successful completion, as for every security event), all in one transaction. The authority is shell access to the server's environment and database, so the null actor means the local super admin. The web app has no reset action. When settings are damaged it says they need attention and to ask whoever runs the server; a missing key keeps its own restore-the-key notice. Address limits require a trusted proxy which overwrites
 forwarded headers; without it, the app uses identity/install-wide limits and ignores
 untrusted X-Forwarded-For. The only claim purpose is bootstrap, under one durable
 guard.

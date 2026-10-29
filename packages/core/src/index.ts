@@ -7,6 +7,7 @@ export { runSetupCheck } from './accounts/runSetupCheck.ts';
 export { runRecoveryCheck } from './accounts/runRecoveryCheck.ts';
 export { runResetMail } from './accounts/runResetMail.ts';
 export { createAccountAdmin } from './accounts/createAccountAdmin.ts';
+export { superAdminDemotion } from './accounts/superAdminDemotion.ts';
 export { pruneResetMail } from './accounts/pruneResetMail.ts';
 export { queueResetMail } from './accounts/queueResetMail.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
@@ -245,6 +246,8 @@ export type {
   AdminResetOutcome,
   AdminUnlockOutcome,
   SignInStatus,
+  SuperAdminDemotion,
+  SuperAdminOutcome,
   AdminLimits,
   WorkspaceConfig,
   MemberChangeResult,
@@ -371,7 +374,11 @@ export {
   PROVIDER_CLEANUP_BATCH,
   PROVIDER_CLEANUP_INSPECTIONS,
 } from './constants.ts';
-export { RESET_MAIL_TICK_MS, RESET_MAIL_TIMEOUT_MS } from './constants.ts';
+export {
+  MCP_TOKEN_ENCODED_LENGTH,
+  RESET_MAIL_TICK_MS,
+  RESET_MAIL_TIMEOUT_MS,
+} from './constants.ts';
 export {
   OWNER_ONLY_FILE_MODE,
   GROUP_WORLD_FILE_MODE,

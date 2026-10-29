@@ -1030,12 +1030,12 @@ export const ACCOUNTS_COPY = {
   disabled: 'Disabled',
   you: 'You',
   facts: {
-    role: 'Role',
+    role: 'Access',
     created: 'Joined',
     limit: 'Sign-in limit',
     lastEmail: 'Last reset email',
   },
-  roleMember: 'Member',
+  roleMember: 'Standard account',
   limited: (until: string) => `Reached. It clears at ${until}.`,
   clear: 'Not reached.',
   unavailable: 'Can’t check right now.',
@@ -1068,6 +1068,29 @@ export const ACCOUNTS_COPY = {
   done: 'Done',
   sent: 'Reset email queued. Its state shows under Last reset email.',
   unlocked: 'Sign-in limit cleared.',
+  access: {
+    title: 'Super admin access',
+    grant: 'Make super admin',
+    grantHelpEarly:
+      'Only super admins can use Openlisten while early access is limited. This lets them sign in, open Admin and manage accounts.',
+    grantHelp:
+      'They can open Admin and manage accounts. Their workspace roles don’t change.',
+    revoke: 'Remove super admin',
+    confirmEarly:
+      'I understand they lose Admin, and can’t sign in or use MCP while early access is limited.',
+    confirm: 'I understand they lose Admin. Their workspace roles stay.',
+    confirmSelfEarly:
+      'I understand I lose Admin right away, and can’t sign in or use MCP while early access is limited.',
+    confirmSelf:
+      'I understand I lose Admin right away. My workspace roles stay.',
+    last: 'This is the only super admin. Make someone else a super admin first.',
+    soleOwner:
+      'They’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
+    soleOwnerSelf:
+      'You’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
+    granted: 'They’re now a super admin.',
+    revoked: 'Super admin access removed.',
+  },
   problems: {
     password: `Check your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
     cooldown:
@@ -1076,6 +1099,10 @@ export const ACCOUNTS_COPY = {
       'System email is set up but can’t be used. Fix it in System email first.',
     missing: 'This account no longer exists or is disabled. Reload the list.',
     self: 'To change your own password, use Account.',
+    last: 'This is the only super admin. Make someone else a super admin first.',
+    'sole-owner':
+      'They’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
+    invalid: 'Tick the box to confirm, then try again.',
     forbidden: 'Only a super admin can do this.',
     failed: 'That didn’t work. Try again.',
   },

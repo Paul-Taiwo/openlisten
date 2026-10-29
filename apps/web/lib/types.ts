@@ -6,6 +6,8 @@ import type {
   AdminResetOutcome,
   SignInStatus,
   SystemMailer,
+  SuperAdminDemotion,
+  SuperAdminOutcome,
   MemberChangeResult,
   TeamDiscoveryResult,
   McpTokenMetadata,
@@ -936,6 +938,8 @@ export interface AdminAccountDetail extends AdminAccountRow {
   signIn: SignInStatus;
   lastMail: AccountMailState | null;
   mailer: SystemMailer['status'];
+  demotion: SuperAdminDemotion;
+  earlyAccess: boolean;
 }
 export interface AccountsTableProps {
   data: AdminAccounts;
@@ -943,12 +947,19 @@ export interface AccountsTableProps {
 export interface AccountManagerProps {
   account: AdminAccountDetail;
 }
+export interface SuperAdminAccessProps {
+  account: AdminAccountDetail;
+  pending: boolean;
+  onChange: (superAdmin: boolean, acknowledged: boolean) => void;
+}
 export interface AccountResetLinkProps {
   link: string;
   copied: boolean;
   onCopy: () => void;
   onDone: () => void;
 }
+export type SuperAdminResult =
+  SuperAdminOutcome | 'forbidden' | 'invalid' | 'failed';
 export type AccountProblem = keyof typeof ACCOUNTS_COPY.problems;
 export type AdminResetResult =
   AdminResetOutcome | { status: 'forbidden' | 'failed' };

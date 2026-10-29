@@ -451,6 +451,16 @@ export type AdminResetOutcome =
       status: 'missing' | 'self' | 'password' | 'cooldown' | 'email-broken';
     };
 export type AdminUnlockOutcome = 'ok' | 'missing' | 'password' | 'failed';
+export type SuperAdminDemotion = 'ok' | 'last' | 'sole-owner';
+export interface SuperAdminRequest extends AdminAccountRequest {
+  superAdmin: boolean;
+}
+export type SuperAdminOutcome =
+  | 'ok'
+  | 'unchanged'
+  | 'missing'
+  | 'password'
+  | Exclude<SuperAdminDemotion, 'ok'>;
 export interface SignInStatus {
   status: 'limited' | 'clear' | 'unavailable';
   until: Date;

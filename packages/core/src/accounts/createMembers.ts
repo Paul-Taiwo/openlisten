@@ -32,6 +32,7 @@ import type {
 import { accountDigest } from './accountDigest.ts';
 import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
+import { lockSuperAdmins } from './lockSuperAdmins.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 import { tenancyEnabled } from './tenancyEnabled.ts';
@@ -180,11 +181,15 @@ export function createMembers(options: AccountsOptions) {
       return { status: 'password' };
     const outcome = await db.transaction(
       async (tx): Promise<MemberChangeResult> => {
+        if (!tenancyEnabled()) await lockSuperAdmins(tx);
         await lock(tx, request.workspaceId);
+        const fresh = await accounts.resolve(session, tx);
         if (
+          fresh?.sessionId !== actor.sessionId ||
+          (!tenancyEnabled() && !fresh.superAdmin) ||
           (await authorizeWorkspace(
             tx,
-            actor,
+            fresh,
             request.workspaceId,
             capability,
             now(),

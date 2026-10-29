@@ -7,6 +7,9 @@ import {
   createAccounts,
   createDb,
   createLogger,
+  createMcpTokens,
+  DEFAULT_WORKSPACE_ID,
+  MCP_TOKEN_ENCODED_LENGTH,
   createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
@@ -31,7 +34,9 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { resetAccountAction } from '../lib/admin/actions/resetAccountAction.ts';
+import { setSuperAdminAction } from '../lib/admin/actions/setSuperAdminAction.ts';
 import { unlockAccountAction } from '../lib/admin/actions/unlockAccountAction.ts';
+import { requireActor } from '../lib/auth/requireActor.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 
 const {
@@ -42,6 +47,7 @@ const {
   jar,
   requestHeaders,
   lines,
+  mockEnabled,
 } = vi.hoisted(() => ({
   mockDb: vi.fn(),
   mockAccounts: vi.fn(),
@@ -50,6 +56,11 @@ const {
   jar: new Map<string, string>(),
   requestHeaders: new Headers(),
   lines: [] as string[],
+  mockEnabled: vi.fn(() => false),
+}));
+vi.mock('@openlisten/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@openlisten/core')>()),
+  tenancyEnabled: mockEnabled,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
@@ -212,6 +223,7 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
+  mockEnabled.mockReturnValue(false);
   lines.length = 0;
   jar.clear();
   requestHeaders.set('origin', appUrl);
@@ -380,6 +392,149 @@ describe('Admin account actions', () => {
       ])
         expect(lines.join('')).not.toContain(secret);
       expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
+    },
+  );
+
+  it('needs the removal confirmed on the server, not only in the form', async () => {
+    await db
+      .update(users)
+      .set({ superAdmin: true })
+      .where(eq(users.id, targetId));
+    expect(
+      await setSuperAdminAction(
+        { targetId, superAdmin: false, acknowledged: false },
+        password,
+      ),
+    ).toBe('invalid');
+    expect(
+      await setSuperAdminAction(
+        { targetId, superAdmin: false, acknowledged: true, extra: 1 },
+        password,
+      ),
+    ).toBe('invalid');
+    expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
+  });
+
+  it('writes nothing when the admin loses super admin while promoting', async () => {
+    expect(
+      await whileTargetLocked(
+        () =>
+          setSuperAdminAction(
+            { targetId, superAdmin: true, acknowledged: false },
+            password,
+          ),
+        () =>
+          db
+            .update(users)
+            .set({ superAdmin: false })
+            .where(eq(users.id, actorId)),
+      ),
+    ).toBe('password');
+    const [target] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetId));
+    expect(target?.superAdmin).toBe(false);
+    expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
+  });
+
+  it('before M9, a removed super admin can’t sign in or use MCP, but nothing stored is revoked', async () => {
+    await db
+      .update(users)
+      .set({ superAdmin: true })
+      .where(eq(users.id, targetId));
+    const mcp = createMcpTokens({
+      db,
+      redis,
+      now: () => new Date(),
+      namespace,
+      env: {},
+    });
+    await db.insert(schema.memberships).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      userId: targetId,
+      role: 'admin',
+    });
+    const value = `olt_${randomBytes(32).toString('base64url').slice(0, MCP_TOKEN_ENCODED_LENGTH)}`;
+    await db.insert(schema.mcpTokens).values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      createdBy: targetId,
+      name: 'invented',
+      tokenDigest: accountDigest(value),
+      scopes: ['read'],
+      expiresAt: new Date(Date.now() + ACCOUNT_SESSION_MS),
+    });
+    expect(await mcp.resolve(value)).not.toBeNull();
+    expect(
+      await setSuperAdminAction(
+        { targetId, superAdmin: false, acknowledged: true },
+        password,
+      ),
+    ).toBe('ok');
+    expect(
+      await accounts.login({
+        email: 'member@example.test',
+        password,
+        address: null,
+      }),
+    ).toBeNull();
+    expect(await mcp.resolve(value)).toBeNull();
+    const [token] = await db.select().from(schema.mcpTokens);
+    expect(token?.revokedAt).toBeNull();
+  });
+
+  it('refuses a super admin change from another site, a member or a wrong password', async () => {
+    const promote = { targetId, superAdmin: true, acknowledged: false };
+    requestHeaders.set('origin', 'https://elsewhere.test');
+    expect(await setSuperAdminAction(promote, password)).toBe('failed');
+    requestHeaders.set('origin', appUrl);
+    expect(await setSuperAdminAction(promote, 'wrong-password-123')).toBe(
+      'password',
+    );
+    await signIn(targetId);
+    expect(await setSuperAdminAction(promote, password)).toBe('forbidden');
+    const [target] = await db
+      .select()
+      .from(users)
+      .where(eq(users.id, targetId));
+    expect(target?.superAdmin).toBe(false);
+    expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
+  });
+
+  it.each([
+    { rollout: 'before M9', open: false },
+    { rollout: 'after M9', open: true },
+  ])(
+    '$rollout, a removed super admin keeps their session but loses Admin',
+    async ({ open }) => {
+      await db
+        .update(users)
+        .set({ superAdmin: true })
+        .where(eq(users.id, targetId));
+      expect(
+        await setSuperAdminAction(
+          { targetId, superAdmin: false, acknowledged: true },
+          password,
+        ),
+      ).toBe('ok');
+      mockEnabled.mockReturnValue(open);
+      await signIn(targetId);
+      if (open)
+        await expect(requireActor()).resolves.toMatchObject({
+          userId: targetId,
+        });
+      else await expect(requireActor()).rejects.toThrow();
+      expect(
+        await setSuperAdminAction(
+          { targetId: actorId, superAdmin: true, acknowledged: false },
+          password,
+        ),
+      ).toBe('forbidden');
+      const stored = await db
+        .select({ revokedAt: sessions.revokedAt })
+        .from(sessions)
+        .where(eq(sessions.userId, targetId));
+      expect(stored.every((session) => session.revokedAt === null)).toBe(true);
     },
   );
 });
