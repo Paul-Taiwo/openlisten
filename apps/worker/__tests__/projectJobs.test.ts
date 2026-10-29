@@ -21,6 +21,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 
 import {
+  ENQUEUE_GRACE_MS,
   OUTSTANDING_PER_WORKSPACE,
   REGISTRY_MAX_WORKSPACES,
   TICK_PROJECTS_PER_WORKSPACE,
@@ -180,6 +181,36 @@ describe('occurrence reservations', () => {
     expect(await reserveOccurrence(redis, key, 'build:b', 'b1', 2)).toBe(
       'full',
     );
+  });
+
+  it("frees only its own workspace's stale reservation and leaves the other's", async () => {
+    const queue = freshQueue();
+    const [alpha, bravo] = [randomUUID(), randomUUID()];
+    const keys = [alpha, bravo].map((workspaceId) =>
+      outstandingKey(prefix, 'briefs', workspaceId),
+    );
+    for (const key of keys)
+      expect(
+        await reserveOccurrence(redis, key, 'build:p', randomUUID(), 2),
+      ).toBe('reserved');
+    const [alphaKey, bravoKey] = keys;
+    if (alphaKey === undefined || bravoKey === undefined)
+      throw new Error('setup');
+    const bravoBefore = await redis.hgetall(bravoKey);
+    expect(
+      await reconcileOutstanding(
+        db,
+        redis,
+        alphaKey,
+        queue,
+        'briefs',
+        alpha,
+        new Date(Date.now() + ENQUEUE_GRACE_MS),
+      ),
+    ).toBe(1);
+    expect(await redis.hlen(alphaKey)).toBe(0);
+    expect(await redis.hgetall(bravoKey)).toEqual(bravoBefore);
+    expect(await redis.hlen(bravoKey)).toBe(1);
   });
 });
 

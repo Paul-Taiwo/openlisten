@@ -35,6 +35,7 @@ import {
 } from 'vitest';
 
 import { processAlerts } from '../src/alerts/processAlerts.ts';
+import { acquireWorkspaceLease } from '../src/fairness/acquireWorkspaceLease.ts';
 import { processBriefs } from '../src/briefs/processBriefs.ts';
 import { processClassify } from '../src/classify/processClassify.ts';
 import {
@@ -52,7 +53,12 @@ import { createRuntimeRegistry } from '../src/runtime/createRuntimeRegistry.ts';
 import { processSpikes } from '../src/spikes/processSpikes.ts';
 import { processSuggestions } from '../src/suggestions/processSuggestions.ts';
 import { projectJobSchema } from '../src/schemas.ts';
-import type { JobProcessor, ProcessorDeps } from '../src/types.ts';
+import type {
+  JobProcessor,
+  LeaseRequest,
+  ProcessorDeps,
+  WorkspaceLease,
+} from '../src/types.ts';
 import { processorDeps } from './fakes/processorDeps.ts';
 
 const { mockWorkspaceFetch, requested } = vi.hoisted(() => ({
@@ -1356,6 +1362,39 @@ describe('cross-workspace batch references', () => {
         .update(schema.workspaceSettings)
         .set({ value: stored.value })
         .where(eq(schema.workspaceSettings.workspaceId, tenants.a.id));
+    }
+  });
+});
+
+describe('workspace lease keys from the real lease factory', () => {
+  it("fills one workspace's lease without taking another's, and releasing it leaves the other's", async () => {
+    const deps = processors();
+    const job = await deps.queues.classify.add('lease-probe', {});
+    const requests = await Promise.all(
+      [tenants.a, tenants.b].map(async (tenant) => {
+        const admission = await deps.registry.forWorkspace(tenant.id);
+        if (admission.kind !== 'run') throw new Error('not running');
+        return deps.lease('classify', admission.runtime, 1, job, undefined)
+          .request;
+      }),
+    );
+    const [alpha, bravo] = requests;
+    if (alpha === undefined || bravo === undefined) throw new Error('setup');
+    const held: WorkspaceLease[] = [];
+    const acquire = async (request: LeaseRequest) => {
+      const lease = await acquireWorkspaceLease(redis, request);
+      if (lease !== null) held.push(lease);
+      return lease;
+    };
+    try {
+      const own = await acquire(alpha);
+      expect(own).not.toBeNull();
+      expect(await acquire(alpha)).toBeNull();
+      expect(await acquire(bravo)).not.toBeNull();
+      await own?.release();
+      expect(await acquire(bravo)).toBeNull();
+    } finally {
+      await Promise.all(held.map((lease) => lease.release()));
     }
   });
 });

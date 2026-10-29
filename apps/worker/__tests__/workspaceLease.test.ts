@@ -43,6 +43,23 @@ afterAll(async () => {
 });
 
 describe('acquireWorkspaceLease', () => {
+  it("keeps another workspace's slots when one workspace releases or lets its lease expire", async () => {
+    const alpha = request({
+      limit: 1,
+      leaseMs: SHORT_MS,
+      renewEveryMs: LONG_MS,
+    });
+    const bravo = request({ limit: 1 });
+    const expiring = await acquire(alpha);
+    expect(expiring).not.toBeNull();
+    expect(await acquire(bravo)).not.toBeNull();
+    await wait(SHORT_MS * 2);
+    expect(await acquire(alpha)).not.toBeNull();
+    expect(await acquire(bravo)).toBeNull();
+    await expiring?.release();
+    expect(await acquire(bravo)).toBeNull();
+  });
+
   it('admits up to the limit, refuses the next, and frees a slot on release', async () => {
     const lease = request();
     const first = await acquire(lease);

@@ -1,11 +1,16 @@
+import { randomUUID } from 'node:crypto';
+
 import { z } from 'zod';
 import {
+  createRedis,
+  loadBootstrapConfig,
   loadConfig,
   loadPacks,
   BudgetExceededError,
   rawMentionSchema,
   type BudgetGuard,
 } from '@openlisten/core';
+import { testEnv } from '@openlisten/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { buildXQuery } from '../src/x/buildXQuery.ts';
 import { createXAdapter } from '../src/x/createXAdapter.ts';
@@ -509,6 +514,71 @@ describe('X adapter', () => {
       createXAdapter({ fetch, cache, now: clock }).preview(input),
     ).resolves.toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("keeps each project's preview lock and result in its own Redis key, even with the same token and keywords", async () => {
+    const redis = createRedis(loadBootstrapConfig(testEnv()).REDIS_URL);
+    const { input, fetch } = setup();
+    const [alpha, bravo] = [randomUUID(), randomUUID()].map((projectId) => ({
+      ...input,
+      config: { ...input.config, projectId },
+    }));
+    if (alpha === undefined || bravo === undefined) throw new Error('setup');
+    const owned = [alpha, bravo].flatMap((side) => [
+      xPreviewKey(side),
+      `${xPreviewKey(side)}:lock`,
+    ]);
+    const answers: ((response: Response) => void)[] = [];
+    const started: Promise<unknown>[] = [];
+    const preview = (side: typeof alpha) => {
+      const pending = createXAdapter({
+        fetch,
+        cache: redis,
+        now: clock,
+      }).preview(side);
+      started.push(pending.catch(() => undefined));
+      return pending;
+    };
+    fetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    try {
+      const first = preview(alpha);
+      await vi.waitFor(() => {
+        expect(fetch).toHaveBeenCalledTimes(1);
+      });
+      const second = preview(bravo);
+      await vi.waitFor(() => {
+        expect(fetch).toHaveBeenCalledTimes(2);
+      });
+      const bravoLock = await redis.get(`${xPreviewKey(bravo)}:lock`);
+      expect(bravoLock).not.toBeNull();
+      answers[0]?.(new Response('malformed'));
+      await expect(first).rejects.toThrow('worst-case');
+      expect(await redis.get(`${xPreviewKey(alpha)}:lock`)).toBeNull();
+      expect(await redis.get(`${xPreviewKey(bravo)}:lock`)).toBe(bravoLock);
+      answers[1]?.(new Response(JSON.stringify(fixture)));
+      const result = await second;
+      expect(await redis.get(xPreviewKey(alpha))).toBeNull();
+      expect(
+        JSON.parse((await redis.get(xPreviewKey(bravo))) ?? 'null'),
+      ).toEqual(result);
+      fetch.mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify(fixture))),
+      );
+      await preview(alpha);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockImplementation(() =>
+        Promise.reject(new Error('invented cleanup refusal')),
+      );
+      for (const answer of answers) answer(new Response('malformed'));
+      await Promise.all(started);
+      await redis.del(...owned);
+      await redis.quit();
+    }
   });
   it('accepts partial expansion errors, settles actual posts and preserves missing authors', async () => {
     const { input, fetch, settle } = setup();
