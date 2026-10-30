@@ -18,6 +18,7 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import {
+  addRoute,
   connectedLinearTransport,
   createManualLinearIssue,
   refreshLinearGrant,
@@ -339,6 +340,63 @@ describe('connected Linear alerts', () => {
     expect(connection?.state).toBe('needs-reconnect');
     expect((await mentionRow(mentionId))?.alertsSettledAt).toBeNull();
   });
+
+  it.each([{ first: 'linear' }, { first: 'slack' }])(
+    'keeps a peer route delivering in the same job when Linear rejects the grant ($first seeded first)',
+    async ({ first }) => {
+      const peer = () =>
+        addRoute(db, key, {
+          projectId,
+          match: {},
+          output: {
+            kind: 'slack',
+            webhookUrl: 'https://hooks.slack.com/services/fake',
+          },
+        });
+      const slackFirst = first === 'slack' ? await peer() : null;
+      const { connectionId, routeId, mentionId } = await scenario();
+      const slackRouteId = slackFirst ?? (await peer());
+      const { client } = outputs((index) =>
+        index < 2
+          ? json([replies.emptyAttachments, replies.emptyRecovery][index])
+          : json({}, 401),
+      );
+      const digests: string[][] = [];
+      const outcome = await alerts(
+        {
+          ...client,
+          sendDigest: (output, digest) => {
+            digests.push(digest.mentions.map(({ id }) => id));
+            return Promise.resolve();
+          },
+        },
+        mentionId,
+      );
+      expect(outcome).toMatchObject({ sent: 1, failed: 0 });
+      expect(digests).toEqual([[mentionId]]);
+      expect(
+        await db
+          .select({ routeId: deliveries.routeId, status: deliveries.status })
+          .from(deliveries),
+      ).toEqual([{ routeId: slackRouteId, status: 'sent' }]);
+      const requests = await requestRows();
+      expect(new Set(requests.map(({ routeId: id }) => id))).toEqual(
+        new Set([routeId]),
+      );
+      expect(requests[2]).toMatchObject({
+        state: 'finished',
+        result: { receipt: { outcome: 'rejected', status: 401 } },
+      });
+      const [connection] = await db
+        .select()
+        .from(destinationConnections)
+        .where(eq(destinationConnections.id, connectionId));
+      expect(connection?.state).toBe('needs-reconnect');
+      const row = await mentionRow(mentionId);
+      expect(row?.alertsSettledAt).toBeNull();
+      expect(row?.alertsFailures ?? 0).toBe(0);
+    },
+  );
 
   it('runs the whole alerts job on a single pooled connection', async () => {
     const { routeId, mentionId } = await scenario();
