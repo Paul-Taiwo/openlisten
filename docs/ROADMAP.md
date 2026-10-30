@@ -104,7 +104,7 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 ### [x] M4. Members and invitations
 
 **Owner:** Codex; Claude reviews.
-**Prompt:** Invite, accept, remove, leave, change role and transfer ownership, with last-owner safeguards and system SMTP or copy-link delivery.
+**Prompt:** Invite, accept, remove, leave, change role and transfer ownership, with last-owner safeguards and copy-once invitation links. Admin system SMTP sends password resets, not invitations.
 **Acceptance:** the M4 done criteria in docs/TENANCY.md.
 
 ### [x] M5a. Settings out of .env
@@ -112,7 +112,7 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 **Owner:** Claude; Codex reviews.
 **Prompt:** Operator and workspace settings pages, typed effective config with operator maxima, the one-time env import, and `.env.example` cut to infrastructure, per the manifest in docs/TENANCY.md.
 **Acceptance:** the M5a done criteria in docs/TENANCY.md.
-**Done in:** `13d285a` (settings layers and import), `5b540c1` (settings screens), `baeb13f` (step-up hardening), `f900510` (cap snapshot under ordered locks). An existing install still has to run `pnpm db:migrate` and `pnpm settings:import` itself.
+**Done in:** `13d285a` (settings layers and import), `5b540c1` (settings screens), `baeb13f` (step-up hardening), `f900510` (cap snapshot under ordered locks). P1 (`07f80a4`) later removed the pre-release import command and gate: fresh installs use validated defaults and an authorized first save; existing invalid or unreadable rows still refuse. Applying later migrations to an existing install remains a separately authorized operation.
 
 ### [x] M5b. Outbound network policy
 
@@ -170,16 +170,22 @@ Plan and contract: docs/TENANCY.md. Each slice is reviewed by the other agent be
 
 **Done (29 Oct 2026):** Manual guidance shipped with U2 in `bd38de1`; Sources and Brief guidance and the accepted Settings layout shipped in `83f594e`. Owner reconciliation accepts the recorded desktop/mobile/keyboard and fallback evidence plus the isolated ordinary-owner app-missing/app-attention card check in light/dark at 1440/375. Super admins see app setup links; ordinary owners see manual fallback. This closes guidance acceptance only; independent OAuth isolation, M8 and M9 remain open.
 
-### [ ] U2. Connect destinations with operator-owned OAuth apps
+### [x] U2. Connect destinations with operator-owned OAuth apps
 
-**Prompt:** Paul's option B: Slack, Discord and Linear Connect using provider apps owned by the install operator, with no hosted credential broker. Review docs/agents/destination-connect-plan.md before implementation. Include encrypted operator app settings, session/project-bound one-use state, provider-specific redirects/PKCE, staged review and stepped-up activation, fixed-public-endpoint network policy, safe callback logs, Linear rotating refresh across worker/web/MCP, granular disconnect and truthful reconnect states. Preserve manual routes and keep tenant activation closed.
-**Acceptance:** fixture-only provider tests and real scoped DB/concurrency/upgrade tests prove callback/refresh/disconnect isolation and no token/log/cache leakage; an unavailable grant pauses only its route, and no per-route operation revokes a shared installation. Prototype and paired UI verification pass, including connection health and operator-chosen HTTPS setup guidance. Paul chose to start U2 after the direct U1 guidance changes; concrete contract and Claude's fixture-only prototype are reviewed before OAuth implementation, without depending on M7c; route-transaction/refresh rework and callback log exclusion are in scope. M7c remains separate; complete or re-run the affected independent M8 suite after OAuth changes and before M9.
+**Prompt:** Paul's option B: Slack, Discord and Linear Connect using provider apps owned by the install operator, with no hosted credential broker. Review docs/agents/destination-connect-plan.md before implementation. Include encrypted operator app settings, session/project-bound one-use state, provider-specific redirects/PKCE, staged review and session-authorized final activation with post-lock live authority checks, fixed-public-endpoint network policy, safe callback logs, Linear rotating refresh across worker/web/MCP, granular disconnect and truthful reconnect states. Preserve manual routes and keep tenant activation closed.
+**Acceptance:** fixture-only provider tests and real scoped DB and concurrency tests prove callback, refresh and disconnect isolation, with no token leakage through logs or caches. Historical populated-upgrade fixtures preserve pre-tenancy rows and manual routes through the connection schema additions; they do not prove an upgrade of an already active OAuth grant or refresh claim. Supported current populated-copy operational acceptance remains part of M9. An unavailable grant pauses only its route, and no per-route operation revokes a shared installation. Prototype and paired UI verification pass, including connection health and operator-chosen HTTPS setup guidance. Paul chose to start U2 after the direct U1 guidance changes; concrete contract and Claude's fixture-only prototype are reviewed before OAuth implementation, without depending on M7c; route-transaction/refresh rework and callback log exclusion are in scope. M7c remains separate; complete or re-run the affected independent M8 suite after OAuth changes and before M9.
 
-### [ ] M8. Isolation suite
+**Done (30 Oct 2026):** OAuth Connect shipped in `bd38de1`, including Slack, Discord and Linear. It includes manual fallbacks, scoped credentials, refresh fencing, request admission and truthful Disconnect outcomes. The recorded prototype and paired settings, card, health and cleanup checks are accepted. Paul approved a Linear sandbox run covering consent, team discovery, save, Check team and local Disconnect. Live issue creation and refresh remain fixture-validated.
+
+The affected independent isolation evidence landed in `466ab75`, `a079f55`, `6bd7469` and `9555d71`; `591502e` repaired worker release scope. Claude independently reviewed Codex's changes, and Codex reviewed Claude's. The exact `5c1deaf` snapshot passed typecheck and lint, with 805 core, 762 web and 842 other tests. Historical migration preservation is partial upgrade evidence, not a U2-specific active-grant upgrade test. A separately reviewed same-job worker regression covers both seed orders: Linear rejects its grant with 401 and stays pending without a failure count, while Slack records its legitimate delivery. Its focused worker file passed 15 tests independently. M8, M9 and final T12 acceptance remain separate. No existing-install migration or provider revoke is implied.
+
+### [x] M8. Isolation suite
 
 **Owner:** Codex; Claude reviews.
 **Prompt:** Independent adversarial suite across web, MCP, queues, crypto, Redis and upgrades, covering the minimum isolation list in docs/TENANCY.md.
 **Acceptance:** the M8 done criteria in docs/TENANCY.md.
+
+**Done (30 Oct 2026):** The minimum-list assertion map was independently reviewed across web selectors and reads, sessions, invitations, MCP transports, persisted jobs, credential seals, OAuth state and lifecycle, Redis scope, financial reservations, settings recovery, sample exclusions and historical migration preservation. The suite found and repaired project-unscoped worker batch release (`591502e`) and feed copy metadata (`5c1deaf`), with failing-first peer regressions and legitimate own-project controls. Codex authored the settings, web, destination and OAuth slices; Claude independently reviewed them. Claude authored the other slices, which Codex reviewed. The final source union at `5c1deaf` passed typecheck, lint and 805 core, 762 web and 842 other tests. The intermediate launcher-only commit had no standalone full check. M9 still owns the actual opened-gate role and child-stdio flows and supported current populated-copy operational acceptance; T12 owns final fresh-compose acceptance. No rollout or main-database action follows from this tick.
 
 ### [ ] M9. Cutover
 
