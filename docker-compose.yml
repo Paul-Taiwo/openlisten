@@ -5,6 +5,7 @@ x-openlisten: &openlisten
   environment:
     DATABASE_URL: postgres://openlisten:openlisten@postgres:5432/openlisten
     REDIS_URL: redis://redis:6379
+    NEXT_TELEMETRY_DISABLED: '1'
 
 services:
   migrate:

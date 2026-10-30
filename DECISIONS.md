@@ -1270,3 +1270,29 @@ the web, chat or email; it shows the pile-ons and says no new relevant
 mentions were ready. A stored alert that is corrupt or names another project
 or time is left out of the brief for good and logged by id; a failed database
 read still throws and retries.
+
+## Next.js telemetry off, and the dev launcher owns Next's processes (30 Oct 2026)
+
+Codex's calls, from a devEntry failure traced with Claude. Next.js usage
+telemetry is off by default in every supported entry point: `pnpm dev` (forced
+in the environment passed to Next, after inherited values), the web `build` and
+`start` scripts, the Docker image (`ENV` before install and build) and Compose
+(an explicit `environment` value, so an env file cannot override it). Running
+the framework CLI by hand is outside that guarantee. Next 16 still starts a
+detached flush process at every `next dev` shutdown, even with telemetry off;
+with telemetry off it sends nothing and exits on its own.
+
+`pnpm dev` starts Next in its own process group and reports Next's exit status
+only after that whole group has exited. The first SIGINT or SIGTERM starts one
+bounded shutdown deadline; a group that does not drain in time, a failed signal
+or a failed inspection is force-stopped with a bounded confirmation and reported
+as failure 1, never as a clean exit.
+
+The guarantee has two parts. The Next group the launcher creates has no live
+member when the launcher finishes. Any other detached group the framework
+starts is not owned by the launcher: the integration test checks that all of
+them exit on their own within one shared 5 second window, with no signal sent,
+and fails on a group still running or a failed inspection. This is not a
+promise about every reparented descendant or all network traffic. Rejected:
+whitelisting the flush process by name, and signalling framework groups the
+launcher did not create.

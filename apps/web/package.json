@@ -5,8 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "tsx scripts/dev.ts",
-    "build": "next build",
-    "start": "next start",
+    "build": "NEXT_TELEMETRY_DISABLED=1 next build",
+    "start": "NEXT_TELEMETRY_DISABLED=1 next start",
     "typecheck": "tsc -p .",
     "icons": "tsx scripts/iconsBuild.ts"
   },

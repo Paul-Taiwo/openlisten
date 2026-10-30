@@ -1,3 +1,5 @@
+import type { ChildProcess } from 'node:child_process';
+
 import type { ReactNode } from 'react';
 import type { z } from 'zod';
 
@@ -1259,4 +1261,19 @@ export interface OpenSpike {
 }
 export interface SpikeBannerProps {
   spike: OpenSpike;
+}
+export type GroupSignalOutcome = 'sent' | 'gone' | 'failed';
+export interface SuperviseGroupOptions {
+  start: () => ChildProcess;
+  onError: (error: Error) => void;
+  signals?: Pick<NodeJS.EventEmitter, 'on' | 'off'>;
+  drainMs?: number;
+  shutdownMs?: number;
+  killConfirmMs?: number;
+  inspect?: (group: number, timeoutMs: number) => number;
+  send?: (group: number, signal: NodeJS.Signals) => GroupSignalOutcome;
+}
+export interface SupervisionState {
+  signalFailed: boolean;
+  shutdownDeadline: number | null;
 }

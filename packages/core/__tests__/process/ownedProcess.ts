@@ -73,6 +73,7 @@ export interface RunOptions {
   onOutput?: (text: string) => void;
   observe?: boolean;
   inspect?: GroupInspector;
+  groups?: () => number[];
 }
 
 export function signalGroup(pid: number): 'sent' | 'gone' | 'denied' {
@@ -216,6 +217,7 @@ export function run(
     onOutput,
     observe = false,
     inspect = groupIdentities,
+    groups = () => [],
   }: RunOptions = {},
 ) {
   const child = spawn(command, args, {
@@ -231,6 +233,7 @@ export function run(
     code: number | null;
     output: string;
     survivors: number;
+    groupCounts: { group: number; live: number }[];
     observed: SurvivorReport | null;
   }>((done, fail) => {
     let settled = false;
@@ -256,16 +259,18 @@ export function run(
       settled = true;
       clearTimeout(killer);
       if (pid === undefined) {
-        done({ code, output, survivors: 0, observed: null });
+        done({ code, output, survivors: 0, groupCounts: [], observed: null });
         return;
       }
+      const live = (group: number) =>
+        ops.members(group, REAP_MS).filter((stat) => !stat.startsWith('Z'))
+          .length;
       Promise.resolve()
-        .then(
-          () =>
-            ops.members(pid, REAP_MS).filter((stat) => !stat.startsWith('Z'))
-              .length,
-        )
-        .then(async (survivors) => {
+        .then(() => ({
+          survivors: live(pid),
+          groupCounts: groups().map((group) => ({ group, live: live(group) })),
+        }))
+        .then(async ({ survivors, groupCounts }) => {
           let observed: SurvivorReport | null = null;
           try {
             if (observe && survivors > 0)
@@ -274,7 +279,7 @@ export function run(
             await reapGroup(pid, ops);
             owned.delete(pid);
           }
-          done({ code, output, survivors, observed });
+          done({ code, output, survivors, groupCounts, observed });
         })
         .catch(fail);
     };
