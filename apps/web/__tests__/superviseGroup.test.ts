@@ -1,5 +1,6 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import { safeErrorDiagnostic } from '@openlisten/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +9,7 @@ import {
   owned,
   reapOwned,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+import { liveGroupMembers } from '../scripts/liveGroupMembers.ts';
 import { superviseGroup } from '../scripts/superviseGroup.ts';
 
 const LINGER_MS = 400;
@@ -15,17 +17,14 @@ const TERM_DELAY_MS = 200;
 const NATURAL_EXIT_MS = 300;
 const SHORT_MS = 300;
 const TEST_MS = 20_000;
+const INSPECT_LIMIT_MS = 1000;
+const LATE_MS = 1500;
+const CHECK_MS = 2000;
 
 afterEach(reapOwned);
 
 function live(group: number) {
-  return execFileSync('ps', ['-A', '-o', 'pgid=,stat='], { encoding: 'utf8' })
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .filter(
-      ([member, stat]) =>
-        member === String(group) && !(stat ?? '').startsWith('Z'),
-    ).length;
+  return liveGroupMembers(group, CHECK_MS);
 }
 
 function withGrandchild(grandchildBody: string, parentBody: string) {
@@ -71,7 +70,7 @@ describe('superviseGroup', () => {
         onError: vi.fn(),
       });
       expect(status).toBe(3);
-      expect(live(child.group())).toBe(0);
+      expect(await live(child.group())).toBe(0);
       expect(Date.now() - started).toBeGreaterThanOrEqual(LINGER_MS / 2);
     },
     TEST_MS,
@@ -96,7 +95,7 @@ describe('superviseGroup', () => {
       signals.emit('SIGTERM');
       signals.emit('SIGTERM');
       expect(await supervised).toBe(0);
-      expect(live(child.group())).toBe(0);
+      expect(await live(child.group())).toBe(0);
       expect(signals.listenerCount('SIGTERM')).toBe(0);
     },
     TEST_MS,
@@ -123,7 +122,7 @@ describe('superviseGroup', () => {
       signals.emit('SIGTERM');
       signals.emit('SIGTERM');
       expect(await supervised).toBe(1);
-      expect(live(child.group())).toBe(0);
+      expect(await live(child.group())).toBe(0);
     },
     TEST_MS,
   );
@@ -158,7 +157,7 @@ describe('superviseGroup', () => {
       await child.ready;
       signals.emit('SIGTERM');
       expect(await supervised).toBe(status);
-      expect(live(child.group())).toBe(0);
+      expect(await live(child.group())).toBe(0);
     },
     TEST_MS,
   );
@@ -209,7 +208,67 @@ describe('superviseGroup', () => {
       });
       expect(status).toBe(1);
       expect(Date.now() - started).toBeGreaterThanOrEqual(SHORT_MS);
-      expect(live(child.group())).toBe(0);
+      expect(await live(child.group())).toBe(0);
+    },
+    TEST_MS,
+  );
+
+  it(
+    'fails within its deadline when an inspection never settles, and still kills the group',
+    async () => {
+      const child = tree(
+        withGrandchild(
+          'setInterval(() => {}, 1000)',
+          'setTimeout(() => process.exit(0), 0)',
+        ),
+      );
+      const started = Date.now();
+      const status = await superviseGroup({
+        start: child.start,
+        onError: vi.fn(),
+        killConfirmMs: SHORT_MS,
+        inspect: () => new Promise<number>(() => undefined),
+      });
+      expect(status).toBe(1);
+      expect(Date.now() - started).toBeLessThan(
+        INSPECT_LIMIT_MS + SHORT_MS + CHECK_MS,
+      );
+      expect(await live(child.group())).toBe(0);
+    },
+    TEST_MS,
+  );
+
+  it.each([
+    { late: 'zero', settle: () => Promise.resolve(0) },
+    {
+      late: 'rejection',
+      settle: () => Promise.reject(new Error('invented late failure')),
+    },
+  ])(
+    'never counts a late $late as drained and handles it after finishing',
+    async ({ settle }) => {
+      const unhandled = vi.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const child = tree(
+          withGrandchild(
+            'setInterval(() => {}, 1000)',
+            'setTimeout(() => process.exit(0), 0)',
+          ),
+        );
+        const status = await superviseGroup({
+          start: child.start,
+          onError: vi.fn(),
+          killConfirmMs: SHORT_MS,
+          inspect: () => delay(LATE_MS).then(settle),
+        });
+        expect(status).toBe(1);
+        expect(await live(child.group())).toBe(0);
+        await delay(LATE_MS);
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
     },
     TEST_MS,
   );

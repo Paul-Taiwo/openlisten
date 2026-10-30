@@ -1,4 +1,4 @@
-import { execFileSync, type ChildProcess } from 'node:child_process';
+import type { ChildProcess } from 'node:child_process';
 import { constants } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
 
@@ -9,6 +9,7 @@ import type {
   SuperviseGroupOptions,
   SupervisionState,
 } from '../lib/types.ts';
+import { liveGroupMembers } from './liveGroupMembers.ts';
 
 const SIGNALS = ['SIGINT', 'SIGTERM'] as const;
 const SIGNAL_EXIT_BASE = 128;
@@ -18,19 +19,6 @@ const SHUTDOWN_MS = 15_000;
 const KILL_CONFIRM_MS = 2000;
 const POLL_MS = 50;
 const INSPECT_MS = 1000;
-
-function liveMembers(group: number, timeoutMs: number): number {
-  return execFileSync('ps', ['-A', '-o', 'pgid=,stat='], {
-    encoding: 'utf8',
-    timeout: timeoutMs,
-  })
-    .split('\n')
-    .map((line) => line.trim().split(/\s+/))
-    .filter(
-      ([member, stat]) =>
-        member === String(group) && !(stat ?? '').startsWith('Z'),
-    ).length;
-}
 
 function signalGroup(
   group: number,
@@ -51,7 +39,7 @@ export async function superviseGroup({
   drainMs = DRAIN_MS,
   shutdownMs = SHUTDOWN_MS,
   killConfirmMs = KILL_CONFIRM_MS,
-  inspect = liveMembers,
+  inspect = liveGroupMembers,
   send = signalGroup,
 }: SuperviseGroupOptions): Promise<number> {
   let child: ChildProcess;
@@ -78,6 +66,21 @@ export async function superviseGroup({
   const group = child.pid;
   if (group === undefined) return exited;
 
+  const inspectWithin = async (limitMs: number) => {
+    const timer = new AbortController();
+    try {
+      return await Promise.race([
+        Promise.resolve()
+          .then(() => inspect(group, limitMs))
+          .then((live) => (live === 0 ? 'drained' : 'live')),
+        delay(limitMs, 'unconfirmed' as const, { signal: timer.signal }),
+      ]);
+    } catch {
+      return 'unconfirmed';
+    } finally {
+      timer.abort();
+    }
+  };
   const until = async (
     deadline: number,
     retryFailedInspection: boolean,
@@ -85,12 +88,9 @@ export async function superviseGroup({
     for (;;) {
       const remaining = deadline - Date.now();
       if (remaining <= 0) return 'live';
-      try {
-        if (inspect(group, Math.min(INSPECT_MS, remaining)) === 0)
-          return 'drained';
-      } catch {
-        if (!retryFailedInspection) return 'live';
-      }
+      const observed = await inspectWithin(Math.min(INSPECT_MS, remaining));
+      if (observed === 'drained' && Date.now() <= deadline) return 'drained';
+      if (observed === 'unconfirmed' && !retryFailedInspection) return 'live';
       await delay(Math.min(POLL_MS, Math.max(0, deadline - Date.now())));
     }
   };

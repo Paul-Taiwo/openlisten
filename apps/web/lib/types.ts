@@ -1270,7 +1270,7 @@ export interface SuperviseGroupOptions {
   drainMs?: number;
   shutdownMs?: number;
   killConfirmMs?: number;
-  inspect?: (group: number, timeoutMs: number) => number;
+  inspect?: (group: number, timeoutMs: number) => Promise<number>;
   send?: (group: number, signal: NodeJS.Signals) => GroupSignalOutcome;
 }
 export interface SupervisionState {
