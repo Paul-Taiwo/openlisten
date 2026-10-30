@@ -433,12 +433,12 @@ describe('activation candidate with Linear enabled', () => {
     await nothingSaved();
   });
 
-  it('keeps pre-M9 Connect super-admin-only and rechecks it inside the save', async () => {
+  it('refuses Connect when workspace management authority is lost', async () => {
     const intent = await staged('linear', freshTeams());
     await db
-      .update(users)
-      .set({ superAdmin: false })
-      .where(eq(users.id, actorId));
+      .update(memberships)
+      .set({ role: 'member' })
+      .where(eq(memberships.userId, actorId));
     expect(
       await activateConnectAction(projectId, intent.id, 'team-1', ROUTE),
     ).toBe('failed');

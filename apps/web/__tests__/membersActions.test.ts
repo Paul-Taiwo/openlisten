@@ -37,7 +37,6 @@ const {
   mockConfig,
   mockJar,
   mockOrigin,
-  mockEnabled,
   mockLog,
   mockForwarded,
 } = vi.hoisted(() => ({
@@ -48,7 +47,6 @@ const {
   mockJar: new Map<string, string>(),
   mockOrigin: { value: 'http://localhost:3457' },
   mockForwarded: { value: null as string | null },
-  mockEnabled: vi.fn(() => true),
   mockLog: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
@@ -80,9 +78,6 @@ vi.mock('../lib/server/serverMembers.ts', () => ({
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 vi.mock('../lib/accounts/logAccountFailure.ts', () => ({
   logAccountFailure: mockLog,
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: mockEnabled,
 }));
 const { users, memberships, sessions, invitations, adminSettings } = schema;
 const config = loadBootstrapConfig();
@@ -137,7 +132,6 @@ beforeAll(async () => {
   });
 });
 beforeEach(async () => {
-  mockEnabled.mockReturnValue(true);
   mockJar.clear();
   mockOrigin.value = 'http://localhost:3457';
   mockForwarded.value = null;
@@ -316,10 +310,10 @@ describe('membership server boundaries', () => {
       expect(await adminMemberships()).toHaveLength(0);
     },
   );
-  it('keeps the rollout gate closed for invitations', async () => {
-    mockEnabled.mockReturnValue(false);
-    expect(await invite()).toEqual({ status: 'gate' });
-    expect(await db.select().from(invitations)).toHaveLength(0);
+  it('lets an ordinary owner issue an invitation', async () => {
+    await db.update(users).set({ superAdmin: false });
+    expect(await invite()).toMatchObject({ status: 'invited' });
+    expect(await db.select().from(invitations)).toHaveLength(1);
   });
   it('revocation is visible to a previously resolved session on its next request', async () => {
     const actor = await accounts.resolve(admin);

@@ -36,7 +36,6 @@ import { accountDigest } from './accountDigest.ts';
 import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
 import { roleAllows } from './roleAllows.ts';
-import { tenancyEnabled } from './tenancyEnabled.ts';
 
 export function createMcpTokens(options: McpTokensOptions) {
   const { db, now, env } = options;
@@ -66,8 +65,6 @@ export function createMcpTokens(options: McpTokensOptions) {
     proof: StepUpProof | null,
     superAdminOnly: boolean,
   ): Promise<McpTokenIssueOutcome> {
-    if (!superAdminOnly && !tenancyEnabled())
-      return { status: 'rollout-disabled' };
     if (proof === null) return { status: 'password' };
     return db.transaction(async (tx) => {
       await lock(tx, request.workspaceId);
@@ -130,7 +127,6 @@ export function createMcpTokens(options: McpTokensOptions) {
     const actor = await accounts.resolve(session);
     if (
       actor === null ||
-      (!tenancyEnabled() && !actor.superAdmin) ||
       (await authorizeWorkspace(db, actor, workspaceId, 'issue-mcp', now())) ===
         null
     )
@@ -152,7 +148,6 @@ export function createMcpTokens(options: McpTokensOptions) {
       const actor = await accounts.resolve(session, tx);
       if (
         actor === null ||
-        (!tenancyEnabled() && !actor.superAdmin) ||
         (await authorizeWorkspace(
           tx,
           actor,
@@ -208,7 +203,6 @@ export function createMcpTokens(options: McpTokensOptions) {
         userId: mcpTokens.createdBy,
         workspaceId: mcpTokens.workspaceId,
         scopes: mcpTokens.scopes,
-        superAdmin: users.superAdmin,
       })
       .from(mcpTokens)
       .innerJoin(users, eq(users.id, mcpTokens.createdBy))
@@ -220,8 +214,7 @@ export function createMcpTokens(options: McpTokensOptions) {
           isNull(users.disabledAt),
         ),
       );
-    if (row === undefined || (!tenancyEnabled() && !row.superAdmin))
-      return null;
+    if (row === undefined) return null;
     const scopes = mcpTokenScopesSchema.safeParse(row.scopes);
     if (!scopes.success) return null;
     const principal: McpPrincipal = {

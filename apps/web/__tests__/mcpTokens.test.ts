@@ -37,25 +37,16 @@ import { revokeMcpTokenAction } from '../lib/mcp/actions/revokeMcpTokenAction.ts
 import { getMcpTokens } from '../lib/mcp/queries/getMcpTokens.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 
-const {
-  mockDb,
-  mockAccounts,
-  mockTokens,
-  mockConfig,
-  jar,
-  origin,
-  rollout,
-  log,
-} = vi.hoisted(() => ({
-  mockDb: vi.fn(),
-  mockAccounts: vi.fn(),
-  mockTokens: vi.fn(),
-  mockConfig: vi.fn(),
-  jar: new Map<string, string>(),
-  origin: { value: 'http://localhost:3459' },
-  rollout: { enabled: false },
-  log: vi.fn(),
-}));
+const { mockDb, mockAccounts, mockTokens, mockConfig, jar, origin, log } =
+  vi.hoisted(() => ({
+    mockDb: vi.fn(),
+    mockAccounts: vi.fn(),
+    mockTokens: vi.fn(),
+    mockConfig: vi.fn(),
+    jar: new Map<string, string>(),
+    origin: { value: 'http://localhost:3459' },
+    log: vi.fn(),
+  }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: () =>
@@ -82,9 +73,6 @@ vi.mock('../lib/server/serverMcpTokens.ts', () => ({
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 vi.mock('../lib/server/serverLogger.ts', () => ({
   serverLogger: () => ({ error: log }),
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => rollout.enabled,
 }));
 
 const {
@@ -180,7 +168,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.restoreAllMocks();
   log.mockClear();
-  rollout.enabled = true;
   origin.value = 'http://localhost:3459';
   jar.clear();
   await db.delete(users);
@@ -206,32 +193,28 @@ afterAll(async () => {
 });
 
 describe('MCP token web boundaries', () => {
-  it('lets a server admin create a token before the rollout through the super admin path', async () => {
-    rollout.enabled = false;
+  it('lets a workspace owner create a token through ordinary scoped issuance', async () => {
     const ordinary = vi.spyOn(tokens, 'issue');
     const superAdminPath = vi.spyOn(tokens, 'issueSuperAdmin');
     const created = await issued();
-    expect(superAdminPath).toHaveBeenCalledTimes(1);
-    expect(ordinary).not.toHaveBeenCalled();
+    expect(ordinary).toHaveBeenCalledTimes(1);
+    expect(superAdminPath).not.toHaveBeenCalled();
     const saved = await written();
     expect(saved.tokens).toHaveLength(1);
     expect(JSON.stringify(saved)).not.toContain(created.token);
     expect(saved.events).toHaveLength(1);
-    expect((await getMcpTokens(DEFAULT_WORKSPACE_ID)).issuanceEnabled).toBe(
-      true,
+    expect((await getMcpTokens(DEFAULT_WORKSPACE_ID)).workspaceId).toBe(
+      DEFAULT_WORKSPACE_ID,
     );
   });
 
-  it.each(['super-admin', 'membership', 'password', 'session'])(
-    'refuses a server admin whose %s changes during step-up before the rollout',
+  it.each(['membership', 'password', 'session'])(
+    'refuses an issuer whose %s changes during step-up',
     async (change) => {
-      rollout.enabled = false;
       const prove = accounts.proveStepUp;
       vi.spyOn(accounts, 'proveStepUp').mockImplementationOnce(
         async (...args) => {
           const proof = await prove(...args);
-          if (change === 'super-admin')
-            await db.update(users).set({ superAdmin: false });
           if (change === 'membership')
             await db.update(memberships).set({ role: 'member' });
           if (change === 'password')
@@ -244,10 +227,7 @@ describe('MCP token web boundaries', () => {
         },
       );
       expect(await issue()).toEqual({
-        status:
-          change === 'super-admin' || change === 'membership'
-            ? 'forbidden'
-            : 'password',
+        status: change === 'membership' ? 'forbidden' : 'password',
       });
       expect(await written()).toEqual({ tokens: [], events: [] });
     },
@@ -268,36 +248,32 @@ describe('MCP token web boundaries', () => {
     expect(await written()).toEqual({ tokens: [], events: [] });
   });
 
-  it.each([
-    'member',
-    'foreign',
-    'signed-out',
-    'suspended',
-    'non-super-admin-before-rollout',
-  ])('refuses %s actions and metadata without disclosure', async (kind) => {
-    const created = await issued();
-    let workspaceId = DEFAULT_WORKSPACE_ID;
-    if (kind === 'member') await db.update(memberships).set({ role: 'member' });
-    if (kind === 'foreign') workspaceId = OTHER;
-    if (kind === 'signed-out') jar.clear();
-    if (kind === 'suspended')
-      await db.update(workspaces).set({ status: 'suspended' });
-    if (kind === 'non-super-admin-before-rollout') {
-      rollout.enabled = false;
-      await db.update(users).set({ superAdmin: false });
-    }
-    const before = await written();
-    const proof = vi.spyOn(accounts, 'proveStepUp');
-    expect(await issue(grant(), password, workspaceId)).toEqual({
-      status: 'forbidden',
-    });
-    expect(
-      await revokeMcpTokenAction(workspaceId, { tokenId: created.metadata.id }),
-    ).toEqual({ status: 'forbidden' });
-    await expect(getMcpTokens(workspaceId)).rejects.toThrow('not-found');
-    expect(proof).not.toHaveBeenCalled();
-    expect(await written()).toEqual(before);
-  });
+  it.each(['member', 'foreign', 'signed-out', 'suspended'])(
+    'refuses %s actions and metadata without disclosure',
+    async (kind) => {
+      const created = await issued();
+      let workspaceId = DEFAULT_WORKSPACE_ID;
+      if (kind === 'member')
+        await db.update(memberships).set({ role: 'member' });
+      if (kind === 'foreign') workspaceId = OTHER;
+      if (kind === 'signed-out') jar.clear();
+      if (kind === 'suspended')
+        await db.update(workspaces).set({ status: 'suspended' });
+      const before = await written();
+      const proof = vi.spyOn(accounts, 'proveStepUp');
+      expect(await issue(grant(), password, workspaceId)).toEqual({
+        status: 'forbidden',
+      });
+      expect(
+        await revokeMcpTokenAction(workspaceId, {
+          tokenId: created.metadata.id,
+        }),
+      ).toEqual({ status: 'forbidden' });
+      await expect(getMcpTokens(workspaceId)).rejects.toThrow('not-found');
+      expect(proof).not.toHaveBeenCalled();
+      expect(await written()).toEqual(before);
+    },
+  );
 
   it.each([
     grant({ name: '' }),
@@ -345,7 +321,6 @@ describe('MCP token web boundaries', () => {
     const data = await getMcpTokens(DEFAULT_WORKSPACE_ID);
     expect(data).toMatchObject({
       workspaceId: DEFAULT_WORKSPACE_ID,
-      issuanceEnabled: true,
       scopes: ['read', 'triage', 'linear-write'],
       lifetimes: [7, 30, 90],
       defaultLifetimeDays: 90,

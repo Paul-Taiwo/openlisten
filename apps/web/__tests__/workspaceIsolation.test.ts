@@ -750,7 +750,7 @@ describe('who may act', () => {
     expect(await editCapAction(ids.ownProject, 'x', 4, null)).toBe('ok');
   });
 
-  it('refuses a signed-in user who is not a super admin while the rollout gate is closed', async () => {
+  it('keeps a signed-in owner authorized after their Super admin flag is removed', async () => {
     await signInAs('owner@example.test');
     await db
       .update(users)
@@ -759,8 +759,8 @@ describe('who may act', () => {
     try {
       expect(
         await markHandledAction(ids.ownProject, ids.ownMention, true),
-      ).toEqual({ ok: false });
-      expect(await selectWorkspace(DEFAULT_WORKSPACE_ID)).toBe(false);
+      ).toEqual({ ok: true });
+      expect(await selectWorkspace(DEFAULT_WORKSPACE_ID)).toBe(true);
     } finally {
       await db
         .update(users)
@@ -905,7 +905,7 @@ describe('authority that ends while an action is running', () => {
     expect(await snapshot(DEFAULT_WORKSPACE_ID)).toEqual(before);
   });
 
-  it('refuses a draft save that waited on the project lock while its author lost super admin', async () => {
+  it('refuses a draft save after its author loses workspace management during the lock wait', async () => {
     await signInAs('admin@example.test');
     const before = await snapshot(DEFAULT_WORKSPACE_ID);
     const held = lockDraft(ids.ownDraft);
@@ -916,18 +916,18 @@ describe('authority that ends while an action is running', () => {
       pending = saveKeywordsAction(ids.ownDraft, []);
       await untilWaitingOnLock();
       await db
-        .update(users)
-        .set({ superAdmin: false })
-        .where(eq(users.id, person('admin@example.test')));
+        .update(memberships)
+        .set({ role: 'member' })
+        .where(eq(memberships.userId, person('admin@example.test')));
     } finally {
       settled = await Promise.allSettled([
         held.release(),
         ...(pending === null ? [] : [pending]),
       ]);
       await db
-        .update(users)
-        .set({ superAdmin: true })
-        .where(eq(users.id, person('admin@example.test')));
+        .update(memberships)
+        .set({ role: 'admin' })
+        .where(eq(memberships.userId, person('admin@example.test')));
     }
     expect(settled.map((result) => result.status)).toEqual([
       'fulfilled',

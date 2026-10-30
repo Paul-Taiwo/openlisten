@@ -1,6 +1,5 @@
 'use server';
 
-import { tenancyEnabled } from '@openlisten/core';
 import { cookies } from 'next/headers';
 
 import { actionOrigin } from '../auth/actionOrigin.ts';
@@ -20,7 +19,7 @@ export async function selectWorkspace(workspaceId: string): Promise<boolean> {
   const id = workspaceIdSchema.safeParse(workspaceId);
   if (!id.success) return false;
   const actor = await currentActor();
-  if (actor === null || (!tenancyEnabled() && !actor.superAdmin)) return false;
+  if (actor === null) return false;
   const all = await memberWorkspaces(serverDb(), actor.userId);
   if (!all.some((workspace) => workspace.id === id.data)) return false;
   const jar = await cookies();

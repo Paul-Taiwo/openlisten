@@ -1,15 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
@@ -37,11 +29,6 @@ import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import type { Db, DbTransaction, TestDatabase } from '../src/types.ts';
 
-const { mockEnabled } = vi.hoisted(() => ({ mockEnabled: vi.fn(() => true) }));
-vi.mock('../src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: mockEnabled,
-}));
-
 const PASSWORD = 'invented-first-owner-password';
 const namespace = `test:workspace-create:${randomUUID()}`;
 const redis = createRedis(loadConfig().REDIS_URL);
@@ -68,7 +55,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockEnabled.mockReturnValue(true);
   await db.delete(invitations);
   await db.delete(securityEvents);
   await db.delete(users);
@@ -427,7 +413,7 @@ describe('creating a workspace and its first owner', () => {
     expect(await owners(outcome.workspaceId)).toHaveLength(1);
   });
 
-  it('refuses without live authority, on bad input or while the gate is closed, writing nothing', async () => {
+  it('refuses without live authority, or on bad input, writing nothing', async () => {
     const before = (await db.select().from(workspaces)).length;
     expect(
       await create({ name: 'Kudi', ownerEmail: 'o@example.test' }, null),
@@ -439,10 +425,6 @@ describe('creating a workspace and its first owner', () => {
       { name: 'Kudi', ownerEmail: 'o@example.test', role: 'admin' },
     ])
       expect(await create(input)).toEqual({ status: 'invalid' });
-    mockEnabled.mockReturnValue(false);
-    expect(
-      await create({ name: 'Kudi', ownerEmail: 'o@example.test' }),
-    ).toEqual({ status: 'gate' });
     expect((await db.select().from(workspaces)).length).toBe(before);
     expect(await db.select().from(invitations)).toEqual([]);
     expect(await db.select().from(securityEvents)).toEqual([]);
@@ -590,7 +572,7 @@ describe('reissuing a first-owner link', () => {
     expect(await db.select().from(invitations)).toEqual(before);
   });
 
-  it('refuses a suspended workspace, a closed gate and lost authority after the lock wait', async () => {
+  it('refuses a suspended workspace and lost authority after the lock wait', async () => {
     const outcome = await created('a@example.test');
     const input = {
       workspaceId: outcome.workspaceId,
@@ -617,8 +599,6 @@ describe('reissuing a first-owner link', () => {
       .set({ status: 'suspended' })
       .where(eq(workspaces.id, outcome.workspaceId));
     expect(await reissue(input)).toEqual({ status: 'missing' });
-    mockEnabled.mockReturnValue(false);
-    expect(await reissue(input)).toEqual({ status: 'gate' });
     expect(await db.select().from(invitations)).toEqual(before);
   });
 

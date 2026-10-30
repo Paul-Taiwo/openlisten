@@ -8,7 +8,6 @@ import {
   MCP_TOKEN_LIFETIMES,
   MCP_TOKEN_NAME_MAX,
   schema,
-  tenancyEnabled,
 } from '@openlisten/core';
 import { inArray } from 'drizzle-orm';
 import { cookies } from 'next/headers';
@@ -19,7 +18,6 @@ import {
   MCP_TOKENS_UNAVAILABLE,
   SESSION_COOKIE,
 } from '../../constants.ts';
-import { currentActor } from '../../auth/currentActor.ts';
 import { workspaceIdSchema } from '../../schemas.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { serverLogger } from '../../server/serverLogger.ts';
@@ -33,7 +31,6 @@ export async function getMcpTokens(
   const parsed = workspaceIdSchema.safeParse(workspaceId);
   const session = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!parsed.success || session === undefined) notFound();
-  const actor = await currentActor();
   const data = await (async () => {
     try {
       const tokens = await serverMcpTokens().list(session, parsed.data);
@@ -67,7 +64,6 @@ export async function getMcpTokens(
   if (data === null) notFound();
   return {
     workspaceId: parsed.data,
-    issuanceEnabled: tenancyEnabled() || actor?.superAdmin === true,
     scopes: MCP_SCOPES,
     lifetimes: MCP_TOKEN_LIFETIMES,
     defaultLifetimeDays: MCP_TOKEN_DEFAULT_DAYS,

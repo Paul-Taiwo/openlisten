@@ -55,13 +55,6 @@ import type {
   SessionPrincipal,
 } from '../src/types.ts';
 
-const { mockTenancyEnabled } = vi.hoisted(() => ({
-  mockTenancyEnabled: vi.fn(() => true),
-}));
-vi.mock('../src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: mockTenancyEnabled,
-}));
-
 interface Side {
   workspaceId: string;
   projectId: string;

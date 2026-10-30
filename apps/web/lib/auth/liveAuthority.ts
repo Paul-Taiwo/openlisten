@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   authorizeWorkspace,
-  tenancyEnabled,
   type Capability,
   type Db,
   type DbTransaction,
@@ -23,7 +22,6 @@ export function liveAuthority(context: ActionContext) {
     if (principal.kind !== 'session' || token === undefined) return false;
     const live = await serverAccounts().resolve(token, db);
     if (live?.sessionId !== principal.sessionId) return false;
-    if (!tenancyEnabled() && !live.superAdmin) return false;
     const now = new Date();
     const results = await Promise.all(
       capabilities.map((capability) =>

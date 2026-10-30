@@ -47,7 +47,6 @@ const {
   jar,
   requestHeaders,
   lines,
-  mockEnabled,
 } = vi.hoisted(() => ({
   mockDb: vi.fn(),
   mockAccounts: vi.fn(),
@@ -56,11 +55,6 @@ const {
   jar: new Map<string, string>(),
   requestHeaders: new Headers(),
   lines: [] as string[],
-  mockEnabled: vi.fn(() => false),
-}));
-vi.mock('@openlisten/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@openlisten/core')>()),
-  tenancyEnabled: mockEnabled,
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
@@ -223,7 +217,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  mockEnabled.mockReturnValue(false);
   lines.length = 0;
   jar.clear();
   requestHeaders.set('origin', appUrl);
@@ -438,7 +431,7 @@ describe('Admin account actions', () => {
     expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
   });
 
-  it('before M9, a removed super admin can’t sign in or use MCP, but nothing stored is revoked', async () => {
+  it('a removed Super admin keeps ordinary login and scoped MCP access', async () => {
     await db
       .update(users)
       .set({ superAdmin: true })
@@ -477,8 +470,8 @@ describe('Admin account actions', () => {
         password,
         address: null,
       }),
-    ).toBeNull();
-    expect(await mcp.resolve(value)).toBeNull();
+    ).not.toBeNull();
+    expect(await mcp.resolve(value)).not.toBeNull();
     const [token] = await db.select().from(schema.mcpTokens);
     expect(token?.revokedAt).toBeNull();
   });
@@ -501,40 +494,29 @@ describe('Admin account actions', () => {
     expect(await writes()).toEqual({ tokens: 0, mail: 0, audits: 0 });
   });
 
-  it.each([
-    { rollout: 'before M9', open: false },
-    { rollout: 'after M9', open: true },
-  ])(
-    '$rollout, a removed super admin keeps their session but loses Admin',
-    async ({ open }) => {
-      await db
-        .update(users)
-        .set({ superAdmin: true })
-        .where(eq(users.id, targetId));
-      expect(
-        await setSuperAdminAction(
-          { targetId, superAdmin: false, acknowledged: true },
-          password,
-        ),
-      ).toBe('ok');
-      mockEnabled.mockReturnValue(open);
-      await signIn(targetId);
-      if (open)
-        await expect(requireActor()).resolves.toMatchObject({
-          userId: targetId,
-        });
-      else await expect(requireActor()).rejects.toThrow();
-      expect(
-        await setSuperAdminAction(
-          { targetId: actorId, superAdmin: true, acknowledged: false },
-          password,
-        ),
-      ).toBe('forbidden');
-      const stored = await db
-        .select({ revokedAt: sessions.revokedAt })
-        .from(sessions)
-        .where(eq(sessions.userId, targetId));
-      expect(stored.every((session) => session.revokedAt === null)).toBe(true);
-    },
-  );
+  it('a removed Super admin keeps their session but loses Admin', async () => {
+    await db
+      .update(users)
+      .set({ superAdmin: true })
+      .where(eq(users.id, targetId));
+    expect(
+      await setSuperAdminAction(
+        { targetId, superAdmin: false, acknowledged: true },
+        password,
+      ),
+    ).toBe('ok');
+    await signIn(targetId);
+    await expect(requireActor()).resolves.toMatchObject({ userId: targetId });
+    expect(
+      await setSuperAdminAction(
+        { targetId: actorId, superAdmin: true, acknowledged: false },
+        password,
+      ),
+    ).toBe('forbidden');
+    const stored = await db
+      .select({ revokedAt: sessions.revokedAt })
+      .from(sessions)
+      .where(eq(sessions.userId, targetId));
+    expect(stored.every((session) => session.revokedAt === null)).toBe(true);
+  });
 });

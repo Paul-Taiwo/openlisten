@@ -95,7 +95,6 @@ export default async function AdminPage({
             ) : data.section === 'workspaces' ? (
               <WorkspacesTable
                 rows={data.rows}
-                creationOpen={data.creationOpen}
                 invitationDays={INVITATION_TTL_DAYS}
               />
             ) : data.section === 'system-email' ? (

@@ -2,7 +2,6 @@ import 'server-only';
 
 import {
   authorizeWorkspace,
-  tenancyEnabled,
   type Capability,
   type WorkspaceContext,
 } from '@openlisten/core';
@@ -19,7 +18,7 @@ export async function authorizedScope(
 ): Promise<ActionContext | null> {
   if (!(await actionOrigin())) return null;
   const actor = await currentActor();
-  if (actor === null || (!tenancyEnabled() && !actor.superAdmin)) return null;
+  if (actor === null) return null;
   const db = serverDb();
   const choice = await scopeWorkspace(db, actor.userId, target);
   if (choice.status !== 'ok') return null;

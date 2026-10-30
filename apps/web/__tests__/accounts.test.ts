@@ -360,16 +360,19 @@ describe('database-backed web authentication', () => {
     }
   });
 
-  it('keeps non-super-admins behind the rollout gate', async () => {
+  it('allows ordinary accounts to sign in with their own password', async () => {
     await signIn();
     await db
       .update(schema.users)
       .set({ superAdmin: false })
       .where(eq(schema.users.id, ownerId));
-    await expect(requireActor()).rejects.toThrow('redirect:/login');
+    await expect(requireActor()).resolves.toMatchObject({
+      userId: ownerId,
+      superAdmin: false,
+    });
     const form = new FormData();
     form.set('email', 'owner@example.test');
     form.set('password', password);
-    expect((await login({ error: null }, form)).error).not.toBeNull();
+    await expect(login({ error: null }, form)).rejects.toThrow('redirect:/');
   });
 });

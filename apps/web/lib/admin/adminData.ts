@@ -15,7 +15,6 @@ import {
   readAdminSettings,
   schema,
   firstOwnerState,
-  tenancyEnabled,
 } from '@openlisten/core';
 import { asc, count, eq } from 'drizzle-orm';
 
@@ -64,7 +63,6 @@ export async function adminData(
       list.find((entry) => entry.id === id)?.total ?? 0;
     return {
       section,
-      creationOpen: tenancyEnabled(),
       rows: rows.map(({ id, name, status }, index) => ({
         id,
         name,

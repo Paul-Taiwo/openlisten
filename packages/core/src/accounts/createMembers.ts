@@ -31,12 +31,10 @@ import type {
 import { accountDigest } from './accountDigest.ts';
 import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
-import { lockSuperAdmins } from './lockSuperAdmins.ts';
 import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
 import { ownerAccepted } from './ownerAccepted.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
-import { tenancyEnabled } from './tenancyEnabled.ts';
 
 export function createMembers(options: AccountsOptions) {
   const { db, now } = options;
@@ -72,7 +70,6 @@ export function createMembers(options: AccountsOptions) {
           eq(memberships.workspaceId, workspaceId),
           eq(memberships.role, 'owner'),
           isNull(users.disabledAt),
-          tenancyEnabled() ? undefined : eq(users.superAdmin, true),
         ),
       );
   }
@@ -136,7 +133,7 @@ export function createMembers(options: AccountsOptions) {
         )
         .orderBy(asc(invitations.email)),
     ]);
-    return { people, pending, enabled: tenancyEnabled() };
+    return { people, pending };
   }
   async function change(
     session: string,
@@ -158,8 +155,6 @@ export function createMembers(options: AccountsOptions) {
       )) === null
     )
       return { status: 'forbidden' };
-    if (request.kind === 'invite' && !tenancyEnabled())
-      return { status: 'gate' };
     const reservation = await limiter.reserve(
       'step-up',
       actor.userId,
@@ -177,12 +172,10 @@ export function createMembers(options: AccountsOptions) {
       return { status: 'password' };
     const outcome = await db.transaction(
       async (tx): Promise<MemberChangeResult> => {
-        if (!tenancyEnabled()) await lockSuperAdmins(tx);
         await lockWorkspaceMembers(tx, request.workspaceId);
         const fresh = await accounts.resolve(session, tx);
         if (
           fresh?.sessionId !== actor.sessionId ||
-          (!tenancyEnabled() && !fresh.superAdmin) ||
           (await authorizeWorkspace(
             tx,
             fresh,
@@ -198,7 +191,6 @@ export function createMembers(options: AccountsOptions) {
           .where(eq(users.id, actor.userId));
         if (current?.hash !== candidate.hash) return { status: 'password' };
         if (request.kind === 'invite') {
-          if (!tenancyEnabled()) return { status: 'gate' };
           const [already] = await tx
             .select({ id: users.id })
             .from(users)
@@ -273,7 +265,7 @@ export function createMembers(options: AccountsOptions) {
         }
         const userId = request.kind === 'leave' ? actor.userId : request.userId;
         const [target] = await tx
-          .select({ role: memberships.role, superAdmin: users.superAdmin })
+          .select({ role: memberships.role })
           .from(memberships)
           .innerJoin(users, eq(users.id, memberships.userId))
           .where(
@@ -286,8 +278,6 @@ export function createMembers(options: AccountsOptions) {
         if (target === undefined) return { status: 'invalid' };
         if (request.kind === 'transfer') {
           if (userId === actor.userId) return { status: 'invalid' };
-          if (!tenancyEnabled() && !target.superAdmin)
-            return { status: 'gate' };
           await tx
             .update(memberships)
             .set({ role: 'owner' })
@@ -308,15 +298,7 @@ export function createMembers(options: AccountsOptions) {
             );
         } else {
           if (
-            !tenancyEnabled() &&
-            request.kind === 'role' &&
-            userId === actor.userId &&
-            target.role === 'owner'
-          )
-            return { status: 'gate' };
-          if (
             target.role === 'owner' &&
-            (tenancyEnabled() || target.superAdmin) &&
             (await activeOwners(tx, request.workspaceId)).length <= 1
           )
             return { status: 'last-owner' };
@@ -422,7 +404,6 @@ export function createMembers(options: AccountsOptions) {
   ): Promise<InvitationInspection> {
     if (!opaqueTokenSchema.safeParse(token).success)
       return { status: 'invalid' };
-    if (!tenancyEnabled()) return { status: 'gate' };
     const reservation = await limiter.reserve(
       'invite-inspect',
       accountDigest(token),
@@ -454,7 +435,6 @@ export function createMembers(options: AccountsOptions) {
   async function accept(input: unknown): Promise<InvitationAcceptance> {
     const parsed = acceptInvitationSchema.safeParse(input);
     if (!parsed.success) return { status: 'invalid' };
-    if (!tenancyEnabled()) return { status: 'gate' };
     const request = parsed.data;
     const reservation = await limiter.reserve(
       'invite-accept',
@@ -486,7 +466,7 @@ export function createMembers(options: AccountsOptions) {
           sql`select pg_advisory_xact_lock(hashtextextended(${ACCOUNT_EMAIL_LOCK_PREFIX + preliminary.email.toLowerCase()}, 0))`,
         );
         const row = await invitation(request.token, tx);
-        if (row === null || !tenancyEnabled()) return { status: 'invalid' };
+        if (row === null) return { status: 'invalid' };
         let userId: string;
         if (actor !== null && request.session !== null) {
           const live = await accounts.resolve(request.session, tx);

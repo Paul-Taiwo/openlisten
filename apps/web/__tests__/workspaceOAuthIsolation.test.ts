@@ -42,15 +42,12 @@ import { activateConnectAction } from '../lib/oauth/actions/activateConnectActio
 import { callbackUrl } from '../lib/oauth/callbackUrl.ts';
 import { destinationCallback } from '../lib/oauth/destinationCallback.ts';
 
-const { jar, rollout, mockAccounts, mockTransport, mockLog } = vi.hoisted(
-  () => ({
-    jar: new Map<string, string>(),
-    rollout: { enabled: false },
-    mockAccounts: vi.fn(),
-    mockTransport: vi.fn<typeof workspaceFetch>(),
-    mockLog: vi.fn(),
-  }),
-);
+const { jar, mockAccounts, mockTransport, mockLog } = vi.hoisted(() => ({
+  jar: new Map<string, string>(),
+  mockAccounts: vi.fn(),
+  mockTransport: vi.fn<typeof workspaceFetch>(),
+  mockLog: vi.fn(),
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: () =>
@@ -62,9 +59,6 @@ vi.mock('next/headers', () => ({
     }),
   headers: () =>
     Promise.resolve(new Headers({ origin: 'https://oauth-m8.example.test' })),
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => rollout.enabled,
 }));
 vi.mock('@openlisten/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/core')>()),
@@ -89,8 +83,8 @@ const redis = createRedis(config.REDIS_URL);
 const namespace = `test:m8-web-oauth:${randomUUID()}`;
 const ROUTE = { name: 'Invented alerts', match: {}, briefs: false };
 const MODES = [
-  { name: 'before rollout', enabled: false },
-  { name: 'ordinary owner after rollout', enabled: true },
+  { name: 'Super admin member', ordinary: false },
+  { name: 'ordinary owner', ordinary: true },
 ];
 const {
   users,
@@ -173,9 +167,8 @@ function selectBrowser(person: Browser, selected: Place) {
   jar.set(WORKSPACE_COOKIE, selected.workspaceId);
 }
 
-async function mode(enabled: boolean) {
-  rollout.enabled = enabled;
-  await db.update(users).set({ superAdmin: !enabled });
+async function mode(ordinary: boolean) {
+  await db.update(users).set({ superAdmin: !ordinary });
 }
 
 async function application() {
@@ -386,8 +379,8 @@ afterAll(async () => {
   }
 });
 
-describe.each(MODES)('OAuth workspace binding $name', ({ enabled }) => {
-  beforeEach(async () => mode(enabled));
+describe.each(MODES)('OAuth workspace binding $name', ({ ordinary }) => {
+  beforeEach(async () => mode(ordinary));
 
   it.each(['another session', 'another actor'])(
     'refuses a callback from %s without consuming either workspace intent',

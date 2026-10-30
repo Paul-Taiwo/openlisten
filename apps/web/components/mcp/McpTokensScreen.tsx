@@ -16,7 +16,6 @@ import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { McpConnectionSetup } from './McpConnectionSetup.tsx';
 import { McpCreateForm } from './McpCreateForm.tsx';
-import { McpNotice } from './McpNotice.tsx';
 import { McpRevokeView } from './McpRevokeView.tsx';
 import { McpTokenRow } from './McpTokenRow.tsx';
 import { McpTokenShown } from './McpTokenShown.tsx';
@@ -97,7 +96,7 @@ export function McpTokensScreen({
   const issue: NonNullable<
     Parameters<typeof McpCreateForm>[0]['onSubmit']
   > = async (grant, password) => {
-    if (busy.current || !data.issuanceEnabled) return;
+    if (busy.current) return;
     busy.current = true;
     setPending(true);
     setProblem(null);
@@ -201,9 +200,6 @@ export function McpTokensScreen({
         <>
           <p>{MCP_UI.lead.replace('{workspace}', workspaceName)}</p>
           <p className="mcp-small mcp-muted mcp-lead">{MCP_UI.roleHelp}</p>
-          {data.issuanceEnabled ? null : (
-            <McpNotice title={MCP_UI.gateTitle} body={MCP_UI.gateBody} />
-          )}
           <div className="mcp-list-actions">
             <p className="mcp-small mcp-muted">
               {tokens.length === 0 ? MCP_UI.noTokens : MCP_UI.listHelp}
@@ -219,7 +215,7 @@ export function McpTokensScreen({
               >
                 {MCP_UI.setup}
               </Button>
-              {!data.issuanceEnabled || tokens.length === 0 ? null : (
+              {tokens.length === 0 ? null : (
                 <Button
                   id="mcp-create"
                   className="mcp-action"
@@ -236,20 +232,16 @@ export function McpTokensScreen({
             <div className="mcp-empty">
               <Icon name="key" className="size-7 text-muted-foreground" />
               <h2>{MCP_UI.emptyTitle}</h2>
-              <p className="mcp-muted">
-                {data.issuanceEnabled ? MCP_UI.emptyBody : MCP_UI.emptyGated}
-              </p>
-              {data.issuanceEnabled ? (
-                <Button
-                  id="mcp-create"
-                  className="mcp-action"
-                  onClick={() => {
-                    move('create');
-                  }}
-                >
-                  {MCP_UI.create}
-                </Button>
-              ) : null}
+              <p className="mcp-muted">{MCP_UI.emptyBody}</p>
+              <Button
+                id="mcp-create"
+                className="mcp-action"
+                onClick={() => {
+                  move('create');
+                }}
+              >
+                {MCP_UI.create}
+              </Button>
             </div>
           ) : (
             <div id="mcp-token-list" className="mcp-token-list" tabIndex={-1}>

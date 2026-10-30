@@ -37,7 +37,6 @@ import { lockSuperAdmins } from './lockSuperAdmins.ts';
 import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
 import { firstOwnerState } from './firstOwnerState.ts';
 import { superAdminDemotion } from './superAdminDemotion.ts';
-import { tenancyEnabled } from './tenancyEnabled.ts';
 import { mintResetGrant } from './mintResetGrant.ts';
 import { queueResetMail } from './queueResetMail.ts';
 import { resetCooling } from './resetCooling.ts';
@@ -191,7 +190,6 @@ export function createAccountAdmin(options: AccountsOptions) {
   ): Promise<CreateWorkspaceOutcome> {
     const parsed = createWorkspaceSchema.safeParse(request.input);
     if (!parsed.success) return { status: 'invalid' };
-    if (!tenancyEnabled()) return { status: 'gate' };
     const { name, ownerEmail } = parsed.data;
     return db.transaction(async (tx): Promise<CreateWorkspaceOutcome> => {
       await lockSuperAdmins(tx);
@@ -242,7 +240,6 @@ export function createAccountAdmin(options: AccountsOptions) {
   ): Promise<ReissueOwnerLinkOutcome> {
     const parsed = reissueOwnerLinkSchema.safeParse(request.input);
     if (!parsed.success) return { status: 'invalid' };
-    if (!tenancyEnabled()) return { status: 'gate' };
     const { workspaceId, ownerEmail } = parsed.data;
     return db.transaction(async (tx): Promise<ReissueOwnerLinkOutcome> => {
       await lockSuperAdmins(tx);

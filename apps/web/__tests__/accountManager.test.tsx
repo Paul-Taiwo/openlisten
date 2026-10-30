@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountManager } from '../components/admin/AccountManager.tsx';
 import { ToastProvider } from '../components/toast/ToastProvider.tsx';
-import { ACCOUNTS_COPY, LOGIN_PATH } from '../lib/constants.ts';
+import { ACCOUNTS_COPY, ACCOUNT_PATH } from '../lib/constants.ts';
 import type { AdminAccountDetail, AdminResetResult } from '../lib/types.ts';
 
 const { mockReset, mockRefresh, mockSetSuperAdmin } = vi.hoisted(() => ({
@@ -48,7 +48,6 @@ const account: AdminAccountDetail = {
   lastMail: null,
   mailer: 'unset',
   demotion: 'ok',
-  earlyAccess: true,
 };
 
 function wrapper({ children }: { children: ReactNode }) {
@@ -210,7 +209,7 @@ describe('super admin access', () => {
       name: ACCOUNTS_COPY.access.revoke,
     });
     expect(remove).toHaveProperty('disabled', true);
-    fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirmEarly));
+    fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirm));
     await act(async () => {
       fireEvent.click(remove);
       await Promise.resolve();
@@ -229,20 +228,18 @@ describe('super admin access', () => {
       wrapper,
     });
     typePassword();
-    fireEvent.click(
-      screen.getByLabelText(ACCOUNTS_COPY.access.confirmSelfEarly),
-    );
+    fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirmSelf));
     await act(async () => {
       fireEvent.click(
         screen.getByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
       );
       await Promise.resolve();
     });
-    expect(assign).toHaveBeenCalledWith(LOGIN_PATH);
+    expect(assign).toHaveBeenCalledWith(ACCOUNT_PATH);
     vi.unstubAllGlobals();
   });
 
-  it('offers no removal for the last super admin or a sole owner', () => {
+  it('offers no removal for the last enabled Super admin', () => {
     render(<AccountManager account={{ ...superAdmin, demotion: 'last' }} />, {
       wrapper,
     });
@@ -250,12 +247,6 @@ describe('super admin access', () => {
     expect(
       screen.queryByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
     ).toBeNull();
-    cleanup();
-    render(
-      <AccountManager account={{ ...superAdmin, demotion: 'sole-owner' }} />,
-      { wrapper },
-    );
-    expect(screen.getByText(ACCOUNTS_COPY.access.soleOwner)).toBeTruthy();
   });
 
   it('moves focus to the password after a wrong one', async () => {

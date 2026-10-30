@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  TEAM_ACCESS_DISABLED,
-  INVITE_REPLACEMENT,
-} from '../../lib/constants.ts';
+import { INVITE_REPLACEMENT } from '../../lib/constants.ts';
 import { formatDate } from '../../lib/format/formatDate.ts';
 import type { MembersData } from '@openlisten/core';
 import { useRef, useState } from 'react';
@@ -42,13 +39,9 @@ export function MembersTab({
       <p className="settings-lead">
         Manage who can use {workspaceName}. Only owners can change membership.
       </p>
-      {!data.enabled ? (
-        <p className="scope-note">{TEAM_ACCESS_DISABLED}</p>
-      ) : null}
       <div className="mb-2 mt-8 flex items-center justify-between gap-4">
         <h2 className="settings-heading">People</h2>
         <Button
-          disabled={!data.enabled}
           onClick={(event) => {
             open({ kind: 'invite' }, event.currentTarget);
           }}

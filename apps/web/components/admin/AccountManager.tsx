@@ -4,11 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
-import {
-  ACCOUNT_PATH,
-  ACCOUNTS_COPY,
-  LOGIN_PATH,
-} from '../../lib/constants.ts';
+import { ACCOUNT_PATH, ACCOUNTS_COPY } from '../../lib/constants.ts';
 import { resetAccountAction } from '../../lib/admin/actions/resetAccountAction.ts';
 import { setSuperAdminAction } from '../../lib/admin/actions/setSuperAdminAction.ts';
 import { unlockAccountAction } from '../../lib/admin/actions/unlockAccountAction.ts';
@@ -281,9 +277,7 @@ export function AccountManager({ account }: AccountManagerProps) {
                         return;
                       }
                       if (result === 'ok' && account.self && !superAdmin) {
-                        window.location.assign(
-                          account.earlyAccess ? LOGIN_PATH : ACCOUNT_PATH,
-                        );
+                        window.location.assign(ACCOUNT_PATH);
                         return;
                       }
                       finish(

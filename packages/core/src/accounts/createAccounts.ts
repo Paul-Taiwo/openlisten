@@ -39,7 +39,6 @@ import { accountDigest } from './accountDigest.ts';
 import { accountTokenValue } from './accountTokenValue.ts';
 import { lockBootstrap } from './lockBootstrap.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
-import { tenancyEnabled } from './tenancyEnabled.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import { queueResetMail } from './queueResetMail.ts';
@@ -270,8 +269,7 @@ export function createAccounts(
         .for('update');
       if (
         user?.disabledAt !== null ||
-        user.passwordHash !== candidate.passwordHash ||
-        (!tenancyEnabled() && !user.superAdmin)
+        user.passwordHash !== candidate.passwordHash
       )
         return null;
       const token = accountTokenValue();

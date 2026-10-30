@@ -1,10 +1,6 @@
 'use server';
 
-import {
-  safeErrorDiagnostic,
-  tenancyEnabled,
-  MCP_TOKEN_ISSUED,
-} from '@openlisten/core';
+import { safeErrorDiagnostic, MCP_TOKEN_ISSUED } from '@openlisten/core';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { stepUpProof } from '../../auth/stepUpProof.ts';
@@ -29,19 +25,10 @@ export async function issueMcpTokenAction(
     );
     if (admitted.status === 'refused') return { status: 'forbidden' };
     if (admitted.status === 'invalid') return { status: 'invalid' };
-    const tenantIssuance = tenancyEnabled();
-    if (
-      !tenantIssuance &&
-      (admitted.context.principal.kind !== 'session' ||
-        !admitted.context.principal.superAdmin)
-    ) {
-      return { status: 'rollout-disabled' };
-    }
     const proven = await stepUpProof(admitted.input.password);
     if (proven === null) return { status: 'password' };
     const service = serverMcpTokens();
-    const issue = tenantIssuance ? service.issue : service.issueSuperAdmin;
-    const outcome = await issue(
+    const outcome = await service.issue(
       proven.token,
       { ...admitted.input.grant, workspaceId: admitted.context.workspaceId },
       proven.proof,

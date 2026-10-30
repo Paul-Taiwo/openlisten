@@ -37,7 +37,7 @@ export function McpCreateForm({
   const scopesInput = useRef<HTMLInputElement>(null);
   const max = String(data.nameMax);
   const passwordProblem = problem === 'password';
-  const blocked = problem === 'forbidden' || problem === 'rollout-disabled';
+  const blocked = problem === 'forbidden';
   return (
     <>
       <h2 tabIndex={-1}>{MCP_UI.createTitle}</h2>

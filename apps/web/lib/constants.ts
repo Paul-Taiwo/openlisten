@@ -978,7 +978,6 @@ export const PAID_PROJECT_CAPABILITIES: Capability[] = [
   'spend',
 ];
 
-export const TEAM_ACCESS_DISABLED = 'Team access isn’t turned on yet.';
 export const INVITE_REPLACEMENT = 'Creating a new link cancels the old one.';
 export const MEMBERSHIP_BUTTONS = {
   invite: 'Create invite link',
@@ -996,7 +995,6 @@ export const MEMBERSHIP_PROBLEMS = {
   password: 'Check your password and try again.',
   'last-owner':
     'Transfer ownership before you leave. A workspace must have at least one owner.',
-  gate: TEAM_ACCESS_DISABLED,
   'already-member': 'This account already belongs to the workspace.',
   failed: 'The change was not saved. Check the connection and try again.',
 } as const;
@@ -1031,8 +1029,6 @@ export const ADMIN_SECTION_NAMES = {
 } as const;
 export const ADMIN_FORBIDDEN_TITLE = 'Only the super admin can open this';
 export const ADMIN_FORBIDDEN_BODY = 'Ask your super admin.';
-export const ADMIN_CREATE_REASON =
-  'Creating workspaces stays off until the multi-workspace launch. This is temporary.';
 export const WORKSPACE_CREATE_COPY = {
   open: 'Create workspace',
   name: 'Workspace name',
@@ -1049,7 +1045,6 @@ export const WORKSPACE_CREATE_COPY = {
     invalid: 'Enter a name of up to 80 characters and a valid email.',
     password: 'Check your password and try again.',
     forbidden: 'Only a Super admin can create workspaces.',
-    gate: ADMIN_CREATE_REASON,
     failed: 'The workspace wasn’t created. Try again.',
     missing:
       'This workspace no longer exists or is suspended. Reload the list.',
@@ -1120,23 +1115,13 @@ export const ACCOUNTS_COPY = {
   access: {
     title: 'Super admin access',
     grant: 'Make super admin',
-    grantHelpEarly:
-      'Only super admins can use Openlisten while early access is limited. This lets them sign in, open Admin and manage accounts.',
     grantHelp:
       'They can open Admin and manage accounts. Their workspace roles don’t change.',
     revoke: 'Remove super admin',
-    confirmEarly:
-      'I understand they lose Admin, and can’t sign in or use MCP while early access is limited.',
     confirm: 'I understand they lose Admin. Their workspace roles stay.',
-    confirmSelfEarly:
-      'I understand I lose Admin right away, and can’t sign in or use MCP while early access is limited.',
     confirmSelf:
       'I understand I lose Admin right away. My workspace roles stay.',
     last: 'This is the only super admin. Make someone else a super admin first.',
-    soleOwner:
-      'They’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
-    soleOwnerSelf:
-      'You’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
     granted: 'They’re now a super admin.',
     revoked: 'Super admin access removed.',
   },
@@ -1149,8 +1134,6 @@ export const ACCOUNTS_COPY = {
     missing: 'This account no longer exists or is disabled. Reload the list.',
     self: 'To change your own password, use Account.',
     last: 'This is the only super admin. Make someone else a super admin first.',
-    'sole-owner':
-      'They’re the only super admin who owns one of the workspaces. Make another super admin an owner there first.',
     invalid: 'Tick the box to confirm, then try again.',
     forbidden: 'Only a super admin can do this.',
     failed: 'That didn’t work. Try again.',
@@ -1811,9 +1794,6 @@ export const MCP_UI = {
   lead: 'Connect an agent to {workspace}. Each token works only in this workspace.',
   roleHelp:
     'Tokens use their creator’s current workspace role. Super admin is authority over this installation, separate from Workspace owner or Workspace admin. Tokens cannot manage settings, invite members or spend from your budgets.',
-  gateTitle: 'Creating tokens is not enabled yet',
-  gateBody:
-    'Before the tenancy rollout, only a Super admin with an active Workspace owner or Workspace admin role can create tokens. You can review and revoke existing tokens here.',
   create: 'Create token',
   creating: 'Creating token…',
   setup: 'Connection setup',
@@ -1822,8 +1802,6 @@ export const MCP_UI = {
   emptyTitle: 'No agents connected yet',
   emptyBody:
     'Create a token with only the access your agent needs. Save it when it is shown.',
-  emptyGated:
-    'Tokens will appear here when available. Before the tenancy rollout, ask a Super admin who is also a Workspace owner or Workspace admin to create one.',
   createTitle: 'Create a token',
   createLead:
     'Give your agent only the access it needs. The token is created for your account in {workspace}.',
@@ -1934,7 +1912,6 @@ export const MCP_ISSUE_PROBLEMS = {
   invalid: 'Check the name, access and lifetime, then try again.',
   forbidden:
     'Your access changed. No token was created. Reload to check your access, then try again.',
-  'rollout-disabled': MCP_UI.gateBody,
   unavailable:
     'Creating tokens is unavailable right now. Ask your super admin to check the admin settings.',
   failed: 'The token could not be created. Try again.',

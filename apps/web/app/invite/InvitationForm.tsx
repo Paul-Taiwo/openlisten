@@ -1,7 +1,5 @@
 'use client';
 
-import { TEAM_ACCESS_DISABLED } from '../../lib/constants.ts';
-
 import type { InvitationInspection } from '@openlisten/core';
 import { useEffect, useState, useTransition } from 'react';
 import Link from 'next/link';
@@ -74,13 +72,6 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
             Sign out
           </Button>
         </form>
-      </div>
-    );
-  if (inspection?.status === 'gate' || result === 'gate')
-    return (
-      <div className="auth-result">
-        <h1 className="account-title">Team access isn’t enabled yet</h1>
-        <p className="account-lead">{TEAM_ACCESS_DISABLED}</p>
       </div>
     );
   if (

@@ -46,15 +46,15 @@ import { SESSION_COOKIE, WORKSPACE_COOKIE } from '../lib/constants.ts';
 import { briefParamsSchema } from '../lib/schemas.ts';
 import type { SettingsTabForm } from '../lib/types.ts';
 
-const { jar, rollout, mockAccounts, mockMembers, mockTokens, mockConfig } =
-  vi.hoisted(() => ({
+const { jar, mockAccounts, mockMembers, mockTokens, mockConfig } = vi.hoisted(
+  () => ({
     jar: new Map<string, string>(),
-    rollout: { enabled: false },
     mockAccounts: vi.fn(),
     mockMembers: vi.fn(),
     mockTokens: vi.fn(),
     mockConfig: vi.fn(),
-  }));
+  }),
+);
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: () =>
@@ -74,9 +74,6 @@ vi.mock('next/navigation', () => ({
   redirect: (path: string) => {
     throw new Error(`redirect:${path}`);
   },
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => rollout.enabled,
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: () => db }));
 vi.mock('../lib/server/serverRedis.ts', () => ({ serverRedis: () => redis }));
@@ -307,7 +304,6 @@ beforeEach(async () => {
   await db.delete(securityEvents);
   a = await fixture('A');
   b = await fixture('B');
-  rollout.enabled = false;
   mockConfig.mockReturnValue(config);
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   vi.stubEnv('GITHUB_TOKEN', 'invented-environment-rescue');
@@ -334,13 +330,12 @@ afterAll(async () => {
 });
 
 const MODES = [
-  { name: 'pre-M9 Super admin', tenant: false, superAdmin: true },
-  { name: 'post-M9 ordinary owner fixture', tenant: true, superAdmin: false },
+  { name: 'Super admin workspace member', superAdmin: true },
+  { name: 'ordinary workspace owner', superAdmin: false },
 ];
 
-describe.each(MODES)('$name', ({ tenant, superAdmin }) => {
+describe.each(MODES)('$name', ({ superAdmin }) => {
   beforeEach(async () => {
-    rollout.enabled = tenant;
     await db.update(users).set({ superAdmin });
   });
 

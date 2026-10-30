@@ -49,23 +49,15 @@ import {
 } from './fakes/settingsLock.ts';
 import type * as Constants from '../lib/constants.ts';
 
-const {
-  mockDb,
-  mockAccounts,
-  mockConfig,
-  mockJar,
-  mockTenancy,
-  mockSendDigest,
-  events,
-} = vi.hoisted(() => ({
-  mockDb: vi.fn(),
-  mockAccounts: vi.fn(),
-  mockConfig: vi.fn(),
-  mockJar: new Map<string, string>(),
-  mockTenancy: vi.fn(() => false),
-  mockSendDigest: vi.fn(),
-  events: [] as string[],
-}));
+const { mockDb, mockAccounts, mockConfig, mockJar, mockSendDigest, events } =
+  vi.hoisted(() => ({
+    mockDb: vi.fn(),
+    mockAccounts: vi.fn(),
+    mockConfig: vi.fn(),
+    mockJar: new Map<string, string>(),
+    mockSendDigest: vi.fn(),
+    events: [] as string[],
+  }));
 
 const { routeTestsKey } = vi.hoisted(() => ({
   routeTestsKey: `web:route-tests:test:${globalThis.crypto.randomUUID()}`,
@@ -85,13 +77,6 @@ vi.mock('next/headers', () => ({
     }),
   headers: () =>
     Promise.resolve(new Headers({ origin: 'http://localhost:3459' })),
-}));
-vi.mock('@openlisten/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@openlisten/core')>()),
-  tenancyEnabled: mockTenancy,
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: mockTenancy,
 }));
 vi.mock('@openlisten/outputs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/outputs')>()),
@@ -222,7 +207,6 @@ beforeAll(async () => {
 beforeEach(async () => {
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   mockJar.clear();
-  mockTenancy.mockReturnValue(false);
   mockSendDigest.mockReset();
   mockSendDigest.mockResolvedValue(undefined);
   events.length = 0;
@@ -306,7 +290,6 @@ describe('the step-up gate on cap edits', () => {
   });
 
   it('lets a non-super-admin admin prove their own password, and refuses a super admin outside the workspace', async () => {
-    mockTenancy.mockReturnValue(true);
     await person('owner', false);
     expect(await editCapAction(projectId, 'x', 40, PASSWORD)).toBe('ok');
     const [stranger] = await db
@@ -703,18 +686,7 @@ describe('fewer password prompts', () => {
     expect((await storedKeys()).BRIEF_TO).toBe('other@invented.example');
   });
 
-  it.each([
-    ...LOSSES.slice(1),
-    [
-      'a super admin demotion before tenancy opens',
-      async (userId: string) => {
-        await db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, userId));
-      },
-    ] as const,
-  ])(
+  it.each(LOSSES.slice(1))(
     'refuses a routine save after %s during the project wait, writing nothing',
     async (label, lose) => {
       const userId = await person('owner');
@@ -822,18 +794,7 @@ describe('fewer password prompts', () => {
 });
 
 describe('brief destinations after the project wait', () => {
-  it.each([
-    ...LOSSES.slice(1),
-    [
-      'a super admin demotion before tenancy opens',
-      async (userId: string) => {
-        await db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, userId));
-      },
-    ] as const,
-  ])(
+  it.each(LOSSES.slice(1))(
     'writes no selection after %s during the project wait',
     async (label, lose) => {
       const userId = await person('owner');

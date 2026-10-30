@@ -486,19 +486,13 @@ export type AdminResetOutcome =
       status: 'missing' | 'self' | 'password' | 'cooldown' | 'email-broken';
     };
 export type AdminUnlockOutcome = 'ok' | 'missing' | 'password' | 'failed';
-export type SuperAdminDemotion = 'ok' | 'last' | 'sole-owner';
+export type SuperAdminDemotion = 'ok' | 'last';
 export type FirstOwnerState =
   'awaiting' | 'initialized' | 'ineligible' | 'missing';
 export type ReissueOwnerLinkOutcome =
   | { status: 'issued'; token: string; expiresAt: Date }
   | {
-      status:
-        | 'invalid'
-        | 'gate'
-        | 'password'
-        | 'missing'
-        | 'initialized'
-        | 'ineligible';
+      status: 'invalid' | 'password' | 'missing' | 'initialized' | 'ineligible';
     };
 export interface OwnerInvitationRequest {
   workspaceId: string;
@@ -512,7 +506,7 @@ export interface SuperAdminInputRequest {
 }
 export type CreateWorkspaceOutcome =
   | { status: 'created'; workspaceId: string; token: string; expiresAt: Date }
-  | { status: 'invalid' | 'gate' | 'password' };
+  | { status: 'invalid' | 'password' };
 export interface SuperAdminRequest extends AdminAccountRequest {
   superAdmin: boolean;
 }
@@ -556,7 +550,7 @@ export interface McpTokenMetadata {
 export type McpTokenIssueOutcome =
   | { status: 'issued'; token: string; metadata: McpTokenMetadata }
   | {
-      status: 'refused' | 'password' | 'unavailable' | 'rollout-disabled';
+      status: 'refused' | 'password' | 'unavailable';
     };
 export type McpTokenRevokeOutcome = 'refused' | 'missing' | 'ok';
 export type SuperAdminMcpTokenOutcome =
@@ -584,7 +578,6 @@ export type MemberChangeResult =
         | 'forbidden'
         | 'password'
         | 'last-owner'
-        | 'gate'
         | 'already-member';
     }
   | { status: 'invited'; token: string; expiresAt: Date };
@@ -602,13 +595,11 @@ export interface PendingInvitation {
 export interface MembersData {
   people: WorkspaceMember[];
   pending: PendingInvitation[];
-  enabled: boolean;
 }
 export type InvitationInspection =
   | { status: 'invalid' }
   | { status: 'busy' }
   | { status: 'wrong-account' }
-  | { status: 'gate' }
   | {
       status: 'ready';
       workspaceName: string;
@@ -617,7 +608,7 @@ export type InvitationInspection =
       signedIn: boolean;
     };
 export interface InvitationAcceptance {
-  status: 'ok' | 'invalid' | 'wrong-account' | 'sign-in' | 'gate' | 'busy';
+  status: 'ok' | 'invalid' | 'wrong-account' | 'sign-in' | 'busy';
 }
 
 export type MemberChange = z.infer<typeof memberChangeSchema>;

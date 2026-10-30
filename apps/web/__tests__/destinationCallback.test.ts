@@ -41,7 +41,6 @@ const {
   mockProviderFetch,
   mockLog,
   jar,
-  rollout,
 } = vi.hoisted(() => ({
   mockDb: vi.fn(),
   mockAccounts: vi.fn(),
@@ -51,7 +50,6 @@ const {
   mockProviderFetch: vi.fn(),
   mockLog: vi.fn(),
   jar: new Map<string, string>(),
-  rollout: { enabled: false },
 }));
 
 vi.mock('server-only', () => ({}));
@@ -67,7 +65,6 @@ vi.mock('next/headers', () => ({
 vi.mock('@openlisten/core', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@openlisten/core')>()),
   workspaceFetch: mockWorkspaceFetch,
-  tenancyEnabled: () => rollout.enabled,
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockDb }));
 vi.mock('../lib/server/serverAccounts.ts', () => ({
@@ -235,7 +232,6 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   vi.clearAllMocks();
-  rollout.enabled = false;
   jar.set(WORKSPACE_COOKIE, DEFAULT_WORKSPACE_ID);
   mockConfig.mockReturnValue({ APP_URL });
   mockHealthy.mockResolvedValue(true);
@@ -295,12 +291,12 @@ describe('destinationCallback', () => {
 
   it.each([
     [
-      'super admin status removed before tenancy opens',
+      'workspace membership removed before callback admission',
       async () => {
         await db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, userId));
+          .update(memberships)
+          .set({ role: 'member' })
+          .where(eq(memberships.userId, userId));
       },
     ],
     [

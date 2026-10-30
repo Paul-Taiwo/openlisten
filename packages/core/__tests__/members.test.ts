@@ -1,14 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createMembers } from '../src/accounts/createMembers.ts';
 import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
@@ -33,10 +25,6 @@ import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 
-const { mockEnabled } = vi.hoisted(() => ({ mockEnabled: vi.fn(() => true) }));
-vi.mock('../src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: mockEnabled,
-}));
 const now = () => new Date('2026-10-15T12:00:00Z');
 const password = 'invented-members-password';
 const namespace = `test:members:${randomUUID()}`;
@@ -55,7 +43,7 @@ async function person(email: string, role: 'owner' | 'admin' | 'member') {
       email,
       passwordHash: hash,
       passwordChangedAt: now(),
-      superAdmin: true,
+      superAdmin: false,
     })
     .returning();
   if (user === undefined) throw new Error('User missing');
@@ -85,7 +73,6 @@ beforeAll(async () => {
   service = createMembers({ db, redis, now, namespace });
 });
 beforeEach(async () => {
-  mockEnabled.mockReturnValue(true);
   await db.delete(invitations);
   await db.delete(users);
   owner = await person('owner@example.test', 'owner');
@@ -100,15 +87,14 @@ afterAll(async () => {
 });
 
 describe('workspace membership service', () => {
-  it('keeps invitations closed until the rollout gate opens', async () => {
-    mockEnabled.mockReturnValue(false);
+  it('lets an ordinary owner issue an invitation', async () => {
     expect(
       await service.change(
         owner.token,
         change({ kind: 'invite', email: 'new@example.test', role: 'member' }),
       ),
-    ).toEqual({ status: 'gate' });
-    expect(await db.select().from(invitations)).toHaveLength(0);
+    ).toMatchObject({ status: 'invited' });
+    expect(await db.select().from(invitations)).toHaveLength(1);
   });
   it('refuses an admin or wrong password without issuing anything', async () => {
     const input = change({
@@ -464,48 +450,23 @@ describe('membership races and boundary failures', () => {
 });
 
 describe('review regressions', () => {
-  it('keeps a login-eligible owner while the rollout gate is closed', async () => {
-    mockEnabled.mockReturnValue(false);
-    await db
-      .update(users)
-      .set({ superAdmin: false })
-      .where(eq(users.id, admin.id));
+  it('transfers ownership between ordinary accounts and protects the last enabled owner', async () => {
     expect(
       await service.change(
         owner.token,
         change({ kind: 'transfer', userId: admin.id }),
       ),
-    ).toEqual({ status: 'gate' });
-    await db
-      .update(memberships)
-      .set({ role: 'owner' })
-      .where(eq(memberships.userId, admin.id));
+    ).toEqual({ status: 'ok' });
     expect(
-      await service.change(
-        owner.token,
-        change({ kind: 'role', userId: owner.id, role: 'admin' }),
-      ),
-    ).toEqual({ status: 'gate' });
+      await service.change(admin.token, change({ kind: 'leave' })),
+    ).toEqual({ status: 'last-owner' });
+    const [current] = await db
+      .select()
+      .from(memberships)
+      .where(eq(memberships.userId, admin.id));
+    expect(current?.role).toBe('owner');
     expect(
       await service.change(owner.token, change({ kind: 'leave' })),
-    ).toEqual({ status: 'last-owner' });
-    expect(
-      (
-        await db
-          .select()
-          .from(memberships)
-          .where(eq(memberships.userId, owner.id))
-      )[0]?.role,
-    ).toBe('owner');
-    await db
-      .update(users)
-      .set({ superAdmin: true })
-      .where(eq(users.id, admin.id));
-    expect(
-      await service.change(
-        owner.token,
-        change({ kind: 'transfer', userId: admin.id }),
-      ),
     ).toEqual({ status: 'ok' });
   });
 
@@ -720,16 +681,11 @@ describe('invitation inspection limits', () => {
     });
   });
 
-  it('keeps malformed, gate and spent-token outcomes ahead of or after the limiter as before', async () => {
+  it('keeps malformed and spent-token outcomes ahead of or after the limiter', async () => {
     const members = limited();
     expect(await members.inspect('short', null, null)).toEqual({
       status: 'invalid',
     });
-    mockEnabled.mockReturnValue(false);
-    expect(await members.inspect(unknownToken(), null, null)).toEqual({
-      status: 'gate',
-    });
-    mockEnabled.mockReturnValue(true);
     const expired = await invite('expired@example.test');
     await db
       .update(invitations)

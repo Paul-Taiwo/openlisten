@@ -1437,14 +1437,7 @@ describe('workspace token isolation', () => {
     ]);
   });
 
-  it.each([
-    'revoked',
-    'expired',
-    'removed',
-    'disabled',
-    'suspended',
-    'super-admin-removed',
-  ] as const)(
+  it.each(['revoked', 'expired', 'removed', 'disabled', 'suspended'] as const)(
     'revalidates %s authority on an existing connection',
     async (change) => {
       await project();
@@ -1465,8 +1458,6 @@ describe('workspace token isolation', () => {
           await db.update(schema.users).set({ disabledAt: now });
         if (change === 'suspended')
           await db.update(schema.workspaces).set({ status: 'suspended' });
-        if (change === 'super-admin-removed')
-          await db.update(schema.users).set({ superAdmin: false });
         expect(textResult.parse(await read()).isError).toBe(true);
       } finally {
         await client.close();
@@ -1566,7 +1557,6 @@ describe('authenticated stdio process', () => {
     'removed',
     'disabled',
     'suspended',
-    'super-admin-removed',
     'demoted',
     'scopes-reduced',
   ] as const)(
@@ -1616,8 +1606,6 @@ describe('authenticated stdio process', () => {
           await db.update(schema.users).set({ disabledAt: now });
         if (change === 'suspended')
           await db.update(schema.workspaces).set({ status: 'suspended' });
-        if (change === 'super-admin-removed')
-          await db.update(schema.users).set({ superAdmin: false });
         if (change === 'demoted')
           await db.update(schema.memberships).set({ role: 'member' });
         if (change === 'scopes-reduced')

@@ -4,15 +4,7 @@ import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as tables from '../src/db/schema.ts';
-import {
-  afterAll,
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
@@ -45,10 +37,6 @@ import { issueMcpTokenSchema } from '../src/schemas.ts';
 import type { McpTokenIssueOutcome, StepUpProof } from '../src/types.ts';
 
 const AT = new Date('2026-10-20T10:00:00Z');
-const rollout = vi.hoisted(() => ({ enabled: false }));
-vi.mock('../src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => rollout.enabled,
-}));
 const PASSWORD = 'invented-mcp-owner-password';
 const OTHER = randomUUID();
 const namespace = `test:mcp-tokens:${randomUUID()}`;
@@ -88,7 +76,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  rollout.enabled = false;
   clock = AT;
   await db.delete(users);
   await db.delete(securityEvents);
@@ -216,9 +203,9 @@ describe('workspace MCP token service', () => {
     },
   );
 
-  it('keeps ordinary issuance closed and requires proof and own live super admin membership', async () => {
-    expect(await tokens.issue(session, request(), proof)).toEqual({
-      status: 'rollout-disabled',
+  it('requires proof and own live membership for restricted Super admin issuance', async () => {
+    expect(await tokens.issue(session, request(), null)).toEqual({
+      status: 'password',
     });
     expect(await tokens.issueSuperAdmin(session, request(), null)).toEqual({
       status: 'password',
@@ -268,8 +255,7 @@ describe('workspace MCP token service', () => {
     expect(await tokens.resolve(value.token)).toBeNull();
   });
 
-  it('uses the same service for future tenant issuance without granting super admin powers', async () => {
-    rollout.enabled = true;
+  it('uses the same service for ordinary tenant issuance without granting super admin powers', async () => {
     await db.update(users).set({ superAdmin: false });
     await db.update(memberships).set({ role: 'admin' });
     const value = issued(await tokens.issue(session, request(), proof));
@@ -305,7 +291,7 @@ describe('workspace MCP token service', () => {
     expect(await tokens.resolve(value.token)).toBeNull();
   });
 
-  it('checks live scopes, role, membership, enabled super admin and workspace on every use', async () => {
+  it('checks live scopes, role, membership, enabled account and workspace on every use', async () => {
     const value = issued(
       await tokens.issueSuperAdmin(session, request(), proof),
     );
@@ -348,7 +334,7 @@ describe('workspace MCP token service', () => {
       ),
     ).toBeNull();
     await db.update(users).set({ superAdmin: false });
-    expect(await tokens.resolve(value.token)).toBeNull();
+    expect((await tokens.resolve(value.token))?.scopes).toEqual(['read']);
     expect(
       await authorizeWorkspace(
         db,
@@ -357,7 +343,7 @@ describe('workspace MCP token service', () => {
         'read',
         now(),
       ),
-    ).toBeNull();
+    ).not.toBeNull();
     await db.update(users).set({ superAdmin: true, disabledAt: AT });
     expect(await tokens.resolve(value.token)).toBeNull();
     await db.update(users).set({ disabledAt: null });

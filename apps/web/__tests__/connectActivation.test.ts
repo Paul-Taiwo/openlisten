@@ -351,12 +351,12 @@ describe('activateConnectAction', () => {
     expect(row?.state).toBe('staged');
   });
 
-  it('saves nothing when super admin status is removed before tenancy opens', async () => {
+  it('saves nothing when workspace management authority is removed before activation', async () => {
     const intent = await staged('slack');
     await db
-      .update(users)
-      .set({ superAdmin: false })
-      .where(eq(users.id, actorId));
+      .update(memberships)
+      .set({ role: 'member' })
+      .where(eq(memberships.userId, actorId));
     expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
       'failed',
     );
@@ -517,8 +517,8 @@ describe('editing and removing a connected destination', () => {
   });
 });
 
-describe('disconnecting needs live super admin authority', () => {
-  it('writes no closure, deletion or cleanup when super admin status is removed after admission', async () => {
+describe('disconnecting needs live workspace authority', () => {
+  it('writes no closure, deletion or cleanup when workspace management authority is removed after admission', async () => {
     const intent = await staged('discord');
     expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
       'ok',
@@ -535,16 +535,16 @@ describe('disconnecting needs live super admin authority', () => {
     });
     for (const routeId of [intent.routeId, linear.routeId]) {
       await db
-        .update(users)
-        .set({ superAdmin: false })
-        .where(eq(users.id, actorId));
+        .update(memberships)
+        .set({ role: 'member' })
+        .where(eq(memberships.userId, actorId));
       expect(
         await saveRouteAction(projectId, { op: 'remove', id: routeId }, null),
       ).toBe('failed');
       await db
-        .update(users)
-        .set({ superAdmin: true })
-        .where(eq(users.id, actorId));
+        .update(memberships)
+        .set({ role: 'owner' })
+        .where(eq(memberships.userId, actorId));
       expect(
         await db.select().from(routes).where(eq(routes.id, routeId)),
       ).toHaveLength(1);

@@ -910,7 +910,7 @@ export interface AdminEmail {
 }
 
 export type AdminData =
-  | { section: 'workspaces'; rows: AdminWorkspace[]; creationOpen: boolean }
+  | { section: 'workspaces'; rows: AdminWorkspace[] }
   | { section: 'system-email'; revision: number; email: AdminEmail }
   | { section: 'packs'; revision: number; packs: AdminPack[] }
   | {
@@ -946,7 +946,6 @@ export interface AdminAccountDetail extends AdminAccountRow {
   lastMail: AccountMailState | null;
   mailer: SystemMailer['status'];
   demotion: SuperAdminDemotion;
-  earlyAccess: boolean;
 }
 export type SampleOutcome =
   { status: 'ok'; projectId: string } | { status: 'refused' | 'failed' };
@@ -1129,7 +1128,6 @@ export interface McpTokenListItem extends McpTokenView {
 
 export interface McpTokensData {
   workspaceId: string;
-  issuanceEnabled: boolean;
   scopes: readonly McpScope[];
   lifetimes: readonly number[];
   defaultLifetimeDays: number;
@@ -1140,13 +1138,7 @@ export interface McpTokensData {
 export type McpTokenIssueActionOutcome =
   | { status: 'issued'; token: string; metadata: McpTokenView }
   | {
-      status:
-        | 'forbidden'
-        | 'invalid'
-        | 'password'
-        | 'rollout-disabled'
-        | 'unavailable'
-        | 'failed';
+      status: 'forbidden' | 'invalid' | 'password' | 'unavailable' | 'failed';
     };
 
 export interface McpTokenRevokeActionOutcome {
@@ -1228,7 +1220,6 @@ export interface OwnerLinkFormProps {
 }
 export interface WorkspacesTableProps {
   rows: AdminWorkspace[];
-  creationOpen: boolean;
   invitationDays: number;
 }
 export type OwnerLinkResult =
@@ -1236,7 +1227,6 @@ export type OwnerLinkResult =
   | {
       status:
         | 'invalid'
-        | 'gate'
         | 'password'
         | 'forbidden'
         | 'failed'

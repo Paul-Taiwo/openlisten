@@ -226,6 +226,10 @@ beforeEach(async () => {
   vi.clearAllMocks();
   onResolve = null;
   sends.length = 0;
+  await db
+    .update(memberships)
+    .set({ role: 'owner' })
+    .where(eq(memberships.userId, principal.userId));
   await redis.del(...ownedKeys());
   await db
     .update(users)
@@ -341,29 +345,29 @@ describe('testSavedRouteAction', () => {
     expect(sends).toEqual([]);
   });
 
-  it('refreshes and sends nothing when super admin status is removed before the resolver runs', async () => {
+  it('refreshes and sends nothing when workspace management authority is removed before the resolver runs', async () => {
     const { routeId } = await connectedRoute({
       accessExpiresAt: new Date(Date.now() + 60_000),
     });
     await db
-      .update(users)
-      .set({ superAdmin: false })
-      .where(eq(users.id, principal.userId));
+      .update(memberships)
+      .set({ role: 'member' })
+      .where(eq(memberships.userId, principal.userId));
     expect(await testSavedRouteAction(projectId, routeId)).toBe('unavailable');
     expect(mockRefresh).not.toHaveBeenCalled();
     expect(sends).toEqual([]);
   });
 
-  it('cannot use a prepared token after super admin status is removed before admission', async () => {
+  it('cannot use a prepared token after workspace management authority is removed before admission', async () => {
     const { routeId } = await connectedRoute();
     let resolved = 0;
     onResolve = async () => {
       resolved += 1;
       if (resolved === 1)
         await db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, principal.userId));
+          .update(memberships)
+          .set({ role: 'member' })
+          .where(eq(memberships.userId, principal.userId));
     };
     expect(await testSavedRouteAction(projectId, routeId)).toBe('unavailable');
     expect(sends).toEqual([]);
@@ -559,13 +563,13 @@ describe('Disconnect anyway', () => {
     });
   });
 
-  it('writes nothing when super admin status is removed after the password check', async () => {
+  it('writes nothing when workspace management authority is removed after the password check', async () => {
     const target = await unresolved('uncertain', true);
     await close(target.routeId);
     await db
-      .update(users)
-      .set({ superAdmin: false })
-      .where(eq(users.id, principal.userId));
+      .update(memberships)
+      .set({ role: 'member' })
+      .where(eq(memberships.userId, principal.userId));
     expect(
       await abandonDestinationAction(projectId, target.routeId, 'right', true),
     ).toBe('failed');

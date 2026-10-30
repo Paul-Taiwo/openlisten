@@ -1,6 +1,5 @@
 import { CAPABILITY_SCOPES } from '../constants.ts';
 import { roleAllows } from './roleAllows.ts';
-import { tenancyEnabled } from './tenancyEnabled.ts';
 import { and, eq, gt, isNull } from 'drizzle-orm';
 
 import {
@@ -26,7 +25,7 @@ export async function authorizeWorkspace(
   now: Date,
 ): Promise<WorkspaceContext | null> {
   const [membership] = await db
-    .select({ role: memberships.role, superAdmin: users.superAdmin })
+    .select({ role: memberships.role })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .innerJoin(workspaces, eq(workspaces.id, memberships.workspaceId))
@@ -39,7 +38,6 @@ export async function authorizeWorkspace(
       ),
     );
   if (membership === undefined) return null;
-  if (!tenancyEnabled() && !membership.superAdmin) return null;
   if (principal.kind === 'session') {
     const [session] = await db
       .select({ id: sessions.id })

@@ -33,30 +33,15 @@ import { createWorkspaceAction } from '../lib/admin/actions/createWorkspaceActio
 import { reissueOwnerLinkAction } from '../lib/admin/actions/reissueOwnerLinkAction.ts';
 import { SESSION_COOKIE } from '../lib/constants.ts';
 
-const {
-  mockDb,
-  mockAccounts,
-  mockAdmin,
-  mockConfig,
-  jar,
-  requestHeaders,
-  gate,
-} = vi.hoisted(() => ({
-  mockDb: vi.fn(),
-  mockAccounts: vi.fn(),
-  mockAdmin: vi.fn(),
-  mockConfig: vi.fn(),
-  jar: new Map<string, string>(),
-  requestHeaders: new Headers(),
-  gate: { open: false },
-}));
-vi.mock('../../../packages/core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => gate.open,
-}));
-vi.mock('@openlisten/core', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@openlisten/core')>()),
-  tenancyEnabled: () => gate.open,
-}));
+const { mockDb, mockAccounts, mockAdmin, mockConfig, jar, requestHeaders } =
+  vi.hoisted(() => ({
+    mockDb: vi.fn(),
+    mockAccounts: vi.fn(),
+    mockAdmin: vi.fn(),
+    mockConfig: vi.fn(),
+    jar: new Map<string, string>(),
+    requestHeaders: new Headers(),
+  }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/headers', () => ({
   cookies: () =>
@@ -112,7 +97,6 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-  gate.open = true;
   jar.clear();
   requestHeaders.set('origin', appUrl);
   await db.delete(invitations);
@@ -228,26 +212,16 @@ describe('createWorkspaceAction', () => {
       name: 'an ordinary user',
       superAdmin: false,
       secret: password,
-      open: true,
       status: 'forbidden',
     },
     {
       name: 'a wrong password',
       superAdmin: true,
       secret: 'wrong-password',
-      open: true,
       status: 'password',
-    },
-    {
-      name: 'a closed gate',
-      superAdmin: true,
-      secret: password,
-      open: false,
-      status: 'gate',
     },
   ])('refuses $name without writing anything', async (row) => {
     await signedIn(row.superAdmin);
-    gate.open = row.open;
     const before = await rows();
     expect(await createWorkspaceAction(input, row.secret)).toEqual({
       status: row.status,

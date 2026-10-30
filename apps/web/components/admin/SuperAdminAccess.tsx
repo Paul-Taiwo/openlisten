@@ -26,28 +26,12 @@ export function SuperAdminAccess({
         >
           {copy.grant}
         </Button>
-        <p className="mt-2 text-xs text-muted-foreground">
-          {account.earlyAccess ? copy.grantHelpEarly : copy.grantHelp}
-        </p>
+        <p className="mt-2 text-xs text-muted-foreground">{copy.grantHelp}</p>
       </div>
     );
-  if (account.demotion !== 'ok')
-    return (
-      <p className="text-muted-foreground">
-        {account.demotion === 'last'
-          ? copy.last
-          : account.self
-            ? copy.soleOwnerSelf
-            : copy.soleOwner}
-      </p>
-    );
-  const confirm = account.self
-    ? account.earlyAccess
-      ? copy.confirmSelfEarly
-      : copy.confirmSelf
-    : account.earlyAccess
-      ? copy.confirmEarly
-      : copy.confirm;
+  if (account.demotion === 'last')
+    return <p className="text-muted-foreground">{copy.last}</p>;
+  const confirm = account.self ? copy.confirmSelf : copy.confirm;
   return (
     <div className="grid gap-3">
       <label className="flex items-start gap-2">

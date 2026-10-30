@@ -1,11 +1,6 @@
 import 'server-only';
 
-import {
-  readSystemEmail,
-  schema,
-  superAdminDemotion,
-  tenancyEnabled,
-} from '@openlisten/core';
+import { readSystemEmail, schema, superAdminDemotion } from '@openlisten/core';
 import { asc, desc, eq, ilike } from 'drizzle-orm';
 
 import { ADMIN_ACCOUNTS_LIMIT } from '../../constants.ts';
@@ -75,7 +70,6 @@ export async function getAdminAccounts(
       lastMail: mail?.state ?? null,
       mailer: mailer.status,
       demotion,
-      earlyAccess: !tenancyEnabled(),
     },
   };
 }

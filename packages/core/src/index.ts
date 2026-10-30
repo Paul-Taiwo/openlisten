@@ -16,7 +16,6 @@ export { queueResetMail } from './accounts/queueResetMail.ts';
 export { authorizeWorkspace } from './accounts/authorizeWorkspace.ts';
 export { roleAllows } from './accounts/roleAllows.ts';
 export { createPasswordHasher } from './accounts/createPasswordHasher.ts';
-export { tenancyEnabled } from './accounts/tenancyEnabled.ts';
 export { firstOwnerState } from './accounts/firstOwnerState.ts';
 export { createDb } from './db/createDb.ts';
 export { runMigrations } from './db/runMigrations.ts';

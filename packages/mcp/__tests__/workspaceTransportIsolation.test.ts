@@ -39,10 +39,6 @@ import { MCP_PATH } from '../src/constants.ts';
 import { createHttpServer } from '../src/http/createHttpServer.ts';
 import type { McpDeps } from '../src/types.ts';
 
-vi.mock('../../core/src/accounts/tenancyEnabled.ts', () => ({
-  tenancyEnabled: () => true,
-}));
-
 const key = randomBytes(32).toString('base64');
 const env = { ...testEnv(), ENCRYPTION_KEY: key };
 const config = loadBootstrapConfig(env);
