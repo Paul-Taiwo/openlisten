@@ -141,8 +141,7 @@ pnpm accounts:issue password-reset you@example.com
 
 Treat the printed link as a secret. It is single-use, and a successful password
 reset signs that account out everywhere. These commands do not migrate or start
-the worker. Additional workspace activation remains gated until the tenancy
-isolation and outbound-network checks are complete.
+the worker.
 
 If failed attempts exhaust sign-in limits, the person running the server can clear the current
 account's attempt counters without changing its password or creating a session:
@@ -180,7 +179,7 @@ MCP access uses a workspace token. Create and revoke tokens under **Settings →
 
 Openlisten ships an MCP server with five tools: `search_mentions`, `get_brief`, `list_leads`, `mark_handled` and `create_linear_issue_from_mention`. Every tool takes an optional `project` (name or id); with one project in the token workspace you can leave it out. It reads infrastructure settings from the repository `.env`.
 
-**Workspace credentials.** MCP uses a database-checked token bound to one workspace and its creator's current role. The old `MCP_BEARER_TOKEN` is retired and ignored. There is no unauthenticated stdio mode. Before the tenant rollout opens, only a super admin who is also an owner or admin of the workspace can create and use a token.
+**Workspace credentials.** MCP uses a database-checked token bound to one workspace and its creator's current role. The old `MCP_BEARER_TOKEN` is retired and ignored. There is no unauthenticated stdio mode. Workspace owners and admins create tokens under **Settings → MCP tokens**. A token never exceeds its creator's current role.
 
 The screen is the normal way to create a token. For scripted setups, a super admin can also use the command line: create an owner-only password file using an editor or password manager, then run the command below. Never put the password in command arguments or `.env`. Replace the example email, workspace id and paths:
 
@@ -238,9 +237,9 @@ Results include public posts written by other people. The tools tell agents to t
 
 ## Workspace members
 
-Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. Until super admin system email is configured, the owner copies the link and shares it directly. No email is sent. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
+Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link; links work once and expire in seven days. The owner copies the invitation link and shares it directly. Openlisten does not email invitations. Existing accounts accept while signed in to the matching account; invitations never reset a password. New accounts sign in separately after acceptance.
 
-Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. Leave is under **Account → Workspace memberships**; the final owner must transfer ownership first. Removal preserves the person's account and other workspaces. Invitations and team activation remain unavailable until the multi-tenant rollout gate is completed.
+Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. Leave is under **Account → Workspace memberships**; the final owner must transfer ownership first. Removal preserves the person's account and other workspaces.
 
 ## Connect Slack, Discord or Linear
 

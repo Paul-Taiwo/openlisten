@@ -187,11 +187,13 @@ The affected independent isolation evidence landed in `466ab75`, `a079f55`, `6bd
 
 **Done (30 Oct 2026):** The minimum-list assertion map was independently reviewed across web selectors and reads, sessions, invitations, MCP transports, persisted jobs, credential seals, OAuth state and lifecycle, Redis scope, financial reservations, settings recovery, sample exclusions and historical migration preservation. The suite found and repaired project-unscoped worker batch release (`591502e`) and feed copy metadata (`5c1deaf`), with failing-first peer regressions and legitimate own-project controls. Codex authored the settings, web, destination and OAuth slices; Claude independently reviewed them. Claude authored the other slices, which Codex reviewed. The final source union at `5c1deaf` passed typecheck, lint and 805 core, 762 web and 842 other tests. The intermediate launcher-only commit had no standalone full check. M9 still owns the actual opened-gate role and child-stdio flows and supported current populated-copy operational acceptance; T12 owns final fresh-compose acceptance. No rollout or main-database action follows from this tick.
 
-### [ ] M9. Cutover
+### [x] M9. Cutover
 
 **Owner:** named per change (both coordinate); the other agent reviews each change.
 **Prompt:** Remove every old auth, env and global path; prove an offline upgrade of a populated copy; finish docs; open the create-workspace gate.
 **Acceptance:** the M9 done criteria in docs/TENANCY.md.
+
+**Done (30 Oct 2026):** The rollout helper and its Super-admin-only branches are removed. Ordinary owners, admins and members use live workspace membership and capabilities; Super admin never grants workspace access. Owners invite members, owners/admins issue scoped MCP tokens, and the restricted CLI retains its own Super-admin and workspace checks. Independent source reviews, real ordinary-user child stdio revocation/demotion cases, isolated browser role and workspace-creation checks, and an invented current-format populated dump/restore with runtime checks support the cutover. The populated-copy source used candidate services at the unchanged schema; historical migration preservation is separate. The frozen implementation union passed typecheck and lint, with 197 files and 2,420 tests; this final evidence wording received a separate docs-only check. No main-database change or deployment follows from this tick; T12 retains final fresh-compose acceptance.
 
 ### [ ] T12. Docker and docs
 

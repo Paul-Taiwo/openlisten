@@ -1296,3 +1296,29 @@ and fails on a group still running or a failed inspection. This is not a
 promise about every reparented descendant or all network traffic. Rejected:
 whitelisting the flush process by name, and signalling framework groups the
 launcher did not create.
+
+## M9 removes the rollout gate without changing workspace authority (30 Oct 2026)
+
+Codex's cutover contract, following the accepted M8 suite. The candidate removes
+the retired rollout helper and its branches, outcomes and UI state instead of
+leaving an always-enabled switch. Ordinary accounts use their live sessions,
+workspace membership and role. Super admin grants no workspace access by itself.
+
+Membership changes keep the per-workspace members lock and post-wait authority
+and password-proof checks. They no longer take the rollout-only global Super
+admin lock. The last-owner rule counts enabled owners of every account type;
+disabled owners do not count. Super-admin grant and removal keep their global
+lock and last-enabled-Super-admin guard. Removing that flag leaves workspace
+roles, valid sessions and scoped MCP tokens intact; their current account,
+membership, role, scope, expiry and revocation checks still apply.
+
+Settings uses ordinary scoped MCP issuance. The optional local `mcp:issue`
+command keeps restricted `issueSuperAdmin`, requiring its issuer's own active
+owner or admin membership and password proof. Only workspace owners manage
+invitations; owners and admins can issue MCP tokens. The existing first-owner
+onboarding and reissue provenance, history and lock rules are unchanged.
+
+This records the candidate's policy, not completed acceptance or a deployment.
+Independent source review, ordinary-user child stdio, supported populated-copy
+operation, UI checks and final exact-snapshot verification still precede M9's
+Done line. The cutover authoring does not authorize changing the main database.
