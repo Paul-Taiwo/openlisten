@@ -195,10 +195,12 @@ The affected independent isolation evidence landed in `466ab75`, `a079f55`, `6bd
 
 **Done (30 Oct 2026):** The rollout helper and its Super-admin-only branches are removed. Ordinary owners, admins and members use live workspace membership and capabilities; Super admin never grants workspace access. Owners invite members, owners/admins issue scoped MCP tokens, and the restricted CLI retains its own Super-admin and workspace checks. Independent source reviews, real ordinary-user child stdio revocation/demotion cases, isolated browser role and workspace-creation checks, and an invented current-format populated dump/restore with runtime checks support the cutover. The populated-copy source used candidate services at the unchanged schema; historical migration preservation is separate. The frozen implementation union passed typecheck and lint, with 197 files and 2,420 tests; this final evidence wording received a separate docs-only check. No main-database change or deployment follows from this tick; T12 retains final fresh-compose acceptance.
 
-### [ ] T12. Docker and docs
+### [x] T12. Docker and docs
 
 **Prompt:** Add a single Dockerfile (one image, app and worker commands), docker-compose.yml with app, worker, postgres and redis services, healthchecks and named volumes, and update README with a 60 second quickstart, screenshot placeholders, the source table from docs/SOURCES.md and the Octolens comparison. Keep .env.example in sync.
 **Acceptance:** `docker compose up` on a clean machine reaches the setup wizard; worker logs show queues connected to Redis and migrations applied to Postgres.
+
+**Done (30 Oct 2026):** The single-image Dockerfile, app/worker/migrate Compose services, healthchecks and quickstart shipped in `8c90e0b`. Claude built the landed M9 source `689793c` into a run-specific image with Node 22.23.4 and accepted it on fresh, isolated Compose volumes, ports and network on this host, with build-cache reuse. Migrate exited 0; the worker applied migrations, connected all six queues and reported ready; the app was healthy, `/bootstrap` and `/login` returned 200, and a browser showed the empty setup form. The healthcheck is liveness-only; setup readiness was checked separately. Codex independently reviewed the retained scripts, selected output and screenshot. The exact project, volumes, network, image tag and private configuration were removed, ports released, and other container inventories matched before/after. This is fresh-resource acceptance on an existing Docker host, not a new physical machine or completed account setup. No main-database action was taken. README screenshot placeholders meet this card; real launch images remain below.
 
 ### [x] T13. Polish for launch
 
@@ -279,5 +281,7 @@ The affected independent isolation evidence landed in `466ab75`, `a079f55`, `6bd
 Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfill with cost estimate. One Brain push. SSO/OIDC/SCIM. PostgreSQL row-level security as defence in depth. Publish MCP server as its own npm package.
 
 ## Dogfooding and launch (from day 8)
+
+- [ ] Replace the README screenshot placeholder with sanitized images of the mentions feed, daily brief and budget page.
 
 Run Openlisten on itself, One Brain and a couple of Nigerian fintechs (public posts only). Launch order: X build thread, Nigerian tech X thread (anonymised examples, free setup for a few founders in exchange for feedback), r/selfhosted, Show HN ("Show HN: Openlisten, an open source Octolens alternative"), awesome-selfhosted and MCP directories, Product Hunt later.
