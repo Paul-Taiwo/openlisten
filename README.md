@@ -48,7 +48,13 @@ OPENLISTEN_ENV_FILE=/path/to/openlisten.env docker compose --env-file /path/to/o
 
 ## Screenshots
 
-Screenshots of the mentions feed, the daily brief and the budget page go here before launch.
+These use the built-in sample project, so every post and name is invented.
+
+![Mentions feed with a pile-on banner, labelled X posts about a double debit, and one mention open with its AI summary](docs/images/mentions-feed.png)
+
+![Daily brief for 30 October with an AI summary, a pile-on note and three things to act on](docs/images/daily-brief.png)
+
+![Budget page with X and LLM spend against their monthly caps and X cost by query](docs/images/budget.png)
 
 ## Sources
 

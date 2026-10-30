@@ -282,6 +282,8 @@ Dev.to, Stack Overflow, Mastodon adapters (v1.1). YouTube. Full archive X backfi
 
 ## Dogfooding and launch (from day 8)
 
-- [ ] Replace the README screenshot placeholder with sanitized images of the mentions feed, daily brief and budget page.
+- [x] Replace the README screenshot placeholder with sanitized images of the mentions feed, daily brief and budget page.
+
+**Screenshots complete (30 Oct 2026):** The three 1440×900 images show the real production UI with the built-in invented sample, captured from `f2a4aa3` in an isolated Compose project without a worker or provider credentials. Codex reviewed the images, README descriptions and cleanup evidence. The temporary project, image and private configuration were removed; no main deployment or database change was made.
 
 Run Openlisten on itself, One Brain and a couple of Nigerian fintechs (public posts only). Launch order: X build thread, Nigerian tech X thread (anonymised examples, free setup for a few founders in exchange for feedback), r/selfhosted, Show HN ("Show HN: Openlisten, an open source Octolens alternative"), awesome-selfhosted and MCP directories, Product Hunt later.
