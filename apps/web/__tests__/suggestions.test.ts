@@ -311,4 +311,51 @@ describe('getSuggestions and the nav count', () => {
     );
     expect(shell.suggestionCount).toBe(3);
   });
+
+  it("counts only each project's own enabled sources in the shell", async () => {
+    const [workspace] = await db
+      .insert(schema.workspaces)
+      .values({ name: 'Ledgerly' })
+      .returning({ id: schema.workspaces.id });
+    if (workspace === undefined) throw new Error('setup');
+    const otherId = await newProject({
+      name: 'Ledgerly',
+      workspaceId: workspace.id,
+    });
+    await db.insert(sources).values([
+      { projectId, type: 'hn', config: {} },
+      { projectId, type: 'lobsters', config: {} },
+      { projectId, type: 'github', config: {}, enabled: false },
+      { projectId: otherId, type: 'hn', config: {} },
+    ]);
+    await db
+      .insert(schema.users)
+      .values({
+        id: ownerContext.principal.userId,
+        email: 'owner@example.test',
+        passwordHash: 'invented-hash',
+        superAdmin: true,
+        passwordChangedAt: NOW,
+      })
+      .onConflictDoNothing();
+    const countFor = async (id: string, name: string, workspaceId: string) =>
+      (
+        await shellData(
+          {
+            actor: { userId: ownerContext.principal.userId, superAdmin: true },
+            workspace: { id: workspaceId, name, role: ownerContext.role },
+            workspaces: [],
+          },
+          {
+            all: [{ id, name, packs: [], sample: false }],
+            current: { id, name, packs: [], sample: false },
+          },
+          NOW,
+        )
+      ).sourceCount;
+    expect(await countFor(projectId, 'Zuripay', ownerContext.workspaceId)).toBe(
+      2,
+    );
+    expect(await countFor(otherId, 'Ledgerly', workspace.id)).toBe(1);
+  });
 });

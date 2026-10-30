@@ -100,9 +100,12 @@ export async function getFeedMentions(
           })
           .from(mentions)
           .where(
-            inArray(
-              mentions.duplicateOf,
-              rows.map((row) => row.id),
+            and(
+              eq(mentions.projectId, projectId),
+              inArray(
+                mentions.duplicateOf,
+                rows.map((row) => row.id),
+              ),
             ),
           )
           .orderBy(desc(mentions.createdAt));

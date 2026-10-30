@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   DEFAULT_WORKSPACE_ID,
   createDb,
@@ -5,6 +7,7 @@ import {
   schema,
 } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { getFeedMentions } from '../lib/feed/queries/getFeedMentions.ts';
@@ -137,6 +140,128 @@ describe('feedMentions with a linked mention', () => {
       NOW,
     );
     expect(result.missingMention).toBe(true);
+  });
+});
+
+describe('feedMentions with a link into another workspace', () => {
+  async function foreignRows() {
+    const [workspace] = await db
+      .insert(schema.workspaces)
+      .values({ name: 'Ledgerly' })
+      .returning({ id: schema.workspaces.id });
+    if (workspace === undefined) throw new Error('setup');
+    const [foreign] = await db
+      .insert(projects)
+      .values({
+        workspaceId: workspace.id,
+        name: 'Ledgerly',
+        description: 'banking',
+      })
+      .returning({ id: projects.id });
+    if (foreign === undefined) throw new Error('setup');
+    const row = async (
+      externalId: string,
+      values: Partial<typeof mentions.$inferInsert>,
+    ) => {
+      const [saved] = await db
+        .insert(mentions)
+        .values({
+          projectId: foreign.id,
+          sourceType: 'reddit',
+          externalId,
+          url: `https://example.com/${externalId}`,
+          author: 'invented-ledgerly-author',
+          text: 'invented private Ledgerly text',
+          createdAt: new Date('2026-10-14T11:58:00Z'),
+          contentHash: externalId,
+          ...values,
+        })
+        .returning({ id: mentions.id });
+      if (saved === undefined) throw new Error('setup');
+      return saved.id;
+    };
+    const original = await row(`ledgerly-${randomUUID()}`, {});
+    const copy = await row(`ledgerly-copy-${randomUUID()}`, {
+      duplicateOf: original,
+    });
+    const forgedCopy = await row(`ledgerly-forged-${randomUUID()}`, {
+      duplicateOf: debitId,
+    });
+    return {
+      workspace: workspace.id,
+      project: foreign.id,
+      original,
+      copy,
+      forgedCopy,
+    };
+  }
+
+  it("answers B's original or copy like an absent mention and shows none of B's rows or copies", async () => {
+    const foreign = await foreignRows();
+    try {
+      const absent = randomUUID();
+      const read = (mention: string) =>
+        getFeedMentions(projectId, feedParamsSchema.parse({ mention }), NOW);
+      const missing = await read(absent);
+      expect(missing).toMatchObject({ missingMention: true, focusId: absent });
+      for (const linked of [foreign.original, foreign.copy]) {
+        const result = await read(linked);
+        expect({ ...result, focusId: absent }).toEqual(missing);
+        const shown = JSON.stringify(result.mentions);
+        for (const hidden of [
+          foreign.original,
+          foreign.copy,
+          foreign.forgedCopy,
+          'invented-ledgerly-author',
+          'invented private Ledgerly text',
+        ])
+          expect(shown).not.toContain(hidden);
+      }
+      const [crossLinked] = await db
+        .insert(mentions)
+        .values({
+          projectId,
+          sourceType: 'x',
+          externalId: `cross-${randomUUID()}`,
+          url: 'https://example.com/cross',
+          text: 'post cross',
+          createdAt: new Date('2026-10-14T11:57:00Z'),
+          contentHash: `cross-${randomUUID()}`,
+          duplicateOf: foreign.original,
+        })
+        .returning({ id: mentions.id });
+      if (crossLinked === undefined) throw new Error('setup');
+      try {
+        const viaOwnCopy = await read(crossLinked.id);
+        expect({ ...viaOwnCopy, focusId: absent }).toEqual(missing);
+        expect(JSON.stringify(viaOwnCopy.mentions)).not.toContain(
+          foreign.original,
+        );
+      } finally {
+        await db.delete(mentions).where(eq(mentions.id, crossLinked.id));
+      }
+      const theirs = await getFeedMentions(
+        foreign.project,
+        feedParamsSchema.parse({ mention: foreign.copy }),
+        NOW,
+      );
+      expect(theirs).toMatchObject({
+        focusId: foreign.original,
+        missingMention: false,
+      });
+      expect(
+        theirs.mentions.find((row) => row.id === foreign.original)?.copies,
+      ).toEqual([{ sourceType: 'reddit', author: 'invented-ledgerly-author' }]);
+      const own = await read(copyId);
+      expect(own).toMatchObject({ focusId: debitId, missingMention: false });
+      expect(own.mentions.find((row) => row.id === debitId)?.copies).toEqual([
+        { sourceType: 'rss', author: 'Payments newsletter' },
+      ]);
+    } finally {
+      await db
+        .delete(schema.workspaces)
+        .where(eq(schema.workspaces.id, foreign.workspace));
+    }
   });
 });
 
