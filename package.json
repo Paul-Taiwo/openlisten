@@ -9,7 +9,7 @@
   "scripts": {
     "mcp:issue": "pnpm --silent --filter @openlisten/core mcp:issue",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint . && prettier --check .",
+    "lint": "pnpm typegen && eslint . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
@@ -26,7 +26,8 @@
     "accounts:unlock": "pnpm --filter @openlisten/core accounts:unlock",
     "settings:reset": "pnpm --filter @openlisten/core settings:reset",
     "dev": "pnpm --filter @openlisten/web dev",
-    "worker:dev": "pnpm --filter @openlisten/worker dev"
+    "worker:dev": "pnpm --filter @openlisten/worker dev",
+    "typegen": "pnpm --filter @openlisten/web typegen"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
