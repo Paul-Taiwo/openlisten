@@ -1349,3 +1349,15 @@ These reachability notes describe the current imports, not a lasting
 guarantee. Each update lands once its release is old enough, or sooner through
 an aged SDK update. The remaining matches do not block bounded staging. They
 do not make the audit clean, and they do not approve a public release.
+
+Follow-up (1 Nov 2026): nodemailer 10.1.7 passed its two-week age at
+2026-11-01T18:24:50Z and is now pinned exactly in packages/outputs, so its three
+address-parser advisories are fixed rather than deferred. The plain-email
+validation and its test stay. fast-uri and body-parser keep the dates above.
+
+Development tooling still matches esbuild and minimatch advisories. The new
+minimatch report, GHSA-g3hv-75wg-m249, is in the installed ESLint and
+typescript-eslint dependency paths. No production request path through those
+callers was identified. A forced cross-major override is deferred in favor of a
+compatible, age-compliant tooling update. The full audit remains nonzero; these
+packages are not claimed absent from the production image.
