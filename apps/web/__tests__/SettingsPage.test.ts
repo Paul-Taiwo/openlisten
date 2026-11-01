@@ -22,6 +22,7 @@ const {
   mockConnectionsData,
   mockProjectSources,
   mockProjectBrief,
+  mockBriefTab,
 } = vi.hoisted(() => ({
   mockMembersList: vi.fn(),
   mockMembersTab: vi.fn(() => null),
@@ -30,6 +31,7 @@ const {
   mockConnectionsData: vi.fn(),
   mockProjectSources: vi.fn(),
   mockProjectBrief: vi.fn(),
+  mockBriefTab: vi.fn(),
 }));
 
 vi.mock('../components/members/MembersTab.tsx', () => ({
@@ -67,8 +69,16 @@ vi.mock('../lib/connections/projectSources.ts', () => ({
 vi.mock('../lib/connections/settingsStatus.ts', () => ({
   settingsStatus: () => Promise.resolve('ok'),
 }));
+vi.mock('../lib/settings/queries/getBriefTab.ts', () => ({
+  getBriefTab: mockBriefTab,
+}));
 vi.mock('../lib/settings/projectBrief.ts', () => ({
   projectBrief: mockProjectBrief,
+}));
+vi.mock('../lib/server/serverDb.ts', () => ({
+  serverDb: () => {
+    throw new Error('Unexpected database access in page test');
+  },
 }));
 
 const schedule = { time: '08:00', timezone: 'UTC', quietDay: 'send' };
@@ -132,7 +142,7 @@ beforeEach(() => {
     enabled: false,
   });
   mockConnectionsData.mockReset();
-  mockConnectionsData.mockResolvedValue({
+  const connections = {
     projectId: '00000000-0000-4000-8000-0000000000a1',
     status: 'ok',
     routeRepairs: [],
@@ -148,7 +158,8 @@ beforeEach(() => {
       OLLAMA_BASE_URL: SENTINELS[2],
     },
     sources: { hn: true, lobsters: true, rss: [] },
-  });
+  };
+  mockConnectionsData.mockResolvedValue(connections);
   mockProjectSources.mockResolvedValue({
     projectName: 'Zuripay',
     listen: {
@@ -170,11 +181,18 @@ beforeEach(() => {
     rss: [],
     xPollIntervalMinutes: 30,
   });
-  mockProjectBrief.mockResolvedValue({
+  const brief = {
     useDefault: true,
     schedule,
     defaults: schedule,
     zones: ['UTC'],
+  };
+  mockProjectBrief.mockResolvedValue(brief);
+  mockBriefTab.mockReset();
+  mockBriefTab.mockResolvedValue({
+    ...brief,
+    connections,
+    destinations: [],
   });
 });
 
@@ -185,6 +203,7 @@ describe('settings data a member receives', () => {
       asRole('member');
       const payload = await render(section);
       expect(mockConnectionsData).not.toHaveBeenCalled();
+      expect(mockBriefTab).not.toHaveBeenCalled();
       for (const sentinel of SENTINELS) expect(payload).not.toContain(sentinel);
     },
   );
@@ -194,7 +213,8 @@ describe('settings data a member receives', () => {
     async (section) => {
       asRole('admin');
       const payload = await render(section);
-      expect(mockConnectionsData).toHaveBeenCalled();
+      const loader = section === 'sources' ? mockConnectionsData : mockBriefTab;
+      expect(loader).toHaveBeenCalled();
       expect(payload).toContain(SENTINELS[0]);
     },
   );
