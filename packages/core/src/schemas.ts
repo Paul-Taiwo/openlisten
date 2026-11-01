@@ -89,6 +89,9 @@ import {
   NETWORK_EXCEPTION_LABEL_MAX,
   SMTP_TLS_MODES,
   WORKSPACE_NAME_MAX,
+  DATABASE_URL_PROTOCOL,
+  REDIS_URL_PROTOCOL,
+  UNVERIFIED_POSTGRES_SSL_MODES,
 } from './constants.ts';
 import { canonicalHost } from './network/canonicalHost.ts';
 import { classifyAddress } from './network/classifyAddress.ts';
@@ -196,8 +199,38 @@ export const briefScheduleSchema = z.object({
 });
 
 export const configSchema = z.object({
-  DATABASE_URL: z.url({ error: 'is not a valid URL' }),
-  REDIS_URL: z.url({ error: 'is not a valid URL' }),
+  DATABASE_URL: z
+    .url({
+      protocol: DATABASE_URL_PROTOCOL,
+      error: 'is not a valid URL',
+      abort: true,
+    })
+    .refine(
+      (value) => {
+        const { searchParams } = new URL(value);
+        const modes = [
+          ...searchParams.getAll('sslmode'),
+          ...searchParams.getAll('ssl'),
+        ];
+        return (
+          modes.length <= 1 &&
+          modes.every((mode) => !UNVERIFIED_POSTGRES_SSL_MODES.includes(mode))
+        );
+      },
+      {
+        error:
+          'needs one TLS setting that checks certificates. Use sslmode=verify-full',
+      },
+    ),
+  REDIS_URL: z
+    .url({
+      protocol: REDIS_URL_PROTOCOL,
+      error: 'is not a valid URL',
+      abort: true,
+    })
+    .refine((value) => !new URL(value).searchParams.has('tls'), {
+      error: 'sets tls in the URL. Use rediss:// for TLS instead',
+    }),
   QUEUE_PREFIX: z
     .string()
     .regex(/^[\w-]+$/, { error: 'use letters, digits, - and _ only' })

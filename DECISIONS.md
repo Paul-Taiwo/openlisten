@@ -1361,3 +1361,28 @@ typescript-eslint dependency paths. No production request path through those
 callers was identified. A forced cross-major override is deferred in favor of a
 compatible, age-compliant tooling update. The full audit remains nonzero; these
 packages are not claimed absent from the production image.
+
+## Managed Postgres and Redis for production (1 Nov 2026)
+
+Paul chose to support managed databases for production ("we go out with the
+best quality"). Codex set the design. A standalone `docker-compose.external.yml`
+runs only the migrations, the app and the worker, and it is used on its own, not
+layered on the default file, which stays unchanged for the quickstart. It
+requires `DATABASE_URL` and `REDIS_URL` and never falls back to a local
+database. Switching files never copies, migrates or deletes data.
+
+TLS must be verified. The Postgres client turns off certificate checks for
+`sslmode=require`, `prefer` and `allow`, so the config refuses those modes, and
+it also refuses more than one `sslmode` or `ssl` setting, because the client
+uses the last one. The docs use `sslmode=verify-full`. Redis uses `rediss://`.
+The config refuses a `tls` option in the Redis URL, and `createRedis` strips it
+and sets TLS itself, sending the host name for SNI, which the client did not do
+before. Providers
+with their own CA use a read-only mounted file trusted through
+`NODE_EXTRA_CA_CERTS`, set before Node starts. There is no switch that turns
+verification off.
+
+Each install needs its own Redis instance or database number, because
+`QUEUE_PREFIX` does not separate every key. T14 stays open until a fresh
+install against a real managed Postgres passes; a local TLS stand-in is not
+enough.

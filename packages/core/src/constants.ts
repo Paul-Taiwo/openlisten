@@ -358,6 +358,9 @@ export const MCP_CLI_ISSUED = 'MCP token saved to the protected output file';
 export const MCP_CLI_DELIVERY_FAILED =
   'MCP token file could not be written. Revocation was requested; check the token id before retrying.';
 export const ADMIN_SECRETS_CONTEXT = `${ADMIN_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
+export const UNVERIFIED_POSTGRES_SSL_MODES = ['require', 'allow', 'prefer'];
+export const DATABASE_URL_PROTOCOL = /^postgres(ql)?$/;
+export const REDIS_URL_PROTOCOL = /^rediss?$/;
 export const INFRA_CONFIG_KEYS = [
   'DATABASE_URL',
   'REDIS_URL',
