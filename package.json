@@ -9,7 +9,7 @@
   "scripts": {
     "mcp:issue": "pnpm --silent --filter @openlisten/core mcp:issue",
     "typecheck": "pnpm -r typecheck",
-    "lint": "pnpm typegen && eslint . && prettier --check .",
+    "lint": "pnpm typegen && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . && prettier --check .",
     "format": "prettier --write .",
     "test": "vitest run",
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",

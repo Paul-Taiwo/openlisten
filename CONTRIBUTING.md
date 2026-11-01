@@ -8,6 +8,7 @@ Thanks for helping. This guide covers local setup, the house rules, and the two 
 - Start Postgres and Redis with `docker compose up -d postgres redis`, then `pnpm install`.
 - Before you open a pull request, run `pnpm typecheck && pnpm lint && pnpm test`. If you changed a pack, also run `pnpm packs:validate`.
 - `pnpm typecheck` and `pnpm lint` generate Next.js declarations automatically, so either command works on a fresh checkout without a prior dev session or build. `pnpm typegen` also generates them on its own.
+- Lint gives ESLint a 4 GiB old-space heap allowance for type-aware workspace checks.
 - Tests never call live APIs. Use recorded fixtures and an injected `fetch`.
 - Tests never read `.env`. Export `DATABASE_URL` and `REDIS_URL` for the compose services first, for example `DATABASE_URL=postgres://openlisten:openlisten@localhost:5432/openlisten REDIS_URL=redis://localhost:6379 pnpm test`. Tests create and drop their own databases.
 - Never commit keys, tokens or a real `.env`. Don't paste them into issues either.
