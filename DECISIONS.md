@@ -1322,3 +1322,30 @@ This records the candidate's policy, not completed acceptance or a deployment.
 Independent source review, ordinary-user child stdio, supported populated-copy
 operation, UI checks and final exact-snapshot verification still precede M9's
 Done line. The cutover authoring does not authorize changing the main database.
+
+## Dependency advisories before staging (30 Oct 2026)
+
+Codex's call, plan A. A production audit matched 18 advisories. Openlisten
+updates the patched releases that already meet the two-week age rule: zod
+4.6.7 (one version everywhere), undici 7.30.1 in core, and qs 6.16.1 through a
+root override. Undici backs the guarded outbound fetch, and zod parses every
+trust boundary, so both are updated now; not every advisory's precondition
+applies to how Openlisten uses them.
+
+Three patched releases are younger than two weeks, so they wait, as a temporary
+and recorded risk rather than a waiver:
+
+- nodemailer 10.1.7, eligible after 2026-11-01T18:24:50Z. Its address-parser
+  advisories need quotes, comments, `;` or `<>` in an address. Every address
+  that reaches sendMail (BRIEF_FROM, BRIEF_TO, the system email sender and
+  account emails used for resets) is validated as a plain email first, and a
+  test checks the advisory inputs are rejected.
+- fast-uri 3.1.9, eligible after 2026-11-02T23:05:26Z. The MCP SDK loads it
+  through AJV for elicitation responses, which Openlisten does not use.
+- body-parser 2.4.0, eligible after 2026-11-05T11:39:38Z. Only the MCP SDK's
+  Express and auth helpers load it, and Openlisten imports neither.
+
+These reachability notes describe the current imports, not a lasting
+guarantee. Each update lands once its release is old enough, or sooner through
+an aged SDK update. The remaining matches do not block bounded staging. They
+do not make the audit clean, and they do not approve a public release.
