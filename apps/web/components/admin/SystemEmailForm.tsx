@@ -4,6 +4,8 @@ import { useState } from 'react';
 
 import {
   ADMIN_EMAIL_STATUS,
+  SAVED_SECRET_HELP,
+  SAVED_SECRET_MASK,
   SYSTEM_EMAIL_FIELDS,
 } from '../../lib/constants.ts';
 import type { AdminEmail } from '../../lib/types.ts';
@@ -67,11 +69,8 @@ export function SystemEmailForm({
               label="Password"
               type="password"
               autoComplete="new-password"
-              help={
-                email.passwordSaved
-                  ? 'Saved. Leave blank to keep it.'
-                  : undefined
-              }
+              placeholder={email.passwordSaved ? SAVED_SECRET_MASK : undefined}
+              help={email.passwordSaved ? SAVED_SECRET_HELP : undefined}
               value={secret}
               onChange={(event) => {
                 setSecret(event.target.value);

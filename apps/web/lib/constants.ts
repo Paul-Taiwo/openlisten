@@ -201,6 +201,31 @@ export const STATE_PENDING = {
   dismissed: 'Dismissed',
 } as const;
 export const INFO_TIP_CLOSE = 'Got it';
+export const SAVED_SECRET_MASK = '••••••••••••';
+export const SAVED_SECRET_HELP = 'Saved. Type a new one to replace it.';
+export const SAVED_CLIENT_ID_HELP =
+  'Saved. A new client ID means a different app.';
+export const OAUTH_SETUP_TITLE = (name: string) =>
+  `How to create the ${name} app`;
+export const OAUTH_SETUP_STEPS = {
+  slack: [
+    'Go to api.slack.com/apps and choose Create New App, then From scratch.',
+    'In OAuth & Permissions, under Redirect URLs, add the callback URL below and choose Save URLs. Slack refuses to connect without it.',
+    'Under Bot Token Scopes, add incoming-webhook. Leave user scopes and event subscriptions off.',
+    'In Basic Information, copy the Client ID and Client Secret from App Credentials. Openlisten doesn’t use the bot or app tokens.',
+  ],
+  discord: [
+    'Go to discord.com/developers/applications and choose New Application.',
+    'Open OAuth2, add the callback URL below under Redirects and save. Discord refuses to connect without it.',
+    'Copy the Client ID. Choose Reset Secret to get the Client Secret.',
+    'You don’t need to add a bot.',
+  ],
+  linear: [
+    'In Linear, open Settings, then API, and create a new OAuth application.',
+    'Set its callback URL to the address below. Linear refuses to connect without it.',
+    'Copy the Client ID and Client Secret it shows. Openlisten asks for read and issue creation access when someone connects.',
+  ],
+} as const satisfies Record<OAuthProvider, readonly string[]>;
 export const NON_BREAKING_HYPHEN = '\u2011';
 export const APP_DESCRIPTION =
   'Hear what people say about your product on X, Hacker News, GitHub, Bluesky and more. Open source and self-hosted.';
@@ -956,6 +981,15 @@ export const ROUTE_TEST_RESULTS = {
   unavailable: 'Destinations can’t be tested right now.',
   ...OUTBOUND_REFUSALS,
 } as const;
+export const ROUTE_ACTIVITY = {
+  sent: (age: string) => `Last sent ${age} ago.`,
+  waiting: 'Nothing sent yet. Waiting for new mentions.',
+  none: (checked: number) =>
+    checked === 1
+      ? 'Nothing sent yet. The 1 mention found since you added it didn’t match.'
+      : `Nothing sent yet. None of the ${String(checked)} mentions found since you added it matched.`,
+} as const;
+export const CONNECTED_TEST_HINT = 'Sends a real message to this channel.';
 export const SAVED_TEAM_CHECK_HINT =
   'Checks that Openlisten can still reach this team. Creates nothing in Linear.';
 export const SAVED_TEAM_CHECK_RESULTS = {

@@ -54,7 +54,7 @@ export function ChoiceMenu({
               <DropdownMenu.RadioItem
                 key={option.value}
                 value={option.value}
-                className="flex cursor-default items-center justify-between gap-5 rounded-md px-3 py-2 text-xs max-sm:min-h-11 outline-none select-none menu-highlight data-[state=checked]:text-brand"
+                className="flex cursor-pointer items-center justify-between gap-5 rounded-md px-3 py-2 text-xs max-sm:min-h-11 outline-none select-none menu-highlight data-[state=checked]:text-brand"
               >
                 {option.name}
                 <DropdownMenu.ItemIndicator>

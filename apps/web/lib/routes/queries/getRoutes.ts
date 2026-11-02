@@ -26,6 +26,7 @@ import type {
 } from '../../types.ts';
 import { connectionHealth } from '../connectionHealth.ts';
 import { connectionLabels } from '../connectionLabels.ts';
+import { routeActivity } from '../routeActivity.ts';
 import { routeRepairs } from '../routeRepairs.ts';
 import { routesBlocked } from '../routesBlocked.ts';
 
@@ -66,6 +67,15 @@ export async function getRoutes(
         match: routes.match,
         briefs: routes.briefs,
         connectionId: routes.connectionId,
+        lastSentAt:
+          sql<Date | null>`(select max(d.updated_at) from deliveries d where d.route_id = ${routes}.id and d.status = 'sent')`.mapWith(
+            (value: string | Date | null) =>
+              value === null ? null : new Date(value),
+          ),
+        checked:
+          sql<number>`(select count(*) from mentions m where m.project_id = ${routes}.project_id and m.duplicate_of is null and m.classified_at > ${routes}.created_at)`.mapWith(
+            Number,
+          ),
       })
       .from(routes)
       .where(eq(routes.projectId, draft.id)),
@@ -132,6 +142,7 @@ export async function getRoutes(
         row.connectionId === null
           ? null
           : (views.get(row.connectionId) ?? null),
+      activity: routeActivity(row.lastSentAt, row.checked, new Date()),
     })),
     connect: OAUTH_PROVIDERS.map((provider) => ({
       provider,

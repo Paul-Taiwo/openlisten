@@ -762,6 +762,7 @@ export interface SavedRoute {
   source: string | null;
   briefs: boolean;
   connection: ConnectionView | null;
+  activity: string;
 }
 
 export interface ConnectionView {
@@ -811,9 +812,10 @@ export interface ConnectionHealthState {
   usable: boolean;
 }
 
-export interface LinearTeamCheckProps {
+export interface ConnectedRouteTestProps {
   projectId: string;
   routeId: string;
+  provider: OAuthProvider;
   disabled: boolean;
 }
 

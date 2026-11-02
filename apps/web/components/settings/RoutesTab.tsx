@@ -91,6 +91,7 @@ export function RoutesTab({
                     </p>
                   )}
                   <p className="setting-detail">{summary.detail}</p>
+                  <p className="setting-detail">{route.activity}</p>
                   {connection?.health === 'paused-app' && data.superAdmin ? (
                     <Link
                       href={adminUrl('connected-apps')}

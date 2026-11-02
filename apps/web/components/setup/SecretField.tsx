@@ -1,3 +1,4 @@
+import { SAVED_SECRET_HELP, SAVED_SECRET_MASK } from '../../lib/constants.ts';
 import type { ConnectionKey } from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { SetupField } from './SetupField.tsx';
@@ -21,7 +22,7 @@ export function SecretField({
   onChange: (value: string) => void;
   onClear: (cleared: boolean) => void;
 }) {
-  const placeholder = stored && !cleared ? 'Saved. Type to replace it.' : '';
+  const kept = stored && !cleared;
   return (
     <div className="grid gap-1">
       <SetupField
@@ -29,7 +30,8 @@ export function SecretField({
         label={label}
         type="password"
         autoComplete="off"
-        placeholder={placeholder}
+        placeholder={kept ? SAVED_SECRET_MASK : ''}
+        help={kept ? SAVED_SECRET_HELP : undefined}
         disabled={disabled}
         value={value}
         onChange={(event) => {

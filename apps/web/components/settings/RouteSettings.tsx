@@ -36,7 +36,7 @@ import { SetupField } from '../setup/SetupField.tsx';
 import { useSaveResult } from '../toast/useSaveResult.ts';
 import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
-import { LinearTeamCheck } from './LinearTeamCheck.tsx';
+import { ConnectedRouteTest } from './ConnectedRouteTest.tsx';
 import { SettingsEditor } from './SettingsEditor.tsx';
 
 export function RouteSettings({
@@ -216,10 +216,11 @@ export function RouteSettings({
             />
           </>
         )}
-        {connection?.provider === 'linear' && saved !== null ? (
-          <LinearTeamCheck
+        {connection !== null && saved !== null ? (
+          <ConnectedRouteTest
             projectId={projectId}
             routeId={saved.id}
+            provider={connection.provider}
             disabled={!canSave || connection.health !== 'connected'}
           />
         ) : null}

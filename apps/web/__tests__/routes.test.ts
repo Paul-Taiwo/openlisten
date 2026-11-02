@@ -701,6 +701,7 @@ describe('route helpers', () => {
       source: null,
       briefs: true,
       connection: null,
+      activity: '',
     };
     expect(routeMatch(routeDraft(saved))).toEqual({});
     expect(routeMatch(routeDraft({ ...saved, minRelevance: 0 }))).toEqual({
@@ -760,6 +761,7 @@ describe('route helpers', () => {
           source: null,
           briefs: false,
           connection: null,
+          activity: '',
         },
         [],
       ).title,

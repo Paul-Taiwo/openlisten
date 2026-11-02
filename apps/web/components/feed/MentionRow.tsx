@@ -100,34 +100,30 @@ export function MentionRow({
           </span>
         </span>
       </button>
-      <div
-        className={cn(
-          'absolute top-3 right-0.5 hidden flex-col gap-1 rounded-[5px] bg-fill px-0.5 sm:group-hover:flex sm:group-focus-within:flex',
-        )}
-      >
+      <div className="row-actions">
         <button
           type="button"
           aria-label={`${mention.state === 'handled' ? 'Reopen' : 'Mark handled'}: ${mention.author ?? 'mention'}`}
           onClick={onToggleHandled}
-          className="grid size-8 place-items-center rounded-md hover:bg-hover"
+          className="row-action row-action-handle"
         >
-          <Icon name="check" className="size-3" />
+          <Icon name="check" className="size-3.5" />
         </button>
         <button
           type="button"
           aria-label={`${mention.state === 'dismissed' ? 'Reopen' : 'Dismiss'}: ${mention.author ?? 'mention'}`}
           onClick={onToggleDismissed}
-          className="grid size-8 place-items-center rounded-md hover:bg-hover"
+          className="row-action row-action-dismiss"
         >
-          <Icon name="x" className="size-3" />
+          <Icon name="x" className="size-3.5" />
         </button>
         <button
           type="button"
           aria-label={`Relabel: ${mention.author ?? 'mention'}`}
           onClick={onRelabel}
-          className="grid size-8 place-items-center rounded-md hover:bg-hover"
+          className="row-action"
         >
-          <Icon name="pencil-simple" className="size-3" />
+          <Icon name="pencil-simple" className="size-3.5" />
         </button>
       </div>
     </div>

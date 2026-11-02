@@ -99,11 +99,10 @@ export async function testSavedRouteAction(
         ),
       );
     if (saved === undefined) return 'unavailable';
-    if (saved.route.connectionId === null) {
-      const manual = manualOutputConfigSchema.safeParse(
-        readRouteOutput(saved.route, key, context.workspaceId, serverLogger()),
-      );
-      if (!manual.success) return 'unavailable';
+    const manual = manualOutputConfigSchema.safeParse(
+      readRouteOutput(saved.route, key, context.workspaceId, serverLogger()),
+    );
+    if (manual.success) {
       if (!(await liveAuthority(context)(db, ['manage-routes'])))
         return 'unavailable';
       return await sendRouteTest(

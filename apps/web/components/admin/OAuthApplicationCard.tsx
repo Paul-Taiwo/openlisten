@@ -10,6 +10,11 @@ import {
   OAUTH_APPLICATION_PROBLEMS,
   OAUTH_APPLICATION_STATUS,
   OAUTH_PROVIDER_NAMES,
+  OAUTH_SETUP_STEPS,
+  OAUTH_SETUP_TITLE,
+  SAVED_CLIENT_ID_HELP,
+  SAVED_SECRET_HELP,
+  SAVED_SECRET_MASK,
 } from '../../lib/constants.ts';
 import { saveOAuthApplicationAction } from '../../lib/oauth/actions/saveOAuthApplicationAction.ts';
 import type {
@@ -86,6 +91,16 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
       >
         <CredentialCard title={`${name} app`} detail={status}>
           <div className="mt-4 grid gap-[18px]">
+            <details className="oauth-setup" open={!saved}>
+              <summary className="oauth-setup-summary">
+                {OAUTH_SETUP_TITLE(name)}
+              </summary>
+              <ol className="oauth-setup-steps">
+                {OAUTH_SETUP_STEPS[app.provider].map((step) => (
+                  <li key={step}>{step}</li>
+                ))}
+              </ol>
+            </details>
             {app.callbackUrl === null ? (
               <p className="text-xs text-muted-foreground">
                 Connect needs this server on HTTPS. Set APP_URL to your HTTPS
@@ -98,19 +113,16 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
                 label="Callback URL"
                 readOnly
                 value={app.callbackUrl}
-                help={`Register exactly this address in your ${name} app.${app.callbackUrl.startsWith('http:') ? ' Local development only. Use HTTPS for a shared server.' : ''}`}
+                help={`Add exactly this address to your ${name} app’s redirect URLs before anyone connects. Without it, ${name} refuses with a redirect error.${app.callbackUrl.startsWith('http:') ? ' Local development only. Use HTTPS for a shared server.' : ''}`}
               />
             )}
             <SetupField
               id={`${app.provider}-client-id`}
               label="Client ID"
               autoComplete="off"
+              placeholder={saved ? SAVED_SECRET_MASK : undefined}
               value={clientId}
-              help={
-                saved
-                  ? 'Saved. Leave blank to keep it. A new client ID means a different app.'
-                  : undefined
-              }
+              help={saved ? SAVED_CLIENT_ID_HELP : undefined}
               onChange={(event) => {
                 setClientId(event.target.value);
                 edited();
@@ -121,10 +133,11 @@ export function OAuthApplicationCard({ app }: { app: OAuthApplicationView }) {
               label="Client secret"
               type="password"
               autoComplete="new-password"
+              placeholder={saved ? SAVED_SECRET_MASK : undefined}
               value={clientSecret}
               help={
                 saved
-                  ? 'Saved. Leave blank to keep it.'
+                  ? SAVED_SECRET_HELP
                   : 'Stored encrypted. Never shown again.'
               }
               onChange={(event) => {

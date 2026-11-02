@@ -24,6 +24,7 @@
   --match-highlight: #f1c21b;
   --match-highlight-text: #151419;
   --danger: #a2191f;
+  --success: #24a148;
   --source-x: #000000;
   --spike-bg: #fff6f4;
   --spike-line: #f6d2c9;
@@ -114,6 +115,7 @@
   --match-highlight: #f1c21b;
   --match-highlight-text: #151419;
   --danger: #ff8389;
+  --success: #42be65;
   --source-x: #f7f8f8;
   --spike-bg: #24130f;
   --spike-line: #4a2219;

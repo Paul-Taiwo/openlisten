@@ -309,6 +309,33 @@ describe('testSavedRouteAction', () => {
     expect(await db.select().from(destinationRequests)).toEqual([]);
   });
 
+  it('sends a real test message through a connected webhook destination', async () => {
+    const { routeId } = await connectedRoute();
+    await db
+      .update(routes)
+      .set({
+        outputType: 'slack',
+        outputConfig: encryptBound(
+          JSON.stringify({
+            kind: 'slack',
+            webhookUrl: 'https://hooks.slack.com/services/T0/B0/invented',
+          }),
+          KEY,
+          `openlisten:route:v2:${DEFAULT_WORKSPACE_ID}:${routeId}`,
+        ),
+      })
+      .where(eq(routes.id, routeId));
+    mockWorkspaceFetch.mockImplementation(
+      (store, workspaceId, purpose) => () => {
+        sends.push(purpose);
+        return Promise.resolve(new Response('ok'));
+      },
+    );
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('ok');
+    expect(sends).toEqual(['delivery']);
+    expect(await db.select().from(destinationRequests)).toEqual([]);
+  });
+
   it('sends nothing while admission is closed or another request is open', async () => {
     const closed = await connectedRoute();
     await db
