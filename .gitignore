@@ -35,8 +35,3 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 .idea/
-
-# agent working notes (conversations, thinking, scratch)
-docs/agents/
-.impeccable/
-.playwright-mcp/

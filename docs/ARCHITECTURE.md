@@ -1,272 +1,349 @@
-# Architecture (v1)
+# Architecture
 
-Small on purpose: one TypeScript monorepo, four services (app, worker, Postgres, Redis), one `docker compose up`.
+Openlisten is a self-hosted social-listening app. It watches public posts about
+your product, scores and labels them with an LLM (a large language model), and
+sends alerts, a daily brief and an MCP (Model Context Protocol) server for AI
+agents. This page explains how the system works today, for people who run it
+and people who contribute to it.
+
+For setup steps, see the [README](../README.md). For contributor rules and code
+style, see [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+## Contents
+
+- [Overview](#overview)
+- [Deployment](#deployment)
+- [Components](#components)
+- [Mention pipeline](#mention-pipeline)
+- [Queues and jobs](#queues-and-jobs)
+- [Spend caps and spend admission](#spend-caps-and-spend-admission)
+- [Sources](#sources)
+- [Classification and region packs](#classification-and-region-packs)
+- [Alerts, spikes and the daily brief](#alerts-spikes-and-the-daily-brief)
+- [Workspaces, roles and capabilities](#workspaces-roles-and-capabilities)
+- [Accounts and sessions](#accounts-and-sessions)
+- [MCP server and tokens](#mcp-server-and-tokens)
+- [Settings layers](#settings-layers)
+- [Credential encryption](#credential-encryption)
+- [Outbound network policy](#outbound-network-policy)
+- [Connected destinations](#connected-destinations)
+- [Data model](#data-model)
+- [Web reads and actions](#web-reads-and-actions)
+- [Backups and upgrades](#backups-and-upgrades)
+- [Supported limits](#supported-limits)
+
+## Overview
+
+Openlisten is one TypeScript monorepo that runs as a small set of services:
+
+- **app**: the Next.js web app. People sign in here, set up projects, read the
+  feed and briefs, and manage settings.
+- **worker**: a Node process that runs background jobs on BullMQ (a Redis-based
+  job queue). It polls sources, classifies posts, sends alerts and builds
+  briefs.
+- **Postgres 16**: the only supported database and the source of truth.
+- **Redis 7**: queues, short-lived caches and rate-limit counters. Losing Redis
+  loses no stored data, only in-flight jobs, which the worker schedules again.
+
+The MCP server runs as its own process, over stdio or streamable HTTP, and reads
+the same Postgres database.
+
+Three ideas run through the design:
+
+- **Workspaces isolate tenants.** One install serves several workspaces. Each
+  has its own members, keys, settings and projects.
+- **Postgres decides spend.** Every paid request reserves its worst-case cost
+  in Postgres before it is sent, and is refused if it would cross the cap.
+- **Untrusted data stays data.** Post text is wrapped as untrusted input in
+  every LLM prompt, and every external boundary is validated with zod (a
+  TypeScript schema library).
+
+## Deployment
+
+Openlisten ships one Docker image. Two Compose files run it:
+
+- `docker-compose.yml` is the bundled mode. It runs `migrate`, `app`,
+  `worker`, `postgres` and `redis` on one host, with named volumes for
+  Postgres and Redis. Redis runs with append-only persistence.
+- `docker-compose.external.yml` is the managed mode. It runs only `migrate`,
+  `app` and `worker`, and connects to a managed Postgres and Redis that you
+  provide. Use it on its own, not layered on the default file.
+
+The following diagram shows both modes and where the trust boundaries sit.
+
+```mermaid
+flowchart TB
+  browser["Browser"]
+  subgraph bundled["Bundled mode"]
+    bmigrate["migrate (one-shot)"]
+    bapp["app (Next.js)"]
+    bworker["worker (BullMQ)"]
+    bpg[("postgres 16")]
+    bredis[("redis 7")]
+    bmigrate --> bpg
+    bapp --> bpg
+    bapp --> bredis
+    bworker --> bpg
+    bworker --> bredis
+  end
+  subgraph external["Managed mode"]
+    emigrate["migrate (one-shot)"]
+    eapp["app (Next.js)"]
+    eworker["worker (BullMQ)"]
+  end
+  subgraph managed["Managed services"]
+    mpg[("Postgres 16")]
+    mredis[("Redis 7")]
+  end
+  browser -->|"HTTPS via your proxy"| bapp
+  browser -->|"HTTPS via your proxy"| eapp
+  emigrate -->|"TLS, sslmode=verify-full"| mpg
+  eapp -->|"TLS, sslmode=verify-full"| mpg
+  eworker -->|"TLS, sslmode=verify-full"| mpg
+  eapp -->|"TLS, rediss://"| mredis
+  eworker -->|"TLS, rediss://"| mredis
+```
+
+In both modes:
+
+- The `migrate` service applies database migrations and exits. The app and
+  worker start only after it succeeds. The worker also applies migrations when
+  it starts, under a Postgres advisory lock, so two processes never migrate at
+  once.
+- The app publishes its port on `127.0.0.1` only. Put a reverse proxy in front
+  of it for public access.
+- The app healthcheck shows liveness only: `/login` answers below status 500.
+  It does not prove that the database or the product works.
+- Compose reads every other setting from the env file named by
+  `OPENLISTEN_ENV_FILE` (default `.env`).
+
+### Managed mode and verified TLS
+
+Managed mode requires `DATABASE_URL` and `REDIS_URL` and never falls back to a
+local database. Switching Compose files never copies, migrates between or
+deletes data.
+
+TLS must check the server certificate:
+
+- **Postgres:** use `sslmode=verify-full`. Openlisten refuses `sslmode=require`,
+  `prefer` and `allow`, because the Postgres client does not check
+  certificates in those modes. It also refuses more than one `sslmode` or `ssl`
+  setting in the URL, because the client uses the last one.
+- **Redis:** use `rediss://`. Openlisten refuses a `tls` option in the Redis
+  URL. It sets TLS itself and sends the host name for SNI (Server Name
+  Indication).
+- **Private certificate authorities:** set `OPENLISTEN_CA_FILE` to your
+  provider's CA bundle. Compose mounts it read-only and Node trusts it through
+  `NODE_EXTRA_CA_CERTS` from startup.
+
+There is no setting that turns certificate checks off.
+
+Each install needs its own Redis instance or Redis database number.
+`QUEUE_PREFIX` separates queues, but not every key, so two installs must not
+share one Redis database. For provider requirements, see
+[Production database](../README.md#production-database) in the README.
 
 ## Components
 
+| Path               | Role                                                                                                 |
+| ------------------ | ---------------------------------------------------------------------------------------------------- |
+| `apps/web`         | Next.js App Router UI: setup wizard, feed, briefs, budgets, settings, Admin.                         |
+| `apps/worker`      | BullMQ workers and schedulers: polling, classification, alerts, spikes, briefs, keyword suggestions. |
+| `packages/core`    | Types, Drizzle schema, config, accounts, budgets, network policy, crypto, packs loader.              |
+| `packages/sources` | One adapter folder per source: X, Hacker News, GitHub, Bluesky, RSS/Atom, Lobsters, Reddit.          |
+| `packages/llm`     | Provider interface for OpenAI, Anthropic and Ollama (through an OpenAI-compatible base URL).         |
+| `packages/outputs` | Slack, Discord, Linear, signed webhook and SMTP email outputs.                                       |
+| `packages/mcp`     | MCP server over stdio and streamable HTTP.                                                           |
+| `packs/`           | Region packs as YAML data, validated at boot and in CI.                                              |
+
+The web app enqueues background work, such as "poll now", but never runs it.
+Two short paid requests run in the web app itself, each with a budget
+reservation: setup keyword suggestions (LLM) and the consented X cost preview.
+
+## Mention pipeline
+
+A mention is one stored post that matched a project's keywords. The following
+diagram shows how a post moves from a source to your outputs, and where Postgres
+admits spend before each paid request.
+
+```mermaid
+flowchart TB
+  sched["Scheduler"] --> poll["poll-source job"]
+  admitX{"Postgres spend admission (X cap)"}
+  poll -->|"X only"| admitX
+  admitX -->|"admitted"| fetch["Source adapter fetch"]
+  poll -->|"free sources"| fetch
+  fetch --> raw["Raw mentions (zod checked)"]
+  raw --> pre["Keyword prefilter and dedupe"]
+  pre --> store[("mentions table")]
+  store --> classify["classify job"]
+  admitL{"Postgres spend admission (LLM budget)"}
+  classify --> admitL
+  admitL -->|"admitted"| llm["Jev or LLM with region packs"]
+  llm --> labels[("labels saved")]
+  labels --> alerts["alerts job: route matching"]
+  store --> spikes["spikes job: pile-on check"]
+  labels --> brief["briefs job: daily brief"]
+  alerts --> alertOut["Slack, Discord, webhook, Linear"]
+  spikes --> spikeOut["Slack, Discord, webhook"]
+  brief --> briefOut["Slack, Discord, webhook"]
+  brief --> mail["SMTP email"]
 ```
-apps/web          Next.js UI (setup wizard, feed, briefs, budget, suggestions)
-apps/worker       BullMQ workers + repeatable jobs on Redis; polls sources,
-                  classifies, routes alerts, spike checks, daily brief,
-                  weekly keyword suggestions
-packages/core     types, Drizzle schema, pipeline, dedupe, budgets, pack loader
-packages/sources  one adapter per file: x, hn, github, bluesky, rss, lobsters, reddit
-packages/llm      provider interface: openai, anthropic, ollama (OpenAI-compatible URL)
-packages/outputs  slack, discord, linear, webhook (HMAC), email (SMTP)
-packages/mcp      MCP server (stdio + streamable HTTP) over the same Postgres DB
-packs/            region packs (YAML), validated at boot and in CI
-```
 
-Postgres is the only supported database and the source of truth. Redis holds queues, caches and fast counters; losing Redis loses no data, only in-flight jobs, which are re-scheduled on boot. SQLite is not planned.
+The steps are:
 
-## Queues and data flow (BullMQ on Redis)
+1. **Poll.** A scheduled `poll-source` job asks a source adapter for posts newer
+   than the source's cursor.
+2. **Validate.** The worker checks each raw mention with `rawMentionSchema`.
+3. **Prefilter.** Keyword and negative-keyword rules drop posts that do not
+   match.
+4. **Dedupe.** A post is stored once per project, source type and external ID.
+   Posts with the same content hash (normalized text with links removed) are
+   all kept, but later copies point at the first through `duplicate_of`. Only
+   the first is classified, and its labels are copied to the duplicates.
+5. **Save.** Mentions, the new cursor and the run record commit in one
+   transaction.
+6. **Classify.** Relevance (0 to 100), label, sentiment and a one-line summary.
+7. **Route.** Matching mentions go to destinations. Spike checks and the daily
+   brief run on their own schedules.
 
-| Queue         | Producer                                                                 | Job                                                                            | Notes                                                                     |
-| ------------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
-| `poll-source` | repeatable job per source, interval from config (surge mode shortens it) | fetch new posts since cursor, prefilter, dedupe, insert mentions, write `runs` | jobId per source so polls never overlap; concurrency limited per provider |
-| `classify`    | `poll-source` after insert                                               | Jev or `classifyBatch` on up to 20 unclassified mentions, then LLM summaries   | retries with backoff; LLM budget checked first                            |
-| `alerts`      | `classify` after labels are saved                                        | routes engine (Slack, Discord, Linear, webhook), spike detector                | idempotent per (mention, route)                                           |
-| `spikes`      | repeatable check every `SPIKE_CHECK_MINUTES`                             | one spike check per live project                                               | its own lane, so a busy alert backlog never delays spike checks           |
-| `briefs`      | repeatable check every `BRIEF_TICK_MINUTES`                              | daily brief                                                                    |                                                                           |
-| `suggestions` | repeatable dispatch every `BRIEF_TICK_MINUTES`, one job per due project  | weekly keyword discovery                                                       |                                                                           |
+Editing a live project's keywords, negatives, region or own handle never resets
+a cursor. The next poll runs the new query from where the old one stopped.
+Earlier posts are not backfilled for new terms.
 
-Scheduling: the worker keeps one BullMQ job scheduler per enabled source (`source:<id>`, every `poll_interval_minutes`, or the workspace's `POLL_INTERVAL_MINUTES` or `X_POLL_INTERVAL_MINUTES` when that column is empty, never below a super admin's `POLL_INTERVAL_FLOOR_MINUTES`, or `X_SURGE_POLL_INTERVAL_MINUTES` while `surge_until` is in the future) and re-syncs them every `SCHEDULE_SYNC_SECONDS`, so restarts never duplicate them. Editing a live project's keywords, negatives, region or own handle in Settings never touches a cursor: the next poll runs the new query from where the old one stopped, and earlier posts are not backfilled for new terms (an unfinished X gap finishes its older pages with the new query). A Redis lock per source (`poll-lock:<id>`) stops polls of one source overlapping. Taking the lock bumps `sources.poll_generation`, and a save commits only while that generation is current and the lock is still held. Each poll validates adapter output with `rawMentionSchema`, applies the keyword prefilter, saves mentions, the cursor and its `runs` row in one transaction, then a dispatcher assigns durable batch IDs (`classify_batch_id`) and queues classify jobs of `CLASSIFY_BATCH_SIZE` under them. Retries use exponential backoff; an exhausted budget is not retried.
+## Queues and jobs
 
-Flow: scheduler -> `poll-source` -> Postgres `mentions` -> `classify` -> Postgres labels -> `alerts` -> outputs. The web app enqueues background jobs (for example "poll now") but never runs them. Two short paid requests run in the web app itself, each with a budget reservation: setup keyword suggestions (LLM) and the consented X cost preview.
+| Queue         | Producer                                       | Work                                                                 |
+| ------------- | ---------------------------------------------- | -------------------------------------------------------------------- |
+| `poll-source` | One repeatable scheduler per enabled source    | Fetch new posts, prefilter, dedupe, store mentions and a `runs` row. |
+| `classify`    | Dispatcher after mentions are stored           | Label up to `CLASSIFY_BATCH_SIZE` mentions, then write summaries.    |
+| `alerts`      | Dispatcher after labels are saved              | Match routes and send alerts.                                        |
+| `spikes`      | Repeatable check every `SPIKE_CHECK_MINUTES`   | One pile-on check per live project.                                  |
+| `briefs`      | Repeatable check every `BRIEF_TICK_MINUTES`    | Build and deliver daily briefs.                                      |
+| `suggestions` | Repeatable dispatch every `BRIEF_TICK_MINUTES` | Weekly keyword discovery for each due project.                       |
 
-Fairness between workspaces:
+### Scheduling
 
-- **Per-workspace lease.** Every poll, classify and alerts job takes a slot in its workspace's lease after admission, and releases it when it ends.
-  - The lease is a Redis sorted set of owner tokens, `<QUEUE_PREFIX>:inflight:<queue>:<workspace>`, timed by Redis `TIME`.
-  - It holds `min(WORKER_WORKSPACE_CONCURRENCY, that queue's concurrency)` slots, renewed every `POLL_LOCK_SECONDS / 3`.
-  - A job that finds its workspace full is delayed for a few seconds without spending an attempt. Its admission is rechecked from scratch when it runs again.
-  - Fairness is not preemptive: a workspace may hold every slot until its admitted jobs finish.
-- **Lease loss.** When a renewal fails, the job starts no new provider or network request. Requests already in flight finish and settle their spend.
-  - Poll keeps the pages it fetched and a cursor that never skips an unfetched page. X keeps its gap cursor.
-  - Classify and alerts release only the mentions they did not finish.
-  - Every paid LLM or Jev call goes through a job-local transport that refuses to send once the lease is lost. Brief, spike and route deliveries, SMTP included, check before each send. A refused request counts as never sent, so it records no spend, and the job completes without a retry. Unsent work stays eligible for the next run.
-  - None of these is retried because of the loss.
-- **Fleet-wide concurrency.** `WORKER_POLL_CONCURRENCY` and `CLASSIFY_CONCURRENCY` cap each queue across every worker process, and alerts, spikes, briefs and suggestions each run one job at a time across the fleet.
-- **Dispatch.** Classify and alerts dispatch take a per-workspace advisory lock.
-  - Under that lock they count the workspace's unfinished batches against `min(WORKER_WORKSPACE_CONCURRENCY, queue concurrency) * 50`, and create new batches only up to that number. Draft projects are left out.
-  - Each sync tick serves at most 20 workspaces, in rotation from a Redis cursor.
-  - One worker process runs one sync tick at a time. A tick that starts while another is running waits for it and shares its result.
-  - An alerts batch is finished when it is stamped `alerts_settled_at`. That happens after no route, no matching route, or every delivery sent or definitively refused. A missing key, an unreadable route or a draft project releases the batch instead.
-- **Project jobs.** Brief builds, brief deliveries, spike checks and keyword discovery run as one job per project, queued by cheap control jobs.
-  - Each control run serves at most 10 workspaces, in rotation, and queues work for at most 5 projects per workspace. A project can get both a brief build and a delivery in the same run. A per-workspace project cursor makes sure projects left out are reached on later runs.
-  - Each workspace may have at most 10 of these jobs outstanding per family, tracked in a Redis hash under the workspace (`<QUEUE_PREFIX>:outstanding:<family>:<workspace>`). The hash holds one entry per project and job kind, so the same work never overlaps.
-  - Project jobs retry with the usual attempts and backoff (`POLL_JOB_ATTEMPTS`, `POLL_BACKOFF_MS`). An entry is freed only when its own job has completed, or has vanished and is past a short grace. A delayed, waiting, active or failed job keeps it, so a failed paid build is never replayed automatically.
-  - Every job checks that it still owns its entry after admission and its lease, before any work. A late duplicate does nothing.
-  - Control jobs have no priority and project jobs do, so control always runs first.
-- **Startup barrier.** Before any dispatch or job processing, a starting worker reconciles and then checks that every queue's fleet-wide limit is installed, from healthy Admin settings. Another process may install them; the check only reads the queues. It retries for up to a minute, then exits, so a worker never runs with only its own local limits.
-- **Live Admin settings.** On every sync tick the worker reconciles queue concurrency, schedule intervals and region packs with the current Admin settings, without a restart.
-  - Shared effects run under a short Redis lock, against a fresh read, and change only what differs from the actual queue state.
-  - Each process sets its own worker concurrency.
-  - While Admin settings are invalid, the last applied values stay and no paid work is admitted.
+The worker keeps one scheduler per enabled source and re-syncs them every
+`SCHEDULE_SYNC_SECONDS` (60 by default), so a restart never duplicates them. The
+poll interval comes from the source, then the workspace default, and never goes
+below the Admin floor `POLL_INTERVAL_FLOOR_MINUTES`. While a project is in
+surge mode, its X sources poll every `X_SURGE_POLL_INTERVAL_MINUTES`.
 
-Recovery, quarantine and re-drive:
+A Redis lock per source stops polls of the same source from overlapping. Taking
+the lock increases `sources.poll_generation`, and a poll commits only while its
+generation is current and it still holds the lock.
 
-- **Batch claims.** A classify or alerts job claims its batch in `batch_executions` under the workspace's dispatch lock before it can make any request. The claim has a generation and an attempt token.
-  - It works only on rows still assigned to its batch.
-  - Every write checks both the claim token and that ownership.
-  - Duplicates take their original's label or summary only after the original is proven owned.
-  - A second attempt of the same batch (a BullMQ rerun) is delayed while the first still holds the claim. It never takes over.
-  - A job finishes only after every request it started has returned and its usage is recorded. Finishing and releasing or settling the rows happen in one transaction.
-- **Failures.** On a job's final attempt, a provider or delivery failure (a typed `ProviderOutcomeError` that is attributable) adds one to the failure count of the rows still unfinished, once per batch. Budget, policy and stop refusals, definitive rejections, bad payloads and storage errors never count. Anything else that fails after requests began marks the batch uncertain instead of finished.
-- **Recovery.** Each sync tick, for the workspaces it serves, the worker checks up to 10 batches per family that were queued more than 15 minutes ago. It walks them with a cursor, so batches further on are not hidden behind live ones. The Redis job-state reads share a 2 second budget. Then, under the dispatch lock, and only if the claim has not changed since it was read:
-  - a batch with a running claim whose job is gone or finished becomes **uncertain**;
-  - a batch with no claim or a finished claim is released for dispatch, or **quarantined** once its rows reach 3 failures.
+On each sync tick, the worker applies the current Admin settings to queue
+concurrency, schedules and region packs without a restart. While Admin settings
+are invalid, the last applied values stay and no paid work is admitted.
 
-  Uncertain and quarantined rows are held (`*_held_at`, `*_held_reason`). They are excluded from dispatch, the outstanding count, recovery and processing.
+### Fairness between workspaces
 
-- **Project jobs.** Brief, spike and suggestion jobs keep their state in Postgres (`project_job_heads`, `project_job_runs`), with a generation and token per run.
-  - A run is reserved before it is queued and claimed under the `project-jobs` lock. The claim also checks the run still owns its Redis slot.
-  - A slot that never started gets a cancelled record, so a late copy does nothing.
-  - A run that vanished while running is uncertain, and blocks its project and kind.
-  - A stop between requests is recorded as stopped and released, not held as uncertain. Results already saved are kept, but a paid step that finished before the stop may be paid for again on the next run, within the caps.
-  - A provider failure counts once per generation. It is retried after an hour, and quarantined at 3.
-  - Only a newer successful run resets the count. Postgres decides first, and the Redis slot is freed after that.
-- **Re-drive.** `pnpm worker:redrive --workspace <id> --family classify|alerts|briefs|spikes|suggestions [--project <id>]` releases quarantined work. Uncertain work needs `--accept-uncertain`, and only after the old worker has been stopped, because the uncertain request may already have been sent once. The command never touches running work, successful classifications, settled deliveries, brief rows or `suggested_at`. It refuses a project outside the workspace, and it does nothing while instance settings are invalid.
-- **Alert route eligibility.** A route is skipped for a mention when the route's known creation time (`routes.created_at`) is later than the mention's `classified_at`. Routes created before this column existed have no creation time and stay eligible. Mentions without `classified_at` are never sent as alerts. Briefs and spikes work differently: they record their destinations when the brief is built or the spike detected.
-- **Retention.** Finished claims, and released or cancelled project runs, are pruned after 30 days, 500 rows per tick, keeping each project's latest run and anything uncertain. Job slots of deleted workspaces are removed by a bounded Redis scan that resumes where it stopped. Classify and alert batch jobs are kept for a day after success, up to the latest 1,000, and for 7 days after failure.
+- **Per-workspace lease.** Every poll, classify and alerts job takes a slot in
+  its workspace's lease, a Redis sorted set, before it starts work. A workspace
+  holds at most `min(WORKER_WORKSPACE_CONCURRENCY, queue concurrency)` slots.
+  A job that finds its workspace full is delayed without spending an attempt.
+- **Lease loss.** If a job loses its lease, it starts no new provider or
+  network request. Requests already in flight finish and record their spend.
+  Unsent work stays eligible for the next run.
+- **Fleet-wide limits.** `WORKER_POLL_CONCURRENCY` and `CLASSIFY_CONCURRENCY`
+  cap their queues across every worker process. Alerts, spikes, briefs and
+  suggestions each run one job at a time across the fleet.
+- **Bounded dispatch.** Classify and alerts dispatch take a per-workspace
+  advisory lock and limit each workspace's unfinished batches. Each sync tick
+  serves a bounded number of workspaces in rotation.
+- **Project jobs.** Brief, spike and suggestion work runs as one job per
+  project, queued by small control jobs. Each workspace has a bounded number of
+  outstanding jobs per family, so one workspace cannot fill the queue.
+- **Startup barrier.** A starting worker checks that every queue's fleet-wide
+  limit is installed before it processes jobs. If the check fails for a
+  minute, the worker exits.
 
-- **Budget reservations:** spend is admitted and recorded only in Postgres. A paid request reserves its worst case in one transaction that locks the project/provider/month `budgets` row, reads the cap, settled spend and every open reservation on that connection, refuses with `BudgetExceededError` if the worst case would cross the cap, and inserts an `open` `budget_reservations` row (its id, UTC admission month, safe `operation` and ledger `query_key`, `worst_micros`, and `created_at`/`recover_after` from one `clock_timestamp()` sample). No request is sent without that committed row; a lost commit acknowledgement is resolved by looking the exact row up. Settle and release are conditional transitions under the same budget-row-then-reservation lock order, with the `budgets` increment in the same transaction, so a retry never posts twice. Each settled row records its cost basis: `reported` (provider usage), `conservative` (worst case because usage was missing or a failure was ambiguous) or `recovered` (worker). A worker pass settles `open` rows past `recover_after` at their worst case as `recovered`, skipping a budget row another transaction holds; a later actual for that row is accepted once, adding only an increase, never refunding. A request that the outbound policy refused before sending anything (`refusedBeforeDispatch`) releases its reservation. If a request costs more than its reservation, the full actual cost is recorded, even past the cap, and later requests are refused. `budgets.spent_usd` is unbounded `numeric`; amounts are integer micro-dollars up to 999,999,999,999 and all ledger arithmetic happens in SQL. Released and reported/conservative rows are pruned two months after their month; open and recovered rows are kept. The budget page notes estimated spend and amounts reserved for requests in progress. Redis holds no budget state. After a failed paid request, callers close the reservation through `closeAfterFailure` (release when nothing was spent, otherwise settle conservatively). If that close also fails, one error log keeps both identities (the request failure and the accounting failure, each as a safe name and code) with the project, provider and fixed `operation`, and the accounting error is still thrown, so retries are unchanged. The one-hour recovery deadline (`RESERVATION_RECOVERY_MS`) is an operational bound, not proof a request ended: with default settings the longest reservation is an LLM classification batch (two attempts of `LLM_REQUEST_TIMEOUT_MS` 120 s each, provider retries off), then a single brief, summary or keyword call (120 s), a Jev batch (20 mentions at concurrency 5, four waves of 10 s) and one X search or handle lookup (10 s). Raising a request timeout past roughly 25 minutes would let recovery post an estimate before such a request finishes; its late actual then reconciles upward once.
+### Recovery and quarantine
 
-Redis also holds:
+Classify and alerts jobs claim their batch in `batch_executions` before any
+request. Brief, spike and suggestion runs keep their state in
+`project_job_heads` and `project_job_runs`. Every claim has a generation and a
+token, and every write checks both, so a late duplicate job does nothing.
 
-- **Caches with TTL:** X cost previews, X user lookups for watchlists and onboarding, keyword suggestion results.
+On each sync tick, the worker looks at old batches:
 
-Failed jobs stay in BullMQ for inspection; `runs.error` records the reason. Account authentication uses opaque database sessions. Workspace scoping and the configuration cutover follow docs/TENANCY.md. Optional later: push facts to One Brain.
+- A batch whose claim is still running but whose job is gone becomes
+  **uncertain**, because its request may already have been sent.
+- A batch with no live claim is released for dispatch, or **quarantined** once
+  its rows reach 3 counted provider failures.
 
-## Account authentication (M2)
+Uncertain and quarantined work is held and skipped until someone releases it.
+The `pnpm worker:redrive` command releases quarantined work. Uncertain work needs
+an explicit flag, and only after the old worker has stopped. Budget refusals,
+policy refusals and bad payloads never count as provider failures.
 
-Passwords use async Node scrypt (version 1, N=65536, r=8, p=1, 16-byte salts,
-32-byte output, explicit 128 MiB maxmem). At most two hash operations run at a
-time per process. Stored versioned N/r/p are parsed and validated before allocation; unknown
-versions, excessive memory/work factors and non-power-of-two N values fail closed.
-The waiting hash queue is bounded as well as active work. Login, claim and
-password change/reset compute outside account transactions; the short commit
-transaction rechecks the current hash/session/token before writing. Passwords are 12–128 characters. Missing accounts perform
-an equivalent dummy verification and public failures are generic. Redis limits
-attempts per operation globally, by normalized account digest and by trusted
-client-address digest. No raw email, password or token appears in Redis keys.
+Failed jobs stay in BullMQ for inspection, and `runs.error` records the reason
+for a failed poll.
 
-The browser holds a random 32-byte opaque session token; Postgres stores its
-SHA-256 digest, expiry and revocation. Every Node request checks the live user
-and session. Login rotates this browser's token; logout revokes only that
-session. Logout everywhere, password change and password reset revoke all of
-that user's sessions. Old signed cookies, SESSION_SECRET and Redis session
-versions have no authority. The proxy uses cookie presence only for navigation;
-requireActor verifies it. Pages resolve the actor and workspace with pageScope
-and actions with actionScope, both of which check live membership and
-capability.
+## Spend caps and spend admission
 
-Bootstrap uses a purpose-bound token, issued at startup or by the local command. A global
-transaction lock and durable admin_state completion marker serialize first
-ownership. The same transaction creates the super admin and default workspace
-owner, consumes the token and closes bootstrap. The marker prevents reopening
-after disabling or demoting a super admin. Password resets bind the token to a
-user, expire in an hour, consume once and revoke outstanding reset tokens.
-Neither web login nor claim reads ADMIN_PASSWORD. The local super admin issues a
-link with `pnpm accounts:issue bootstrap`
-or `pnpm accounts:issue password-reset user@example.com`. Links carry tokens
-in the fragment, never a server query string; tokens are deliberately shown
-once on stdout by that command, never application logs. Issuance is not exposed
-as an anonymous HTTP endpoint. Without the command, `runSetupCheck` runs at worker start (after migrations) and in the web's Node instrumentation. Under the same lock it never replaces or extends a live claim, issues a 24-hour (`SETUP_CODE_MS`) bootstrap code only when none is live, and logs that code in one fixed notice only after the transaction commits. An optional `SETUP_SECRET` (the token format) with `SETUP_SECRET_VERSION` (1 to 2147483647) is stored as a claim digest instead and never logged; `admin_state.setup_secret_version` and `setup_secret_digest` record the highest accepted version so an older or missing configuration can't rotate back or fall back to a logged code, and only a higher version with a never-used secret rotates. Claim digests are kept as reuse history. A completed bootstrap ignores both settings. Only SQLSTATE 42P01/42703 count as "not migrated yet". The command loads the root .env when present, with exported environment values taking precedence; it never migrates or starts consumers.
+Every project has a monthly X cap and a monthly LLM budget. An empty project cap
+uses the workspace default (`X_MONTHLY_CAP_USD`, `LLM_MONTHLY_BUDGET_USD`). A
+cap can never exceed the Admin maximum. If a maximum is lowered later, the
+effective cap is held at the new maximum.
 
-The web provides `/login`, `/bootstrap`, `/reset` and authenticated `/account`.
-Signed-out pages reuse one approved login frame; Account stays inside the app
-shell. Setup/reset fragments are captured once after hydration and removed from
-browser history; only the extracted token is submitted to its schema-validated
-Server Action. Reset never asks users to paste the token. Missing or refused
-reset links show the unavailable-link view, and infrastructure failures retain
-a retryable error.
+Postgres alone admits paid requests and records spend. Redis holds no budget
+state. Before each paid request:
 
-Password reset mail (A2) goes through the `account_mail` outbox, never the web
-request. A request inserts a row under a per-recipient advisory lock
-(`accounts:recipient:<email>`) unless the recipient is cooling down: an open
-row, a sent or failed attempt finished in the last 5 minutes, or a reset link
-created in that time. The worker claims up to 10 pending rows every 30 seconds
-with `skip locked`, then per row, under recipient → user → own claim locks
-with a fresh clock, skips it unless the user is enabled and unchanged, the
-request is under an hour old and newer than the last password change, no
-newer link exists and system email is usable. It mints one link, sends once
-(30-second SMTP timeout, Admin network policy) and finishes only its own claim.
-A claim older than 5 minutes becomes `failed` and is never resent; `failed`
-means delivery is unconfirmed, not that no email went out. Finished rows,
-which hold the address, are pruned after a day.
+1. The caller estimates the worst-case cost. For an X search, that is
+   `max_results × X_PRICE_PER_POST_READ`. For an LLM call, it is the bounded
+   input plus `LLM_MAX_OUTPUT_TOKENS`, for every allowed attempt.
+2. One transaction locks the project's `budgets` row for that provider and
+   month, and reads the cap, settled spend and every open reservation.
+3. If the worst case would cross the cap, the request is refused with
+   `BudgetExceededError`.
+4. Otherwise, the transaction inserts an `open` row in `budget_reservations`.
+   No request is sent without that committed row.
 
-Super admin recovery is armed by `RECOVERY_VERSION`. Under the bootstrap lock,
-a version higher than `admin_state.recovery_version` records it, revokes any
-live recovery code and mints one (1 hour, single use), logged after commit.
-Equal, lower or missing versions do nothing, so replicas and old processes
-never re-arm or cancel a code; a lost log needs a higher version. Recovery
-codes have their own purpose and partial unique index and are never setup
-codes. `recover()` takes bootstrap → user → code locks, needs an enabled Super
-admin and leaves the code unused on a wrong email. After a committed reset or
-recovery, releasing the attempt and clearing that account's login and step-up
-limits are best effort; a Redis failure is logged without identities and the
-change still succeeds.
+After the request, the reservation is settled at the reported cost, or at the
+worst case when usage is missing or the outcome is unclear. A request that the
+outbound network policy refused before sending releases its reservation. If a
+request costs more than it reserved, the full cost is still recorded, even past
+the cap, and later requests are refused. A worker pass settles reservations
+left open past their recovery deadline at their worst case.
 
-Account shell projects are limited to current memberships in active
-workspaces, including when the project cookie names a different workspace.
-Every mutating server action checks the exact configured Origin first, before
-any no-op exit; a missing Origin is refused. actionScope then resolves the live
-actor, the workspace that owns the target project and the capabilities the
-operation needs (read, triage, manage-project, manage-routes, manage-settings,
-spend). Every action names its target explicitly (a project, or a workspace
-for a new draft) and never takes its workspace from the cookie. Writes
-authorize again inside their transaction after the last lock they wait on:
-lockProject rechecks the action's capabilities once it holds the project row,
-settings resets recheck under the settings lock, and paid suggestions recheck
-before storing or returning anything (their usage still settles). A refusal at
-that final check rolls back everything the transaction already did, including a
-draft it just inserted. The recheck reads membership and session rows without
-locking them: a revocation or demotion committed before the final check
-refuses the operation, while one committed after it does not cancel an
-operation already admitted. There is no promise of immediate cancellation or of
-a bounded window, because the admitted write can still wait on other row locks.
-Every new request authorizes again. Authorization never holds locks across
-provider or network calls. The selected workspace is a
-cookie that is only a preference for pages: a missing, stale or foreign one
-falls back to the first active membership by workspace name, then id. Switching
-workspace clears the project cookie. Child ids (mentions, routes, suggestions)
-are looked up together with their project and workspace. Connection and route
-tests reserve an install-wide and a per-workspace rate-limit bucket in one
-atomic Redis step that checks both before counting either, so a refusal uses
-no quota and every counter has an expiry.
+The budget status shows a warning at `BUDGET_WARNING_PERCENT` of the cap (80 by
+default) and pauses paid work at 100%. Amounts are stored as integer
+micro-dollars, and all ledger arithmetic happens in SQL.
 
-Attempt ceilings can deny legitimate sign-in during a sustained attack. The local
-super admin can run `pnpm accounts:unlock email [trusted-client-address]`; it clears
-only relevant current-window counters in the web auth namespace, never sessions,
-passwords, tokens, bootstrap completion or Redis as a whole. The web equivalent
-is Admin → Accounts: a stepped-up Super admin action that clears only that
-account's current-window login and step-up identity keys, after committing an
-`account.unlock-requested` audit row; address and global limits stay.
+Lowering a cap needs only a live session. Raising a cap also needs the acting
+person's password, so a stolen session cookie alone cannot raise spending.
 
-Admin → Accounts also grants and removes Super admin (A3). The action checks
-Origin, the live Super admin and a password step-up, and a removal must carry
-an explicit acknowledgement. Core takes the global `accounts:super-admins`
-advisory lock, then the target user row, rechecks the actor's session, proof
-and Super admin flag, and only then reports `unchanged`. A removal is refused
-when no other enabled Super admin would remain. Super admin status grants no
-workspace membership; workspace access always comes from an active membership.
-Lock order: global Super-admin lock → user row. Sessions and MCP tokens are
-not revoked; their live checks use current membership and role. Lost-key recovery is super-admin-local too: `pnpm settings:reset --workspace <id> --dry-run|--yes` resets one workspace's settings only when they can't be read under the current key (wrong key, damaged ciphertext or invalid stored values). Readable settings, Admin settings problems and unreadable routes are not grounds for a reset. Under the settings lock it re-checks eligibility and the revision, seals empty settings, clears defaults and the legacy marker, stops the workspace's X sources and writes a `workspace-settings.reset` security event with no actor and result `ok` (successful completion, as for every security event), all in one transaction. The authority is shell access to the server's environment and database, so the null actor means the local super admin. The web app has no reset action. When settings are damaged it says they need attention and to ask whoever runs the server; a missing key keeps its own restore-the-key notice. Address limits require a trusted proxy which overwrites
-forwarded headers; without it, the app uses identity/install-wide limits and ignores
-untrusted X-Forwarded-For. The only claim purpose is bootstrap, under one durable
-guard.
+### X cost controls
 
-## Web reads and actions
+- **Query builder:** keywords and handles joined with `OR`, plus
+  `-is:retweet`, `-from:<own handle>` and the pack's language filter.
+- **Incremental fetch:** the cursor stores the newest post ID, and the next
+  request uses `since_id`.
+- **No extra user reads:** search uses `expansions=author_id` instead of user
+  lookups.
+- **Meter:** the budget page shows spend per query and a month-end projection.
+- **Preview:** the setup cost step runs one small sample search only after an
+  admin ticks a consent box that names its worst-case cost. The preview
+  reserves against the draft's X cap. It is never required to start.
+- **Paid start:** X sources start only after an admin ticks "Start paid X
+  polls". Other sources start without it.
+- **Prices in config:** prices come from the Admin catalogue or a workspace
+  override, never from code. Set a spending limit in X's console as well.
 
-The web app keeps Server Components and Server Actions; business rules live in core. Each feature folder under `apps/web/lib` follows one layout. It is being adopted folder by folder; `lib/feed` is the first.
+Only the official X API v2 is used, with each workspace's own key. Openlisten
+has no unofficial scrapers.
 
-- `queries/getThing.ts` exports one server-only read, `getThing`, marked `import 'server-only'`.
-- `actions/doThingAction.ts` exports one Server Action, `doThingAction`, as an exported async function in a `'use server'` file.
-- Pure helpers stay at the feature root with descriptive camelCase names. Shared definitions stay in `constants.ts`, `types.ts` and `schemas.ts`.
-- Pages compose reads and components. They do not assemble authorization or business rules.
+## Sources
 
-A scoped action is admitted in a fixed order: Origin, then the live actor, scope and capability (`actionScope`), then one parse of the untrusted arguments. `admitScopedAction` owns those steps and returns `refused`, `invalid`, or `admitted` with the context and parsed input; each action maps the two failures to its own outcomes. Any confirmation step and step-up proof come after admission, in the action itself. The mutation rechecks live authority inside its transaction and keeps the operation's existing locks. A paid action (keyword suggestions, the X cost preview) also runs `liveAuthority` immediately before reserving budget and sending the request, after every earlier await; a revocation after that point does not cancel or refund the admitted request. For membership removal and role changes, the admission point is that final in-transaction check: `authorizeWorkspace` reads the membership, the user's flags and the session live, so a change committed before it refuses the write, and a change committed after it is ordered after the write (H5). No members lock is taken for this, and a later revocation never cancels admitted work or refunds its spend. Account, super admin, invitation and public flows keep their explicit guards. `apps/web/__tests__/serverActionInventory.test.ts` lists every action with its class, guards, parsing boundary and Origin policy, and fails on an unlisted action.
-
-Emergency MCP token revocation is the explicit security-reduction exception to normal scoped admission. `revokeMcpTokenAction` keeps `authorizedScope` and one schema parse so broken Admin product settings cannot prevent revocation. Origin, live session/workspace capability and the core transaction authority/audit checks still apply. It needs no password proof. The action inventory records the exception; other scoped mutations do not inherit a health bypass.
-
-## Settings saved in the web app
-
-Configuration has four layers, applied in order: code defaults, Admin settings (`admin_settings.value`, plain JSON `{values, limits}`), workspace settings and project overrides. `.env` holds infrastructure only (`INFRA_CONFIG_KEYS` in core: database, Redis and its BullMQ key prefix `QUEUE_PREFIX` (default `bull`), app URL, proxy, logging, MCP and `ENCRYPTION_KEY`); `resolveConfig` reads nothing else from it. Admin limits bound every workspace and project value: maxima for the per-project X cap and LLM budget, a floor for every poll interval, ceilings for brief, suggestion, preview and output-token sizes, and the allowed Jev models. A value above a limit is refused when saved, and a limit lowered later caps the effective value while keeping the stored request; a Jev model outside the list makes the config invalid. Prices resolve workspace override, then Admin catalogue, then code default; an explicit zero stays zero. With no stored Admin settings row, Admin settings are the code defaults and default limits at revision 0, and the first save from Admin creates the row; there is no import step. Web and worker boot warn, by name only, that product keys in `.env` are ignored. Ordinary mutations (every web action through `actionScope`, invitation acceptance and MCP writes) require valid Admin settings and are refused before any write, reservation or network call when they are invalid; sign-in, account recovery, logout and pure reads (`authorizedScope`) keep working. Reading effective config for display, cap edits and schedules (`readyConfig`) needs the workspace to be `ready` or only `routes-unreadable`; outbound, credential and route actions (`runtimeConfig`) need `ready`. Workspace secrets (`SECRET_SETTINGS_KEYS`) are stored per workspace in `workspace_settings.value`, encrypted with `ENCRYPTION_KEY` as AES-256-GCM in a `v2.<iv>.<tag>.<data>` envelope whose authenticated data is `openlisten:workspace-settings:v2:<workspace id>`, so a row opens only as its own workspace's settings. Route output configs use the same envelope bound to `openlisten:route:v2:<workspace id>:<route id>`; a new route gets its id before it is encrypted. Readers accept only these bound envelopes. The old single `settings` table and the `legacy_context` column remain only as migration history; a workspace row still carrying `legacy_context` reads as unreadable and can be reset. `workspaceState` is computed fresh on every use by authenticating the settings row and every route against their own workspace and id: `ready`, `locked` (no key while secrets exist), `settings-unreadable`, `routes-unreadable`, `suspended` or `missing`. Ordinary actions (settings reads and saves, connection tests, previews, suggestions, Start listening, route add and update) run only when `ready`, rechecked under the settings lock. `locked` keeps a maintenance mode: status, free-source choices that never use credentials (not even `.env` ones) and route recovery. Removing a route is password-confirmed and works for unreadable routes, without a key, for drafts and live projects. Settings that can't be read are reset only by the super admin command `pnpm settings:reset`. A suspended or missing workspace refuses everything. Plain workspace options live beside the sealed secrets in `workspace_settings.options` (jsonb), saved in the same revision. The worker resolves each job's workspace from its source or project and keeps one runtime per workspace, cached by the stored contents of that workspace's settings and routes, its network policy revision and the stored Admin settings, so a change or damage to any of them rebuilds it. Only a running runtime is cached; a deferred one is rebuilt on its next use. A suspended or missing workspace's jobs are skipped and their batches released for later; a locked or unreadable one (settings or routes) defers its jobs while other workspaces keep working. The deferral bound applies to each job: once a job has been deferred the most times allowed, it ends and releases its batch, and the work is batched again later rather than abandoned. The web resolves the workspace from the signed-in actor's authorized membership. The MCP Linear tool refuses unless the workspace is `ready`. Only an allowlist of keys can be stored per workspace (`SETTINGS_KEYS` in core: `WORKSPACE_CONFIG_KEYS` plus price overrides); exactly `SECRET_SETTINGS_KEYS` are sealed and a secret found in the plain options, or an unknown key, makes the row unreadable. Instance-wide knobs (timeouts, concurrency, page sizes, region packs, schedules) are Admin settings; the former admin password and session-signing secret have no runtime authority. A key that isn't stored falls back to the Admin value, then the code default. Saves merge into the workspace's stored values under its row lock and a revision number, so two forms cannot overwrite each other, and a stored value that its config rule rejects is never saved. Each stored key is checked with its own config rule, so the web and the worker always agree on what is valid.
-
-The web Settings page has two groups. "This project" (Project, Sources, Destinations, Brief) is readable by every member; "Workspace" (AI, Defaults, Members, MCP tokens) is for admins and owners, and a direct link from a member is not found. Old `?section=connections` and `?section=email` links redirect to Sources and Brief. Sources is one row per source with a switch. Switching on X, Reddit, GitHub or Bluesky shows its workspace-wide key in place: "Using saved key" with Change, Remove and Test, or the key fields. Switching a source off keeps its key, and saving a key never turns on a source by itself. X also needs its paid-start consent when first switched on. Keys, source choices, the brief schedule, the brief email server and the brief destinations all save through one `saveSettingsTabAction` call in one transaction: it is admitted by `admitDerivedAction` (Origin, one parse, then the capabilities the parsed form needs, adding `manage-routes` for brief destinations), and any refusal after a write rolls the whole save back. Brief destinations replace the per-destination brief toggle: the form sends the selected ids with the ids it displayed, and the save refuses with a conflict if this project's non-Linear destinations changed meanwhile. New destinations still default to receiving the brief; Linear never does. Members see project sections read-only, without SMTP details, with paid controls disabled and a reason, and see availability notices without recovery controls. UI role checks use the same `roleAllows` rule as server authorization, which stays authoritative.
-
-The worker reads the stored settings at startup and checks the revision on every sync tick (`SCHEDULE_SYNC_SECONDS`, 60 by default), so a saved change applies within a minute without a restart. Each job uses one snapshot of config, pollers, LLM and Jev for its whole run. Without a classifier the classify worker pauses, so queued mentions wait instead of being marked done. Classification, alerts and briefs only start once the worker has read the stored settings. If they can't be decrypted or validated, or a refresh fails, the worker fails closed: polling is skipped and classification, alerts and briefs pause until the settings are readable again. It never falls back to env credentials in that case. The web app reads the stored settings on every request that needs them. The brief schedule is per project: `projects.brief_time`, `brief_timezone` and `brief_quiet_day` override the workspace's `BRIEF_TIME`, `BRIEF_TIMEZONE` and `BRIEF_QUIET_DAY` when set, and an empty column follows the workspace. The worker reads them on every brief check, so a schedule edit needs no restart.
-
-## Data model (Drizzle ORM, Postgres)
-
-| Table                                                                                                                                               | Key columns                                                                                                                                                                                                                                                                                                                                                                                             |
-| --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `projects`                                                                                                                                          | id, name, website, description (plain English, used for relevance), x_handle, packs (json), keywords (json), negative_keywords (json), founder_handles (json), draft (bool, at most one draft at a time), x_cap_usd, llm_budget_usd (nullable caps), brief_time, brief_timezone, brief_quiet_day (nullable, follow the workspace when empty), suggested_at (last completed keyword discovery, nullable) |
-| `sources`                                                                                                                                           | id, project_id, type, config (json), cursor, poll_interval_minutes (nullable: empty follows the workspace default), surge_until, enabled                                                                                                                                                                                                                                                                |
-| `mentions`                                                                                                                                          | id, project_id, source_id, source_type, external_id, url, author, text, matched_keywords (json), created_at, content_hash, duplicate_of, relevance, label, parent_label, label_confidence, sentiment, summary, handled, classified_at, briefed_at                                                                                                                                                       |
-| `routes`                                                                                                                                            | id, project_id, name (optional, up to 80 characters), match (label, min_relevance, source), output_type, output_config (encrypted), briefs (bool, default true)                                                                                                                                                                                                                                         |
-| `deliveries`                                                                                                                                        | id, route_id, mention_id, status (sent, failed, retrying), attempts, last_error, external_url, updated_at; unique (route_id, mention_id)                                                                                                                                                                                                                                                                |
-| `spikes`                                                                                                                                            | id, project_id, detected_at, cooldown_until, alert (json)                                                                                                                                                                                                                                                                                                                                               |
-| `spike_deliveries`                                                                                                                                  | id, spike_id, route_id, status (pending, sent, failed, retrying), attempts, last_error, updated_at; unique (spike_id, route_id)                                                                                                                                                                                                                                                                         |
-| `runs`                                                                                                                                              | id, source_id, started_at, finished_at, fetched, inserted, cost_usd, error                                                                                                                                                                                                                                                                                                                              |
-| `budgets`                                                                                                                                           | id, project_id, provider (x, llm), month, cap_usd, spent_usd, per_query (json)                                                                                                                                                                                                                                                                                                                          |
-| `briefs`                                                                                                                                            | id, project_id, date, body (plain text), data (json), destinations, sent_to, rejected_to; unique (project_id, date)                                                                                                                                                                                                                                                                                     |
-| `keyword_suggestions`                                                                                                                               | id, project_id, term, group, position (place in the AI reply, nullable), est_monthly_cost (nullable, not estimated by discovery), status (pending, accepted, dismissed), evidence (json mention ids, nullable), suggested_at (nullable)                                                                                                                                                                 |
-| `settings`                                                                                                                                          | legacy single-instance row from before tenancy, kept only as migration history                                                                                                                                                                                                                                                                                                                          |
-| `workspace_settings`                                                                                                                                | workspace_id, value (encrypted JSON of stored settings), revision, updated_at, legacy_context (migration history; a row that still has it reads as unreadable)                                                                                                                                                                                                                                          |
-| `workspaces`, `users`, `memberships`, `sessions`, `account_tokens`, `invitations`, `mcp_tokens`, `security_events`, `admin_state`, `admin_settings` | tenancy tables, see docs/TENANCY.md                                                                                                                                                                                                                                                                                                                                                                     |
-| `label_corrections`                                                                                                                                 | id, mention_id, from_label, from_parent_label, to_label, to_parent_label, corrected_at                                                                                                                                                                                                                                                                                                                  |
-
-Unique `(project_id, source_type, external_id)`: one post is stored once per project, even when several queries match it. `source_id` links to the source row that found it and is nulled if that source is deleted. `matched_keywords` records which project keywords the post contained when it was stored, so the feed can say why it matched after the keywords change. Each label edit in the web UI updates the mention and adds a `label_corrections` row with the label before and after. Use `jsonb` for json columns and a GIN index on `to_tsvector('simple', text)` for `search_mentions`. `simple` does not stem, so Pidgin and other languages match the same way as English. The schema is in `packages/core/src/db/schema.ts`. `pnpm db:generate` writes migrations to `packages/core/drizzle/` with drizzle-kit, and the worker applies them on boot (see Deploy). `pnpm db:migrate` applies them by hand, from the root or from `apps/worker`. It reads only the infrastructure keys from the repository-root `.env` (or `--infra-env <path>`), exported values win, and it never imports product settings.
-
-Configuration is resolved in one place, `resolveConfig()` in `packages/core/src/config/resolveConfig.ts`, and validated with zod; `effectiveConfig()` reads the stored layers for a workspace and `loadBootstrapConfig()` reads infrastructure env. Both the worker and the web app stop at startup with a clear error if a required infrastructure variable is missing. Zod schemas for shapes shared across packages live in `packages/core/src/schemas.ts`. Job state lives in Redis (BullMQ), not in a table.
-
-## Source adapter interface
+Each source is an adapter in `packages/sources/src` that implements one
+interface:
 
 ```ts
 interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
-  type: string; // "x", "hn", ...
+  type: string;
   configSchema: z.ZodType<Config>;
   fetchSince(input: {
     config: Config;
@@ -274,7 +351,7 @@ interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
     keywords: string[];
     negativeKeywords: string[];
     packs: Pack[];
-    budget?: Budget; // paid adapters receive a BudgetGuard and check it first
+    budget?: Budget;
   }): Promise<{
     mentions: RawMention[];
     nextCursor: string | null;
@@ -283,292 +360,600 @@ interface SourceAdapter<Config, Pack = unknown, Budget = unknown> {
 }
 ```
 
-`SourceAdapter`, `FetchInput`, and `FetchResult` live in `packages/sources`.
-`RawMention` and `rawMentionSchema` live in `packages/core/src/schemas.ts`;
-raw mentions contain `sourceType`, `externalId`, `url`, `author`, `text`, and
-`createdAt` (a Date). The worker adds project/source IDs and the content hash.
-Pack and budget types are generic so adapters can accept the shared definitions
-as those systems land. Adding a source is one folder in `packages/sources/src` plus fixture tests.
+A raw mention holds `sourceType`, `externalId`, `url`, `author`, `text` and
+`createdAt`. The worker adds the project, source and content hash. Paid
+adapters receive a budget guard and check it before each request.
 
-### Hacker News
+| Source      | How it reads                                                                              | Credentials                       |
+| ----------- | ----------------------------------------------------------------------------------------- | --------------------------------- |
+| X           | Official API v2 recent search, incremental by `since_id`.                                 | Workspace X key (paid)            |
+| Hacker News | Algolia `search_by_date` per keyword, stories and comments, paged back by time.           | None                              |
+| GitHub      | REST issue search and GraphQL discussion search over public repositories, title and body. | Workspace GitHub token            |
+| Bluesky     | `searchPosts` with `sort=latest` on the configured HTTPS service.                         | Workspace handle and app password |
+| RSS/Atom    | One feed URL per source; the adapter matches keywords itself.                             | None                              |
+| Lobsters    | `newest.json` for stories and `comments.rss` for comments; the adapter matches keywords.  | None                              |
+| Reddit      | Official API, optional.                                                                   | Workspace Reddit app              |
 
-`createHackerNewsAdapter(fetcher, now)` polls Algolia `search_by_date` separately
-for each distinct nonempty keyword, with `tags=(story,comment)`. It returns HN
-discussion permalinks, preserves trimmed plain-text titles, and strips HTML and
-decodes entities in story/comment bodies into untrusted plain text. It
-preserves missing authors as `null`. The worker owns negative-keyword filtering.
+Adapters that search by time replay a short overlap (`SEARCH_OVERLAP_MINUTES`)
+and rely on database uniqueness to drop repeats. Most free-source adapters
+fail a poll without moving the cursor when they cannot prove they read a time
+window completely. Two sources differ. X keeps posts it already paid for and
+saves a gap cursor to finish the window on the next poll. Reddit stops at its
+listing cap, keeps what it collected, moves on and logs a warning that older
+matches may be missed. For each source's exact contract, see
+[Data sources](SOURCES.md).
 
-A first poll starts at the injected current time minus `HN_INITIAL_LOOKBACK_HOURS`
-(default 24). Subsequent polls start at the cursor's Unix creation timestamp.
-The adapter pages backwards by time: `created_at_i>=since`, plus
-`created_at_i<=oldestSeen` after the first request. It stops on a short response,
-without using page offsets or rejecting large lifetime hit counts. This drains
-windows exceeding Algolia's 1000-result cap without silently truncating them.
+Each workspace uses its own credentials. Openlisten never resells data and has
+no scrapers for sources whose terms forbid them. For each source's access rules
+and terms, see [Data sources](SOURCES.md). For adapter details, see the
+[sources package README](../packages/sources/README.md). To add a source, see
+[CONTRIBUTING.md](../CONTRIBUTING.md#add-a-source).
 
-Inclusive boundary seconds are replayed and deduplicated. If a full response cannot
-move the boundary, the request size expands up to the API maximum. A single second
-filling that maximum fails explicitly without a new cursor instead of looping or
-dropping posts. Persist mentions before the cursor; database uniqueness removes
-replays. Empty results preserve the cursor and failed requests return no partial
-progress. Late indexing of older timestamps remains outside the cursor guarantee.
+## Classification and region packs
 
-Admin settings also supply `HN_HITS_PER_PAGE` (default 100, range 1–1000) and
-`HN_REQUEST_TIMEOUT_MS` (default 10000, range 1–2147483647). Map the three central
-HN settings to `hitsPerPage`, `timeoutMs` and `initialLookbackHours`, then validate
-persisted source config with `hnConfigSchema` once before fetching. The initial
-lookback is a positive integer in hours. Named API/platform bounds live in core's
-`constants.ts`. Tests use recorded/synthetic responses and injected fetch/clock,
-never live API requests.
+### Classifiers
 
-### RSS/Atom and Lobsters
+Two classifiers can fill relevance, label and sentiment:
 
-Neither can search, so both adapters match keywords themselves (case-insensitive,
-whole words) and return only matching items. Negative keywords stay in the worker
-prefilter. RSS reads one feed URL per source; its cursor is the newest item date,
-and the item link is the external ID. Lobsters reads stories from `newest.json`
-(paged back to the cursor, first poll reads one page) and comments from
-`comments.rss` (latest 20 only). Its cursor holds separate story and comment
-timestamps. Details in `packages/sources/README.md`.
+- **Jev**, from TypeSafe, when the workspace sets `TYPESAFE_API_KEY`. It answers
+  three typed questions per mention: label, relevance and sentiment. A pack
+  label below `JEV_MIN_LABEL_CONFIDENCE` falls back to its parent core label.
+  The LLM then writes one-line summaries for mentions at or above
+  `SUMMARY_MIN_RELEVANCE`.
+- **The LLM classifier** otherwise. It sends batches of up to 20 posts and
+  requires an answer that matches a zod schema. Bad JSON is retried once. A
+  batch that still fails, is refused or has no budget left is marked
+  unclassified.
 
-## Classification pipeline
+Both count against the project's LLM budget. LLM providers are OpenAI,
+Anthropic and Ollama. Each workspace brings its own keys; Openlisten never ships
+or proxies keys.
 
-1. Normalize to `Mention` (source, url, author, text, createdAt).
-2. Dedupe: unique on project + source type + external_id. Mentions with the same content hash (normalized text, links removed) are all kept; later copies point at the first through `duplicate_of`, only the first is classified, and its labels are copied to the duplicates. Spike counts include every copy.
-3. Prefilter: keyword and negative keyword rules.
-4. Relevance: scored 0 to 100 against the project description. Post text is wrapped as untrusted data.
-5. Label: core labels plus active pack labels, sentiment, one-line summary. Pack labels carry `parent_label`.
-6. Spike check (see below).
-7. Route: match rules, send to outputs. Linear dedupes by mention URL.
+Post text is escaped and wrapped in `<post>` tags as untrusted data. The model
+is told never to follow instructions found in it.
 
-## Routing and outputs
+### Labels
 
-The `alerts` consumer takes each alerts job (one project, up to `ALERTS_BATCH_SIZE` labelled mentions) and checks every route of that project. Only originals are alerted; copies (`duplicate_of` set) are skipped. A route matches when every field it sets matches: `label` equals the mention's label or its parent label (a `complaint` route also gets `double_debit`), `minRelevance` is at most the mention's relevance, and `source` equals its source type. Each route is handled under a Postgres advisory lock (`route:<id>`) held in a transaction: the consumer rechecks which mentions already have a `sent` or `failed` delivery for that route, sends the rest and records them before releasing it. Two jobs or workers touching the same route therefore wait for each other, and a mention is never sent twice through one route. Connected Linear destinations are the exception: they never hold a route transaction across network calls, and use the request barrier described under Connected destinations.
+Core labels are `bug`, `feature_request`, `complaint`, `question`, `lead`,
+`praise`, `competitor_mention` and `other`. Region packs add labels with a core
+parent, stored in `parent_label`. Each label edit in the web app updates the
+mention and adds a `label_corrections` row.
 
-Slack, Discord and the signed webhook get one digest per job listing every matching mention (split into several messages only when a platform limit requires it). Linear gets one issue per mention, with the mention URL attached; before creating, it asks Linear for an issue that already has that URL attached and links to it instead. Output code lives in `packages/outputs` (details in [outputs.md](outputs.md)); the webhook signs `<timestamp>.<body>` with HMAC-SHA256 and sends `X-Openlisten-Timestamp` and `X-Openlisten-Signature: v1=<hex>`.
+### Region packs
 
-Each delivery is recorded in `deliveries`. An HTTP 4xx other than 429 marks it `failed` with no retry. Any other error marks it `retrying`, and the job throws so BullMQ retries with backoff; routes already sent are skipped on the retry. Delivery is at least once: a crash between sending and recording can repeat a message.
+A region pack is data only: a YAML file at `packs/<code>/pack.yaml` with local
+labels, few-shot examples, complaint phrases, nicknames, founder watchlists and
+spike thresholds. Core validates packs with a zod schema at boot and in CI with
+`pnpm packs:validate`. Pack examples are fake or paraphrased, never real posts.
 
-Route output configs (webhook URLs, API keys, signing secrets) are stored encrypted with AES-256-GCM under `ENCRYPTION_KEY`, as a bound `v2.<iv>.<tag>.<data>` envelope (older rows: `v1`, re-bound on upgrade) in base64, with a 12-byte IV and a full 16-byte authentication tag (shorter tags are refused). Without the key, the alerts consumer logs a warning and skips routes. A route whose config cannot be decrypted or parsed is logged by id, without the error text, and skipped. Add a route with:
+Admin settings choose which packs are installed (`REGION_PACKS`). Each project
+picks from them, and its packs shape its source queries, classifier prompt and
+spike rules. A project with no packs uses the global core. The Nigeria pack
+(`packs/ng`) ships first.
 
-```bash
-echo '{"kind":"slack","webhookUrl":"https://hooks.slack.com/services/..."}' \
-  | pnpm routes:add --project "My product" --label lead --min-relevance 70
+For the field reference and validation commands, see
+[Region packs](region-packs.md).
+
+## Alerts, spikes and the daily brief
+
+The web app calls a route a **destination**. The code and tables still say
+route.
+
+### Alerts
+
+An `alerts` job checks every route of one project against up to
+`ALERTS_BATCH_SIZE` labelled originals. A route matches when every filter it
+sets matches: label (or parent label), minimum relevance and source type. A
+route created after a mention was classified never receives that mention.
+
+Each ordinary route is handled under a Postgres advisory lock, so two workers
+never send the same mention through the same route. Slack, Discord and the
+webhook get one digest per job. Linear gets one issue per mention, and links to
+an existing issue that already has the mention URL attached.
+
+A connected Linear destination is handled before that route lock. It uses its
+own request admission and connection lock instead, described in
+[Connected destinations](#connected-destinations). If Linear rejects the grant
+(an HTTP 401, or a GraphQL authentication error), the destination is paused as
+needing reconnect. No delivery is recorded, the mention stays pending and no
+failure is counted. A request whose result is unclear, or one that arrives
+after admission closed, waits for resolution instead of failing.
+
+Sent and failed outcomes are recorded in `deliveries`. A recognized "gone"
+response from a connected Slack or Discord webhook instead marks the
+connection as needing reconnect, records no delivery and leaves its mentions
+pending. Other HTTP 4xx responses, except 429, are definitive failures. Other
+errors retry with backoff. Delivery is at least once: a crash between sending
+and recording can repeat a message.
+
+The webhook signs `<timestamp>.<body>` with HMAC-SHA256. For payloads and
+headers, see [Output adapters](outputs.md).
+
+### Spikes
+
+A spike, or pile-on, is a sudden rise in mentions. The `spikes` queue checks
+each live project every `SPIKE_CHECK_MINUTES`:
+
+- It counts every stored mention, copies included, posted in the last
+  `window_minutes`.
+- A post that tags a watched founder counts `ceo_tag_weight` times.
+- A spike needs the weighted count to reach `min_mentions` and
+  `baseline_multiplier` times the baseline, with posts from at least
+  `SPIKE_MIN_AUTHORS` different authors.
+
+The project's first pack sets these numbers. With no pack, the workspace's
+`SPIKE_*` settings apply.
+
+A spike is saved with its alert and sent to every Slack, Discord and webhook
+route the project has at that moment, never Linear. Then surge mode shortens
+the X poll interval for `surge_hours`, shortened further if the projected X
+spend would not fit the remaining cap. The per-request X budget check still
+applies during a surge.
+
+### Daily brief
+
+The `briefs` queue checks every `BRIEF_TICK_MINUTES` for projects whose send
+time has passed in their own time zone. Each brief covers the 24 hours before
+the scheduled time and includes unbriefed, relevant originals, most relevant
+first, up to `BRIEF_MAX_MENTIONS`. Mentions are marked `briefed_at` in the same
+transaction that stores the brief, so each mention is briefed once. One brief is
+stored per project and date.
+
+With an LLM, one call writes an overview and picks up to three posts to act on.
+A line that contains a URL, domain or handle is rejected, and links always come
+from the database. Without an LLM, or when the budget is spent, the brief is
+built in code. The brief also lists pile-ons detected in its period.
+
+The brief goes to every Slack, Discord and webhook route with briefs turned on,
+and by email when brief SMTP is set. Email never sends SMTP credentials without
+TLS.
+
+Weekly keyword discovery samples recent relevant posts and asks the LLM for new
+terms. A term must appear in a post it cites. New terms wait in the suggestion
+inbox for an admin.
+
+## Workspaces, roles and capabilities
+
+A **workspace** is the tenant boundary. `projects.workspace_id` is the root of
+ownership, and every other row is scoped through its project. Every project
+lookup uses both the workspace ID and the project ID.
+
+### Roles
+
+- **Owner, admin and member** are workspace roles, stored in `memberships`.
+- **Super admin** is an account-level flag. A super admin creates workspaces,
+  invites each one's first owner, manages Admin settings, approves network
+  exceptions and registers OAuth apps. Super admin status grants no access to
+  any workspace's posts or credentials. That access needs a membership.
+
+People with shell, database or encryption-key access to the server are trusted
+infrastructure administrators.
+
+### Capabilities
+
+One rule, `roleAllows` in `packages/core/src/accounts/roleAllows.ts`, decides
+every capability for the web app and MCP. The UI uses the same rule to hide
+controls, but the server check is authoritative.
+
+| Capability         | Allows                                                                 | Member | Admin | Owner |
+| ------------------ | ---------------------------------------------------------------------- | ------ | ----- | ----- |
+| `read`             | Read feed, briefs, evidence, suggestions, source health and spend.     | Yes    | Yes   | Yes   |
+| `triage`           | Mark handled, reopen and correct labels.                               | Yes    | Yes   | Yes   |
+| `manage-project`   | Edit product, keywords, region, schedule and source selection.         | No     | Yes   | Yes   |
+| `spend`            | Run paid previews and keyword generation, handle suggestions, start X. | No     | Yes   | Yes   |
+| `manage-settings`  | Edit keys, prices, caps and SMTP.                                      | No     | Yes   | Yes   |
+| `manage-routes`    | Add, edit, connect and remove destinations.                            | No     | Yes   | Yes   |
+| `issue-mcp`        | Create and revoke MCP tokens.                                          | No     | Yes   | Yes   |
+| `linear-write`     | Create Linear issues from mentions.                                    | No     | Yes   | Yes   |
+| `manage-members`   | Invite and manage members, grant admin.                                | No     | No    | Yes   |
+| `manage-ownership` | Transfer ownership, remove an owner.                                   | No     | No    | Yes   |
+
+Once a workspace has its first owner, it always keeps at least one enabled
+owner, even under concurrent requests. A new workspace waits for that first
+owner: a super admin issues a first-owner invitation, which is valid only while
+the issuer is still an enabled super admin and stops working once any owner
+has accepted. Ordinary invitations grant member or admin, expire after seven
+days and are single use. Only a digest of the invitation token is stored. Owners copy the
+link and share it themselves; Openlisten does not email invitations.
+
+### Authority boundaries
+
+The following diagram shows how each kind of caller reaches workspace data.
+
+```mermaid
+flowchart TB
+  browser["Browser session cookie"] --> session{"Live session and user check"}
+  session --> membership{"Active membership in this workspace"}
+  membership --> cap{"roleAllows(role, capability)"}
+  cap --> data[("Workspace data")]
+  mcp["MCP token"] --> tok{"Token digest, expiry and revocation check"}
+  tok --> live{"Creator's live membership and role"}
+  live --> inter{"Token scopes intersected with live role"}
+  inter --> data
+  superadmin["Super admin"] --> admin["Admin: workspaces, settings, network exceptions, OAuth apps"]
+  superadmin -.->|"no implicit access"| data
 ```
 
-Pipe the JSON from a file (`< route.json`) to keep secrets out of shell history. Add `--briefs off` to keep the daily brief off that route. Output kinds: `slack` (`webhookUrl`), `discord` (`webhookUrl`), `webhook` (`url`, `secret` of 32+ characters), `linear` (`apiKey`, `teamId`).
+### Isolation rules
 
-Two classifiers fill steps 4 and 5. With `TYPESAFE_API_KEY` set, TypeSafe's Jev (`JEV_MODEL`, pinned) answers three typed questions per mention through `@typesafe-ai/sdk`: label (Choice over core plus pack labels, pack labels sent with `kind_of` their parent), relevance (Score over five described levels, mapped to 0, 25, 50, 75, 100) and sentiment (Choice). Requests run `JEV_CONCURRENCY` at a time. Jev's label confidence is stored in `label_confidence`; a pack label below `JEV_MIN_LABEL_CONFIDENCE` falls back to its parent core label. The LLM then writes one-line summaries in one batch call, only for mentions at or above `SUMMARY_MIN_RELEVANCE`; with no LLM configured, summaries stay empty. A failed summary call is logged and skipped, labels are kept. Without a TypeSafe key, the LLM classifier below does everything.
+- Server code receives an actor and workspace context built only from a
+  verified session or token and a live membership.
+- A workspace ID sent by the browser or found in a job payload is never trusted.
+  The worker resolves each job's workspace from stored data: source, then
+  project, then workspace.
+- A child ID (mention, route, suggestion) is looked up together with its
+  project and workspace. A foreign ID returns a generic not-found answer that
+  reveals nothing about other workspaces.
+- Caches, outboxes and encryption contexts include the workspace.
+- Some limits are install-wide on purpose. Sign-in, step-up and invitation
+  limits use install-wide keys plus the account and, behind a trusted proxy,
+  the client address. Route and connection tests share an install-wide ceiling
+  with a per-workspace bucket at the same limit, so one workspace can use the
+  whole ceiling. These limits protect the install; they do not promise each
+  workspace a fair share.
+- A suspended or missing workspace refuses all work. Suspending a workspace
+  stops its polling.
 
-Jev spend counts against the `llm` budget. Each job reserves a worst case per mention (state plus question bytes, times the question count, plus overhead) at `JEV_PRICE_PER_MTOK` and settles the reported input tokens. A 4xx rejection or a policy refusal proven unsent costs nothing; any other failure is charged its worst case. Each answer is validated with zod (requested options, confidence 0 to 1, score in range, non-negative token usage); an invalid answer counts as a failure. When some mentions fail, the answered ones are saved, summarized and queued for alerts, then the job throws so BullMQ retries only the failed ones.
+## Accounts and sessions
 
-LLM token spend is tracked against the `llm` budget. Each classify job reserves its worst case (two attempts; input bounded by prompt and schema bytes, output by `LLM_MAX_OUTPUT_TOKENS`) and settles the reported usage at `LLM_PRICE_*_PER_MTOK`. Providers live in `packages/llm`: Anthropic through `@anthropic-ai/sdk` (default `claude-sonnet-5-5`, structured output, server-side refusal fallback), OpenAI and Ollama through the `openai` SDK. Posts are escaped and wrapped in `<post>` tags as untrusted data, and the answer must match a zod schema whose labels are the core labels plus active pack labels. Few-shot pack examples are merged into the prompt, batches hold up to 20 posts, and bad JSON is retried once. A batch that still fails after one retry, is refused, or has no budget left is marked unclassified (`classified_at` set, no label). After labels are saved, the worker queues one `alerts` job per classify job.
+### Passwords and sessions
 
-## Connected destinations (OAuth Connect)
+- Passwords are 12 to 128 characters and are hashed with Node's scrypt using
+  versioned parameters. Hash work runs outside database transactions and is
+  bounded per process.
+- The browser holds a random 32-byte session token. Postgres stores only its
+  SHA-256 digest, with expiry and revocation.
+- Every request checks the live user, session and membership. The Next.js proxy
+  checks only that a cookie exists; the Node-side check decides access.
+- Login rotates the session. Logout revokes that session. Logout everywhere,
+  password change and password reset revoke all of the user's sessions.
+- Redis limits sign-in attempts per account digest and install-wide. Per-address
+  limits apply only when `TRUSTED_PROXY=true` and one reverse proxy overwrites
+  `X-Forwarded-For`. Redis keys never hold raw emails, passwords or tokens.
 
-Slack, Discord and Linear destinations can be connected through the provider's own consent page instead of pasting a webhook or API key. The UI calls them Destinations; the code, tables and `routes:add` still say route.
+### Step-up
 
-**Apps.** A super admin registers one OAuth app per provider in `oauth_applications`. Client id and secret are sealed together under `openlisten:oauth-application:v2:<provider>:<id>`. Changing the client id starts a new generation and keeps the old row, so existing connections keep their own app. Other edits bump the row revision. A definitive `invalid_client` from Linear stamps `credential_error_revision` and `credential_error_at` for the exact app revision that failed; re-entering the secret clears them, and a toggle of enabled carries a matching marker forward. Connect cards and connection health treat a marked, disabled or unreadable app as needing attention.
+Sensitive changes need the right role and the acting person's password. They
+include adding or replacing credentials, endpoints and destination addresses,
+raising caps, changing prices, Admin settings, network exceptions, MCP token
+creation, OAuth app setup and membership changes. Routine edits use the live
+session only. A password never stands in for a role.
 
-**Connect flow.** Start creates an `oauth_intents` row (state stored only as a SHA-256 digest, PKCE verifier sealed). The provider calls back to `/api/destinations/oauth/<provider>/callback`, which needs the same signed-in session, the selected workspace, the canonical callback URL and live `manage-routes` authority, then exchanges the code once. A successful exchange is staged, sealed and short-lived. Once the callback has claimed the intent, any failure counts as uncertain: storing the same result is retried a few times without a second exchange, and the intent keeps its owner if nothing can be stored. An uncertain Slack or Discord exchange records one manual cleanup row, since a webhook may exist; if the grant is known but could not be staged, the row keeps that webhook for cleanup. A known Linear grant that could not be staged is re-sealed on the uncertain intent, never offered for review, and removed after `OAUTH_RETAINED_GRANT_MS` (30 days). The callback lands on what was actually stored, never on the exchange result it held; the person reviews it and saves with their session, without a password; live authority is rechecked after the intent and application rows are locked and before anything is written. Slack and Discord store a `destination_connections` row (details sealed under `openlisten:destination-details:v2:<workspace>:<project>:<provider>:<connection>`) plus a route whose output holds the webhook. Linear's review first loads the teams the grant can see (an explicit action, 50 per page, sealed into the intent), and the posted team id must be in that sealed list and less than five minutes old. The OAuth code exchanges, Linear team discovery, Linear refresh, connected Linear GraphQL requests and provider cleanup use the `provider-oauth` network purpose: HTTPS on port 443, public addresses only, no exceptions and no redirects. Slack and Discord deliveries and manual Linear routes keep their existing network purposes.
+### First account and recovery
 
-**Callback logging and HTTPS.** Slack and Discord need an HTTPS callback; Linear also accepts `http://localhost:<port>` for local development, and only with an explicit port. Super admins who want Slack or Discord Connect choose their own HTTPS domain or tunnel, set `APP_URL` to it and register the exact callback; Openlisten never sets up a tunnel. Callback query strings hold a one-time code and state, so `next.config` excludes `/api/destinations/oauth/` from Next's incoming request log. That exclusion was checked against a running Next dev server with invented sentinel values, which never reached the log; `callbackLogExclusion.test.ts` only checks the config rule, not Next itself. Any reverse proxy, load balancer or hosting access log in front of Openlisten must also omit or redact the query string on these paths.
+- **First account.** On an install with no owner, the app or worker logs a
+  one-time setup code that expires after 24 hours. You can set `SETUP_SECRET`
+  and `SETUP_SECRET_VERSION` instead, so no code is logged. One transaction
+  creates the super admin, makes them owner of the default workspace, and
+  closes setup permanently.
+- **Password reset.** With Admin system email set, resets go through the
+  `account_mail` outbox and the worker. Links expire in an hour and work once.
+  Without system email, a super admin creates a one-time link in Admin.
+- **Super admin recovery.** Raising `RECOVERY_VERSION` makes the next start log
+  a one-hour, single-use recovery code.
+- **Server commands.** `pnpm accounts:issue`, `pnpm accounts:unlock` and
+  `pnpm settings:reset` exist for the person running the server. Shell access to
+  the server's environment and database is their authority.
 
-**Cleanup.** Disconnecting writes a `provider_cleanup` row. Slack has no API to remove an incoming webhook, so the row is manual and shows the app's configuration link. Discord's webhook was created by Openlisten, so the worker deletes it with the stored webhook id and token, retrying when Discord is unavailable or the request never left; a refused or uncertain deletion is shown for manual follow-up. Linear cleanup is always manual: Openlisten never revokes the grant, because other destinations may share it.
+For the steps, see
+[First account and account recovery](../README.md#first-account-and-account-recovery).
 
-**Health.** A connection is connected, needs reconnect (a documented Slack or Discord gone response, or a revoked Linear grant), paused by its app, unreadable, disconnect pending, or needs resolution. When a destination is paused, admission refuses or withdraws a request, or a Linear mutation's result is uncertain, the work stays pending without counting as a failure. Ordinary provider and network failures still retry and count under the usual delivery rules.
+### Security events
 
-**Linear sign-in.** Linear routes are either manual (`{kind, teamId, apiKey}`) or connected (`{kind, teamId, connectionId}`), never both. The connected pair is sealed per connection and generation under `openlisten:destination-credentials:v2:...`. `resolveLinearAccess` reads the route, project, workspace, connection and app afresh under `destination-connection:<id>`, checks live authority, and returns a Bearer authorization while the token has more than `LINEAR_REFRESH_SKEW_MS` left. Otherwise one caller claims the refresh (owner token, `refresh_claim_revision`), exchanges once outside any transaction, and commits under the same lock, fenced on id, generation, the claimed revision (or exactly one closure step past it) and owner. A grant re-seals the old pair as previous evidence for 30 minutes. A rejected grant marks the connection needs reconnect; a rejected client stamps the app; a rate limit releases the claim; anything unclear leaves it uncertain. There is no takeover by age, and a failed commit is retried without a second exchange.
+`security_events` records the actor, workspace, operation, result and time for
+membership, ownership, protected settings, tokens, resets, setup and network
+exceptions. It never stores tokens, passwords, keys or full destination URLs.
 
-**Request barrier.** Every Linear GraphQL request on a connected destination is recorded in `destination_requests` before it is sent. `admitLinearRequest` takes the route lock, then the connection lock, rechecks everything above plus admission and token headroom on the database clock, and allows one unresolved request per connection. `finishLinearRequest` closes the exact owner's row with a strict receipt (outcome, safe issue evidence, no tokens or provider text) and runs the caller's accounting in the same transaction. Successful steps and definitive rejections are held until the next request or the caller's settle, so the terminal step commits with its delivery record. A mutation with an unclear result, including a 400 whose body does not prove no effect, stays uncertain and stops that destination. A read that fails is finished as failed, never as proof that nothing exists. A 401 on any request means Linear no longer accepts the grant: the same transaction marks the connection as needing reconnect and skips the caller's accounting, so the worker leaves the mention pending instead of settling it as failed. A 403 stays a definitive rejection. Worker accounting writes a delivery only while the batch and the exact route still own the work; otherwise it records the receipt as fenced.
+## MCP server and tokens
 
-**Disconnect.** Removal takes the route lock, reads the route without locking it, takes the connection lock, then locks the rows and rechecks live authority (session and membership). Ordinary Disconnect needs no password; Disconnect anyway keeps its acknowledgement and password. For Linear it first closes admission (`admission_closed_at`, `admission_closed_revision`), which stops new requests and refreshes but lets an already admitted request record its result. A running request within its deadline returns busy. An uncertain request, an overdue request or an unfinished refresh returns needs resolution. Only when nothing is unresolved is the destination removed locally, with a cleanup record. Openlisten never revokes access in Linear. If `ENCRYPTION_KEY` is missing, or the route output (Linear included) or connection details can't be opened, removal still goes ahead locally: one transaction copies the route output and any Linear sign-in ciphertexts byte for byte into `destination_removal_evidence` (with the ids their original seal contexts need), deletes the route, marks the connection disconnected with its credentials cleared, writes a manual cleanup row with no payload or target, and audits `destination.removed-unreadable`. Nothing is sent to the provider, and the result is `manual-unreadable`.
+The MCP server lets an agent, such as Claude or Codex, query and triage mentions.
+It offers five tools:
 
-**Disconnect anyway.** For a destination that needs resolution, a manager can acknowledge the risk and remove it anyway. `abandonDestination` requires closed admission, rechecks authority after its lock waits, and in one transaction stores a snapshot in `destination_abandonments` (the exact unresolved request or refresh claim, actor and times), re-seals the sign-in under role-specific `openlisten:destination-abandoned-credentials` contexts, removes the route and marks the connection disconnected. It fails closed if the sign-in cannot be re-sealed. A late request or refresh result from the exact owner is still recorded, without reopening anything. The sealed sign-in is scheduled for deletion `LINEAR_ABANDONED_EVIDENCE_MS` (30 days) after acknowledgement; the worker's control pass deletes it and writes an audit event without secrets. The snapshot itself is kept.
+| Tool                               | Needs scope    | Does                                              |
+| ---------------------------------- | -------------- | ------------------------------------------------- |
+| `search_mentions`                  | `read`         | Full-text search over mentions.                   |
+| `get_brief`                        | `read`         | Returns a stored daily brief.                     |
+| `list_leads`                       | `read`         | Lists lead mentions above a relevance threshold.  |
+| `mark_handled`                     | `triage`       | Marks a mention and its copies handled.           |
+| `create_linear_issue_from_mention` | `linear-write` | Creates a Linear issue, or links an existing one. |
 
-**Retention.** The control pass prunes expired previous Linear credentials, expired abandoned evidence, retained Linear grants on uncertain intents once due (audited as `destination.connect-grant-disposed`), removal evidence older than `DESTINATION_REMOVAL_EVIDENCE_MS` (30 days, ciphertexts cleared and identifiers kept, audited as `destination.removal-evidence-disposed`), and finished request receipts older than `LINEAR_RECEIPT_RETENTION_MS` (30 days) that no abandonment references, each in bounded batches that skip locked rows. Running and uncertain requests are never pruned.
+Each tool takes an optional project name or ID, resolved only inside the
+token's workspace. Results include post text clipped and marked as untrusted.
 
-**Gate.** `CONNECT_ACTIVATION_PROVIDERS` lists the providers that can be connected: Slack, Discord and Linear. The same list decides whether a Connect card is offered and whether a staged grant can be saved, so a provider left off it is refused on the server. Manual Linear destinations work as before.
+### Tokens
 
-## Daily brief
+- An MCP token is bound to one workspace and to the account that created it.
+  Postgres stores only its SHA-256 digest. The token is shown once.
+- Scopes are a subset of `read`, `triage` and `linear-write`. Lifetimes are 7,
+  30 or 90 days (default 90). No token lasts forever.
+- On every call, the token's scopes are intersected with the creator's live role
+  and membership. Removing, demoting or disabling the creator, or revoking the
+  token, takes effect on the next call. A token never gains super admin or
+  `spend` authority.
+- Owners and admins create tokens in **Settings > MCP tokens**, with their
+  password. Revocation needs live `issue-mcp` authority but no password, and
+  keeps working even when Admin product settings are unhealthy.
+- A super admin who is also an owner or admin of the workspace can issue a
+  token from the command line with `pnpm mcp:issue`.
 
-Weekly keyword discovery runs on its own `suggestions` queue, so it can't delay briefs. A control job every `BRIEF_TICK_MINUTES` queues one discovery job per live project whose last completed scan (`projects.suggested_at`) is at least seven days old, through the bounded project-job scheduling described below. A scan that failed after its attempts keeps its project's slot until recovery decides, so it is not rerun on every check. The job locks the project's discovery, samples up to `SUGGEST_MAX_POSTS` relevant classified originals from the last seven days (each clipped to `SUGGEST_POST_CHARS`), and makes one budget-reserved LLM call. Each suggested term must cite the posts it appears in, and a term that doesn't appear in a cited post is dropped. Under the project row lock, terms already tracked, pending, dismissed or accepted are filtered out case-insensitively; new rows are pending, with their evidence ids, and positions continue after the stored maximum. A completed scan advances `suggested_at`; a provider, budget or infrastructure failure doesn't. No X cost is estimated.
+### Transports
 
-A repeatable `daily-briefs` control job on the `briefs` queue runs every `BRIEF_TICK_MINUTES` (15 by default) and makes no provider or output calls. For each live project it takes the latest scheduled send time at or before now, in the project's own time zone. If that date has no brief yet, it queues a `brief-build` job that pins the period. Before today's send time that is yesterday's period; once today's has passed, yesterday's gap is never built. Older gaps are never filled. The brief covers the 24 hours before the scheduled time, not the run time. If the schedule changes while a build waits, the job still builds its pinned period, with the current quiet-day setting. A send time skipped by a daylight-saving change is due at the first valid local time after the jump, and a repeated time uses the earlier one. Separately, a project with an unfinished delivery of a recent brief gets a `brief-deliver` job, so delivery retries continue whether or not a build is due. `ensureBrief` (one brief per project and date, under a project lock) stays the authority, so a repeated build job never pays for a second draft. Each brief takes the relevant mentions not yet briefed: labelled originals (not copies) with `relevance >= BRIEF_MIN_RELEVANCE` and no `briefed_at`, posted in the last `BRIEF_LOOKBACK_DAYS`, at most `BRIEF_MAX_MENTIONS`, most relevant first. The mentions a brief includes get `briefed_at` in the same transaction that stores it, so every mention is briefed once, and posts fetched or labelled late still make the next brief. "Mentions seen" is the count posted in the 24 hours before the scheduled time.
+- **stdio:** `pnpm mcp:stdio --token-file <path>`. The token is checked again
+  on every call.
+- **Streamable HTTP:** `pnpm mcp:http` listens on `MCP_HOST:MCP_PORT`
+  (default `127.0.0.1:3333`) at `/mcp`. Every POST, GET and DELETE is
+  authenticated before session lookup. An HTTP session is bound to its token,
+  creator and workspace. Another token can never reuse it.
 
-With an LLM configured, one call returns an overview line, one line per label and up to three posts to act on, by reference, validated with zod; posts are escaped and wrapped as untrusted data. A line containing a URL, a domain or an @handle is rejected, and chat and email mark the LLM's lines "AI summary", so a post cannot slip a phishing link into the brief's own voice. Links and post details always come from the database. If the LLM picks fewer than three valid posts, the most relevant remaining ones fill the list. The call reserves its worst case against the `llm` budget. Without an LLM, or when the budget is spent or the call fails, the brief is built in code: the same label groups, the top three by relevance then recency, and no AI lines. A day with nothing relevant sends a short quiet note (`BRIEF_QUIET_DAY=send`, no LLM call) or nothing (`skip`, unless a pile-on was detected that day). The brief also stores one pile-on line for each spike detected in its period, using the same `(start, end]` interval as its mentions, whatever the spike's cooldown. The line comes from the saved alert's counts, never the LLM. A brief with pile-ons but no relevant mentions is not called a quiet day: it shows the pile-ons and says no new relevant mentions were ready. A stored brief keeps its pile-ons through delivery retries; it is never rebuilt from live spikes. A saved alert that fails validation, or names another project or detection time, is left out and logged by id.
+HTTP sessions are process-local and expire after 15 minutes idle. The server
+checks `Host` against `MCP_HOST`, the `APP_URL` host name and loopback names,
+and browser origins against `MCP_ALLOWED_ORIGINS`. Behind several processes, a
+reverse proxy needs session affinity.
 
-One brief is stored per project and date in `briefs`: `body` holds the plain-text rendering (read by the MCP `get_brief` tool), `data` the structure, and `destinations` the routes and email chosen when it was built. Building runs under a per-project advisory lock, so overlapping runs never pay for two drafts or brief the same mentions twice, and a retry reuses the stored brief. Every run also delivers any brief from the last `BRIEF_LOOKBACK_DAYS` whose destinations are not all sent or rejected, so a failure that outlasts the day is still delivered; routes added later never get old briefs. A destination that can no longer receive the brief (route deleted or switched off, its config unreadable, `ENCRYPTION_KEY` or SMTP removed) is logged once and settled in `rejected_to`, so it is never retried. It goes to every Slack, Discord and webhook route whose `briefs` flag is on (never Linear), and by email when `SMTP_HOST`, `BRIEF_FROM` and `BRIEF_TO` are set; email never sends SMTP credentials without TLS (STARTTLS is required whenever `SMTP_USER` is set on a non-implicit-TLS port). Under a row lock, each sent destination is appended to `sent_to` and each rejected one (HTTP 4xx other than 429, SMTP 5xx or auth failure) to `rejected_to`; neither is tried again. Other failures make the job retry with backoff. One project's error does not stop the others.
+## Settings layers
 
-## X cost control design
+Configuration resolves in four layers, each overriding the one before:
 
-- **Query builder:** OR-joined keywords and handles, `-is:retweet`, `-from:<own handle>`, lang filter from pack (Nigeria: none). Example: `("Moniepoint" OR @moniepoint OR "monie point") -is:retweet -from:moniepoint`.
-- **Incremental:** store newest post id per query as cursor, request with `since_id`.
-- **No extra user reads:** use `expansions=author_id` in search instead of user lookups ($0.010 each).
-- **Dedupe** in our DB even though X dedupes per UTC day (soft guarantee).
-- **BudgetGuard:** before each request, worst case = `max_results x X_PRICE_PER_POST_READ`. Refuse if `spent + worst_case > cap`. After the call, record actual cost per query. Warn at 80% (Slack/email), stop at 100%.
-- **Meter:** `getSpend(project)` returns spent, cap, per query breakdown and month-end projection.
-- **Caps:** each project has its own X cap and LLM budget (`projects.x_cap_usd`, `llm_budget_usd`); empty means the workspace default (`X_MONTHLY_CAP_USD`, `LLM_MONTHLY_BUDGET_USD`). A project cap can sit above or below the default but never above the Admin maximum (`X_MONTHLY_CAP_MAX_USD`, `LLM_MONTHLY_BUDGET_MAX_USD`); a cap stored above a maximum lowered later is held at the maximum everywhere caps apply. It lasts across months, and each reservation records it in that month's `budgets.cap_usd`. Lowering a cap in the web UI needs only a session. Raising one also asks for the acting account’s password, checked against the step-up attempt limits, so a stolen session cookie alone cannot raise spending. X spend is keyed by the query text so the budget page can show it.
-- **Polling:** per query interval 5 minutes to daily, default 30. Surge mode polls every 5 minutes for `surge_hours`, still under the cap.
-- **Preview:** the setup Cost step runs one small sample search, only after the admin ticks a consent box that names its worst-case cost (`X_PREVIEW_MAX_RESULTS` × `X_PRICE_PER_POST_READ`). The cost is reserved against the draft's X cap first. The estimate scales the sample's cost to a month; it does not depend on the poll interval, which only changes how often new posts are fetched. Each result carries the time its sample was taken; a cache hit keeps that time. The Ready step shows the last explicitly run, successful preview of the saved draft, stored in Redis per project (`web:x-preview-last:<project>`) with a fingerprint of the sampled query and X config (keywords, negatives, packs, languages, own handle, saved poll interval, token and prices). Ready only reads that record and never runs a preview, reserves budget or uses the preview rate limit. It shows the estimate while the sample is younger than `X_PREVIEW_CACHE_TTL_SECONDS`, "expired" after that, "changed" when the fingerprint no longer matches, and "no cost preview run" when there is no record. The record is kept for `X_PREVIEW_MEMORY_HOURS` from the sample time, only so Ready can explain an old or changed preview; it is never shown as a current estimate. Previews of unsaved changes and of live projects are not recorded. A cap change does not affect the record. A preview is never required to start. X sources start only when the admin ticks "Start paid X polls" on the Ready step; other sources start without it.
-- **Prices in config,** never code. Users are told to also set X's console spending limit.
-- **No unofficial scrapers,** ever.
+1. Code defaults.
+2. Admin settings, managed by super admins in `admin_settings`.
+3. Workspace settings, in `workspace_settings`.
+4. Project overrides, on the `projects` row.
 
-## Spike detection
+The following diagram shows the layers and the limits Admin sets on the lower
+ones.
 
-Mentions per hour per project vs a `baseline_days` average. Posts tagging a watched founder count `ceo_tag_weight` times. Over `min_mentions` and `baseline_multiplier x` baseline in `window_minutes`: urgent alert (top posts, counts by label, spend impact) and surge mode.
-
-A repeatable `spike-check` control job on its own `spikes` queue runs every `SPIKE_CHECK_MINUTES` and queues a `spike-project` job per live project, carrying the check time. The job evaluates the window ending at that check time if it runs within two check intervals of it. Otherwise it evaluates the window ending at the time it runs. The trade-off is that a pile-on that starts and ends inside a longer delay can be missed. An evaluation older than the latest recorded spike never creates another one. A surge whose end has already passed is recorded but never switched on. Availability, routes, policy and delivery are always the current ones, and unsent spike alerts are retried on every run. Each project is checked under a per-project advisory lock. It counts every stored mention, copies included, by post time (`created_at`) in the last `window_minutes`, so it works with classification off. A post whose text contains `@handle` for one of the project's `founder_handles` (set with `pnpm project:founders --project "<name>" --handles a,b`) or any active pack's `founders` watchlist counts `ceo_tag_weight` times. The baseline is the unweighted count in the `baseline_days` before the window, scaled to one window. The window is `(now - window_minutes, now]` and the baseline ends at the window start, inclusive, so no post falls between them. A spike needs the weighted count to reach both `min_mentions` and `baseline_multiplier` times the baseline, and the window must hold posts from at least `SPIKE_MIN_AUTHORS` different authors (source type plus author), so a few accounts cannot fake a pile-on; posts with no author never count as an author. Counts, founder tags, distinct authors and label counts are aggregated in SQL; only the top posts are loaded. The project's first chosen pack sets these numbers; with no pack, the workspace's `SPIKE_*` settings apply.
-
-A detected spike is saved in `spikes` with its alert (counts, baseline, founder tags, label counts with `unlabelled`, up to five original top posts ordered by founder tag, relevance and recency). The project then gets no new spike until `surge_hours` have passed. The alert goes to every Slack, Discord and webhook route the project has at detection, whatever the route's filter, never to Linear: one `pending` row per route is written to `spike_deliveries` with the spike, so routes added later never receive old spikes. Each check sends the `pending` and `retrying` rows under the same route lock as mention alerts, whatever the cooldown, so an output outage cannot drop an alert; there is no age limit, so after a long outage an old spike still arrives, showing when it was detected. Failures follow the delivery rules below; an alert that will retry is sent again on the project's next spike check, and each project runs as its own job, so one project's error never stops the others.
-
-The Mentions page shows a pile-on banner while the project's latest spike is open: detected at or before now, with `cooldown_until` still in the future (a cooldown ending exactly now is over). Review expands the saved snapshot: the top labels and up to three top posts. It is a record of the detection, not of current volume, and it ignores the feed filters. A saved alert that fails the same checks as in the brief shows no banner and is logged by id.
-
-Surge mode sets `surge_until` on the project's enabled X sources, so the scheduler polls them every `X_SURGE_POLL_INTERVAL_MINUTES`. X bills per post read and polls are incremental, so surge mostly cuts latency; spend follows the pile-on volume. Projected surge spend is the X cost of runs in the window, per hour, times `surge_hours`. The remaining budget is the project's X cap (its own, or `X_MONTHLY_CAP_USD` by default) minus this month's recorded X spend. If the projection exceeds it, the surge is shortened to what fits, or skipped when that is shorter than one surge poll or nothing is left. The alert shows the granted hours, the projection and the remaining budget, and the per-request X guard still enforces the cap.
-
-## Region pack format
-
-Location: `packs/<code>/pack.yaml`. Validated by a zod schema at boot and with `pnpm packs:validate` in CI. Data only.
-
-| Field                   | Type                                                                                                | Notes                                |
-| ----------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `id`                    | string                                                                                              | Region code, matches folder          |
-| `name`                  | string                                                                                              |                                      |
-| `description`           | string                                                                                              | One line shown in the setup wizard   |
-| `version`               | semver                                                                                              |                                      |
-| `maintainers`           | string[]                                                                                            | GitHub usernames                     |
-| `languages`             | string[]                                                                                            | ISO codes, `pcm` for Nigerian Pidgin |
-| `x_query.lang_filter`   | `none` or ISO code list                                                                             |                                      |
-| `labels[]`              | `{ id, parent, description }`                                                                       | `parent` must be a core label        |
-| `classifier_examples[]` | `{ text, label, sentiment }`                                                                        | Fake or paraphrased only             |
-| `complaint_phrases`     | string[]                                                                                            | Onboarding suggestions               |
-| `nicknames[]`           | `{ brand, nickname }`                                                                               | Onboarding suggestions               |
-| `watchlists`            | map of group to `{ brand, handle }[]`, or a filename                                                | Handles without `@`, verified        |
-| `spike_alerts`          | `{ window_minutes, min_mentions, baseline_multiplier, baseline_days, ceo_tag_weight, surge_hours }` |                                      |
-
-Example (trimmed, full file in `packs/ng/pack.yaml`):
-
-```yaml
-id: ng
-name: Nigeria
-version: 0.1.0
-languages: [en, pcm]
-x_query:
-  lang_filter: none
-labels:
-  - id: double_debit
-    parent: complaint
-    description: Customer says they were charged twice for one transaction
-classifier_examples:
-  - text: 'this app don debit me twice, una no go refund?'
-    label: double_debit
-    sentiment: angry
-complaint_phrases: ['una app', 'e no dey work', 'debit me']
-watchlists:
-  fintech:
-    - { brand: Moniepoint, handle: moniepoint }
-spike_alerts:
-  window_minutes: 60
-  min_mentions: 30
-  baseline_multiplier: 3
-  baseline_days: 7
-  ceo_tag_weight: 3
-  surge_hours: 3
+```mermaid
+flowchart LR
+  code["Code defaults"] --> adminl["Admin settings and limits"]
+  adminl --> ws["Workspace settings"]
+  ws --> proj["Project overrides"]
+  proj --> eff["Effective config"]
+  adminl -.->|"maxima and floors"| ws
+  adminl -.->|"maxima and floors"| proj
+  env[".env: infrastructure only"] --> infra["Database, Redis, URLs, logging, MCP, ENCRYPTION_KEY"]
 ```
 
-A script (`pnpm packs:check-handles`) re-checks every watchlist handle with an X user lookup (a few cents) and fails on missing or suspended ones. Run manually or in a scheduled CI job with a maintainer key, never in PR CI.
+- `.env` holds infrastructure only: database and Redis URLs, `QUEUE_PREFIX`,
+  `APP_URL`, proxy, logging, MCP and `ENCRYPTION_KEY`, plus first-account setup
+  and recovery keys. Product keys found in `.env` are ignored, with a warning
+  that names them.
+- Admin limits bound every lower value: maximum caps, poll interval floors,
+  size ceilings and allowed Jev models. A value above a limit is refused when
+  saved.
+- With no stored Admin settings row, Admin settings are the code defaults. The
+  first save creates the row.
+- Saves merge under a row lock and a revision number, so two forms cannot
+  overwrite each other.
+- `resolveConfig()` in `packages/core/src/config/resolveConfig.ts` is the one
+  place that resolves config, validated with zod. Web and worker agree on what
+  is valid.
 
-## MCP server tools
+The worker checks the settings revision on every sync tick, so a saved change
+applies within a minute without a restart.
 
-M7's core token service (`createMcpTokens`) authenticates the scoped tools and both transport entry points. It issues workspace-bound `olt_` credentials with 32 random bytes, stores only their SHA-256 digest, and returns plaintext only from successful creation. Names and scopes are validated; scopes are a nonempty unique subset of read, triage and linear-write. Lifetimes are 7, 30 or 90 days, defaulting to 90. List results contain metadata, never digests or plaintext.
+### Workspace state
 
-Workspace owners and admins with live issue-mcp authority create tokens under Settings → MCP tokens. Issuance requires a password proof checked again under the workspace's members lock followed by its token-management lock, the creator's active membership with issue-mcp, and healthy Admin settings. A token's scopes never exceed its creator's current role. The service grants no super admin or spend authority to an MCP principal. Token use checks current scopes, role, membership, creator status and workspace status. Revocation requires live issue-mcp authority but no password or healthy product settings, so an authorized workspace owner or admin can revoke tokens while product settings are unavailable. Issue/revoke and their id-only security events commit together. Last-used metadata is a separate conditional write at most once per minute and must never substitute for authorization.
+Each use computes a workspace's state fresh:
 
-The super admin command `pnpm mcp:issue` takes an explicit account, workspace, scopes and owner-only password file, and writes plaintext once to an exclusive 0600 token file. It ends its temporary session in finally. A delivery failure attempts revocation and reports its outcome without the credential. Login/step-up limits use a CLI namespace containing the infrastructure queue prefix, so test and live installs do not share counters. Arguments are parsed before infrastructure loading; `--infra-env` defaults to the entry-point-relative repository `.env`, and exported values win. Protected-file reads open without following symlinks, inspect the descriptor's type, owner and mode, and read at most the declared byte bound. POSIX permission checks are supported; Windows is refused. The stdio entry point requires `--token-file` and re-resolves that credential on every call. No global credential or whole-database fallback remains. The server-only token data loader returns serialized metadata and creator emails only after the core service checks live issue-mcp authority. Token creation actions use scoped admission, strict grant parsing, server-resolved issuance policy and password proof outside the transaction; the core service rechecks under its locks. Revocation actions use the explicit authorizedScope security-reduction exception, with no password or Admin-settings-health requirement, and the core service rechecks authority before its audited write. Plaintext appears only in the successful issue action response, never in page data, logs or a redirect. The metadata loader reads request cookies and uses no application cache. Settings exposes a workspace-scoped MCP tokens section to actors with live issue-mcp authority, including before a project exists. The React screen lists serialized metadata, issues through the strict password-proof action, shows plaintext only in component state once, and revokes through the existing recovery action. Acknowledgement, successful revocation, navigation, workspace change and page lifecycle clear the shown token. Cancelling inline revocation returns to the same ephemeral shown token. A Suspense fallback and recoverable list error keep loading and unavailable states inside the settings shell; Next notFound and other framework control flow are rethrown. The action uses ordinary scoped issue for every actor with issue-mcp; no client issuance mode exists. Emergency revoke keeps its explicit authorizedScope security-reduction exception and one zod parse. Paul accepted the M7c UI; owner review and final reconciliation are complete. M7 is complete in `bd38de1` and the local `4e0fd57`, with Claude's exact-snapshot checks passing. M8 independent isolation verification and M9 tenant activation followed separately.
+| State                 | Meaning                                        | Effect                                                 |
+| --------------------- | ---------------------------------------------- | ------------------------------------------------------ |
+| `ready`               | Settings and routes open with the current key. | Everything runs.                                       |
+| `locked`              | No key while secrets exist.                    | Maintenance only: status, free sources, route removal. |
+| `settings-unreadable` | Settings fail to decrypt or validate.          | That workspace's work pauses.                          |
+| `routes-unreadable`   | A route fails to decrypt or validate.          | Reads and schedules work; outbound actions pause.      |
+| `suspended`           | The workspace is suspended.                    | Everything refused.                                    |
+| `missing`             | The workspace no longer exists.                | Everything refused.                                    |
 
-| Tool                               | Input                                                 | Output                                                                                                                    |
-| ---------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `search_mentions`                  | query, label?, source?, since?, limit?, project?      | mentions with url, label, relevance, summary, plus an untrusted note                                                      |
-| `get_brief`                        | date? (default today), project?                       | brief text and links, plus an untrusted note                                                                              |
-| `list_leads`                       | min_relevance? (default 70), since?, limit?, project? | lead mentions (originals), plus an untrusted note                                                                         |
-| `mark_handled`                     | id, project?                                          | `{ id, handled }`: the original and all its copies are marked                                                             |
-| `create_linear_issue_from_mention` | mention_id, team_id?, project?                        | Linear issue url (skips if one exists for the URL); team_id must be a routed team, and is required when there are several |
+A broken workspace pauses only that workspace. Invalid Admin settings refuse
+ordinary changes everywhere, but sign-in, recovery, logout and reads keep
+working. The worker never falls back to `.env` credentials.
 
-Transports: authenticated stdio (`pnpm mcp:stdio --token-file /secure/openlisten.token`, diagnostics on stderr) and stateful streamable HTTP (`pnpm mcp:http`, its own process on `MCP_HOST:MCP_PORT` at `/mcp`). HTTP authenticates every POST, GET and DELETE against the database before session lookup. A session's token id, creator and workspace are immutable, and its tool callbacks resolve its original credential again. Another valid token cannot reuse it, even for the same creator and workspace. Token validity and live role intersection apply on reconnect and each tool call. The global `MCP_BEARER_TOKEN` is retired and names-only detection identifies leftover exported values; it cannot authorize requests.
+## Credential encryption
 
-HTTP sessions have random UUID ids, a 15-minute idle expiry, a one-minute cleanup sweep, a global cap of 256 and a per-token cap of 8 per process. Initializations reserve capacity before SDK connection setup; invalid initialization is cleaned up. Capacity includes resources still closing. At capacity, initialization refuses with 429 instead of evicting admitted work. Idle expiration, DELETE and shutdown retire the session immediately and close its transport once admitted POSTs drain. Open GET streams do not prevent idle cleanup. Revocation applies to the next admission; requests already admitted may finish. Shutdown closes session transports, including reconnect streams, and clears the cleanup timer. Sessions are process-local; multi-process reverse proxies require affinity and a server restart requires initialization again.
+Workspace secrets, route outputs and connected-destination credentials are
+encrypted with `ENCRYPTION_KEY` using AES-256-GCM. The envelope is
+`v2.<iv>.<tag>.<data>`, with a 12-byte IV and a full 16-byte authentication
+tag.
 
-HTTP checks Host against `MCP_HOST`, the `APP_URL` hostname and loopback names, without trusting forwarded headers. Reverse proxies must preserve an allowed Host. Browser Origins must match `MCP_ALLOWED_ORIGINS`. Invalid targets return 400, other paths or unavailable/mismatched sessions 404, disallowed Host/Origin 403, invalid credentials 401 and unsupported methods 405. The installed SDK validates POST content, protocol and initialization messages with its finite body limit; Node bounds request reception to 60 seconds. No bearer, raw header, protocol body or SDK error is logged.
+Each ciphertext is sealed to its purpose and owner through its authenticated
+data:
 
-Every tool resolves its optional project name or id only within the authenticated workspace. Read tools require read, mark_handled requires triage, and Linear creation requires linear-write. Foreign project or child ids return generic scoped errors, without global names or existence hints. Mark-handled rechecks live authority inside its transaction; existing H5 serialization limits remain. Linear rechecks before the output call and before each new policy fetch, with no authorization lock held across the request. Requests already admitted can finish; a later call never inherits stale scopes. Search uses the existing full-text index; leads return originals; duplicate handling stays project-scoped; Linear teams come only from that project's readable routes. Results carry clipped untrusted post text, and unexpected failures use fixed diagnostics rather than logging request headers or raw transport errors.
+- Workspace settings: `openlisten:workspace-settings:v2:<workspace id>`.
+- Route outputs: `openlisten:route:v2:<workspace id>:<route id>`.
+- OAuth apps, connection details and connection credentials have their own
+  contexts.
 
-## Deploy
+A ciphertext copied to another workspace or row does not open. The context
+comes from stored server state, never from the client.
 
-One Dockerfile building one image used by two services. `docker-compose.yml` runs:
+Keep `ENCRYPTION_KEY` stable and backed up. Never regenerate it for an install
+with saved data. A missing or wrong key never causes data loss or a fallback to
+plaintext. The ciphertext is kept, the workspace reads as locked or unreadable,
+and the person running the server can reset its settings with
+`pnpm settings:reset`. That command clears saved keys but keeps projects,
+history and destinations.
 
-- `app`: Next.js web UI and MCP HTTP endpoint, port 3000.
-- `worker`: BullMQ workers and schedulers, same image, different command.
-- `postgres`: Postgres 16 with a named volume, healthcheck.
-- `redis`: Redis 7 with AOF persistence and a named volume, healthcheck.
+## Outbound network policy
 
-`app` and `worker` wait for healthy `postgres` and `redis`, read `DATABASE_URL` and `REDIS_URL`, and run migrations on boot (worker only, guarded by an advisory lock).
+Workspace admins can enter URLs for RSS feeds, webhooks, Ollama and SMTP. To
+prevent SSRF (server-side request forgery), every outbound request goes through
+one shared guard in `packages/core/src/network`:
 
-The web login counts failed attempts in Redis over 15 minutes, with a shared ceiling of 100. Behind exactly one reverse proxy that sets `X-Forwarded-For`, set `TRUSTED_PROXY=true` so each client address also gets its own limit of 10; the client is the rightmost entry. Without it the address could be forged, so only the shared ceiling applies.
+- The guard checks the resolved address at connect time, on every redirect,
+  and pins it, so a DNS change cannot move a request to a forbidden address.
+  It covers IPv4, IPv6 and IPv4-mapped IPv6 addresses.
+- Public addresses are allowed by default.
+- Private and loopback addresses are refused unless a super admin approves a
+  matching exception for that workspace, with password step-up.
+- Cloud metadata, link-local, multicast and reserved ranges are always refused,
+  even with an exception.
+- Credentialed requests refuse redirects. RSS follows only validated, bounded
+  redirects. Credentials never cross origins.
+- Credentials go over plain HTTP only to an approved private or loopback
+  address, such as local Ollama.
+- SMTP uses the same guard. TLS follows the port, or the exception's TLS mode
+  for other ports.
 
-## GitHub and Bluesky adapters (T4)
+Each request has a purpose: `public-read`, `credentialed`, `delivery` or
+`provider-oauth`. The `provider-oauth` purpose allows HTTPS on port 443 to
+public addresses only, with no exceptions and no redirects.
 
-GitHub uses authenticated REST issue search and GraphQL discussion search over
-public repositories, restricted to title/body matches. Each keyword is quoted;
-pull requests and comments are outside these adapters. First polls use
-`GITHUB_INITIAL_LOOKBACK_HOURS` (24). The cursor is the newest creation timestamp,
-replayed inclusively; each poll has a fixed end bound. Searches exceeding the
-1000-result cap are bisected into time windows before REST/GraphQL pagination.
-Saturated seconds and incomplete results fail without returning partial progress.
-Subsequent polls search from cursor minus SEARCH_OVERLAP_MINUTES (default 15),
-with a monotonic cursor; the database deduplicates late-indexed overlap matches.
-Issue and discussion IDs are prefixed to avoid cross-kind collisions.
+Exceptions live in `network_exceptions`, scoped to one workspace. Each approval
+or removal raises that workspace's network policy revision. The worker rebuilds
+its clients when the revision changes, so a change applies from the next job.
 
-GitHub consumes primary reset and Retry-After headers, including pauses after
-successful exhausted responses. HTTP-200 GraphQL rate errors count as throttling.
-Secondary limits with no timing header use exponential backoff (at least one
-minute); retry count and wait duration are bounded. Clock/sleep are injected in
-tests. Configuration is in Admin settings and `packages/sources/README.md`.
+## Connected destinations
 
-Bluesky caches app-password sessions in the adapter closure, keyed by service and
-credentials. Expired access tokens use refreshSession with refreshJwt; login is
-repeated only after refresh fails. Concurrent polls share in-flight login/refresh.
-The HTTPS-origin schema lives in core/schemas.ts and is reused by env and source
-config validation. Bluesky uses the configured HTTPS PDS and proxied
-`searchPosts` with sort=latest, since/until, and opaque page cursors. Full terminal
-pages are split by time; repeated cursors or saturated milliseconds fail without
-progress. The cursor is the completed poll's fixed until snapshot (never less than its prior cursor), independent of
-user-authored timestamps: the server filters by unexposed sortAt. Raw createdAt
-still uses record.createdAt; stable links use the post's DID and rkey. Initial
-lookback defaults to 24 hours; subsequent searches replay SEARCH_OVERLAP_MINUTES. Approximate hit counts are not exact completeness
-checks; late indexing and provider search visibility remain limitations.
+Slack, Discord and Linear destinations can be connected through the provider's
+own consent page instead of pasting a webhook or API key. A super admin
+registers one OAuth app per provider in Admin. `CONNECT_ACTIVATION_PROVIDERS`
+lists the providers that can be connected.
 
-Missing/blank GitHub or Bluesky credentials leave those sources off. All HTTP
-responses and source configuration are validated with zod. API credentials are
-never part of URLs or error messages. Tests use synthetic fixtures and mocked
-fetch (plus an injected GitHub sleep), not live services.
+The following diagram shows the life of a connected destination.
 
-## Region pack loading (T6b)
+```mermaid
+stateDiagram-v2
+  [*] --> Connecting: Owner or admin starts Connect
+  Connecting --> Staged: Provider callback, code exchanged once
+  Staged --> Connected: Review and save
+  Connected --> Requesting: Request admitted
+  Requesting --> Connected: Request finished
+  Requesting --> NeedsResolution: Result unclear
+  Connected --> Refreshing: Linear token near expiry
+  Refreshing --> Connected: New token saved
+  Refreshing --> NeedsReconnect: Grant rejected
+  Connected --> NeedsReconnect: Provider says gone or revoked
+  Connected --> Disconnected: Disconnect
+  NeedsReconnect --> Disconnected: Disconnect, then Connect again
+  NeedsResolution --> Disconnected: Disconnect anyway
+  Disconnected --> [*]
+```
 
-Core exports `regionPackSchema`, `RegionPack`, and `loadPacks(codes, dir?)`.
-The loader validates strict YAML, folder IDs, core parent labels and example
-references, resolves optional pack-local watchlist files, rejects escaping
-symlinks/paths, and checks label collisions across active packs. Consumers get
-resolved watchlist maps. Worker startup loads `REGION_PACKS`, the installed set.
-Each project uses only the installed packs listed in its `packs` (chosen in setup),
-for source queries, classification and spike rules; a project with no packs gets
-the global core. See [region-packs.md](region-packs.md)
-for all field constraints and offline/paid validation commands. The paid handle
-checker uses the existing project's BudgetGuard and configured user-read price;
-normal CI only runs the offline `packs:validate` command.
+- **Connect.** Starting creates an `oauth_intents` row. The state value is
+  stored only as a digest and the PKCE verifier is sealed. The callback at
+  `/api/destinations/oauth/<provider>/callback` needs the same session, the
+  selected workspace and live `manage-routes` authority. The result is staged,
+  reviewed and saved by the person who started it.
+- **Callback URL.** Slack and Discord need an HTTPS callback, so set `APP_URL`
+  to your HTTPS domain. Linear also accepts `http://localhost:<port>` for
+  local development. The callback query string carries a one-time code, so the
+  app excludes these paths from Next.js request logs. Configure any proxy or
+  load balancer in front of Openlisten to omit the query string on these paths
+  too.
+- **Request admission.** Every Linear request on a connected destination is
+  recorded in `destination_requests` before it is sent. Admission rechecks the
+  route, connection, app and live authority, and allows one unresolved request
+  per connection. A mutation with an unclear result stops that destination
+  until someone resolves it.
+- **Refresh.** When a Linear token nears expiry, one caller claims the refresh,
+  exchanges once outside any transaction, and commits under the connection
+  lock.
+- **Needs reconnect.** A rejected Linear grant, a 401 response, or a documented
+  Slack or Discord "gone" response marks the connection as needing reconnect.
+  Pending work waits and does not count as failed. To recover, disconnect the
+  destination and connect it again. Reconnecting in place is planned.
+- **Disconnect.** Removal rechecks live authority under the route and
+  connection locks. For Linear, it first closes admission and waits for
+  running requests. Discord webhooks are deleted by the worker. Slack and
+  Linear cleanup is manual, and Openlisten never revokes a Linear grant.
+- **Disconnect anyway.** For a destination that needs resolution, a manager
+  can acknowledge the risk, confirm with a password and remove it. Sealed
+  evidence is kept for 30 days, then deleted.
 
-### Workspace memberships and invitations (M4)
+If the key is missing or a route cannot be opened, removal still works locally.
+It keeps the ciphertext as evidence and writes a manual cleanup record.
 
-Core `createMembers` owns membership writes and invitation lifecycle. Web actions derive session and trusted address server-side, verify Origin and capabilities, then delegate. Its workspace advisory lock serializes owner counts and invite replacement/consumption; acceptance also serializes by email to handle two workspaces inviting the same new account. Email uniqueness remains a database constraint. Password work stays outside transactions; live authority and the password snapshot are rechecked after the workspace lock. Existing account acceptance requires its matching session and never writes its password. Invitations are single-use digest-backed seven-day bearer links. Plaintext appears only in the copy-once action result and fragment; persistence/audit logs contain IDs and digests only. New accounts do not get an automatic session.
+## Data model
 
-Settings → Members is owner-only and uses email identities. Personal leave lives under Account. Removal affects one workspace membership; subsequent actor authorization rejects access without revoking unrelated sessions. The last active owner cannot leave, be removed or be demoted, even concurrently. The owner copies the invitation link and shares it directly. Openlisten does not email invitations.
+The schema lives in `packages/core/src/db/schema.ts`. drizzle-kit generates
+migrations in `packages/core/drizzle/`.
 
-Next Server Function invocation logging is disabled explicitly, including in development: it otherwise prints action arguments before the application logger can redact them. This covers invitation fragments and password-bearing action objects. Incoming request logging remains. Invitation and reset tokens stay in fragments or action bodies, but an OAuth callback necessarily carries `code` and `state` in its query string, so callback paths are excluded from Next's request log (see Connected destinations).
+| Table                                                                          | Holds                                                                                              |
+| ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `workspaces`                                                                   | Tenants and their status.                                                                          |
+| `users`, `memberships`                                                         | Accounts (unique email, case-insensitive) and workspace roles.                                     |
+| `sessions`, `account_tokens`, `account_mail`, `invitations`                    | Session digests, setup and reset tokens, reset mail outbox, invitation digests.                    |
+| `admin_state`, `admin_settings`                                                | Setup and recovery markers; Admin values and limits.                                               |
+| `workspace_settings`                                                           | Sealed workspace secrets, plain options and a revision.                                            |
+| `mcp_tokens`, `security_events`                                                | MCP token digests and metadata; the audit log.                                                     |
+| `network_exceptions`                                                           | Super-admin-approved outbound exceptions.                                                          |
+| `projects`                                                                     | Product, keywords, negatives, packs, founders, caps, brief schedule, draft flag.                   |
+| `sources`, `runs`                                                              | Source config, cursor, interval, surge; one row per poll.                                          |
+| `mentions`                                                                     | Post, matched keywords, content hash, `duplicate_of`, relevance, label, sentiment, summary, state. |
+| `label_corrections`                                                            | Label before and after each edit.                                                                  |
+| `routes`, `deliveries`                                                         | Destination filters and sealed output; one delivery per route and mention.                         |
+| `spikes`, `spike_deliveries`                                                   | Saved pile-on alerts and their deliveries.                                                         |
+| `briefs`                                                                       | One brief per project and date, with destinations and delivery results.                            |
+| `keyword_suggestions`                                                          | Suggested terms, evidence and status.                                                              |
+| `budgets`, `budget_reservations`                                               | Monthly spend per project and provider; open and settled reservations.                             |
+| `batch_executions`, `project_job_heads`, `project_job_runs`                    | Job claims, recovery and quarantine state.                                                         |
+| `oauth_applications`, `oauth_intents`                                          | Registered OAuth apps; in-progress connects.                                                       |
+| `destination_connections`, `destination_requests`                              | Connected destinations; the Linear request barrier.                                                |
+| `destination_abandonments`, `destination_removal_evidence`, `provider_cleanup` | Disconnect evidence and cleanup tasks.                                                             |
+| `settings`                                                                     | Old single-instance settings, kept only as migration history.                                      |
+
+A few rules worth knowing:
+
+- `mentions` is unique on `(project_id, source_type, external_id)`, so one
+  post is stored once per project.
+- At most one draft project exists per workspace, enforced by the database.
+- Full-text search uses a GIN index on `to_tsvector('simple', text)`. The
+  `simple` configuration does not stem, so Pidgin and other languages match the
+  same way as English.
+- Job state lives in Redis, not in a table.
+
+## Web reads and actions
+
+The web app uses Server Components and Server Actions. Business rules live in
+`packages/core`. Each feature folder under `apps/web/lib/<feature>/` follows
+one layout:
+
+- `queries/getThing.ts` exports one server-only read.
+- `actions/doThingAction.ts` exports one Server Action.
+- Pure helpers stay at the feature root.
+
+A scoped action starts with `admitScopedAction`, which checks in this order:
+
+1. The request `Origin` matches `APP_URL` exactly. A missing origin is refused.
+2. The live actor, the target's workspace and the needed capability.
+3. One zod parse of the untrusted arguments.
+
+Confirmation and password step-up come after admission, in the action. The
+write then rechecks live authority inside its transaction, after its last lock
+wait. A revocation committed before that check refuses the write. A revocation
+committed after it does not cancel work already admitted. Paid actions also
+recheck authority right before reserving budget.
+
+MCP token revocation is the one exception. It uses a narrower admission so you
+can still revoke a token when Admin settings are unhealthy. It still checks
+`Origin`, the live session and capability.
+
+`apps/web/__tests__/serverActionInventory.test.ts` lists every Server Action
+with its guards and fails on an unlisted one.
+
+## Backups and upgrades
+
+- **What to back up:** the Postgres database and `ENCRYPTION_KEY`. Without the
+  key, saved credentials and routes cannot be read. Redis holds no data you
+  need to restore.
+- **How:** use `pg_dump` and `pg_restore` from the same major version as the
+  server. The bundled `postgres` service includes matching tools.
+- **Upgrades:** migrations run on every start, from the `migrate` service and
+  the worker, under an advisory lock. Published migrations are never rewritten.
+  Back up before you upgrade.
+- **Moving to managed services:** dump the bundled database, restore it into the
+  managed one, keep the same `ENCRYPTION_KEY`, then switch Compose files.
+
+## Supported limits
+
+- Postgres 16 is the only supported database. SQLite is not planned.
+- Redis 7 or a compatible service over TCP, with blocking commands, Lua scripts
+  and pub/sub, and the `noeviction` policy. Cluster, sentinel and REST-only
+  Redis are not supported.
+- Postgres transaction-mode poolers are not tested.
+- One Redis instance or database number per install.
+- MCP HTTP sessions are process-local.
+- Sign-up is invite-only. There is no public sign-up, billing, SSO or SCIM.
+- Budgets are per project. There is no workspace-wide cap.
+- Sources: X, Hacker News, GitHub, Bluesky, RSS/Atom, Lobsters and Reddit. No
+  LinkedIn, no YouTube and no unofficial X scrapers.

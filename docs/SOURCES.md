@@ -1,6 +1,8 @@
 # Data sources
 
-Checked 13 Oct 2026 unless noted. Numbers not re-verified point to the docs instead. Check quotas again when building. Every self-hoster uses their own credentials; Openlisten never resells data.
+This page lists each source's access method, cost, terms and v1 status. Facts were checked on 13 Oct 2026 unless noted. Where a number wasn't re-verified, the table links to the provider's docs instead. Check quotas again before you build on a source.
+
+Every self-hoster uses their own credentials. Openlisten never resells data.
 
 | Source         | Access                                                                                                                                                                                                           | Cost                                                                                                                                                                                             | Terms / constraints                                                                                                                                                     | v1 status                                 |
 | -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
@@ -19,19 +21,20 @@ Checked 13 Oct 2026 unless noted. Numbers not re-verified point to the docs inst
 
 ## X notes
 
-- New accounts may get free credit when saving a card; promos change, so say "check current offers".
-- Full archive search (`/2/tweets/search/all`) is available on pay per use. v1 uses recent search only; archive backfill is an optional button with a cost estimate first.
+- New accounts may get free credit when they save a card. Promotions change, so check X's current offers.
+- Full archive search (`/2/tweets/search/all`) is available on pay per use. v1 uses recent search only. Archive backfill is planned as an optional button that shows a cost estimate first.
 - Pidgin posts are often tagged `lang:en` or undetermined, so the Nigeria pack drops the `lang` filter.
-- X can change prices any time. Prices live in config.
+- X can change prices at any time, so prices live in config.
 
 ## X adapter and previews
 
 The adapter uses only official recent search with the user's bearer token.
-Keywords are literal quoted terms or `@handles`, OR joined; negative keywords,
-retweets and the configured own author are excluded. Quotes, backslashes and
+Keywords are literal quoted terms or `@handles`, joined with OR. Negative
+keywords, retweets and the configured own author are excluded. Quotes, backslashes and
 newlines in keywords are rejected instead of being interpreted as operators.
-Active packs can add language codes; any `lang_filter: none` removes all language
-restrictions. Queries are limited to 512 characters. Author names come from `expansions=author_id`, with no user lookup.
+Active packs can add language codes, and any `lang_filter: none` removes all
+language restrictions. Queries are limited to 512 characters. Author names come
+from `expansions=author_id`, with no user lookup.
 
 Each page reserves `max_results * X_PRICE_PER_POST_READ` before sending a paid
 request and settles the returned post count. The first poll uses
@@ -46,24 +49,31 @@ A failure before any progress is made propagates. Ambiguously billed requests
 may need retrying, but successfully returned pages are retained.
 Timeouts, malformed success bodies and ambiguous error bodies conservatively
 record the reserved worst case. Readable HTTP errors without posts release the
-reservation, and so does a network policy refusal proven to have sent nothing. Partial success responses with readable posts and unavailable
+reservation, and so does a network policy refusal proven to have sent nothing.
+Partial success responses with readable posts and unavailable
 expanded authors settle the actual post count and retain those mentions with a
 null author. Request errors retain their original cause for diagnosis. Spend
-uses an optional stable `queryKey`, otherwise the query text itself, so the budget page can show which query spent what.
+uses an optional stable `queryKey`, otherwise the query text itself, so the
+budget page can show which query spent what.
 
-`createXAdapter({cache, now})` (with a required clock callback) accepts a Redis-compatible preview cache. `preview()`
+`createXAdapter({cache, now})` takes a required clock callback and accepts a
+Redis-compatible preview cache. `preview()`
 runs one small paid sample, reserves its cost, and caches the estimate with
 `X_PREVIEW_CACHE_TTL_SECONDS`. Cache keys include the project, credential hash,
 query and settings. Redis NX locks prevent concurrent duplicate paid samples;
 another process with the same preview in progress receives a retryable error.
 Estimates scale the sample's post cost to the current UTC calendar month's
-minutes. A sample with another page is explicitly a lower bound. Each estimate includes `sampledAt`, the time its sample ran; a cache hit returns the original time, and a cached value without it is treated as a miss. `xPreviewKey(input)` is the shared cache key and fingerprint rule. This is an
+minutes. A sample with another page is explicitly a lower bound. Each estimate
+includes `sampledAt`, the time its sample ran. A cache hit returns the original
+time, and a cached value without it is treated as a miss. `xPreviewKey(input)`
+is the shared cache key and fingerprint rule. This is an
 estimate of matching post volume, not a promise of future X billing or unique
 reads. Samples stay within the seven-day recent-search window.
 
 Per-query source config includes `ownHandle`, `surgeMode`, and interval settings;
 `xPollIntervalMinutes()` exposes the normal or surge interval to the scheduler.
-Global X defaults and prices are supplied by the core environment config. Missing
+X defaults and prices come from the layered settings (code defaults, Admin
+settings, then workspace settings), not from `.env`. Missing
 credentials disable X when selecting sources; the adapter itself requires a
 credential and BudgetGuard. Tests use synthetic fixtures and make no live calls.
 
@@ -73,7 +83,7 @@ Reddit is optional and requires the self-hoster's approved OAuth script app,
 account credentials and identifying user-agent. Missing any required field
 leaves it disabled. The adapter uses official password-grant authentication and
 OAuth search, reuses expiring tokens, retries one rejected token, and observes
-rate-limit reset/Retry-After headers with configured wait and retry limits.
+rate-limit reset and Retry-After headers with configured wait and retry limits.
 See [Reddit OAuth](https://github.com/reddit-archive/reddit/wiki/OAuth2) and
 [API reference](https://www.reddit.com/dev/api/#GET_search).
 
@@ -82,7 +92,8 @@ by keywords and negatives. Discussion URLs stay on `https://www.reddit.com`.
 First-poll lookback and subsequent overlap are configurable. At the 1000-result
 listing boundary, collected mentions are kept and the cursor advances with a
 warning naming the keywords and oldest fetched timestamp. Older matches may be
-lost; this avoids permanently stalling on an unrecoverable search window. Late
+lost, but this avoids stalling forever on an unrecoverable search window. Late
 indexing beyond the overlap remains a limitation. The core app works without
-Reddit access. Credential and polling settings are listed in `.env.example`
-and `packages/sources/README.md`; tests use synthetic fixtures, no live calls.
+Reddit access. Credential and polling settings are listed in
+[packages/sources/README.md](../packages/sources/README.md). Tests use
+synthetic fixtures and make no live calls.
