@@ -42,6 +42,29 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Report runner resources
+        run: |
+          node --import tsx --input-type=module <<'NODE'
+          import { existsSync, readFileSync } from 'node:fs';
+          import { availableParallelism, cpus, totalmem } from 'node:os';
+          import { getHeapStatistics } from 'node:v8';
+          import config from './vitest.config.ts';
+
+          const cpuQuotaPath = '/sys/fs/cgroup/cpu.max';
+          console.log(JSON.stringify({
+            node: process.version,
+            platform: process.platform,
+            architecture: process.arch,
+            availableParallelism: availableParallelism(),
+            cpuCount: cpus().length,
+            totalMemoryBytes: totalmem(),
+            defaultNodeHeapLimitBytes: getHeapStatistics().heap_size_limit,
+            testWorkers: config.test.maxWorkers,
+            cpuQuota: existsSync(cpuQuotaPath)
+              ? readFileSync(cpuQuotaPath, 'utf8').trim()
+              : null,
+          }));
+          NODE
       - run: pnpm typecheck
       - run: pnpm lint
       - run: pnpm test
