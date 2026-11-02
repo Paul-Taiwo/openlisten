@@ -866,10 +866,7 @@ export const accountEmailSchema = z
   .max(ACCOUNT_EMAIL_MAX_LENGTH)
   .pipe(z.email());
 export const createWorkspaceSchema = z
-  .object({
-    name: z.string().trim().min(1).max(WORKSPACE_NAME_MAX),
-    ownerEmail: accountEmailSchema,
-  })
+  .object({ name: z.string().trim().min(1).max(WORKSPACE_NAME_MAX) })
   .strict();
 export const reissueOwnerLinkSchema = z
   .object({ workspaceId: z.uuid(), ownerEmail: accountEmailSchema })

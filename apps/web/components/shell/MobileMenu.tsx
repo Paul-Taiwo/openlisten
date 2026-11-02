@@ -9,7 +9,9 @@ import { logout } from '../../app/login/logout.ts';
 import {
   ACCOUNT_PATH,
   ADMIN_PATH,
+  NEW_PROJECT_LABEL,
   PROJECT_SWITCH_FAILED,
+  SETUP_PATH,
   SWITCH_FAILED,
 } from '../../lib/constants.ts';
 import { roleLine } from '../../lib/shell/roleLine.ts';
@@ -177,6 +179,15 @@ export function MobileMenu({
                     projects={shell.projects}
                     onSwitched={close}
                   />
+                )}
+                {shell.project === null || !shell.canAddProject ? null : (
+                  <Link
+                    href={SETUP_PATH}
+                    className="drawer-row"
+                    onClick={close}
+                  >
+                    {NEW_PROJECT_LABEL}
+                  </Link>
                 )}
                 <p className="drawer-label">Pages</p>
                 <NavLinks

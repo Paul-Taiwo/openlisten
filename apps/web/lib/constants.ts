@@ -190,6 +190,7 @@ export const BRIEFS_PATH = '/briefs';
 export const BUDGET_REFRESH_MS = 60_000;
 export const NON_BREAKING_HYPHEN = '\u2011';
 export const SETUP_PATH = '/setup';
+export const NEW_PROJECT_LABEL = 'New project';
 export const SETUP_STEP_IDS = [
   'product',
   'keywords',
@@ -1061,8 +1062,8 @@ export const ADMIN_FORBIDDEN_BODY = 'Ask your super admin.';
 export const WORKSPACE_CREATE_COPY = {
   open: 'Create workspace',
   name: 'Workspace name',
+  nameHelp: 'You become its owner and set up its first product next.',
   owner: 'First owner’s email',
-  ownerHelp: 'They get a link to join as owner. You don’t join the workspace.',
   reason: 'Creating a workspace needs your password.',
   reissueReason: 'Creating a new owner link needs your password.',
   submit: 'Create workspace',

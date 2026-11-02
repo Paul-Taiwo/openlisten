@@ -505,7 +505,7 @@ export interface SuperAdminInputRequest {
   authorize: (tx: DbTransaction) => Promise<string | null>;
 }
 export type CreateWorkspaceOutcome =
-  | { status: 'created'; workspaceId: string; token: string; expiresAt: Date }
+  | { status: 'joined'; workspaceId: string }
   | { status: 'invalid' | 'password' };
 export interface SuperAdminRequest extends AdminAccountRequest {
   superAdmin: boolean;

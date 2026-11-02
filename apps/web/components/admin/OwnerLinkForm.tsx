@@ -7,7 +7,7 @@ import { useOneTimeLink } from '../../hooks/admin/useOneTimeLink.ts';
 import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import { createWorkspaceAction } from '../../lib/admin/actions/createWorkspaceAction.ts';
 import { reissueOwnerLinkAction } from '../../lib/admin/actions/reissueOwnerLinkAction.ts';
-import { WORKSPACE_CREATE_COPY } from '../../lib/constants.ts';
+import { SETUP_PATH, WORKSPACE_CREATE_COPY } from '../../lib/constants.ts';
 import type { OwnerLinkFormProps, OwnerLinkResult } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
@@ -96,7 +96,7 @@ export function OwnerLinkForm({
               const current = reveal.request();
               const result = await (
                 workspace === undefined
-                  ? createWorkspaceAction({ name, ownerEmail }, password)
+                  ? createWorkspaceAction({ name }, password)
                   : reissueOwnerLinkAction(
                       { workspaceId: workspace.id, ownerEmail },
                       password,
@@ -104,6 +104,11 @@ export function OwnerLinkForm({
               ).catch((): OwnerLinkResult => ({ status: 'failed' }));
               if (!current()) return 'done';
               if (result.status === 'password') return 'password';
+              if (result.status === 'joined') {
+                close();
+                router.push(SETUP_PATH);
+                return 'done';
+              }
               if (result.status !== 'created') {
                 toast(WORKSPACE_CREATE_COPY.problems[result.status], 'error');
                 return 'done';
@@ -119,6 +124,7 @@ export function OwnerLinkForm({
           <SetupField
             id={`${prefix}-name`}
             label={WORKSPACE_CREATE_COPY.name}
+            help={WORKSPACE_CREATE_COPY.nameHelp}
             autoFocus
             required
             maxLength={80}
@@ -128,25 +134,22 @@ export function OwnerLinkForm({
               setName(event.target.value);
             }}
           />
-        ) : null}
-        <SetupField
-          id={`${prefix}-owner`}
-          label={WORKSPACE_CREATE_COPY.owner}
-          help={
-            workspace === undefined
-              ? WORKSPACE_CREATE_COPY.ownerHelp
-              : WORKSPACE_CREATE_COPY.reissueHelp
-          }
-          autoFocus={workspace !== undefined}
-          type="email"
-          autoComplete="off"
-          required
-          disabled={pending}
-          value={ownerEmail}
-          onChange={(event) => {
-            setOwnerEmail(event.target.value);
-          }}
-        />
+        ) : (
+          <SetupField
+            id={`${prefix}-owner`}
+            label={WORKSPACE_CREATE_COPY.owner}
+            help={WORKSPACE_CREATE_COPY.reissueHelp}
+            autoFocus
+            type="email"
+            autoComplete="off"
+            required
+            disabled={pending}
+            value={ownerEmail}
+            onChange={(event) => {
+              setOwnerEmail(event.target.value);
+            }}
+          />
+        )}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={pending} className="h-8 max-sm:h-11">
             {pending

@@ -1,12 +1,17 @@
 import Link from 'next/link';
 
-import { HOME_PATH } from '../../lib/constants.ts';
+import {
+  HOME_PATH,
+  NEW_PROJECT_LABEL,
+  SETUP_PATH,
+} from '../../lib/constants.ts';
 import { formatUsd } from '../../lib/format/formatUsd.ts';
 import { plural } from '../../lib/format/plural.ts';
 import { packLine } from '../../lib/shell/packLine.ts';
 import { roleLine } from '../../lib/shell/roleLine.ts';
 import { spendPercent } from '../../lib/shell/spendPercent.ts';
 import type { ShellData } from '../../lib/types.ts';
+import { Icon } from '../Icon.tsx';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { Wordmark } from '../Wordmark.tsx';
 import { AccountMenu } from './AccountMenu.tsx';
@@ -33,6 +38,15 @@ export function Sidebar({ shell }: { shell: ShellData }) {
               projects={shell.projects}
               packLine={packLine(shell.packNames)}
             />
+          )}
+          {shell.project === null || !shell.canAddProject ? null : (
+            <Link
+              href={SETUP_PATH}
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-hover hover:text-ink"
+            >
+              <Icon name="plus" />
+              {NEW_PROJECT_LABEL}
+            </Link>
           )}
         </div>
       )}

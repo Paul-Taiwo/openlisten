@@ -10,14 +10,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { OwnerLinkForm } from '../components/admin/OwnerLinkForm.tsx';
 import { ToastProvider } from '../components/toast/ToastProvider.tsx';
+import { SETUP_PATH } from '../lib/constants.ts';
 import type { OwnerLinkResult } from '../lib/types.ts';
 
-const { mockCreate, mockReissue, mockRefresh } = vi.hoisted(() => ({
+const { mockCreate, mockReissue, mockRefresh, mockPush } = vi.hoisted(() => ({
   mockCreate:
     vi.fn<(input: unknown, password: unknown) => Promise<OwnerLinkResult>>(),
   mockReissue:
     vi.fn<(input: unknown, password: unknown) => Promise<OwnerLinkResult>>(),
   mockRefresh: vi.fn(),
+  mockPush: vi.fn(),
 }));
 
 vi.mock('../lib/admin/actions/createWorkspaceAction.ts', () => ({
@@ -27,7 +29,7 @@ vi.mock('../lib/admin/actions/reissueOwnerLinkAction.ts', () => ({
   reissueOwnerLinkAction: mockReissue,
 }));
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mockRefresh }),
+  useRouter: () => ({ refresh: mockRefresh, push: mockPush }),
 }));
 
 const LINK = 'https://openlisten.example/invite#token=invented-first-owner';
@@ -36,65 +38,95 @@ afterEach(() => {
   cleanup();
   mockCreate.mockReset();
   mockReissue.mockReset();
+  mockPush.mockReset();
 });
 
-function submitForm() {
-  const form = screen.getByLabelText('Workspace name').closest('form');
+function submit(label: string) {
+  const form = screen.getByLabelText(label).closest('form');
   if (form === null) throw new Error('No form');
   fireEvent.submit(form);
 }
 
-async function confirmPassword(field = screen.getByLabelText('Password')) {
-  fireEvent.change(field, { target: { value: 'invented-password' } });
+async function confirmPassword() {
+  fireEvent.change(screen.getByLabelText('Password'), {
+    target: { value: 'invented-password' },
+  });
   await act(async () => {
-    const form = field.closest('form');
-    if (form === null) throw new Error('No form');
-    fireEvent.submit(form);
+    fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     await Promise.resolve();
   });
 }
 
-function fill() {
+function reissueForm() {
   render(
     <ToastProvider>
-      <OwnerLinkForm invitationDays={7} />
+      <OwnerLinkForm
+        invitationDays={7}
+        workspace={{ id: 'ws-1', name: 'Kudi' }}
+      />
     </ToastProvider>,
   );
-  fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
-  fireEvent.change(screen.getByLabelText('Workspace name'), {
-    target: { value: 'Kudi' },
-  });
+  fireEvent.click(screen.getByRole('button', { name: 'New owner link' }));
   fireEvent.change(screen.getByLabelText('First owner’s email'), {
-    target: { value: 'owner@example.test' },
+    target: { value: 'next@example.test' },
   });
-  submitForm();
+  submit('First owner’s email');
 }
 
-describe('CreateWorkspaceForm one-time link', () => {
-  it('clears a revealed link when the page is left', async () => {
-    mockCreate.mockResolvedValue({ status: 'created', url: LINK });
-    fill();
+describe('creating a workspace', () => {
+  it('sends only the name and opens setup in the new workspace', async () => {
+    mockCreate.mockResolvedValue({ status: 'joined' });
+    render(
+      <ToastProvider>
+        <OwnerLinkForm invitationDays={7} />
+      </ToastProvider>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
+    expect(screen.queryByLabelText('First owner’s email')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Workspace name'), {
+      target: { value: 'Kudi' },
+    });
+    submit('Workspace name');
     await confirmPassword();
     expect(mockCreate).toHaveBeenCalledWith(
-      { name: 'Kudi', ownerEmail: 'owner@example.test' },
+      { name: 'Kudi' },
       'invented-password',
     );
-    expect(screen.getByDisplayValue(LINK)).toBeDefined();
+    expect(mockPush).toHaveBeenCalledWith(SETUP_PATH);
+  });
+});
 
+describe('a new owner link for a waiting workspace', () => {
+  it('sends the workspace id and owner email, then shows the link', async () => {
+    mockReissue.mockResolvedValue({ status: 'created', url: LINK });
+    reissueForm();
+    await confirmPassword();
+    expect(mockReissue).toHaveBeenCalledWith(
+      { workspaceId: 'ws-1', ownerEmail: 'next@example.test' },
+      'invented-password',
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue(LINK)).toBeDefined();
+  });
+
+  it('clears a revealed link when the page is left', async () => {
+    mockReissue.mockResolvedValue({ status: 'created', url: LINK });
+    reissueForm();
+    await confirmPassword();
     act(() => {
       window.dispatchEvent(new Event('pagehide'));
     });
     expect(screen.queryByDisplayValue(LINK)).toBeNull();
   });
 
-  it('ignores a create result that arrives after the page was left', async () => {
+  it('ignores a result that arrives after the page was left', async () => {
     let finish: (result: OwnerLinkResult) => void = () => undefined;
-    mockCreate.mockReturnValue(
+    mockReissue.mockReturnValue(
       new Promise((done) => {
         finish = done;
       }),
     );
-    fill();
+    reissueForm();
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'invented-password' },
     });
@@ -110,63 +142,32 @@ describe('CreateWorkspaceForm one-time link', () => {
     });
     expect(screen.queryByDisplayValue(LINK)).toBeNull();
   });
-});
 
-describe('OwnerLinkForm for an existing workspace', () => {
-  it('asks only for the owner email and sends the workspace id', async () => {
-    mockReissue.mockResolvedValue({ status: 'created', url: LINK });
-    render(
-      <ToastProvider>
-        <OwnerLinkForm
-          invitationDays={7}
-          workspace={{ id: 'ws-1', name: 'Kudi' }}
-        />
-      </ToastProvider>,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'New owner link' }));
-    expect(screen.queryByLabelText('Workspace name')).toBeNull();
-    fireEvent.change(screen.getByLabelText('First owner’s email'), {
-      target: { value: 'next@example.test' },
-    });
-    await act(async () => {
-      const form = screen.getByLabelText('First owner’s email').closest('form');
-      if (form === null) throw new Error('No form');
-      fireEvent.submit(form);
-      await Promise.resolve();
-    });
-    await confirmPassword();
-    expect(mockReissue).toHaveBeenCalledWith(
-      { workspaceId: 'ws-1', ownerEmail: 'next@example.test' },
-      'invented-password',
-    );
-    expect(mockCreate).not.toHaveBeenCalled();
-    expect(screen.getByDisplayValue(LINK)).toBeDefined();
-  });
-});
-
-describe('OwnerLinkForm with two links shown at once', () => {
   it('selects only its own link when the clipboard is refused', async () => {
     const second = 'https://openlisten.example/invite#token=invented-second';
-    mockCreate.mockResolvedValue({ status: 'created', url: LINK });
-    mockReissue.mockResolvedValue({ status: 'created', url: second });
+    mockReissue
+      .mockResolvedValueOnce({ status: 'created', url: LINK })
+      .mockResolvedValueOnce({ status: 'created', url: second });
     Object.defineProperty(navigator, 'clipboard', {
       configurable: true,
       value: { writeText: () => Promise.reject(new Error('denied')) },
     });
     render(
       <ToastProvider>
-        <OwnerLinkForm invitationDays={7} />
         <OwnerLinkForm
           invitationDays={7}
           workspace={{ id: 'ws-1', name: 'Kudi' }}
         />
+        <OwnerLinkForm
+          invitationDays={7}
+          workspace={{ id: 'ws-2', name: 'Paystack' }}
+        />
       </ToastProvider>,
     );
-    for (const open of ['Create workspace', 'New owner link'])
-      fireEvent.click(screen.getByRole('button', { name: open }));
-    fireEvent.change(screen.getByLabelText('Workspace name'), {
-      target: { value: 'Kudi' },
-    });
+    for (const open of screen.getAllByRole('button', {
+      name: 'New owner link',
+    }))
+      fireEvent.click(open);
     for (const field of screen.getAllByLabelText('First owner’s email'))
       fireEvent.change(field, { target: { value: 'owner@example.test' } });
     for (const field of screen.getAllByLabelText('First owner’s email')) {

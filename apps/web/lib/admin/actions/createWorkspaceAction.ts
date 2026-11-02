@@ -6,7 +6,7 @@ import { currentActor } from '../../auth/currentActor.ts';
 import { stepUpProof } from '../../auth/stepUpProof.ts';
 import { superAdminHolder } from '../../auth/superAdminHolder.ts';
 import { serverAccountAdmin } from '../../server/serverAccountAdmin.ts';
-import { ownerInviteUrl } from '../ownerInviteUrl.ts';
+import { selectWorkspace } from '../../workspaces/selectWorkspace.ts';
 import type { OwnerLinkResult } from '../../types.ts';
 
 export async function createWorkspaceAction(
@@ -23,9 +23,9 @@ export async function createWorkspaceAction(
       input,
       authorize: superAdminHolder(proven),
     });
-    return outcome.status === 'created'
-      ? { status: 'created', url: ownerInviteUrl(outcome.token) }
-      : outcome;
+    if (outcome.status !== 'joined') return outcome;
+    await selectWorkspace(outcome.workspaceId);
+    return { status: 'joined' };
   } catch (err) {
     logAccountFailure(err, 'admin-create-workspace');
     return { status: 'failed' };

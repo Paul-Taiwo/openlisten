@@ -107,6 +107,7 @@ export interface ShellData {
   spend: { spentUsd: number; capUsd: number } | null;
   sourceCount: number;
   suggestionCount: number;
+  canAddProject: boolean;
 }
 
 export type FeedParams = z.infer<typeof feedParamsSchema>;
@@ -1256,6 +1257,7 @@ export interface WorkspacesTableProps {
 }
 export type OwnerLinkResult =
   | { status: 'created'; url: string }
+  | { status: 'joined' }
   | {
       status:
         | 'invalid'

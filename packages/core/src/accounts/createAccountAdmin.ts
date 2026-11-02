@@ -7,6 +7,7 @@ import {
 } from '../constants.ts';
 import {
   invitations,
+  memberships,
   securityEvents,
   users,
   workspaces,
@@ -190,7 +191,7 @@ export function createAccountAdmin(options: AccountsOptions) {
   ): Promise<CreateWorkspaceOutcome> {
     const parsed = createWorkspaceSchema.safeParse(request.input);
     if (!parsed.success) return { status: 'invalid' };
-    const { name, ownerEmail } = parsed.data;
+    const { name } = parsed.data;
     return db.transaction(async (tx): Promise<CreateWorkspaceOutcome> => {
       await lockSuperAdmins(tx);
       const actorId = await request.authorize(tx);
@@ -200,11 +201,11 @@ export function createAccountAdmin(options: AccountsOptions) {
         .values({ name })
         .returning({ id: workspaces.id });
       if (workspace === undefined) throw new Error('Workspace was not created');
-      const invitation = await issueOwnerInvitation(tx, {
+      await tx.insert(memberships).values({
+        userId: actorId,
         workspaceId: workspace.id,
-        email: ownerEmail,
-        issuer: actorId,
-        now: now(),
+        role: 'owner',
+        createdAt: now(),
       });
       await tx.insert(securityEvents).values([
         {
@@ -220,18 +221,13 @@ export function createAccountAdmin(options: AccountsOptions) {
           at: now(),
           actorUserId: actorId,
           workspaceId: workspace.id,
-          operation: 'invitation.created',
+          operation: 'membership.created',
           result: 'ok',
-          targetType: 'invitation',
-          targetId: invitation.id,
+          targetType: 'user',
+          targetId: actorId,
         },
       ]);
-      return {
-        status: 'created',
-        workspaceId: workspace.id,
-        token: invitation.token,
-        expiresAt: invitation.expiresAt,
-      };
+      return { status: 'joined', workspaceId: workspace.id };
     });
   }
 

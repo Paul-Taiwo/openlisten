@@ -521,10 +521,11 @@ lookup uses both the workspace ID and the project ID.
 ### Roles
 
 - **Owner, admin and member** are workspace roles, stored in `memberships`.
-- **Super admin** is an account-level flag. A super admin creates workspaces,
-  invites each one's first owner, manages Admin settings, approves network
-  exceptions and registers OAuth apps. Super admin status grants no access to
-  any workspace's posts or credentials. That access needs a membership.
+- **Super admin** is an account-level flag. A super admin creates workspaces
+  and becomes the owner of each one they create, manages Admin settings,
+  approves network exceptions and registers OAuth apps. Super admin status
+  alone grants no access to any workspace's posts or credentials. That access
+  needs a membership.
 
 People with shell, database or encryption-key access to the server are trusted
 infrastructure administrators.
@@ -549,10 +550,11 @@ controls, but the server check is authoritative.
 | `manage-ownership` | Transfer ownership, remove an owner.                                   | No     | No    | Yes   |
 
 Once a workspace has its first owner, it always keeps at least one enabled
-owner, even under concurrent requests. A new workspace waits for that first
-owner: a super admin issues a first-owner invitation, which is valid only while
-the issuer is still an enabled super admin and stops working once any owner
-has accepted. Ordinary invitations grant member or admin, expire after seven
+owner, even under concurrent requests. The super admin who creates a workspace
+becomes its owner in the same transaction. Older workspaces created while
+waiting for a first owner can still get a replacement first-owner link, which
+is valid only while the issuer is still an enabled super admin and stops
+working once any owner has accepted. Ordinary invitations grant member or admin, expire after seven
 days and are single use. Only a digest of the invitation token is stored. Owners copy the
 link and share it themselves; Openlisten does not email invitations.
 

@@ -10,6 +10,7 @@ import { Suspense } from 'react';
 import { McpTokensSection } from '../../components/mcp/McpTokensSection.tsx';
 import { McpTokensLoading } from '../../components/mcp/McpTokensLoading.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
+import { Icon } from '../../components/Icon.tsx';
 import { AiTab } from '../../components/settings/AiTab.tsx';
 import { BriefFacts } from '../../components/settings/BriefFacts.tsx';
 import { BriefTab } from '../../components/settings/BriefTab.tsx';
@@ -30,6 +31,7 @@ import { getLiveSources } from '../../lib/connections/queries/getLiveSources.ts'
 import { getMemberSources } from '../../lib/connections/queries/getMemberSources.ts';
 import {
   MOVED_SETTINGS_SECTIONS,
+  NEW_PROJECT_LABEL,
   NO_PROJECT_MEMBER,
   PROJECT_SETTINGS_SECTIONS,
   READ_ONLY_SETTINGS,
@@ -129,9 +131,23 @@ export default async function SettingsPage({
                     ? `This project · ${project.product.name}`
                     : `Workspace · ${workspace.name}`}
                 </p>
-                <h1 className="mt-1 text-2xl font-semibold">
-                  {SETTINGS_SECTION_NAMES[section]}
-                </h1>
+                <div className="mt-1 flex flex-wrap items-center justify-between gap-3">
+                  <h1 className="text-2xl font-semibold">
+                    {SETTINGS_SECTION_NAMES[section]}
+                  </h1>
+                  {section === 'project' && can.project ? (
+                    <Button
+                      asChild
+                      variant="outline"
+                      className="h-8 max-sm:h-11"
+                    >
+                      <Link href={SETUP_PATH}>
+                        <Icon name="plus" />
+                        {NEW_PROJECT_LABEL}
+                      </Link>
+                    </Button>
+                  ) : null}
+                </div>
               </div>
               {editable ? null : <ScopeNote>{READ_ONLY_SETTINGS}</ScopeNote>}
               {section === 'mcp' ? (

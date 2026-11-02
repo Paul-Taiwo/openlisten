@@ -7,6 +7,7 @@ import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
 import { createAccountAdmin } from '../src/accounts/createAccountAdmin.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
+import { issueOwnerInvitation } from '../src/accounts/issueOwnerInvitation.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import {
   ACCOUNT_SESSION_MS,
@@ -171,9 +172,26 @@ function create(
 }
 
 async function created(ownerEmail: string) {
-  const outcome = await create({ name: 'Kudi', ownerEmail });
-  if (outcome.status !== 'created') throw new Error(outcome.status);
-  return outcome;
+  return db.transaction(async (tx) => {
+    const [workspace] = await tx
+      .insert(workspaces)
+      .values({ name: 'Kudi' })
+      .returning({ id: workspaces.id });
+    if (workspace === undefined) throw new Error('No workspace');
+    const invitation = await issueOwnerInvitation(tx, {
+      workspaceId: workspace.id,
+      email: ownerEmail.toLowerCase(),
+      issuer: superAdmin,
+      now: new Date(),
+    });
+    return { workspaceId: workspace.id, token: invitation.token };
+  });
+}
+
+async function joined() {
+  const outcome = await create({ name: 'Kudi' });
+  if (outcome.status !== 'joined') throw new Error(outcome.status);
+  return outcome.workspaceId;
 }
 
 async function secondOwnerLink(workspaceId: string, email: string) {
@@ -218,8 +236,112 @@ async function sessionFor(userId: string) {
   return { kind: 'session' as const, userId, sessionId: session.id };
 }
 
-describe('creating a workspace and its first owner', () => {
-  it('leaves the creator outside while the invited first owner joins and can act', async () => {
+describe('creating a workspace', () => {
+  it('makes the creator its only owner, with no owner link', async () => {
+    const peerBefore = await db
+      .select()
+      .from(memberships)
+      .where(eq(memberships.workspaceId, DEFAULT_WORKSPACE_ID));
+    const workspaceId = await joined();
+    expect(await owners(workspaceId)).toEqual([{ userId: superAdmin }]);
+    expect(
+      await authorizeWorkspace(
+        db,
+        { ...(await sessionFor(superAdmin)), superAdmin: true },
+        workspaceId,
+        'manage-settings',
+        new Date(),
+      ),
+    ).not.toBeNull();
+    expect(await db.select().from(invitations)).toEqual([]);
+    expect(
+      await db
+        .select()
+        .from(memberships)
+        .where(eq(memberships.workspaceId, DEFAULT_WORKSPACE_ID)),
+    ).toEqual(peerBefore);
+    expect(
+      (
+        await db
+          .select({ operation: securityEvents.operation })
+          .from(securityEvents)
+          .where(eq(securityEvents.workspaceId, workspaceId))
+      )
+        .map(({ operation }) => operation)
+        .sort(),
+    ).toEqual(['membership.created', 'workspace.created']);
+  });
+
+  it('drops the creation when the creator stops being a super admin while it waits', async () => {
+    const before = (await db.select().from(workspaces)).length;
+    const result = await whileLocked(
+      SUPER_ADMIN_LOCK,
+      () =>
+        create({ name: 'Kudi' }, superAdmin, db, liveSuperAdmin(superAdmin)),
+      () =>
+        db
+          .update(users)
+          .set({ superAdmin: false })
+          .where(eq(users.id, superAdmin)),
+    );
+    expect(result).toEqual({ status: 'password' });
+    expect((await db.select().from(workspaces)).length).toBe(before);
+    expect(await db.select().from(securityEvents)).toEqual([]);
+  });
+
+  it('refuses without live authority, or on bad input, writing nothing', async () => {
+    const before = (await db.select().from(workspaces)).length;
+    const membershipsBefore = (await db.select().from(memberships)).length;
+    expect(await create({ name: 'Kudi' }, null)).toEqual({
+      status: 'password',
+    });
+    for (const input of [
+      { name: '' },
+      { name: 'x'.repeat(81) },
+      { name: 'Kudi', ownerEmail: 'o@example.test' },
+      { name: 'Kudi', role: 'admin' },
+    ])
+      expect(await create(input)).toEqual({ status: 'invalid' });
+    expect((await db.select().from(workspaces)).length).toBe(before);
+    expect((await db.select().from(memberships)).length).toBe(
+      membershipsBefore,
+    );
+    expect(await db.select().from(invitations)).toEqual([]);
+    expect(await db.select().from(securityEvents)).toEqual([]);
+  });
+
+  it('rolls everything back when the audit write fails', async () => {
+    const before = (await db.select().from(workspaces)).length;
+    const membershipsBefore = (await db.select().from(memberships)).length;
+    const failing: Db = Object.assign(Object.create(db) as Db, {
+      transaction: (...[work, config]: Parameters<Db['transaction']>) =>
+        db.transaction((tx) => {
+          let inserts = 0;
+          const broken: DbTransaction = Object.assign(
+            Object.create(tx) as DbTransaction,
+            {
+              insert: (...args: Parameters<DbTransaction['insert']>) => {
+                inserts += 1;
+                if (inserts === 3) throw new Error('invented audit failure');
+                return tx.insert(...args);
+              },
+            },
+          );
+          return work(broken);
+        }, config),
+    });
+    await expect(create({ name: 'Kudi' }, superAdmin, failing)).rejects.toThrow(
+      'invented audit failure',
+    );
+    expect((await db.select().from(workspaces)).length).toBe(before);
+    expect((await db.select().from(memberships)).length).toBe(
+      membershipsBefore,
+    );
+  });
+});
+
+describe('first-owner links for older workspaces', () => {
+  it('lets the invited first owner join and act, leaving the issuer outside', async () => {
     const peerBefore = await db
       .select()
       .from(memberships)
@@ -272,11 +394,7 @@ describe('creating a workspace and its first owner', () => {
       )
         .map(({ operation }) => operation)
         .sort(),
-    ).toEqual([
-      'invitation.accepted',
-      'invitation.created',
-      'workspace.created',
-    ]);
+    ).toEqual(['invitation.accepted']);
   });
 
   it('lets exactly one of two racing first-owner links win', async () => {
@@ -349,29 +467,6 @@ describe('creating a workspace and its first owner', () => {
     expect(await owners(demoted.workspaceId)).toEqual([]);
   });
 
-  it('drops the creation when the creator stops being a super admin while it waits', async () => {
-    const before = (await db.select().from(workspaces)).length;
-    const result = await whileLocked(
-      SUPER_ADMIN_LOCK,
-      () =>
-        create(
-          { name: 'Kudi', ownerEmail: 'o@example.test' },
-          superAdmin,
-          db,
-          liveSuperAdmin(superAdmin),
-        ),
-      () =>
-        db
-          .update(users)
-          .set({ superAdmin: false })
-          .where(eq(users.id, superAdmin)),
-    );
-    expect(result).toEqual({ status: 'password' });
-    expect((await db.select().from(workspaces)).length).toBe(before);
-    expect(await db.select().from(invitations)).toEqual([]);
-    expect(await db.select().from(securityEvents)).toEqual([]);
-  });
-
   it.each([
     { change: 'demoted', set: { superAdmin: false } },
     { change: 'disabled', set: { disabledAt: new Date() } },
@@ -411,53 +506,6 @@ describe('creating a workspace and its first owner', () => {
       'ok',
     ]);
     expect(await owners(outcome.workspaceId)).toHaveLength(1);
-  });
-
-  it('refuses without live authority, or on bad input, writing nothing', async () => {
-    const before = (await db.select().from(workspaces)).length;
-    expect(
-      await create({ name: 'Kudi', ownerEmail: 'o@example.test' }, null),
-    ).toEqual({ status: 'password' });
-    for (const input of [
-      { name: '', ownerEmail: 'o@example.test' },
-      { name: 'x'.repeat(81), ownerEmail: 'o@example.test' },
-      { name: 'Kudi', ownerEmail: 'not-an-email' },
-      { name: 'Kudi', ownerEmail: 'o@example.test', role: 'admin' },
-    ])
-      expect(await create(input)).toEqual({ status: 'invalid' });
-    expect((await db.select().from(workspaces)).length).toBe(before);
-    expect(await db.select().from(invitations)).toEqual([]);
-    expect(await db.select().from(securityEvents)).toEqual([]);
-  });
-
-  it('rolls everything back when the audit write fails', async () => {
-    const before = (await db.select().from(workspaces)).length;
-    const failing: Db = Object.assign(Object.create(db) as Db, {
-      transaction: (...[work, config]: Parameters<Db['transaction']>) =>
-        db.transaction((tx) => {
-          let inserts = 0;
-          const broken: DbTransaction = Object.assign(
-            Object.create(tx) as DbTransaction,
-            {
-              insert: (...args: Parameters<DbTransaction['insert']>) => {
-                inserts += 1;
-                if (inserts === 3) throw new Error('invented audit failure');
-                return tx.insert(...args);
-              },
-            },
-          );
-          return work(broken);
-        }, config),
-    });
-    await expect(
-      create(
-        { name: 'Kudi', ownerEmail: 'o@example.test' },
-        superAdmin,
-        failing,
-      ),
-    ).rejects.toThrow('invented audit failure');
-    expect((await db.select().from(workspaces)).length).toBe(before);
-    expect(await db.select().from(invitations)).toEqual([]);
   });
 });
 

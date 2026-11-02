@@ -1,6 +1,7 @@
 'use client';
 
 import { Dialog as DialogPrimitive } from 'radix-ui';
+import { useEffect, useRef } from 'react';
 
 import { PASSWORD_CONFIRM_COPY } from '../../lib/constants.ts';
 import type { PasswordConfirmState } from '../../lib/types.ts';
@@ -19,6 +20,12 @@ export function PasswordConfirmDialog({
 }: {
   state: PasswordConfirmState;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (state.wrong) input.current?.select();
+  }, [state.wrong]);
+
   return (
     <Dialog
       open={state.open}
@@ -59,6 +66,7 @@ export function PasswordConfirmDialog({
                 {PASSWORD_CONFIRM_COPY.label}
               </Label>
               <Input
+                ref={input}
                 id="password-confirm"
                 type="password"
                 autoComplete="current-password"

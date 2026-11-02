@@ -1,6 +1,12 @@
 import 'server-only';
 
-import { capRule, effectiveConfig, getSpend, schema } from '@openlisten/core';
+import {
+  capRule,
+  effectiveConfig,
+  getSpend,
+  roleAllows,
+  schema,
+} from '@openlisten/core';
 import { and, count, eq } from 'drizzle-orm';
 
 import { serverDb } from '../server/serverDb.ts';
@@ -36,6 +42,9 @@ export async function shellData(
       ? []
       : choice.all.map(({ id, name, sample }) => ({ id, name, sample }));
   const current = choice === null ? null : choice.current;
+  const canAddProject =
+    scope.workspace !== null &&
+    roleAllows(scope.workspace.role, 'manage-project');
   if (current === null || scope.workspace === null) {
     return {
       identity,
@@ -45,6 +54,7 @@ export async function shellData(
       spend: null,
       sourceCount: 0,
       suggestionCount: 0,
+      canAddProject,
     };
   }
   const effective = await effectiveConfig(db, process.env, scope.workspace.id);
@@ -86,5 +96,6 @@ export async function shellData(
         : { spentUsd: spend.spentUsd, capUsd: spend.capUsd },
     sourceCount: listening === undefined ? 0 : listening.total,
     suggestionCount: pending === undefined ? 0 : pending.total,
+    canAddProject,
   };
 }

@@ -28,10 +28,11 @@ import {
 } from 'vitest';
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
+import { issueOwnerInvitation } from '../../../packages/core/src/accounts/issueOwnerInvitation.ts';
 import { SUPER_ADMIN_LOCK } from '../../../packages/core/src/constants.ts';
 import { createWorkspaceAction } from '../lib/admin/actions/createWorkspaceAction.ts';
 import { reissueOwnerLinkAction } from '../lib/admin/actions/reissueOwnerLinkAction.ts';
-import { SESSION_COOKIE } from '../lib/constants.ts';
+import { SESSION_COOKIE, WORKSPACE_COOKIE } from '../lib/constants.ts';
 
 const { mockDb, mockAccounts, mockAdmin, mockConfig, jar, requestHeaders } =
   vi.hoisted(() => ({
@@ -50,6 +51,12 @@ vi.mock('next/headers', () => ({
         const value = jar.get(name);
         return value === undefined ? undefined : { value };
       },
+      set: (name: string, value: string) => {
+        jar.set(name, value);
+      },
+      delete: (name: string) => {
+        jar.delete(name);
+      },
     }),
   headers: () => Promise.resolve(requestHeaders),
 }));
@@ -62,13 +69,20 @@ vi.mock('../lib/server/serverAccountAdmin.ts', () => ({
 }));
 vi.mock('../lib/server/serverConfig.ts', () => ({ serverConfig: mockConfig }));
 
-const { invitations, securityEvents, sessions, users, workspaces } = schema;
+const {
+  invitations,
+  memberships,
+  securityEvents,
+  sessions,
+  users,
+  workspaces,
+} = schema;
 const config = loadBootstrapConfig();
 const redis = createRedis(config.REDIS_URL);
 const namespace = `test:create-workspace:${randomUUID()}`;
 const password = 'invented-creator-password';
 const appUrl = 'http://localhost:3459';
-const input = { name: 'Kudi', ownerEmail: 'owner@example.test' };
+const input = { name: 'Kudi' };
 const LOCK_POLLS = 200;
 const LOCK_POLL_MS = 20;
 let db: ReturnType<typeof createDb>;
@@ -191,20 +205,23 @@ async function rows() {
   return {
     workspaces: (await db.select().from(workspaces)).length,
     invitations: (await db.select().from(invitations)).length,
+    memberships: (await db.select().from(memberships)).length,
   };
 }
 
 describe('createWorkspaceAction', () => {
-  it('returns a fragment-only first-owner link for a super admin with the right password', async () => {
-    await signedIn(true);
-    const result = await createWorkspaceAction(input, password);
-    if (result.status !== 'created') throw new Error(result.status);
-    const url = new URL(result.url);
-    expect(`${url.origin}${url.pathname}`).toBe(`${appUrl}/invite`);
-    expect(url.search).toBe('');
-    expect(new URLSearchParams(url.hash.slice(1)).get('token')).toHaveLength(
-      43,
-    );
+  it('makes the creator its owner and switches to it', async () => {
+    const userId = await signedIn(true);
+    expect(await createWorkspaceAction(input, password)).toEqual({
+      status: 'joined',
+    });
+    const [owned] = await db
+      .select({ workspaceId: memberships.workspaceId, role: memberships.role })
+      .from(memberships)
+      .where(eq(memberships.userId, userId));
+    expect(owned?.role).toBe('owner');
+    expect(jar.get(WORKSPACE_COOKIE)).toBe(owned?.workspaceId);
+    expect(await db.select().from(invitations)).toEqual([]);
   });
 
   it.each([
@@ -252,19 +269,27 @@ describe('createWorkspaceAction', () => {
         () => createWorkspaceAction(input, password),
         () => change(userId),
       );
-      expect(result.status).not.toBe('created');
+      expect(result.status).not.toBe('joined');
       expect(await rows()).toEqual(before);
     },
   );
 
   it('reissues a first-owner link only for an onboarding workspace', async () => {
-    await signedIn(true);
-    const created = await createWorkspaceAction(input, password);
-    if (created.status !== 'created') throw new Error(created.status);
-    const [workspace] = await db
-      .select({ id: invitations.workspaceId })
-      .from(invitations);
-    if (workspace === undefined) throw new Error('No workspace');
+    const issuer = await signedIn(true);
+    const workspace = await db.transaction(async (tx) => {
+      const [waiting] = await tx
+        .insert(workspaces)
+        .values({ name: 'Waiting' })
+        .returning({ id: workspaces.id });
+      if (waiting === undefined) throw new Error('No workspace');
+      await issueOwnerInvitation(tx, {
+        workspaceId: waiting.id,
+        email: 'first@example.test',
+        issuer,
+        now: new Date(),
+      });
+      return waiting;
+    });
     const fresh = await reissueOwnerLinkAction(
       { workspaceId: workspace.id, ownerEmail: 'next@example.test' },
       password,

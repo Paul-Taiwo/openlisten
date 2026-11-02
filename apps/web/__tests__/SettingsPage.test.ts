@@ -105,6 +105,7 @@ function asRole(role: WorkspaceRole, withProject = true) {
         capUsd: 0,
         sourceCount: 0,
         suggestionCount: 0,
+        canAddProject: true,
       },
       project: withProject
         ? {
