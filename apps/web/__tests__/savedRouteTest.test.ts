@@ -336,6 +336,30 @@ describe('testSavedRouteAction', () => {
     expect(await db.select().from(destinationRequests)).toEqual([]);
   });
 
+  it('sends no test through a connected webhook destination that needs reconnecting', async () => {
+    const { routeId, connectionId } = await connectedRoute();
+    await db
+      .update(routes)
+      .set({
+        outputType: 'slack',
+        outputConfig: encryptBound(
+          JSON.stringify({
+            kind: 'slack',
+            webhookUrl: 'https://hooks.slack.com/services/T0/B0/invented',
+          }),
+          KEY,
+          `openlisten:route:v2:${DEFAULT_WORKSPACE_ID}:${routeId}`,
+        ),
+      })
+      .where(eq(routes.id, routeId));
+    await db
+      .update(destinationConnections)
+      .set({ state: 'needs-reconnect' })
+      .where(eq(destinationConnections.id, connectionId));
+    expect(await testSavedRouteAction(projectId, routeId)).toBe('unavailable');
+    expect(sends).toEqual([]);
+  });
+
   it('sends nothing while admission is closed or another request is open', async () => {
     const closed = await connectedRoute();
     await db

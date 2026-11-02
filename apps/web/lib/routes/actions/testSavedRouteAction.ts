@@ -2,6 +2,7 @@
 
 import {
   connectedLinearBinding,
+  currentRoute,
   refusalOutcome,
   resolveLinearAccess,
   safeErrorDiagnostic,
@@ -104,6 +105,12 @@ export async function testSavedRouteAction(
     );
     if (manual.success) {
       if (!(await liveAuthority(context)(db, ['manage-routes'])))
+        return 'unavailable';
+      if (
+        saved.route.connectionId !== null &&
+        (await db.transaction((tx) => currentRoute(tx, saved.route))).status !==
+          'current'
+      )
         return 'unavailable';
       return await sendRouteTest(
         db,
