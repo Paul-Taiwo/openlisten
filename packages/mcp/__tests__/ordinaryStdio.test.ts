@@ -28,10 +28,10 @@ import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { CHILD_TIMEOUT_MS } from '../../core/__tests__/process/ownedProcess.ts';
 import { MCP_AUTH_REFUSED } from '../src/constants.ts';
 
-const CONNECT_TIMEOUT_MS = 5000;
-const CASE_TIMEOUT_MS = 30_000;
+const CASE_TIMEOUT_MS = 3 * CHILD_TIMEOUT_MS;
 const SESSION_TTL_MS = 86_400_000;
 const PASSWORD = 'invented-ordinary-mcp-password';
 const UNCLASSIFIED = 'This mention has not been classified yet';
@@ -196,7 +196,7 @@ async function launch(token: string) {
   const client = new Client({ name: 'ordinary-stdio-test', version: '0' });
   const errors: Error[] = [];
   client.onerror = (error) => errors.push(error);
-  await client.connect(transport, { timeout: CONNECT_TIMEOUT_MS });
+  await client.connect(transport, { timeout: CHILD_TIMEOUT_MS });
   const call = async (name: string, args: Record<string, unknown>) => {
     const result = textResult.parse(
       await client.callTool({ name, arguments: args }),

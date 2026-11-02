@@ -1,4 +1,5 @@
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -28,9 +29,12 @@ import {
   SYNC_SCHEDULER_ID,
 } from '../src/constants.ts';
 import {
+  CHILD_TIMEOUT_MS,
   NO_INFRA_FILE,
   withGuard,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+
+type WorkerState = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>;
 
 const allow = { authorize: () => Promise.resolve(true) };
 const logRecordSchema = z.object({
@@ -78,6 +82,11 @@ const CHILD_GUARD_PROBE = fileURLToPath(
 
 const redis = createRedis(loadBootstrapConfig().REDIS_URL);
 const STOP_GRACE_MS = 5000;
+const SYNC_WAIT_MS = 15_000;
+const READY_POLL_MS = 100;
+const FAKE_DEADLINE_MS = 300;
+const STARTUP_CASE_MS = CHILD_TIMEOUT_MS + STOP_GRACE_MS;
+const SYNCED_CASE_MS = STARTUP_CASE_MS + 2 * SYNC_WAIT_MS;
 const running: (() => Promise<void>)[] = [];
 
 async function stopWorkers() {
@@ -132,6 +141,28 @@ const startWorker = (env: NodeJS.ProcessEnv, script = 'src/main.ts') => {
   return { child, exited, output: () => output, prefix, stop };
 };
 
+async function untilLogged(
+  workers: { child: WorkerState; output: () => string }[],
+  marker: string,
+  deadline = Date.now() + CHILD_TIMEOUT_MS,
+) {
+  const started = Date.now();
+  for (;;) {
+    for (const { child } of workers)
+      if (child.exitCode !== null || child.signalCode !== null)
+        throw new Error(
+          `Worker ${String(child.pid)} exited (code ${String(child.exitCode)}, signal ${String(child.signalCode)}) before every worker logged "${marker}"`,
+        );
+    const waiting = workers.filter(({ output }) => !output().includes(marker));
+    if (waiting.length === 0) return;
+    if (Date.now() > deadline)
+      throw new Error(
+        `Workers ${waiting.map(({ child }) => String(child.pid)).join(', ')} were still running without logging "${marker}" after ${String(Date.now() - started)} ms`,
+      );
+    await delay(READY_POLL_MS);
+  }
+}
+
 async function freshDatabase(values: Record<string, string> = {}) {
   const testDb = await createTestDatabase();
   await runMigrations(testDb.url);
@@ -165,7 +196,60 @@ describe('admin log events', () => {
   });
 });
 
-describe('worker startup', () => {
+describe('waiting for workers to log a marker', () => {
+  const worker = (
+    pid: number,
+    text: string,
+    exitCode: number | null = null,
+  ) => {
+    const reads = { count: 0 };
+    return {
+      reads,
+      child: { pid, exitCode, signalCode: null },
+      output: () => {
+        reads.count += 1;
+        return text;
+      },
+    };
+  };
+
+  it('fails at once when a worker exits before logging the marker', async () => {
+    await expect(
+      untilLogged([worker(11, 'booting', 1)], 'Worker ready'),
+    ).rejects.toThrow('Worker 11 exited (code 1, signal null)');
+  });
+
+  it('fails at the deadline while a worker is still running', async () => {
+    await expect(
+      untilLogged(
+        [worker(12, 'booting')],
+        'Worker ready',
+        Date.now() + FAKE_DEADLINE_MS,
+      ),
+    ).rejects.toThrow('Workers 12 were still running');
+  });
+
+  it('fails when a ready worker exits before the other is ready, and stops polling', async () => {
+    const ready = worker(13, 'Sources scheduled');
+    const starting = worker(14, 'booting');
+    setTimeout(() => {
+      ready.child.exitCode = 0;
+    }, 2 * READY_POLL_MS);
+    await expect(
+      untilLogged(
+        [ready, starting],
+        'Sources scheduled',
+        Date.now() + FAKE_DEADLINE_MS * 3,
+      ),
+    ).rejects.toThrow('Worker 13 exited (code 0, signal null)');
+    const reads = starting.reads.count;
+    expect(reads).toBeGreaterThan(0);
+    await delay(3 * READY_POLL_MS);
+    expect(starting.reads.count).toBe(reads);
+  });
+});
+
+describe('worker startup', { timeout: STARTUP_CASE_MS }, () => {
   it('boots children with the test egress guard loaded first', async () => {
     const { exited, output: read } = startWorker(testEnv(), CHILD_GUARD_PROBE);
     expect(await exited).toBe(0);
@@ -192,14 +276,14 @@ describe('worker startup', () => {
         DATABASE_URL: testDb.url,
         REDIS_URL,
       });
-      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      await untilLogged([{ child, output }], 'Worker ready');
       child.kill('SIGTERM');
       expect(await exited).toBe(0);
     } finally {
       await stopWorkers();
       await testDb.drop();
     }
-  }, 30_000);
+  });
 
   it('exits with a clear error when an active region pack is invalid', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
@@ -216,7 +300,7 @@ describe('worker startup', () => {
       await db.$client.end();
       await testDb.drop();
     }
-  }, 30_000);
+  });
 
   it('applies migrations, uses stored settings over env, and exits cleanly on SIGTERM', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
@@ -227,7 +311,7 @@ describe('worker startup', () => {
         REDIS_URL,
         REGION_PACKS: 'zz',
       });
-      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      await untilLogged([{ child, output }], 'Worker ready');
       expect(output()).toContain(
         'Queues connected: poll-source, classify, alerts, spikes, briefs',
       );
@@ -240,7 +324,7 @@ describe('worker startup', () => {
       await db.$client.end();
       await testDb.drop();
     }
-  }, 30_000);
+  });
 
   it('starts with several workspaces and pauses only the one that cannot be read', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
@@ -263,7 +347,7 @@ describe('worker startup', () => {
         REDIS_URL,
         ENCRYPTION_KEY: key,
       });
-      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
+      await untilLogged([{ child, output }], 'Worker ready');
       expect(output()).toContain('Stored settings cannot be read');
       expect(output()).toContain(broken.id);
       expect(output()).toContain('Settings applied');
@@ -274,90 +358,104 @@ describe('worker startup', () => {
       await db.$client.end();
       await testDb.drop();
     }
-  }, 30_000);
+  });
 
-  it('applies saved settings on the next sync tick and pauses on unreadable ones', async () => {
-    const key = randomBytes(32).toString('base64');
-    const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await freshDatabase({ SCHEDULE_SYNC_SECONDS: '1' });
-    try {
-      const env = {
-        DATABASE_URL: testDb.url,
-        REDIS_URL,
-        ENCRYPTION_KEY: key,
-      };
-      const { child, exited, output } = startWorker(env);
-      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
-      expect(output()).toContain('classification is off');
-      expect(
-        await writeSettings(
-          db,
-          { ...testEnv(), ...env },
-          DEFAULT_WORKSPACE_ID,
-          { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
-          new Date(),
-          allow,
-        ),
-      ).toBe('ok');
-      await expect
-        .poll(output, { timeout: 15_000 })
-        .toContain('Settings applied; classification on');
-      await db
-        .update(schema.workspaceSettings)
-        .set({ value: 'v2.broken.value.here', revision: 3 });
-      await expect
-        .poll(output, { timeout: 15_000 })
-        .toContain('Stored settings cannot be read');
-      child.kill('SIGTERM');
-      expect(await exited).toBe(0);
-    } finally {
-      await stopWorkers();
-      await db.$client.end();
-      await testDb.drop();
-    }
-  }, 60_000);
-
-  it('keeps running while admin settings are invalid after boot, and resumes once they are fixed', async () => {
-    const key = randomBytes(32).toString('base64');
-    const { REDIS_URL } = loadBootstrapConfig();
-    const { testDb, db } = await freshDatabase({ SCHEDULE_SYNC_SECONDS: '1' });
-    const applied = (text: string) =>
-      text.split(CLASSIFICATION_OFF_LOG).length - 1;
-    try {
-      const [saved] = await db.select().from(schema.adminSettings);
-      if (saved === undefined) throw new Error('admin settings missing');
-      const { child, exited, output } = startWorker({
-        DATABASE_URL: testDb.url,
-        REDIS_URL,
-        ENCRYPTION_KEY: key,
+  it(
+    'applies saved settings on the next sync tick and pauses on unreadable ones',
+    async () => {
+      const key = randomBytes(32).toString('base64');
+      const { REDIS_URL } = loadBootstrapConfig();
+      const { testDb, db } = await freshDatabase({
+        SCHEDULE_SYNC_SECONDS: '1',
       });
-      await expect.poll(output, { timeout: 15_000 }).toContain('Worker ready');
-      expect(applied(output())).toBe(1);
-      await db
-        .update(schema.adminSettings)
-        .set({ value: '{"broken"', revision: saved.revision + 1 });
-      await expect
-        .poll(() => adminEvents(output(), ADMIN_SETTINGS_INVALID), {
-          timeout: 15_000,
-        })
-        .toHaveLength(1);
-      expect(child.exitCode).toBeNull();
-      await db
-        .update(schema.adminSettings)
-        .set({ value: saved.value, revision: saved.revision + 2 });
-      await expect.poll(() => applied(output()), { timeout: 15_000 }).toBe(2);
-      expect(
-        adminEvents(output(), ADMIN_SETTINGS_INVALID),
-        eventLines(output(), ADMIN_SETTINGS_INVALID),
-      ).toHaveLength(1);
-      child.kill('SIGTERM');
-      expect(await exited).toBe(0);
-    } finally {
-      await stopWorkers();
-      await db.$client.end();
-      await testDb.drop();
-    }
-  }, 60_000);
+      try {
+        const env = {
+          DATABASE_URL: testDb.url,
+          REDIS_URL,
+          ENCRYPTION_KEY: key,
+        };
+        const { child, exited, output } = startWorker(env);
+        await untilLogged([{ child, output }], 'Worker ready');
+        expect(output()).toContain('classification is off');
+        expect(
+          await writeSettings(
+            db,
+            { ...testEnv(), ...env },
+            DEFAULT_WORKSPACE_ID,
+            { set: { LLM_MODEL: 'llama3' }, clear: [], revision: 0 },
+            new Date(),
+            allow,
+          ),
+        ).toBe('ok');
+        await expect
+          .poll(output, { timeout: SYNC_WAIT_MS })
+          .toContain('Settings applied; classification on');
+        await db
+          .update(schema.workspaceSettings)
+          .set({ value: 'v2.broken.value.here', revision: 3 });
+        await expect
+          .poll(output, { timeout: SYNC_WAIT_MS })
+          .toContain('Stored settings cannot be read');
+        child.kill('SIGTERM');
+        expect(await exited).toBe(0);
+      } finally {
+        await stopWorkers();
+        await db.$client.end();
+        await testDb.drop();
+      }
+    },
+    SYNCED_CASE_MS,
+  );
+
+  it(
+    'keeps running while admin settings are invalid after boot, and resumes once they are fixed',
+    async () => {
+      const key = randomBytes(32).toString('base64');
+      const { REDIS_URL } = loadBootstrapConfig();
+      const { testDb, db } = await freshDatabase({
+        SCHEDULE_SYNC_SECONDS: '1',
+      });
+      const applied = (text: string) =>
+        text.split(CLASSIFICATION_OFF_LOG).length - 1;
+      try {
+        const [saved] = await db.select().from(schema.adminSettings);
+        if (saved === undefined) throw new Error('admin settings missing');
+        const { child, exited, output } = startWorker({
+          DATABASE_URL: testDb.url,
+          REDIS_URL,
+          ENCRYPTION_KEY: key,
+        });
+        await untilLogged([{ child, output }], 'Worker ready');
+        expect(applied(output())).toBe(1);
+        await db
+          .update(schema.adminSettings)
+          .set({ value: '{"broken"', revision: saved.revision + 1 });
+        await expect
+          .poll(() => adminEvents(output(), ADMIN_SETTINGS_INVALID), {
+            timeout: SYNC_WAIT_MS,
+          })
+          .toHaveLength(1);
+        expect(child.exitCode).toBeNull();
+        await db
+          .update(schema.adminSettings)
+          .set({ value: saved.value, revision: saved.revision + 2 });
+        await expect
+          .poll(() => applied(output()), { timeout: SYNC_WAIT_MS })
+          .toBe(2);
+        expect(
+          adminEvents(output(), ADMIN_SETTINGS_INVALID),
+          eventLines(output(), ADMIN_SETTINGS_INVALID),
+        ).toHaveLength(1);
+        child.kill('SIGTERM');
+        expect(await exited).toBe(0);
+      } finally {
+        await stopWorkers();
+        await db.$client.end();
+        await testDb.drop();
+      }
+    },
+    SYNCED_CASE_MS,
+  );
 
   it('runs concurrent workers in their own queue namespaces and leaves nothing behind when stopped', async () => {
     const { REDIS_URL } = loadBootstrapConfig();
@@ -372,10 +470,7 @@ describe('worker startup', () => {
       const workers = databases.map(({ testDb }) =>
         startWorker({ DATABASE_URL: testDb.url, REDIS_URL }),
       );
-      for (const { output } of workers)
-        await expect
-          .poll(output, { timeout: 15_000 })
-          .toContain('Sources scheduled');
+      await untilLogged(workers, 'Sources scheduled');
       const [first, second] = workers;
       if (first === undefined || second === undefined)
         throw new Error('no workers');

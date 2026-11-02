@@ -60,6 +60,7 @@ import {
   UNTRUSTED_NOTE,
 } from '../src/constants.ts';
 import { oauthApplicationContext } from '../../core/src/crypto/oauthApplicationContext.ts';
+import { CHILD_TIMEOUT_MS } from '../../core/__tests__/process/ownedProcess.ts';
 import { createHttpServer } from '../src/http/createHttpServer.ts';
 import { createMcpServer } from '../src/server/createMcpServer.ts';
 import { createMcpAuthenticator } from '../src/server/createMcpAuthenticator.ts';
@@ -71,6 +72,7 @@ import type {
 
 const PROCESS_TIMEOUT_MS = 20_000;
 const PROCESS_KILL_MS = 10_000;
+const STDIO_CASE_MS = 2 * CHILD_TIMEOUT_MS;
 
 const key = randomBytes(32).toString('base64');
 const token = `olt_${randomBytes(32).toString('base64url')}`;
@@ -1575,7 +1577,9 @@ describe('authenticated stdio process', () => {
       const mention = await a.mention({});
       const running = launch(['--token-file', tokenFile], infra);
       try {
-        await running.client.connect(running.transport, { timeout: 5000 });
+        await running.client.connect(running.transport, {
+          timeout: CHILD_TIMEOUT_MS,
+        });
         const result = textResult.parse(
           await running.client.callTool({
             name: 'search_mentions',
@@ -1649,79 +1653,85 @@ describe('authenticated stdio process', () => {
         await rm(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    STDIO_CASE_MS,
   );
 
-  it('refuses foreign project and mention targets through stdio without disclosing their data', async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'openlisten-mcp-stdio-'));
-    const infra = join(dir, 'infra');
-    const tokenFile = join(dir, 'token');
-    await writeFile(
-      infra,
-      `DATABASE_URL=${testDb.url}\nREDIS_URL=${config.REDIS_URL}\n`,
-      { mode: 0o600 },
-    );
-    await writeFile(tokenFile, token, { mode: 0o600 });
-    const workspaceId = randomUUID();
-    await db
-      .insert(schema.workspaces)
-      .values({ id: workspaceId, name: 'Foreign stdio workspace' });
-    const own = await project('Own stdio project');
-    const ownMention = await own.mention({});
-    const foreign = await project('Foreign stdio project', workspaceId);
-    const foreignMention = await foreign.mention({
-      text: 'invented foreign stdio content',
-    });
-    const running = launch(['--token-file', tokenFile], infra);
-    try {
-      await running.client.connect(running.transport, { timeout: 5000 });
-      const ownResult = textResult.parse(
-        await running.client.callTool({
-          name: 'search_mentions',
-          arguments: { query: 'charged' },
-        }),
+  it(
+    'refuses foreign project and mention targets through stdio without disclosing their data',
+    async () => {
+      const dir = await mkdtemp(join(tmpdir(), 'openlisten-mcp-stdio-'));
+      const infra = join(dir, 'infra');
+      const tokenFile = join(dir, 'token');
+      await writeFile(
+        infra,
+        `DATABASE_URL=${testDb.url}\nREDIS_URL=${config.REDIS_URL}\n`,
+        { mode: 0o600 },
       );
-      expect(ownResult.isError).not.toBe(true);
-      expect(ownResult.content[0]?.text).toContain(ownMention);
-      for (const [name, args] of [
-        ['search_mentions', { query: 'charged', project: foreign.id }],
-        ['get_brief', { date: '2026-10-14', project: foreign.id }],
-        ['list_leads', { project: foreign.id }],
-        ['mark_handled', { id: foreignMention }],
-        ['create_linear_issue_from_mention', { mention_id: foreignMention }],
-      ] as const) {
-        const result = textResult.parse(
-          await running.client.callTool({ name, arguments: args }),
+      await writeFile(tokenFile, token, { mode: 0o600 });
+      const workspaceId = randomUUID();
+      await db
+        .insert(schema.workspaces)
+        .values({ id: workspaceId, name: 'Foreign stdio workspace' });
+      const own = await project('Own stdio project');
+      const ownMention = await own.mention({});
+      const foreign = await project('Foreign stdio project', workspaceId);
+      const foreignMention = await foreign.mention({
+        text: 'invented foreign stdio content',
+      });
+      const running = launch(['--token-file', tokenFile], infra);
+      try {
+        await running.client.connect(running.transport, {
+          timeout: CHILD_TIMEOUT_MS,
+        });
+        const ownResult = textResult.parse(
+          await running.client.callTool({
+            name: 'search_mentions',
+            arguments: { query: 'charged' },
+          }),
         );
-        expect(result.isError).toBe(true);
-        const text = result.content.map((part) => part.text).join('');
-        for (const hidden of [
-          foreign.id,
-          foreignMention,
-          foreign.name,
-          'invented foreign stdio content',
-        ]) {
-          expect(text).not.toContain(hidden);
+        expect(ownResult.isError).not.toBe(true);
+        expect(ownResult.content[0]?.text).toContain(ownMention);
+        for (const [name, args] of [
+          ['search_mentions', { query: 'charged', project: foreign.id }],
+          ['get_brief', { date: '2026-10-14', project: foreign.id }],
+          ['list_leads', { project: foreign.id }],
+          ['mark_handled', { id: foreignMention }],
+          ['create_linear_issue_from_mention', { mention_id: foreignMention }],
+        ] as const) {
+          const result = textResult.parse(
+            await running.client.callTool({ name, arguments: args }),
+          );
+          expect(result.isError).toBe(true);
+          const text = result.content.map((part) => part.text).join('');
+          for (const hidden of [
+            foreign.id,
+            foreignMention,
+            foreign.name,
+            'invented foreign stdio content',
+          ]) {
+            expect(text).not.toContain(hidden);
+          }
         }
+        const [stored] = await db
+          .select()
+          .from(schema.mentions)
+          .where(eq(schema.mentions.id, foreignMention));
+        expect(stored?.handled).toBe(false);
+        expect(await db.select().from(schema.deliveries)).toEqual([]);
+        expect(running.errors).toEqual([]);
+        expect(running.diagnostics()).not.toContain(token);
+        expect(running.diagnostics()).not.toContain(
+          'invented foreign stdio content',
+        );
+      } finally {
+        await running.client.close();
+        await running.transport.close();
+        stdioTransports.delete(running.transport);
+        await rm(dir, { recursive: true, force: true });
       }
-      const [stored] = await db
-        .select()
-        .from(schema.mentions)
-        .where(eq(schema.mentions.id, foreignMention));
-      expect(stored?.handled).toBe(false);
-      expect(await db.select().from(schema.deliveries)).toEqual([]);
-      expect(running.errors).toEqual([]);
-      expect(running.diagnostics()).not.toContain(token);
-      expect(running.diagnostics()).not.toContain(
-        'invented foreign stdio content',
-      );
-    } finally {
-      await running.client.close();
-      await running.transport.close();
-      stdioTransports.delete(running.transport);
-      await rm(dir, { recursive: true, force: true });
-    }
-  }, 30_000);
+    },
+    STDIO_CASE_MS,
+  );
 
   it.each(['missing', 'wrong', 'permissions'] as const)(
     'refuses %s token credentials without any global fallback',
@@ -1746,7 +1756,9 @@ describe('authenticated stdio process', () => {
       );
       try {
         await expect(
-          running.client.connect(running.transport, { timeout: 5000 }),
+          running.client.connect(running.transport, {
+            timeout: CHILD_TIMEOUT_MS,
+          }),
         ).rejects.toThrow();
         expect(running.diagnostics()).toContain('MCP startup refused');
         expect(running.diagnostics()).not.toContain(token);
@@ -1759,7 +1771,7 @@ describe('authenticated stdio process', () => {
         await rm(dir, { recursive: true, force: true });
       }
     },
-    30_000,
+    STDIO_CASE_MS,
   );
 });
 

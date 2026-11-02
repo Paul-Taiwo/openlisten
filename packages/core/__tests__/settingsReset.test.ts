@@ -1,11 +1,16 @@
-import { execFile } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { z } from 'zod';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 
 import {
   DEFAULT_WORKSPACE_ID,
@@ -35,7 +40,13 @@ import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type { Db, TestDatabase } from '../src/types.ts';
-import { NO_INFRA_FILE, withGuard } from './process/ownedProcess.ts';
+import {
+  CHILD_TIMEOUT_MS,
+  NO_INFRA_FILE,
+  reapOwned,
+  run,
+  withGuard,
+} from './process/ownedProcess.ts';
 
 const KEY = randomBytes(32).toString('base64');
 const OLD_KEY = randomBytes(32).toString('base64');
@@ -50,12 +61,7 @@ const tsx = fileURLToPath(
 const script = fileURLToPath(
   new URL('../src/scripts/settingsReset.ts', import.meta.url),
 );
-const run = promisify(execFile);
-const exitSchema = z.object({
-  code: z.number(),
-  stdout: z.string(),
-  stderr: z.string(),
-});
+const CHILD_SUITE = { timeout: CHILD_TIMEOUT_MS };
 let testDb: TestDatabase;
 let db: Db;
 
@@ -138,8 +144,11 @@ async function untilWaitingOnLock() {
 }
 
 function cli(args: string[], overrides: NodeJS.ProcessEnv = {}) {
-  return run(tsx, [script, ...args, '--infra-env', NO_INFRA_FILE], {
-    env: {
+  return run(
+    tsx,
+    [script, ...args, '--infra-env', NO_INFRA_FILE],
+    process.cwd(),
+    {
       PATH: process.env.PATH,
       NODE_OPTIONS: withGuard(undefined),
       DATABASE_URL: testDb.url,
@@ -147,12 +156,6 @@ function cli(args: string[], overrides: NodeJS.ProcessEnv = {}) {
       ENCRYPTION_KEY: KEY,
       LOG_FORMAT: 'json',
       ...overrides,
-    },
-  }).then(
-    ({ stdout, stderr }) => ({ code: 0, output: stdout + stderr }),
-    (error: unknown) => {
-      const failed = exitSchema.parse(error);
-      return { code: failed.code, output: failed.stdout + failed.stderr };
     },
   );
 }
@@ -325,7 +328,9 @@ describe('resetSettings', () => {
   });
 });
 
-describe('pnpm settings:reset', () => {
+describe('pnpm settings:reset', CHILD_SUITE, () => {
+  afterEach(reapOwned);
+
   it('refuses missing, contradictory or unknown flags before touching anything', async () => {
     await store('v2.not.readable.here');
     const codes = await Promise.all([
@@ -383,33 +388,41 @@ describe('pnpm settings:reset', () => {
     }
   });
 
-  it('refuses without an encryption key, and refuses healthy settings even when a route cannot be read', async () => {
-    await store('v2.not.readable.here');
-    expect(
-      await exitOf(['--workspace', WS, '--yes'], { ENCRYPTION_KEY: '' }),
-    ).toBe(1);
-    await db.delete(workspaceSettings);
-    await store(sealSettings({ GITHUB_TOKEN: 'gh' }, KEY, WS));
-    await db.insert(routes).values({
-      projectId: await xProject(WS),
-      match: {},
-      outputType: 'webhook',
-      outputConfig: 'v2.unreadable.route.config',
-    });
-    expect(await exitOf(['--workspace', WS, '--yes'])).toBe(1);
-    expect((await rowOf())?.revision).toBe(3);
-    expect(await db.select().from(securityEvents)).toEqual([]);
-  });
+  it(
+    'refuses without an encryption key, and refuses healthy settings even when a route cannot be read',
+    async () => {
+      await store('v2.not.readable.here');
+      expect(
+        await exitOf(['--workspace', WS, '--yes'], { ENCRYPTION_KEY: '' }),
+      ).toBe(1);
+      await db.delete(workspaceSettings);
+      await store(sealSettings({ GITHUB_TOKEN: 'gh' }, KEY, WS));
+      await db.insert(routes).values({
+        projectId: await xProject(WS),
+        match: {},
+        outputType: 'webhook',
+        outputConfig: 'v2.unreadable.route.config',
+      });
+      expect(await exitOf(['--workspace', WS, '--yes'])).toBe(1);
+      expect((await rowOf())?.revision).toBe(3);
+      expect(await db.select().from(securityEvents)).toEqual([]);
+    },
+    2 * CHILD_TIMEOUT_MS,
+  );
 
-  it('plans without writing, resets only with --yes, and refuses a second reset', async () => {
-    await store('v2.not.readable.here');
-    expect(await exitOf(['--workspace', WS, '--dry-run'])).toBe(0);
-    expect((await rowOf())?.revision).toBe(3);
-    expect(await db.select().from(securityEvents)).toEqual([]);
-    expect(await exitOf(['--workspace', WS, '--yes'])).toBe(0);
-    expect((await rowOf())?.revision).toBe(4);
-    expect(await exitOf(['--workspace', WS, '--yes'])).toBe(1);
-    expect(await exitOf(['--workspace', OTHER, '--dry-run'])).toBe(1);
-    expect(await db.select().from(securityEvents)).toHaveLength(1);
-  });
+  it(
+    'plans without writing, resets only with --yes, and refuses a second reset',
+    async () => {
+      await store('v2.not.readable.here');
+      expect(await exitOf(['--workspace', WS, '--dry-run'])).toBe(0);
+      expect((await rowOf())?.revision).toBe(3);
+      expect(await db.select().from(securityEvents)).toEqual([]);
+      expect(await exitOf(['--workspace', WS, '--yes'])).toBe(0);
+      expect((await rowOf())?.revision).toBe(4);
+      expect(await exitOf(['--workspace', WS, '--yes'])).toBe(1);
+      expect(await exitOf(['--workspace', OTHER, '--dry-run'])).toBe(1);
+      expect(await db.select().from(securityEvents)).toHaveLength(1);
+    },
+    4 * CHILD_TIMEOUT_MS,
+  );
 });

@@ -6,7 +6,14 @@ import { pathToFileURL } from 'node:url';
 
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { REPOSITORY_ROOT, reapOwned, run } from './process/ownedProcess.ts';
+import {
+  CHILD_TIMEOUT_MS,
+  REPOSITORY_ROOT,
+  reapOwned,
+  run,
+} from './process/ownedProcess.ts';
+
+const CHILD_SUITE = { timeout: CHILD_TIMEOUT_MS };
 
 const GUARD_CODE = 'EOPENLISTENENVGUARD';
 const CANARY = `invented-canary-${randomBytes(8).toString('hex')}`;
@@ -63,7 +70,7 @@ function results(output: string) {
   >;
 }
 
-describe('the repository env guard in child processes', () => {
+describe('the repository env guard in child processes', CHILD_SUITE, () => {
   it.each(['.env', '.env.local', 'apps/web/.env.development'])(
     'refuses every read of %s inside the checkout, even from a fresh env',
     async (name) => {
