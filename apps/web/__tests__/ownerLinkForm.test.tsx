@@ -44,6 +44,16 @@ function submitForm() {
   fireEvent.submit(form);
 }
 
+async function confirmPassword(field = screen.getByLabelText('Password')) {
+  fireEvent.change(field, { target: { value: 'invented-password' } });
+  await act(async () => {
+    const form = field.closest('form');
+    if (form === null) throw new Error('No form');
+    fireEvent.submit(form);
+    await Promise.resolve();
+  });
+}
+
 function fill() {
   render(
     <ToastProvider>
@@ -57,19 +67,14 @@ function fill() {
   fireEvent.change(screen.getByLabelText('First owner’s email'), {
     target: { value: 'owner@example.test' },
   });
-  fireEvent.change(screen.getByLabelText('Your password'), {
-    target: { value: 'invented-password' },
-  });
+  submitForm();
 }
 
 describe('CreateWorkspaceForm one-time link', () => {
-  it('clears a revealed link and the typed password when the page is left', async () => {
+  it('clears a revealed link when the page is left', async () => {
     mockCreate.mockResolvedValue({ status: 'created', url: LINK });
     fill();
-    await act(async () => {
-      submitForm();
-      await Promise.resolve();
-    });
+    await confirmPassword();
     expect(mockCreate).toHaveBeenCalledWith(
       { name: 'Kudi', ownerEmail: 'owner@example.test' },
       'invented-password',
@@ -80,10 +85,6 @@ describe('CreateWorkspaceForm one-time link', () => {
       window.dispatchEvent(new Event('pagehide'));
     });
     expect(screen.queryByDisplayValue(LINK)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
-    expect(screen.getByLabelText<HTMLInputElement>('Your password').value).toBe(
-      '',
-    );
   });
 
   it('ignores a create result that arrives after the page was left', async () => {
@@ -94,8 +95,11 @@ describe('CreateWorkspaceForm one-time link', () => {
       }),
     );
     fill();
+    fireEvent.change(screen.getByLabelText('Password'), {
+      target: { value: 'invented-password' },
+    });
     act(() => {
-      submitForm();
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     });
     act(() => {
       window.dispatchEvent(new Event('pagehide'));
@@ -124,15 +128,13 @@ describe('OwnerLinkForm for an existing workspace', () => {
     fireEvent.change(screen.getByLabelText('First owner’s email'), {
       target: { value: 'next@example.test' },
     });
-    fireEvent.change(screen.getByLabelText('Your password'), {
-      target: { value: 'invented-password' },
-    });
     await act(async () => {
-      const form = screen.getByLabelText('Your password').closest('form');
+      const form = screen.getByLabelText('First owner’s email').closest('form');
       if (form === null) throw new Error('No form');
       fireEvent.submit(form);
       await Promise.resolve();
     });
+    await confirmPassword();
     expect(mockReissue).toHaveBeenCalledWith(
       { workspaceId: 'ws-1', ownerEmail: 'next@example.test' },
       'invented-password',
@@ -167,15 +169,12 @@ describe('OwnerLinkForm with two links shown at once', () => {
     });
     for (const field of screen.getAllByLabelText('First owner’s email'))
       fireEvent.change(field, { target: { value: 'owner@example.test' } });
-    for (const field of screen.getAllByLabelText('Your password'))
-      fireEvent.change(field, { target: { value: 'invented-password' } });
-    for (const field of screen.getAllByLabelText('Your password'))
-      await act(async () => {
-        const form = field.closest('form');
-        if (form === null) throw new Error('No form');
-        fireEvent.submit(form);
-        await Promise.resolve();
-      });
+    for (const field of screen.getAllByLabelText('First owner’s email')) {
+      const form = field.closest('form');
+      if (form === null) throw new Error('No form');
+      fireEvent.submit(form);
+      await confirmPassword();
+    }
     const first = screen.getByDisplayValue<HTMLTextAreaElement>(LINK);
     const other = screen.getByDisplayValue<HTMLTextAreaElement>(second);
     const [, copySecond] = screen.getAllByRole('button', { name: 'Copy link' });

@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { plural } from '../../lib/format/plural.ts';
 import type { AdminGroup } from '../../lib/types.ts';
 import { AdminInput } from './AdminInput.tsx';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { AdminSaveRow } from './AdminSaveRow.tsx';
 import { useAdminSave } from './useAdminSave.ts';
 
@@ -40,75 +41,78 @@ export function AdminValuesForm({
       document.getElementById(`admin-${firstInvalid}`)?.focus();
   }, [firstInvalid]);
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      {groups.map((group) => {
-        const errors = group.fields.filter(({ key }) =>
-          save.invalid.includes(key),
-        ).length;
-        const fields = (
-          <fieldset
-            disabled={save.pending}
-            className="admin-fieldset admin-grid"
-          >
-            {group.fields.map((field) => (
-              <AdminInput
-                key={field.key}
-                field={field}
-                value={values[field.key] ?? ''}
-                invalid={save.invalid.includes(field.key)}
-                onChange={(value) => {
-                  save.edited();
-                  setValues((current) => ({ ...current, [field.key]: value }));
-                }}
-              />
-            ))}
-          </fieldset>
-        );
-        return collapsible ? (
-          <details
-            key={group.id}
-            open={open.includes(group.id) || errors > 0}
-            onToggle={(event) => {
-              const shown = event.currentTarget.open;
-              setOpen((current) =>
-                shown
-                  ? [...current, group.id]
-                  : current.filter((id) => id !== group.id),
-              );
-            }}
-            className="settings-details"
-          >
-            <summary className="settings-summary">
-              {group.title}
-              {errors > 0 ? (
-                <span className="ml-2 text-xs text-danger">
-                  {plural(errors, 'error', 'errors')}
-                </span>
-              ) : null}
-            </summary>
-            <div className="mt-3.5">{fields}</div>
-          </details>
-        ) : (
-          <section key={group.id} className="form-section">
-            <h2 className="settings-heading">{group.title}</h2>
-            {fields}
-          </section>
-        );
-      })}
-      <AdminSaveRow
-        id={section}
-        password={save.password}
-        onPassword={save.setPassword}
-        outcome={save.outcome}
-        pending={save.pending}
-        onConfirm={save.confirm}
-        onCancel={save.dismiss}
-      />
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        {groups.map((group) => {
+          const errors = group.fields.filter(({ key }) =>
+            save.invalid.includes(key),
+          ).length;
+          const fields = (
+            <fieldset
+              disabled={save.pending}
+              className="admin-fieldset admin-grid"
+            >
+              {group.fields.map((field) => (
+                <AdminInput
+                  key={field.key}
+                  field={field}
+                  value={values[field.key] ?? ''}
+                  invalid={save.invalid.includes(field.key)}
+                  onChange={(value) => {
+                    save.edited();
+                    setValues((current) => ({
+                      ...current,
+                      [field.key]: value,
+                    }));
+                  }}
+                />
+              ))}
+            </fieldset>
+          );
+          return collapsible ? (
+            <details
+              key={group.id}
+              open={open.includes(group.id) || errors > 0}
+              onToggle={(event) => {
+                const shown = event.currentTarget.open;
+                setOpen((current) =>
+                  shown
+                    ? [...current, group.id]
+                    : current.filter((id) => id !== group.id),
+                );
+              }}
+              className="settings-details"
+            >
+              <summary className="settings-summary">
+                {group.title}
+                {errors > 0 ? (
+                  <span className="ml-2 text-xs text-danger">
+                    {plural(errors, 'error', 'errors')}
+                  </span>
+                ) : null}
+              </summary>
+              <div className="mt-3.5">{fields}</div>
+            </details>
+          ) : (
+            <section key={group.id} className="form-section">
+              <h2 className="settings-heading">{group.title}</h2>
+              {fields}
+            </section>
+          );
+        })}
+        <AdminSaveRow
+          outcome={save.outcome}
+          pending={save.pending}
+          onConfirm={save.confirm}
+          onCancel={save.dismiss}
+        />
+      </form>
+      <PasswordConfirmDialog state={save.dialog} />
+    </>
   );
 }

@@ -10,20 +10,20 @@ import {
   DEFAULTS_GROUPS,
   DEFAULTS_KEYS,
   DEFAULTS_PROBLEMS,
-  DEFAULTS_RAISE_HELP,
+  DEFAULTS_SAVE_REASON,
   SELECT_CLASS,
   QUIET_DAY_SEND_LABEL,
 } from '../../lib/constants.ts';
-import { defaultsPasswordAsked } from '../../lib/settings/defaultsPasswordAsked.ts';
 import { heldNote } from '../../lib/settings/heldNote.ts';
 import { saveDefaultsAction } from '../../lib/settings/actions/saveDefaultsAction.ts';
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import type {
   DefaultsData,
   DefaultsField,
   DefaultsForm,
   DefaultsKey,
-  DefaultsOutcome,
 } from '../../lib/types.ts';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { Label } from '../ui/label.tsx';
 import { useSaveResult } from '../toast/useSaveResult.ts';
@@ -43,8 +43,7 @@ function DefaultsForm({
   const router = useRouter();
   const report = useSaveResult(DEFAULTS_PROBLEMS);
   const [values, setValues] = useState(data.values);
-  const [password, setPassword] = useState('');
-  const [outcome, setOutcome] = useState<DefaultsOutcome | null>(null);
+  const confirm = usePasswordConfirm();
   const [pending, startTransition] = useTransition();
   const set: DefaultsForm['set'] = {};
   const clear: DefaultsKey[] = [];
@@ -54,7 +53,6 @@ function DefaultsForm({
     if (value !== '') set[key] = value;
     else if (data.stored.includes(key)) clear.push(key);
   }
-  const askPassword = defaultsPasswordAsked(values, data, outcome);
   const field = ({ key, label, type, help }: DefaultsField) => {
     const note = heldNote(data, key);
     const text = [data.limitHelp[key] ?? help, note]
@@ -99,93 +97,87 @@ function DefaultsForm({
     );
   };
   return (
-    <form
-      className="max-w-[760px]"
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (pending) return;
-        startTransition(async () => {
-          const result = await saveDefaultsAction(projectId, {
-            revision: data.revision,
-            set,
-            clear,
-            password: askPassword && password !== '' ? password : null,
-          }).catch(() => 'failed' as const);
-          setOutcome(result);
-          report(result);
-          if (result !== 'ok') return;
-          onSaved();
-          router.refresh();
-        });
-      }}
-    >
-      <p className="mb-2 text-muted-foreground">
-        Applies to every project in {workspaceName}.
-      </p>
-      <p className="mb-[22px] text-xs text-muted-foreground">
-        Projects use these unless they set their own.
-      </p>
-      {DEFAULTS_GROUPS.map((group) =>
-        group.collapsed ? (
-          <details key={group.title} className="settings-details">
-            <summary className="settings-summary">{group.title}</summary>
-            <div className="settings-grid mt-3.5">
-              {group.fields.map(field)}
-            </div>
-          </details>
-        ) : (
-          <section key={group.title} className="form-section">
-            <h2 className="settings-heading">{group.title}</h2>
-            <div className="settings-grid">{group.fields.map(field)}</div>
-            {group.capNote ? (
-              <p className="mt-3 text-xs text-muted-foreground">
-                Raising a default needs your password. Change one project’s cap
-                on{' '}
-                <Link href={BUDGET_PATH} className="text-brand">
-                  Budget
-                </Link>
-                . Caps add up across projects.
-              </p>
-            ) : null}
-            {group.quietDay ? (
-              <label className="mt-3 flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={values.BRIEF_QUIET_DAY === 'send'}
-                  onChange={(event) => {
-                    setValues({
-                      ...values,
-                      BRIEF_QUIET_DAY: event.target.checked ? 'send' : 'skip',
-                    });
-                  }}
-                  className={CHECKBOX_CLASS}
-                />
-                {QUIET_DAY_SEND_LABEL}
-              </label>
-            ) : null}
-          </section>
-        ),
-      )}
-      {askPassword ? (
-        <div className="mt-5 sm:max-w-sm">
-          <SetupField
-            id="defaults-password"
-            error={
-              outcome === 'password' ? DEFAULTS_PROBLEMS.password : undefined
-            }
-            label="Your password"
-            help={DEFAULTS_RAISE_HELP}
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => {
-              setPassword(event.target.value);
-            }}
-          />
-        </div>
-      ) : null}
-      <SettingsSaveRow pending={pending} />
-    </form>
+    <>
+      <form
+        className="max-w-[760px]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (pending) return;
+          startTransition(() =>
+            confirm.run({
+              askFirst: false,
+              reason: DEFAULTS_SAVE_REASON,
+              action: 'Save',
+              attempt: async (password) => {
+                const result = await saveDefaultsAction(projectId, {
+                  revision: data.revision,
+                  set,
+                  clear,
+                  password,
+                }).catch(() => 'failed' as const);
+                if (result === 'password') return 'password';
+                report(result);
+                if (result === 'ok') {
+                  onSaved();
+                  router.refresh();
+                }
+                return 'done';
+              },
+            }),
+          );
+        }}
+      >
+        <p className="mb-2 text-muted-foreground">
+          Applies to every project in {workspaceName}.
+        </p>
+        <p className="mb-[22px] text-xs text-muted-foreground">
+          Projects use these unless they set their own.
+        </p>
+        {DEFAULTS_GROUPS.map((group) =>
+          group.collapsed ? (
+            <details key={group.title} className="settings-details">
+              <summary className="settings-summary">{group.title}</summary>
+              <div className="settings-grid mt-3.5">
+                {group.fields.map(field)}
+              </div>
+            </details>
+          ) : (
+            <section key={group.title} className="form-section">
+              <h2 className="settings-heading">{group.title}</h2>
+              <div className="settings-grid">{group.fields.map(field)}</div>
+              {group.capNote ? (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  Raising a default needs your password. Change one project’s
+                  cap on{' '}
+                  <Link href={BUDGET_PATH} className="text-brand">
+                    Budget
+                  </Link>
+                  . Caps add up across projects.
+                </p>
+              ) : null}
+              {group.quietDay ? (
+                <label className="mt-3 flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={values.BRIEF_QUIET_DAY === 'send'}
+                    onChange={(event) => {
+                      setValues({
+                        ...values,
+                        BRIEF_QUIET_DAY: event.target.checked ? 'send' : 'skip',
+                      });
+                    }}
+                    className={CHECKBOX_CLASS}
+                  />
+                  {QUIET_DAY_SEND_LABEL}
+                </label>
+              ) : null}
+            </section>
+          ),
+        )}
+        <SettingsSaveRow pending={pending} />
+      </form>
+      <PasswordConfirmDialog state={confirm.dialog} />
+    </>
   );
 }
 

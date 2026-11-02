@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import { ACCOUNT_PATH, ACCOUNTS_COPY } from '../../lib/constants.ts';
 import { resetAccountAction } from '../../lib/admin/actions/resetAccountAction.ts';
 import { setSuperAdminAction } from '../../lib/admin/actions/setSuperAdminAction.ts';
@@ -14,10 +15,11 @@ import type {
   AccountManagerProps,
   AccountProblem,
   AdminResetResult,
+  PasswordAttempt,
   SuperAdminResult,
 } from '../../lib/types.ts';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { ReadFacts } from '../settings/ReadFacts.tsx';
-import { SetupField } from '../setup/SetupField.tsx';
 import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
 import { OneTimeLink } from './OneTimeLink.tsx';
@@ -26,16 +28,18 @@ import { SuperAdminAccess } from './SuperAdminAccess.tsx';
 export function AccountManager({ account }: AccountManagerProps) {
   const router = useRouter();
   const toast = useToast();
-  const [password, setPassword] = useState('');
-  const [wrongPassword, setWrongPassword] = useState(false);
+  const passwordConfirm = usePasswordConfirm();
   const [link, setLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
-  const [pending, setPending] = useState(false);
-  const busy = useRef(false);
   const epoch = useRef(0);
   const reveal = useRef(0);
-  const passwordField = useRef<HTMLInputElement>(null);
+  const cancelConfirm = useRef(passwordConfirm.dialog.cancel);
   const accessHeading = useRef<HTMLHeadingElement>(null);
+  const { pending } = passwordConfirm.dialog;
+
+  useEffect(() => {
+    cancelConfirm.current = passwordConfirm.dialog.cancel;
+  });
 
   useEffect(() => {
     const clear = () => {
@@ -44,11 +48,8 @@ export function AccountManager({ account }: AccountManagerProps) {
       flushSync(() => {
         setLink(null);
         setCopied(false);
-        setPassword('');
-        setWrongPassword(false);
-        setPending(false);
+        cancelConfirm.current();
       });
-      busy.current = false;
     };
     window.addEventListener('pagehide', clear);
     window.addEventListener('pageshow', clear);
@@ -60,34 +61,35 @@ export function AccountManager({ account }: AccountManagerProps) {
     };
   }, []);
 
-  const finish = (problem: AccountProblem | null, success: string) => {
-    setWrongPassword(problem === 'password');
-    if (problem === 'password') passwordField.current?.focus();
-    if (problem !== null && problem !== 'password')
+  const finish = (
+    problem: AccountProblem | null,
+    success: string,
+  ): Awaited<ReturnType<PasswordAttempt>> => {
+    if (problem === 'password') return 'password';
+    if (problem !== null) {
       toast(ACCOUNTS_COPY.problems[problem], 'error');
-    if (problem !== null) return;
-    setPassword('');
+      return 'done';
+    }
     toast(success, 'success');
     router.refresh();
+    return 'done';
   };
 
-  const run = async <T,>(
-    action: () => Promise<T>,
-    done: (result: T) => void,
+  const run = <T,>(
+    action: string,
+    call: (password: string | null) => Promise<T>,
+    done: (result: T) => Awaited<ReturnType<PasswordAttempt>>,
   ) => {
-    if (busy.current) return;
-    busy.current = true;
-    const trigger = document.querySelector<HTMLElement>(':focus');
-    setPending(true);
-    const version = epoch.current;
-    const result = await action();
-    if (epoch.current !== version) return;
-    busy.current = false;
-    flushSync(() => {
-      setPending(false);
+    void passwordConfirm.run({
+      askFirst: true,
+      reason: ACCOUNTS_COPY.reason,
+      action,
+      attempt: async (password) => {
+        const version = epoch.current;
+        const result = await call(password);
+        return epoch.current === version ? done(result) : 'done';
+      },
     });
-    trigger?.focus();
-    done(result);
   };
 
   if (link !== null)
@@ -155,146 +157,122 @@ export function AccountManager({ account }: AccountManagerProps) {
         {ACCOUNTS_COPY.limitHelp}
       </p>
       {account.disabled ? null : (
-        <form
-          className="mt-6"
-          onSubmit={(event) => {
-            event.preventDefault();
-          }}
-        >
-          <div className="sm:max-w-sm">
-            <SetupField
-              ref={passwordField}
-              id="account-admin-password"
-              label={ACCOUNTS_COPY.password}
-              help={ACCOUNTS_COPY.passwordHelp}
-              error={
-                wrongPassword ? ACCOUNTS_COPY.problems.password : undefined
-              }
-              type="password"
-              autoComplete="current-password"
-              disabled={pending}
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-              }}
-            />
-          </div>
-          <div className="mt-6 grid gap-5">
-            {account.self ? (
-              <p className="text-muted-foreground">{ACCOUNTS_COPY.selfReset}</p>
-            ) : account.mailer === 'unusable' ? (
-              <p className="text-muted-foreground">
-                {ACCOUNTS_COPY.problems['email-broken']}
-              </p>
-            ) : null}
-            {canReset ? (
-              <div>
-                <Button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => {
-                    void run(
-                      () =>
-                        resetAccountAction(account.id, password).catch(
-                          (): AdminResetResult => ({ status: 'failed' }),
-                        ),
-                      (result) => {
-                        if (result.status !== 'link') {
-                          finish(
-                            result.status === 'sent' ? null : result.status,
-                            ACCOUNTS_COPY.sent,
-                          );
-                          return;
-                        }
-                        setPassword('');
-                        setWrongPassword(false);
-                        reveal.current += 1;
-                        setCopied(false);
-                        setLink(result.link);
-                      },
-                    );
-                  }}
-                >
-                  {account.mailer === 'ok'
-                    ? ACCOUNTS_COPY.sendReset
-                    : ACCOUNTS_COPY.createLink}
-                </Button>
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {account.mailer === 'ok'
-                    ? ACCOUNTS_COPY.sendResetHelp
-                    : ACCOUNTS_COPY.createLinkHelp}
-                </p>
-              </div>
-            ) : null}
+        <div className="mt-6 grid gap-5">
+          {account.self ? (
+            <p className="text-muted-foreground">{ACCOUNTS_COPY.selfReset}</p>
+          ) : account.mailer === 'unusable' ? (
+            <p className="text-muted-foreground">
+              {ACCOUNTS_COPY.problems['email-broken']}
+            </p>
+          ) : null}
+          {canReset ? (
             <div>
               <Button
                 type="button"
-                variant="outline"
                 disabled={pending}
                 onClick={() => {
-                  void run(
-                    () =>
-                      unlockAccountAction(account.id, password).catch(
-                        () => 'failed' as const,
+                  run(
+                    account.mailer === 'ok' ? 'Send' : 'Create',
+                    (password) =>
+                      resetAccountAction(account.id, password).catch(
+                        (): AdminResetResult => ({ status: 'failed' }),
                       ),
                     (result) => {
-                      finish(
-                        result === 'ok' ? null : result,
-                        ACCOUNTS_COPY.unlocked,
-                      );
+                      if (result.status !== 'link')
+                        return finish(
+                          result.status === 'sent' ? null : result.status,
+                          ACCOUNTS_COPY.sent,
+                        );
+                      reveal.current += 1;
+                      setCopied(false);
+                      setLink(result.link);
+                      return 'done';
                     },
                   );
                 }}
               >
-                {ACCOUNTS_COPY.unlock}
+                {account.mailer === 'ok'
+                  ? ACCOUNTS_COPY.sendReset
+                  : ACCOUNTS_COPY.createLink}
               </Button>
               <p className="mt-2 text-xs text-muted-foreground">
-                {ACCOUNTS_COPY.unlockHelp}
+                {account.mailer === 'ok'
+                  ? ACCOUNTS_COPY.sendResetHelp
+                  : ACCOUNTS_COPY.createLinkHelp}
               </p>
             </div>
-            <div className="border-t pt-5">
-              <h3
-                ref={accessHeading}
-                tabIndex={-1}
-                className="mb-3 font-medium outline-none"
-              >
-                {ACCOUNTS_COPY.access.title}
-              </h3>
-              <SuperAdminAccess
-                key={String(account.superAdmin)}
-                account={account}
-                pending={pending}
-                onChange={(superAdmin, acknowledged) => {
-                  void run(
-                    () =>
-                      setSuperAdminAction(
-                        { targetId: account.id, superAdmin, acknowledged },
-                        password,
-                      ).catch((): SuperAdminResult => 'failed'),
-                    (result) => {
-                      if (result === 'unchanged') {
-                        router.refresh();
-                        return;
-                      }
-                      if (result === 'ok' && account.self && !superAdmin) {
-                        window.location.assign(ACCOUNT_PATH);
-                        return;
-                      }
-                      finish(
-                        result === 'ok' ? null : result,
-                        superAdmin
-                          ? ACCOUNTS_COPY.access.granted
-                          : ACCOUNTS_COPY.access.revoked,
-                      );
-                      if (result === 'ok') accessHeading.current?.focus();
-                    },
-                  );
-                }}
-              />
-            </div>
+          ) : null}
+          <div>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                run(
+                  'Clear',
+                  (password) =>
+                    unlockAccountAction(account.id, password).catch(
+                      () => 'failed' as const,
+                    ),
+                  (result) =>
+                    finish(
+                      result === 'ok' ? null : result,
+                      ACCOUNTS_COPY.unlocked,
+                    ),
+                );
+              }}
+            >
+              {ACCOUNTS_COPY.unlock}
+            </Button>
+            <p className="mt-2 text-xs text-muted-foreground">
+              {ACCOUNTS_COPY.unlockHelp}
+            </p>
           </div>
-        </form>
+          <div className="border-t pt-5">
+            <h3
+              ref={accessHeading}
+              tabIndex={-1}
+              className="mb-3 font-medium outline-none"
+            >
+              {ACCOUNTS_COPY.access.title}
+            </h3>
+            <SuperAdminAccess
+              key={String(account.superAdmin)}
+              account={account}
+              pending={pending}
+              onChange={(superAdmin, acknowledged) => {
+                run(
+                  superAdmin ? ACCOUNTS_COPY.access.grant : 'Remove',
+                  (password) =>
+                    setSuperAdminAction(
+                      { targetId: account.id, superAdmin, acknowledged },
+                      password,
+                    ).catch((): SuperAdminResult => 'failed'),
+                  (result) => {
+                    if (result === 'unchanged') {
+                      router.refresh();
+                      return 'done';
+                    }
+                    if (result === 'ok' && account.self && !superAdmin) {
+                      window.location.assign(ACCOUNT_PATH);
+                      return 'done';
+                    }
+                    const outcome = finish(
+                      result === 'ok' ? null : result,
+                      superAdmin
+                        ? ACCOUNTS_COPY.access.granted
+                        : ACCOUNTS_COPY.access.revoked,
+                    );
+                    if (result === 'ok') accessHeading.current?.focus();
+                    return outcome;
+                  },
+                );
+              }}
+            />
+          </div>
+        </div>
       )}
+      <PasswordConfirmDialog state={passwordConfirm.dialog} />
     </section>
   );
 }

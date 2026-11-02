@@ -241,6 +241,7 @@ export const KEYWORD_TERM_PROBLEMS = {
 export const KEYWORD_POSITION_MAX = 10_000;
 export const SETUP_FORM_ID = 'setup-step';
 export const MANUAL_KEYWORD_GROUP: KeywordGroup = 'brand';
+export const KEYWORD_TERM_SEPARATOR = ',';
 export const SUGGEST_QUERY_KEY = 'keywords';
 export const PRODUCT_NAME_MAX_LENGTH = 120;
 export const PRODUCT_DESCRIPTION_MAX_LENGTH = 500;
@@ -720,6 +721,34 @@ export const TOAST_TONES = {
   { icon: UiIconName; className: string; urgent: boolean }
 >;
 export const SAVED_TOAST = 'Saved.';
+export const PASSWORD_CONFIRM_COPY = {
+  title: 'Enter your password',
+  label: 'Password',
+  wrong: `That password didn’t work. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
+  cancel: 'Cancel',
+  pending: 'Checking…',
+} as const;
+export const JEV_CARD_KEYS = [
+  'TYPESAFE_API_KEY',
+  'JEV_MODEL',
+  'JEV_MIN_LABEL_CONFIDENCE',
+] as const;
+export const KEY_SAVE_REASON =
+  'Saving key and provider changes needs your password.';
+export const CONNECTION_TEST_REASON =
+  'Testing a self-hosted address needs your password.';
+export const ROUTE_SAVE_REASON =
+  'Saving a new address or key needs your password.';
+export const ROUTE_TEST_REASON =
+  'Testing a new address or key needs your password.';
+export const ROUTES_ADD_REASON = 'Adding a destination needs your password.';
+export const COST_RAISE_REASON = 'Raising a cap needs your password.';
+export const ABANDON_REASON =
+  'Disconnecting this destination needs your Openlisten password.';
+export const BRIEF_EMAIL_SAVE_REASON =
+  'Saving email server or recipient changes needs your password.';
+export const SOURCE_KEY_SAVE_REASON =
+  'Saving source key changes needs your password.';
 export const FEED_UNDO_TOAST = 'feed-undo';
 export const FEED_FAILURE_TOAST = 'feed-failure';
 export const REMOVED_TOAST = 'Removed.';
@@ -1034,7 +1063,8 @@ export const WORKSPACE_CREATE_COPY = {
   name: 'Workspace name',
   owner: 'First owner’s email',
   ownerHelp: 'They get a link to join as owner. You don’t join the workspace.',
-  password: 'Your password',
+  reason: 'Creating a workspace needs your password.',
+  reissueReason: 'Creating a new owner link needs your password.',
   submit: 'Create workspace',
   pending: 'Creating…',
   cancel: 'Cancel',
@@ -1092,8 +1122,7 @@ export const ACCOUNTS_COPY = {
     failed: 'Not confirmed. It may still arrive.',
     skipped: 'Not sent',
   },
-  password: 'Your password',
-  passwordHelp:
+  reason:
     'Changing someone else’s sign-in is a server-wide action, so confirm it’s you.',
   sendReset: 'Send reset email',
   sendResetHelp:
@@ -1139,7 +1168,7 @@ export const ACCOUNTS_COPY = {
     failed: 'That didn’t work. Try again.',
   },
 } as const;
-export const ADMIN_PASSWORD_HELP = 'Needed to save admin settings.';
+export const ADMIN_SAVE_REASON = 'Saving admin settings needs your password.';
 export const ADMIN_FIELD_MAX_LENGTH = 2048;
 export const JEV_MODELS_SEPARATOR = /[\s,]+/;
 export const ADMIN_PRICE_GROUPS = [
@@ -1463,8 +1492,8 @@ export const ADMIN_PROBLEMS = {
   invalid: 'Not saved. Check the highlighted values.',
   failed: 'Not saved. Try again.',
 } as const;
-export const DEFAULTS_RAISE_HELP =
-  'Needed because a cap or budget default goes up.';
+export const DEFAULTS_SAVE_REASON =
+  'Raising a cap or budget default needs your password.';
 export const DEFAULTS_PROBLEMS = {
   conflict:
     'Not saved. These defaults changed somewhere else. Reload to see them, then make your changes again.',
@@ -1531,8 +1560,8 @@ export const NETWORK_COPY = {
   footnote:
     'Cloud metadata, link-local, multicast and reserved addresses can never be approved. Approving and removing need your password.',
   unencrypted: 'Not encrypted',
-  approvePassword: 'Needed to approve an address.',
-  removePassword: 'Needed to remove an approved address.',
+  approveReason: 'Approving an address needs your password.',
+  removeReason: 'Removing an approved address needs your password.',
   cleartext:
     'Requests aren’t encrypted, so anyone on that network can read them.',
   closing:
@@ -1546,9 +1575,7 @@ export const NETWORK_COPY = {
   noRedirects: 'no redirects',
   removeConflict:
     'This list changed somewhere else. Reload, then remove again.',
-  passwordWait: `After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   chooseWorkspace: 'Choose a workspace',
-  password: 'Your password',
   removeRow: 'Remove',
   smtpHintBefore: 'Email on a port other than',
   smtpHintAfter: 'needs its encryption named here.',
@@ -1816,10 +1843,8 @@ export const MCP_UI = {
   defaultDays: '{days} days (default)',
   lifetimeHelp:
     'You can revoke it earlier. Tokens cannot last longer than {max} days.',
-  password: 'Your password',
-  passwordHelp:
-    'Needed to create a token. Your password is not shared with the agent.',
-  passwordRequired: 'Enter your password to create a token.',
+  reason:
+    'Creating a token needs your password. It isn’t shared with the agent.',
   cancel: 'Cancel',
   footnote:
     'The next screen shows the token once. Keep it in your agent’s protected credential storage.',

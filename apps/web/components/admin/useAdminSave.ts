@@ -1,39 +1,44 @@
 import { useRouter } from 'next/navigation';
-import { useReducer, useState, useTransition } from 'react';
+import { useReducer } from 'react';
 
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import { adminSaveReducer } from '../../lib/admin/adminSaveReducer.ts';
 import { saveAdminAction } from '../../lib/admin/saveAdminAction.ts';
+import { ADMIN_SAVE_REASON } from '../../lib/constants.ts';
 import type { AdminForm, AdminOutcome } from '../../lib/types.ts';
 
 export function useAdminSave(revision: number) {
   const router = useRouter();
-  const [password, setPassword] = useState('');
+  const passwordConfirm = usePasswordConfirm();
   const [state, dispatch] = useReducer(adminSaveReducer, {
     outcome: null,
     proposal: null,
     pending: false,
   });
-  const [, startTransition] = useTransition();
-  const save = (form: AdminForm, acknowledged: boolean) => {
+  const save = (form: AdminForm, acknowledged: boolean, action = 'Save') => {
     if (state.pending) return;
-    dispatch({ type: 'submit', form });
-    startTransition(async () => {
-      const outcome = await saveAdminAction(
-        form,
-        password,
-        revision,
-        acknowledged,
-      ).catch((): AdminOutcome => ({ status: 'failed' }));
-      dispatch({ type: 'result', outcome });
-      if (outcome.status !== 'ok') return;
-      setPassword('');
-      router.refresh();
+    void passwordConfirm.run({
+      askFirst: true,
+      reason: ADMIN_SAVE_REASON,
+      action,
+      attempt: async (password) => {
+        dispatch({ type: 'submit', form });
+        const outcome = await saveAdminAction(
+          form,
+          password,
+          revision,
+          acknowledged,
+        ).catch((): AdminOutcome => ({ status: 'failed' }));
+        dispatch({ type: 'result', outcome });
+        if (outcome.status === 'password') return 'password';
+        if (outcome.status === 'ok') router.refresh();
+        return 'done';
+      },
     });
   };
   const { outcome, proposal, pending } = state;
   return {
-    password,
-    setPassword,
+    dialog: passwordConfirm.dialog,
     outcome,
     pending,
     save,

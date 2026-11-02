@@ -2,15 +2,16 @@
 
 import { useRef, useState } from 'react';
 
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import {
   CHECKBOX_CLASS,
-  LOGIN_WINDOW_MINUTES,
   MCP_ISSUE_PROBLEMS,
   MCP_SCOPE_COPY,
   MCP_UI,
   SELECT_CLASS,
 } from '../../lib/constants.ts';
 import type { McpCreateProps } from '../../lib/types.ts';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { Button } from '../ui/button.tsx';
 import { Input } from '../ui/input.tsx';
 import { Label } from '../ui/label.tsx';
@@ -29,14 +30,11 @@ export function McpCreateForm({
     [data.scopes[0]].filter((scope) => scope !== undefined),
   );
   const [days, setDays] = useState(data.defaultLifetimeDays);
-  const [invalid, setInvalid] = useState<'name' | 'scopes' | 'password' | null>(
-    null,
-  );
-  const password = useRef<HTMLInputElement>(null);
+  const [invalid, setInvalid] = useState<'name' | 'scopes' | null>(null);
+  const passwordConfirm = usePasswordConfirm();
   const nameInput = useRef<HTMLInputElement>(null);
   const scopesInput = useRef<HTMLInputElement>(null);
   const max = String(data.nameMax);
-  const passwordProblem = problem === 'password';
   const blocked = problem === 'forbidden';
   return (
     <>
@@ -44,7 +42,7 @@ export function McpCreateForm({
       <p className="mcp-muted">
         {MCP_UI.createLead.replace('{workspace}', workspaceName)}
       </p>
-      {problem === null || passwordProblem ? null : (
+      {problem === null ? null : (
         <McpNotice
           title={MCP_UI.issueError}
           body={MCP_ISSUE_PROBLEMS[problem]}
@@ -63,31 +61,26 @@ export function McpCreateForm({
         onSubmit={(event) => {
           event.preventDefault();
           if (pending || blocked) return;
-          const value = password.current?.value ?? '';
           const error =
             name.trim() === '' || name.trim().length > data.nameMax
               ? 'name'
               : scopes.length === 0
                 ? 'scopes'
-                : value === ''
-                  ? 'password'
-                  : null;
+                : null;
           setInvalid(error);
           if (error !== null) {
-            (error === 'name'
-              ? nameInput
-              : error === 'scopes'
-                ? scopesInput
-                : password
-            ).current?.focus();
+            (error === 'name' ? nameInput : scopesInput).current?.focus();
             return;
           }
-          if (password.current !== null) password.current.value = '';
-          void onSubmit(
-            { name: name.trim(), scopes, lifetimeDays: days },
-            value,
-          ).then(() => {
-            password.current?.focus();
+          void passwordConfirm.run({
+            askFirst: true,
+            reason: MCP_UI.reason,
+            action: 'Create',
+            attempt: (password) =>
+              onSubmit(
+                { name: name.trim(), scopes, lifetimeDays: days },
+                password,
+              ),
           });
         }}
       >
@@ -181,33 +174,6 @@ export function McpCreateForm({
               )}
             </p>
           </div>
-          <div className="mcp-field">
-            <Label htmlFor="mcp-password">{MCP_UI.password}</Label>
-            <Input
-              ref={password}
-              id="mcp-password"
-              type="password"
-              autoComplete="current-password"
-              aria-invalid={passwordProblem || invalid === 'password'}
-              aria-describedby="mcp-password-help"
-            />
-            <p
-              id="mcp-password-help"
-              role={
-                passwordProblem || invalid === 'password' ? 'alert' : undefined
-              }
-              className={`mcp-small ${passwordProblem || invalid === 'password' ? 'text-danger' : 'mcp-muted'}`}
-            >
-              {passwordProblem
-                ? MCP_ISSUE_PROBLEMS.password.replace(
-                    '{minutes}',
-                    String(LOGIN_WINDOW_MINUTES),
-                  )
-                : invalid === 'password'
-                  ? MCP_UI.passwordRequired
-                  : MCP_UI.passwordHelp}
-            </p>
-          </div>
         </fieldset>
         <div className="mcp-actions">
           <Button
@@ -228,6 +194,7 @@ export function McpCreateForm({
           </Button>
         </div>
       </form>
+      <PasswordConfirmDialog state={passwordConfirm.dialog} />
       <p className="mcp-small mcp-muted mcp-footnote">{MCP_UI.footnote}</p>
     </>
   );

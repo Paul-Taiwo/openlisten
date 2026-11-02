@@ -244,12 +244,9 @@ describe('feed actions racing each other', () => {
 });
 
 describe('Admin save password problems', () => {
-  it('shows a missing password at the field, not as a toast', () => {
+  it('leaves a wrong password to the password dialog, not a toast', () => {
     render(
       <AdminSaveRow
-        id="limits"
-        password=""
-        onPassword={() => undefined}
         outcome={{ status: 'password' }}
         pending={false}
         onConfirm={() => undefined}
@@ -257,9 +254,6 @@ describe('Admin save password problems', () => {
       />,
       { wrapper },
     );
-    expect(screen.getAllByText(ADMIN_PROBLEMS.password)).toHaveLength(1);
-    expect(
-      screen.getByLabelText('Your password').getAttribute('aria-invalid'),
-    ).toBe('true');
+    expect(screen.queryByText(ADMIN_PROBLEMS.password)).toBeNull();
   });
 });

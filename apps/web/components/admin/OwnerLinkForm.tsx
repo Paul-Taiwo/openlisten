@@ -1,14 +1,16 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useState } from 'react';
 
 import { useOneTimeLink } from '../../hooks/admin/useOneTimeLink.ts';
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import { createWorkspaceAction } from '../../lib/admin/actions/createWorkspaceAction.ts';
 import { reissueOwnerLinkAction } from '../../lib/admin/actions/reissueOwnerLinkAction.ts';
 import { WORKSPACE_CREATE_COPY } from '../../lib/constants.ts';
 import type { OwnerLinkFormProps, OwnerLinkResult } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { SetupField } from '../setup/SetupField.tsx';
 import { useToast } from '../toast/useToast.ts';
 import { Button } from '../ui/button.tsx';
@@ -23,27 +25,16 @@ export function OwnerLinkForm({
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [ownerEmail, setOwnerEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [wrongPassword, setWrongPassword] = useState(false);
-  const [pending, startTransition] = useTransition();
-  const passwordField = useRef<HTMLInputElement>(null);
-  const reveal = useOneTimeLink(() => {
-    setPassword('');
-    setWrongPassword(false);
-  });
+  const passwordConfirm = usePasswordConfirm();
+  const { pending } = passwordConfirm.dialog;
+  const reveal = useOneTimeLink(passwordConfirm.dialog.cancel);
   const prefix =
     workspace === undefined ? 'workspace' : `owner-${workspace.id}`;
-
-  useEffect(() => {
-    if (wrongPassword && !pending) passwordField.current?.focus();
-  }, [wrongPassword, pending]);
 
   const close = () => {
     setOpen(false);
     setName('');
     setOwnerEmail('');
-    setPassword('');
-    setWrongPassword(false);
   };
 
   if (reveal.link !== null)
@@ -83,104 +74,99 @@ export function OwnerLinkForm({
     );
 
   return (
-    <form
-      className="mt-5 grid gap-4 sm:max-w-sm"
-      aria-label={
-        workspace === undefined
-          ? WORKSPACE_CREATE_COPY.open
-          : WORKSPACE_CREATE_COPY.reissueTitle(workspace.name)
-      }
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (pending) return;
-        const current = reveal.request();
-        startTransition(async () => {
-          const result = await (
-            workspace === undefined
-              ? createWorkspaceAction({ name, ownerEmail }, password)
-              : reissueOwnerLinkAction(
-                  { workspaceId: workspace.id, ownerEmail },
-                  password,
-                )
-          ).catch((): OwnerLinkResult => ({ status: 'failed' }));
-          if (!current()) return;
-          setWrongPassword(result.status === 'password');
-          if (result.status === 'password') return;
-          if (result.status !== 'created') {
-            toast(WORKSPACE_CREATE_COPY.problems[result.status], 'error');
-            return;
-          }
-          close();
-          reveal.show(result.url);
-        });
-      }}
-    >
-      {workspace === undefined ? (
+    <>
+      <form
+        className="mt-5 grid gap-4 sm:max-w-sm"
+        aria-label={
+          workspace === undefined
+            ? WORKSPACE_CREATE_COPY.open
+            : WORKSPACE_CREATE_COPY.reissueTitle(workspace.name)
+        }
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (pending) return;
+          void passwordConfirm.run({
+            askFirst: true,
+            reason:
+              workspace === undefined
+                ? WORKSPACE_CREATE_COPY.reason
+                : WORKSPACE_CREATE_COPY.reissueReason,
+            action: 'Create',
+            attempt: async (password) => {
+              const current = reveal.request();
+              const result = await (
+                workspace === undefined
+                  ? createWorkspaceAction({ name, ownerEmail }, password)
+                  : reissueOwnerLinkAction(
+                      { workspaceId: workspace.id, ownerEmail },
+                      password,
+                    )
+              ).catch((): OwnerLinkResult => ({ status: 'failed' }));
+              if (!current()) return 'done';
+              if (result.status === 'password') return 'password';
+              if (result.status !== 'created') {
+                toast(WORKSPACE_CREATE_COPY.problems[result.status], 'error');
+                return 'done';
+              }
+              close();
+              reveal.show(result.url);
+              return 'done';
+            },
+          });
+        }}
+      >
+        {workspace === undefined ? (
+          <SetupField
+            id={`${prefix}-name`}
+            label={WORKSPACE_CREATE_COPY.name}
+            autoFocus
+            required
+            maxLength={80}
+            disabled={pending}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+            }}
+          />
+        ) : null}
         <SetupField
-          id={`${prefix}-name`}
-          label={WORKSPACE_CREATE_COPY.name}
-          autoFocus
+          id={`${prefix}-owner`}
+          label={WORKSPACE_CREATE_COPY.owner}
+          help={
+            workspace === undefined
+              ? WORKSPACE_CREATE_COPY.ownerHelp
+              : WORKSPACE_CREATE_COPY.reissueHelp
+          }
+          autoFocus={workspace !== undefined}
+          type="email"
+          autoComplete="off"
           required
-          maxLength={80}
           disabled={pending}
-          value={name}
+          value={ownerEmail}
           onChange={(event) => {
-            setName(event.target.value);
+            setOwnerEmail(event.target.value);
           }}
         />
-      ) : null}
-      <SetupField
-        id={`${prefix}-owner`}
-        label={WORKSPACE_CREATE_COPY.owner}
-        help={
-          workspace === undefined
-            ? WORKSPACE_CREATE_COPY.ownerHelp
-            : WORKSPACE_CREATE_COPY.reissueHelp
-        }
-        autoFocus={workspace !== undefined}
-        type="email"
-        autoComplete="off"
-        required
-        disabled={pending}
-        value={ownerEmail}
-        onChange={(event) => {
-          setOwnerEmail(event.target.value);
-        }}
-      />
-      <SetupField
-        ref={passwordField}
-        id={`${prefix}-password`}
-        label={WORKSPACE_CREATE_COPY.password}
-        error={
-          wrongPassword ? WORKSPACE_CREATE_COPY.problems.password : undefined
-        }
-        type="password"
-        autoComplete="current-password"
-        required
-        disabled={pending}
-        value={password}
-        onChange={(event) => {
-          setPassword(event.target.value);
-        }}
-      />
-      <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" disabled={pending} className="h-8 max-sm:h-11">
-          {pending
-            ? WORKSPACE_CREATE_COPY.pending
-            : workspace === undefined
-              ? WORKSPACE_CREATE_COPY.submit
-              : WORKSPACE_CREATE_COPY.reissueSubmit}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={pending}
-          className="h-8 max-sm:h-11"
-          onClick={close}
-        >
-          {WORKSPACE_CREATE_COPY.cancel}
-        </Button>
-      </div>
-    </form>
+        <div className="flex flex-wrap items-center gap-3">
+          <Button type="submit" disabled={pending} className="h-8 max-sm:h-11">
+            {pending
+              ? WORKSPACE_CREATE_COPY.pending
+              : workspace === undefined
+                ? WORKSPACE_CREATE_COPY.submit
+                : WORKSPACE_CREATE_COPY.reissueSubmit}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending}
+            className="h-8 max-sm:h-11"
+            onClick={close}
+          >
+            {WORKSPACE_CREATE_COPY.cancel}
+          </Button>
+        </div>
+      </form>
+      <PasswordConfirmDialog state={passwordConfirm.dialog} />
+    </>
   );
 }

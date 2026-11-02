@@ -6,9 +6,8 @@ import { useState } from 'react';
 import {
   KEYWORD_GROUP_NAMES,
   KEYWORD_TERM_PROBLEMS,
-  MANUAL_KEYWORD_GROUP,
 } from '../../lib/constants.ts';
-import { termProblem } from '../../lib/setup/termProblem.ts';
+import { addedTerms } from '../../lib/setup/addedTerms.ts';
 import type { KeywordChoice, TermRules } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
@@ -47,22 +46,11 @@ export function KeywordsEditor({
     );
   };
   const addTerm = () => {
-    const term = newTerm.trim();
-    if (term === '') return;
-    if (
-      choices.some((choice) => choice.term.toLowerCase() === term.toLowerCase())
-    ) {
-      setNewTerm('');
-      return;
-    }
-    const issue = termProblem(term, choices, termRules);
-    setTermError(issue);
-    if (issue !== null) return;
+    const addition = addedTerms(newTerm, choices, termRules);
+    setTermError(addition.problem);
+    if (addition.choices === null) return;
     setNewTerm('');
-    onChange([
-      ...choices,
-      { term, group: MANUAL_KEYWORD_GROUP, position: null, kept: true },
-    ]);
+    if (addition.choices !== choices) onChange(addition.choices);
   };
   return (
     <>
@@ -115,7 +103,7 @@ export function KeywordsEditor({
         <SetupField
           id="new-keyword"
           label="Add a keyword"
-          help="Press Add to include a term in the list."
+          help="Separate keywords with commas, then press Add."
           maxLength={termRules.maxLength}
           aria-invalid={termError !== null}
           value={newTerm}

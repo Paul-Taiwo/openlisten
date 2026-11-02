@@ -3,9 +3,11 @@ import { Button } from '../ui/button.tsx';
 export function SettingsSaveRow({
   pending,
   keys = false,
+  label = 'Save changes',
 }: {
   pending: boolean;
   keys?: boolean;
+  label?: string;
 }) {
   return (
     <div className="mt-[25px] flex flex-wrap items-center justify-between gap-4">
@@ -19,7 +21,7 @@ export function SettingsSaveRow({
         disabled={pending}
         className="ml-auto h-8 px-[17px] max-sm:h-11"
       >
-        {pending ? 'Saving…' : 'Save changes'}
+        {pending ? 'Saving…' : label}
       </Button>
     </div>
   );

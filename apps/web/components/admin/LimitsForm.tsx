@@ -4,6 +4,7 @@ import { useState } from 'react';
 
 import type { AdminField } from '../../lib/types.ts';
 import { AdminInput } from './AdminInput.tsx';
+import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { AdminSaveRow } from './AdminSaveRow.tsx';
 import { useAdminSave } from './useAdminSave.ts';
 
@@ -37,51 +38,54 @@ export function LimitsForm({
     );
   };
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        submit();
-      }}
-    >
-      <fieldset disabled={save.pending} className="admin-fieldset">
-        <section className="settings-section">
-          <div className="admin-grid">
-            {fields.map((field) => (
-              <AdminInput
-                key={field.key}
-                field={field}
-                value={values[field.key] ?? ''}
-                invalid={save.invalid.includes(field.key)}
-                onChange={(value) => {
-                  save.edited();
-                  setValues((current) => ({ ...current, [field.key]: value }));
-                }}
-              />
-            ))}
-          </div>
-        </section>
-        <section className="settings-section">
-          <h2 className="settings-heading">Jev models</h2>
-          <AdminInput
-            field={jevModels}
-            value={models}
-            invalid={save.invalid.includes(jevModels.key)}
-            onChange={(value) => {
-              save.edited();
-              setModels(value);
-            }}
-          />
-        </section>
-      </fieldset>
-      <AdminSaveRow
-        id="limits"
-        password={save.password}
-        onPassword={save.setPassword}
-        outcome={save.outcome}
-        pending={save.pending}
-        onConfirm={save.confirm}
-        onCancel={save.dismiss}
-      />
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          submit();
+        }}
+      >
+        <fieldset disabled={save.pending} className="admin-fieldset">
+          <section className="settings-section">
+            <div className="admin-grid">
+              {fields.map((field) => (
+                <AdminInput
+                  key={field.key}
+                  field={field}
+                  value={values[field.key] ?? ''}
+                  invalid={save.invalid.includes(field.key)}
+                  onChange={(value) => {
+                    save.edited();
+                    setValues((current) => ({
+                      ...current,
+                      [field.key]: value,
+                    }));
+                  }}
+                />
+              ))}
+            </div>
+          </section>
+          <section className="settings-section">
+            <h2 className="settings-heading">Jev models</h2>
+            <AdminInput
+              field={jevModels}
+              value={models}
+              invalid={save.invalid.includes(jevModels.key)}
+              onChange={(value) => {
+                save.edited();
+                setModels(value);
+              }}
+            />
+          </section>
+        </fieldset>
+        <AdminSaveRow
+          outcome={save.outcome}
+          pending={save.pending}
+          onConfirm={save.confirm}
+          onCancel={save.dismiss}
+        />
+      </form>
+      <PasswordConfirmDialog state={save.dialog} />
+    </>
   );
 }

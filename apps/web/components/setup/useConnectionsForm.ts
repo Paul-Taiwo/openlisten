@@ -4,6 +4,8 @@ import { useState } from 'react';
 
 import { connectionsChange } from '../../lib/connections/connectionsChange.ts';
 import { testConnectionAction } from '../../lib/connections/actions/testConnectionAction.ts';
+import { CONNECTION_TEST_REASON } from '../../lib/constants.ts';
+import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import type {
   ConnectionKey,
   ConnectionsData,
@@ -15,15 +17,14 @@ export function useConnectionsForm(
 ): ConnectionsFormState {
   const [values, setValues] = useState(data.values);
   const [cleared, setCleared] = useState<ConnectionKey[]>([]);
-  const [password, setPassword] = useState('');
   const [checks, setChecks] = useState<ConnectionsFormState['checks']>({});
+  const confirm = usePasswordConfirm();
   const locked = data.status !== 'ok';
   const change = connectionsChange(data, values, cleared);
   return {
     data,
     values,
     cleared,
-    password,
     checks,
     locked,
     change,
@@ -38,7 +39,7 @@ export function useConnectionsForm(
         clear ? [...current, name] : current.filter((key) => key !== name),
       );
     },
-    setPassword,
+    confirm,
     configured: (...keys) =>
       keys.every(
         (key) =>
@@ -47,16 +48,25 @@ export function useConnectionsForm(
       ),
     runCheck: (kind) => {
       setChecks((current) => ({ ...current, [kind]: 'pending' }));
-      void testConnectionAction(
-        data.projectId,
-        kind,
-        change,
-        password === '' ? null : password,
-      )
-        .catch(() => 'failed' as const)
-        .then((outcome) => {
+      void confirm.run({
+        askFirst: false,
+        reason: CONNECTION_TEST_REASON,
+        action: 'Test',
+        attempt: async (password) => {
+          const outcome = await testConnectionAction(
+            data.projectId,
+            kind,
+            change,
+            password,
+          ).catch(() => 'failed' as const);
+          if (outcome === 'password') {
+            setChecks((current) => ({ ...current, [kind]: undefined }));
+            return 'password';
+          }
           setChecks((current) => ({ ...current, [kind]: outcome }));
-        });
+          return 'done';
+        },
+      });
     },
   };
 }

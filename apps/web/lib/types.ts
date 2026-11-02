@@ -224,6 +224,10 @@ export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 export type StartOutcome =
   'ok' | 'no-keywords' | 'x-query' | 'x-unavailable' | 'failed';
 export type KeywordChoice = z.infer<typeof keywordChoicesSchema>[number];
+export type KeywordTermProblem = 'invalid' | 'handle' | 'full';
+export type TermAddition =
+  | { choices: KeywordChoice[]; problem: null }
+  | { choices: null; problem: KeywordTermProblem };
 
 export type ProjectChange = z.input<typeof projectChangeSchema>;
 export type ProjectChangeFields = z.infer<typeof projectChangeSchema>;
@@ -456,16 +460,44 @@ export interface ConnectionsFormState {
   data: ConnectionsData;
   values: Partial<Record<ConnectionKey, string>>;
   cleared: ConnectionKey[];
-  password: string;
   checks: Partial<Record<ConnectionCheckKind, CheckOutcome | 'pending'>>;
   locked: boolean;
   change: Pick<ConnectionsForm, 'set' | 'clear'>;
   changing: boolean;
   setValue: (name: ConnectionKey, value: string) => void;
   setCleared: (name: ConnectionKey, clear: boolean) => void;
-  setPassword: (password: string) => void;
+  confirm: PasswordConfirm;
   configured: (...keys: ConnectionKey[]) => boolean;
   runCheck: (kind: ConnectionCheckKind) => void;
+}
+
+export type PasswordAttempt = (
+  password: string | null,
+) => Promise<'password' | 'done'>;
+
+export interface PasswordConfirmRequest {
+  attempt: PasswordAttempt;
+  askFirst: boolean;
+  reason: string;
+  action: string;
+}
+
+export interface PasswordConfirmState {
+  open: boolean;
+  reason: string;
+  action: string;
+  password: string;
+  wrong: boolean;
+  pending: boolean;
+  setPassword: (password: string) => void;
+  submit: () => void;
+  restoreFocus: () => void;
+  cancel: () => void;
+}
+
+export interface PasswordConfirm {
+  run: (request: PasswordConfirmRequest) => Promise<void>;
+  dialog: PasswordConfirmState;
 }
 
 export type ListenSourceType = (typeof LISTEN_SOURCE_TYPES)[number];
@@ -1197,8 +1229,8 @@ export interface McpCreateProps {
   problem: Exclude<McpTokenIssueActionOutcome['status'], 'issued'> | null;
   onSubmit: (
     grant: { name: string; scopes: McpScope[]; lifetimeDays: number },
-    password: string,
-  ) => Promise<void>;
+    password: string | null,
+  ) => ReturnType<PasswordAttempt>;
   onCancel: () => void;
 }
 export type McpScreenView = 'list' | 'create' | 'shown' | 'revoke' | 'setup';

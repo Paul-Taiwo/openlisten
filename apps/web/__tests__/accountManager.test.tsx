@@ -11,7 +11,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { AccountManager } from '../components/admin/AccountManager.tsx';
 import { ToastProvider } from '../components/toast/ToastProvider.tsx';
-import { ACCOUNTS_COPY, ACCOUNT_PATH } from '../lib/constants.ts';
+import {
+  ACCOUNTS_COPY,
+  ACCOUNT_PATH,
+  PASSWORD_CONFIRM_COPY,
+} from '../lib/constants.ts';
 import type { AdminAccountDetail, AdminResetResult } from '../lib/types.ts';
 
 const { mockReset, mockRefresh, mockSetSuperAdmin } = vi.hoisted(() => ({
@@ -69,16 +73,21 @@ function deferred() {
   };
 }
 
-async function createLink() {
-  fireEvent.change(screen.getByLabelText(ACCOUNTS_COPY.password), {
+async function confirmPassword(action: string) {
+  fireEvent.change(screen.getByLabelText(PASSWORD_CONFIRM_COPY.label), {
     target: { value: 'invented-admin-password' },
   });
   await act(async () => {
-    fireEvent.click(
-      screen.getByRole('button', { name: ACCOUNTS_COPY.createLink }),
-    );
+    fireEvent.click(screen.getByRole('button', { name: action }));
     await Promise.resolve();
   });
+}
+
+async function createLink() {
+  fireEvent.click(
+    screen.getByRole('button', { name: ACCOUNTS_COPY.createLink }),
+  );
+  await confirmPassword('Create');
 }
 
 const linkShown = () => screen.queryByDisplayValue(/invented-/) !== null;
@@ -97,23 +106,17 @@ afterEach(() => {
 });
 
 describe('one-time reset link', () => {
-  it.each(['pagehide', 'pageshow'])(
-    'disappears with the typed password on %s',
-    async (event) => {
-      mockReset.mockResolvedValue({ status: 'link', link: LINK });
-      render(<AccountManager account={account} />, { wrapper });
-      await createLink();
-      expect(linkShown()).toBe(true);
-      expect(document.activeElement?.textContent).toBe(ACCOUNTS_COPY.linkTitle);
-      act(() => {
-        window.dispatchEvent(new Event(event));
-      });
-      expect(linkShown()).toBe(false);
-      expect(
-        screen.getByLabelText<HTMLInputElement>(ACCOUNTS_COPY.password).value,
-      ).toBe('');
-    },
-  );
+  it.each(['pagehide', 'pageshow'])('disappears on %s', async (event) => {
+    mockReset.mockResolvedValue({ status: 'link', link: LINK });
+    render(<AccountManager account={account} />, { wrapper });
+    await createLink();
+    expect(linkShown()).toBe(true);
+    expect(document.activeElement?.textContent).toBe(ACCOUNTS_COPY.linkTitle);
+    act(() => {
+      window.dispatchEvent(new Event(event));
+    });
+    expect(linkShown()).toBe(false);
+  });
 
   it('never shows a link that arrives after the page was hidden', async () => {
     const held = deferred();
@@ -195,25 +198,16 @@ describe('one-time reset link', () => {
 describe('super admin access', () => {
   const superAdmin = { ...account, superAdmin: true };
 
-  function typePassword() {
-    fireEvent.change(screen.getByLabelText(ACCOUNTS_COPY.password), {
-      target: { value: 'invented-admin-password' },
-    });
-  }
-
   it('removes access only after the consequence is ticked', async () => {
     mockSetSuperAdmin.mockResolvedValue('ok');
     render(<AccountManager account={superAdmin} />, { wrapper });
-    typePassword();
     const remove = screen.getByRole('button', {
       name: ACCOUNTS_COPY.access.revoke,
     });
     expect(remove).toHaveProperty('disabled', true);
     fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirm));
-    await act(async () => {
-      fireEvent.click(remove);
-      await Promise.resolve();
-    });
+    fireEvent.click(remove);
+    await confirmPassword('Remove');
     expect(mockSetSuperAdmin).toHaveBeenCalledWith(
       { targetId: account.id, superAdmin: false, acknowledged: true },
       'invented-admin-password',
@@ -227,14 +221,11 @@ describe('super admin access', () => {
     render(<AccountManager account={{ ...superAdmin, self: true }} />, {
       wrapper,
     });
-    typePassword();
     fireEvent.click(screen.getByLabelText(ACCOUNTS_COPY.access.confirmSelf));
-    await act(async () => {
-      fireEvent.click(
-        screen.getByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
-      );
-      await Promise.resolve();
-    });
+    fireEvent.click(
+      screen.getByRole('button', { name: ACCOUNTS_COPY.access.revoke }),
+    );
+    await confirmPassword('Remove');
     expect(assign).toHaveBeenCalledWith(ACCOUNT_PATH);
     vi.unstubAllGlobals();
   });
@@ -249,20 +240,20 @@ describe('super admin access', () => {
     ).toBeNull();
   });
 
-  it('moves focus to the password after a wrong one', async () => {
+  it('keeps the password dialog open after a wrong one', async () => {
     mockSetSuperAdmin.mockResolvedValue('password');
     render(<AccountManager account={account} />, { wrapper });
-    typePassword();
-    const grant = screen.getByRole('button', {
-      name: ACCOUNTS_COPY.access.grant,
-    });
-    grant.focus();
-    await act(async () => {
-      fireEvent.click(grant);
-      await Promise.resolve();
-    });
-    expect(document.activeElement).toBe(
-      screen.getByLabelText(ACCOUNTS_COPY.password),
+    fireEvent.click(
+      screen.getByRole('button', { name: ACCOUNTS_COPY.access.grant }),
     );
+    await confirmPassword(ACCOUNTS_COPY.access.grant);
+    expect(screen.getByRole('alert').textContent).toBe(
+      PASSWORD_CONFIRM_COPY.wrong,
+    );
+    expect(
+      screen
+        .getByLabelText(PASSWORD_CONFIRM_COPY.label)
+        .getAttribute('aria-invalid'),
+    ).toBe('true');
   });
 });

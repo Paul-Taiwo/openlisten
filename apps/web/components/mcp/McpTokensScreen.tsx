@@ -96,7 +96,7 @@ export function McpTokensScreen({
   const issue: NonNullable<
     Parameters<typeof McpCreateForm>[0]['onSubmit']
   > = async (grant, password) => {
-    if (busy.current) return;
+    if (busy.current) return 'done';
     busy.current = true;
     setPending(true);
     setProblem(null);
@@ -104,17 +104,19 @@ export function McpTokensScreen({
     const result = await issueAction(data.workspaceId, grant, password).catch(
       (): McpTokenIssueActionOutcome => ({ status: 'failed' }),
     );
-    if (epoch.current !== version) return;
+    if (epoch.current !== version) return 'done';
     busy.current = false;
     setPending(false);
+    if (result.status === 'password') return 'password';
     if (result.status !== 'issued') {
       setProblem(result.status);
-      return;
+      return 'done';
     }
     setTokens((current) => [{ ...result.metadata, creatorEmail }, ...current]);
     setIssued(result);
     focusTarget.current = 'h2';
     setView('shown');
+    return 'done';
   };
   const revoke = async () => {
     if (busy.current || selected === null) return;

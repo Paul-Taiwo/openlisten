@@ -44,6 +44,7 @@ const projects = PROJECT_PARENTS.flatMap((parent) =>
 
 export default defineConfig({
   envDir: false,
+  resolve: { tsconfigPaths: true },
   test: {
     setupFiles: [EGRESS_SETUP, ENV_GUARD_SETUP],
     env: {

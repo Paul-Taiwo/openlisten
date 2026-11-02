@@ -8,6 +8,7 @@ import {
   ROUTE_SAVED_DESTINATION_HELP,
   ROUTE_TEST_HINTS,
   ROUTE_TEST_INCOMPLETE,
+  ROUTE_TEST_REASON,
   ROUTE_TEST_RESULTS,
   SELECT_CLASS,
 } from '../../lib/constants.ts';
@@ -16,6 +17,7 @@ import { testRouteAction } from '../../lib/routes/actions/testRouteAction.ts';
 import { testSavedRouteAction } from '../../lib/routes/actions/testSavedRouteAction.ts';
 import type {
   LabelOption,
+  PasswordConfirm,
   RouteDraft,
   RouteTestOutcome,
 } from '../../lib/types.ts';
@@ -30,7 +32,7 @@ export function RouteFields({
   labels,
   disabled,
   projectId,
-  password,
+  confirm,
   savedId,
 }: {
   route: RouteDraft;
@@ -38,7 +40,7 @@ export function RouteFields({
   labels: LabelOption[];
   disabled: boolean;
   projectId: string;
-  password: string;
+  confirm: PasswordConfirm;
   savedId: string | null;
 }) {
   const [test, setTest] = useState<RouteTestOutcome | 'pending' | null>(null);
@@ -49,6 +51,8 @@ export function RouteFields({
     [route.url, route.secret, route.apiKey, route.teamId].every(
       (value) => value === '',
     );
+  const testLabel =
+    route.kind === 'linear' ? 'Check team' : 'Send test message';
   const update = (patch: Partial<RouteDraft>) => {
     onChange(patch);
     setTest(null);
@@ -158,22 +162,36 @@ export function RouteFields({
             disabled || (output === null && !testsSaved) || test === 'pending'
           }
           onClick={() => {
-            setTest('pending');
-            void (
-              testsSaved
-                ? testSavedRouteAction(projectId, savedId)
-                : testRouteAction(
-                    projectId,
-                    output,
-                    password === '' ? null : password,
-                  )
-            )
-              .catch(() => 'failed' as const)
-              .then(setTest);
+            if (testsSaved) {
+              setTest('pending');
+              void testSavedRouteAction(projectId, savedId)
+                .catch(() => 'failed' as const)
+                .then(setTest);
+              return;
+            }
+            void confirm.run({
+              askFirst: true,
+              reason: ROUTE_TEST_REASON,
+              action: testLabel,
+              attempt: async (password) => {
+                setTest('pending');
+                const outcome = await testRouteAction(
+                  projectId,
+                  output,
+                  password,
+                ).catch(() => 'failed' as const);
+                if (outcome === 'password') {
+                  setTest(null);
+                  return 'password';
+                }
+                setTest(outcome);
+                return 'done';
+              },
+            });
           }}
           className="h-8 max-sm:h-11 dark:border-line dark:bg-surface dark:hover:bg-accent"
         >
-          {route.kind === 'linear' ? 'Check team' : 'Send test message'}
+          {testLabel}
         </Button>
         <span
           aria-live="polite"
