@@ -1,4 +1,5 @@
 import { existsSync, readdirSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,8 @@ import {
 const TEST_CONNECTION_KEYS = ['DATABASE_URL', 'REDIS_URL'];
 const PROJECT_PARENTS = ['apps', 'packages'];
 const PROJECT_SCOPE = '@openlisten/';
-const MAX_TEST_WORKERS = 4;
+const TEST_WORKER_CEILING = 4;
+const MAX_TEST_WORKERS = Math.min(TEST_WORKER_CEILING, availableParallelism());
 const EGRESS_SETUP = resolve('packages/core/__tests__/egress/egressSetup.ts');
 const ENV_GUARD_SETUP = resolve(
   'packages/core/__tests__/process/guardTests.ts',
