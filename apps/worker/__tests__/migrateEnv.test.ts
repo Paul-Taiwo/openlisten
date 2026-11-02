@@ -8,6 +8,7 @@ import { loadBootstrapConfigFile } from '@openlisten/core';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
 import {
+  CHILD_TIMEOUT_MS,
   GUARDED_NODE_OPTIONS,
   REPOSITORY_ROOT,
   reapOwned,
@@ -16,6 +17,7 @@ import {
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const INVALID_ARGS = 2;
+const CHILD_SUITE = { timeout: CHILD_TIMEOUT_MS };
 const PLACES: ('root' | 'package')[] = ['root', 'package'];
 const password = randomBytes(12).toString('hex');
 const unreachable = `postgres://openlisten:${password}@127.0.0.1:1/none`;
@@ -56,7 +58,7 @@ function migrate(
 
 afterEach(reapOwned);
 
-describe('migrateEnv test harness', () => {
+describe('migrateEnv test harness', CHILD_SUITE, () => {
   it('refuses to read the repository .env when the default path is used', async () => {
     const { code, output } = await migrate('root', []);
     expect(code).toBe(1);
@@ -65,7 +67,7 @@ describe('migrateEnv test harness', () => {
   });
 });
 
-describe('pnpm db:migrate and pnpm migrate', () => {
+describe('pnpm db:migrate and pnpm migrate', CHILD_SUITE, () => {
   it.each(PLACES)(
     'loads the infrastructure from the named file from the %s, and reaches the database without printing its password',
     async (where) => {
