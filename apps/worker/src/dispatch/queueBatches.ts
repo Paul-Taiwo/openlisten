@@ -1,6 +1,10 @@
 import type { Config } from '@openlisten/core';
 import type { Queue } from 'bullmq';
 
+import {
+  BATCH_COMPLETED_RETENTION,
+  BATCH_FAILED_RETENTION,
+} from '../constants.ts';
 import type { MentionBatchJob, UnsentRow } from '../types.ts';
 
 export async function queueBatches(
@@ -25,6 +29,8 @@ export async function queueBatches(
       data,
       opts: {
         jobId: batchId,
+        removeOnComplete: BATCH_COMPLETED_RETENTION,
+        removeOnFail: BATCH_FAILED_RETENTION,
         attempts: config.POLL_JOB_ATTEMPTS,
         backoff: { type: 'exponential', delay: config.POLL_BACKOFF_MS },
       },

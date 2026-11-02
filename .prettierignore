@@ -1,5 +1,19 @@
 pnpm-lock.yaml
 .next/
 next-env.d.ts
-.remember/
 packages/core/drizzle/
+apps/web/components/ui/
+
+# Local-only working files (ignored per clone, never published)
+docs/agents/
+design/
+.impeccable/
+.playwright-mcp/
+.remember/
+/DECISIONS.md
+/AGENTS.md
+/CLAUDE.md
+/apps/web/AGENTS.md
+/docs/ROADMAP.md
+/docs/TENANCY.md
+/docs/PRD.md

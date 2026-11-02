@@ -1,0 +1,413 @@
+{
+  "project": {
+    "name": "Zuripay (sample)",
+    "website": "https://zuripay.example",
+    "description": "An invented Nigerian payments company, used as sample data. Nothing here is real.",
+    "xHandle": "zuripay_demo",
+    "packs": ["ng"],
+    "keywords": [
+      "Zuripay",
+      "Zuri pay",
+      "transfer",
+      "settlement",
+      "payment",
+      "payment APIs",
+      "webhooks",
+      "signature",
+      "Node SDK",
+      "reference",
+      "pending"
+    ],
+    "negativeKeywords": ["job"]
+  },
+  "sources": ["hn", "github", "bluesky", "lobsters", "x", "reddit", "rss"],
+  "mentions": [
+    {
+      "source": "x",
+      "author": "@demo_ade",
+      "minutesAgo": 12,
+      "text": "Zuripay charged me twice for one transfer this morning. Abeg, who can help me sort the refund?",
+      "matched": ["Zuripay", "transfer"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 94,
+      "summary": "A customer reports a duplicate charge and asks for a refund.",
+      "copies": [
+        {
+          "source": "rss",
+          "author": "Demo payments newsletter"
+        },
+        {
+          "source": "bluesky",
+          "author": "@demo_ade.example"
+        }
+      ]
+    },
+    {
+      "source": "github",
+      "author": "demo_sam",
+      "minutesAgo": 24,
+      "text": "The signature matches for ASCII but fails with an emoji in the reference field. Reproduced with the Node SDK.",
+      "matched": ["signature", "Node SDK"],
+      "label": "bug",
+      "parent": "bug",
+      "sentiment": "negative",
+      "relevance": 91,
+      "summary": "Webhook signatures fail when the request body contains emoji.",
+      "copies": [
+        {
+          "source": "x",
+          "author": "@demo_dev"
+        }
+      ]
+    },
+    {
+      "source": "hn",
+      "author": "demo_tolu",
+      "minutesAgo": 38,
+      "text": "Has anyone tried Zuripay for recurring payments? We need clear settlement times and reliable webhooks.",
+      "matched": ["Zuripay", "settlement", "webhooks"],
+      "label": "lead",
+      "parent": "lead",
+      "sentiment": "neutral",
+      "relevance": 89,
+      "summary": "A developer needs predictable settlement and reliable webhooks."
+    },
+    {
+      "source": "x",
+      "author": "@demo_bisi",
+      "minutesAgo": 46,
+      "text": "My transfer still dey pending after the debit. Is there a way to check where it is?",
+      "matched": ["transfer", "pending"],
+      "label": "pending_transaction",
+      "parent": "complaint",
+      "sentiment": "negative",
+      "relevance": 88,
+      "summary": "A transfer remains pending after the account was debited."
+    },
+    {
+      "source": "reddit",
+      "author": "demo_mina",
+      "minutesAgo": 60,
+      "text": "Can I retry a payment with the same reference without risking a duplicate charge?",
+      "matched": ["payment", "reference"],
+      "label": "question",
+      "parent": "question",
+      "sentiment": "neutral",
+      "relevance": 83,
+      "summary": "A builder asks how to retry a failed payment safely."
+    },
+    {
+      "source": "bluesky",
+      "author": "@demo_ife",
+      "minutesAgo": 120,
+      "text": "My transfer landed quickly today and support actually followed up. Nice one, Zuripay.",
+      "matched": ["Zuripay", "transfer"],
+      "label": "praise",
+      "parent": "praise",
+      "sentiment": "positive",
+      "relevance": 76,
+      "summary": "A customer praises faster transfers and helpful support."
+    },
+    {
+      "source": "rss",
+      "author": "Demo dev notes",
+      "minutesAgo": 180,
+      "text": "A settlement event would help us reconcile without polling every payment individually.",
+      "matched": ["settlement", "payment"],
+      "label": "feature_request",
+      "parent": "feature_request",
+      "sentiment": "neutral",
+      "relevance": 74,
+      "summary": "A developer would like settlement notifications in the SDK."
+    },
+    {
+      "source": "lobsters",
+      "author": "demo_joy",
+      "minutesAgo": 240,
+      "text": "We are comparing payment APIs for a small launch. Good documentation and a test environment matter most.",
+      "matched": ["payment APIs"],
+      "label": "lead",
+      "parent": "lead",
+      "sentiment": "neutral",
+      "relevance": 72,
+      "summary": "A small team is evaluating regional payment integrations."
+    },
+    {
+      "source": "x",
+      "author": "@demo_kemi",
+      "minutesAgo": 300,
+      "text": "Switched our checkout from DemoPay to Zuripay last month. Fewer failed payments so far.",
+      "matched": ["Zuripay", "payment"],
+      "label": "competitor_mention",
+      "parent": "competitor_mention",
+      "sentiment": "positive",
+      "relevance": 69,
+      "summary": "A merchant moved from a competitor and sees fewer failures."
+    },
+    {
+      "source": "x",
+      "author": "@demo_obi",
+      "minutesAgo": 360,
+      "text": "USSD code for Zuripay transfer no dey work on my line since yesterday.",
+      "matched": ["Zuripay", "transfer"],
+      "label": "network_ussd",
+      "parent": "complaint",
+      "sentiment": "negative",
+      "relevance": 81,
+      "summary": "A customer cannot complete transfers through the USSD code."
+    },
+    {
+      "source": "hn",
+      "author": "demo_lee",
+      "minutesAgo": 420,
+      "text": "Payment processors in general are a fun problem space. Zuripay is one of many.",
+      "matched": ["Zuripay", "payment"],
+      "label": "other",
+      "parent": "other",
+      "sentiment": "neutral",
+      "relevance": 31,
+      "summary": "A general comment that names the product in passing."
+    },
+    {
+      "source": "github",
+      "author": "demo_ada",
+      "minutesAgo": 600,
+      "text": "The Zuripay settlement docs helped me finish the integration in an afternoon.",
+      "matched": ["Zuripay", "settlement"],
+      "label": "praise",
+      "parent": "praise",
+      "sentiment": "positive",
+      "relevance": 78,
+      "summary": "A developer thanks the team for clear settlement docs.",
+      "handled": true
+    },
+    {
+      "source": "x",
+      "author": "@demo_tunde",
+      "minutesAgo": 720,
+      "text": "Zuripay transfer failed but the money left my account. Day two now.",
+      "matched": ["Zuripay", "transfer"],
+      "label": "failed_transfer",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 92,
+      "summary": "A failed transfer has not been reversed after two days.",
+      "handled": true
+    },
+    {
+      "source": "bluesky",
+      "author": "@demo_nneka",
+      "minutesAgo": 3,
+      "text": "Anyone else seeing Zuripay webhooks arrive late this afternoon?",
+      "matched": ["Zuripay", "webhooks"],
+      "label": null,
+      "parent": null,
+      "sentiment": null,
+      "relevance": null,
+      "summary": null
+    },
+    {
+      "source": "x",
+      "author": "@demo_kemi",
+      "minutesAgo": 18,
+      "text": "Zuripay don debit me two times again for the same transfer. Na wa o.",
+      "matched": ["Zuripay", "transfer"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "x",
+      "author": "@demo_tunde",
+      "minutesAgo": 21,
+      "text": "Anyone else getting double charged on Zuripay today? Second time this week.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "x",
+      "author": "@demo_amaka",
+      "minutesAgo": 24,
+      "text": "Zuripay please reverse my second debit. Customer care no dey pick.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "bluesky",
+      "author": "@demo_ife.example",
+      "minutesAgo": 27,
+      "text": "Seeing duplicate Zuripay charges on our shop account this morning.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "x",
+      "author": "@demo_seyi",
+      "minutesAgo": 31,
+      "text": "Double debit from Zuripay. I only paid once at checkout.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "reddit",
+      "author": "demo_lagos_dev",
+      "minutesAgo": 34,
+      "text": "Is Zuripay having an outage? Two customers reported being charged twice.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "x",
+      "author": "@demo_chidi",
+      "minutesAgo": 38,
+      "text": "Zuripay abeg, two debits for one transfer. Refund it sharp sharp.",
+      "matched": ["Zuripay", "transfer"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    },
+    {
+      "source": "x",
+      "author": "@demo_bisi",
+      "minutesAgo": 42,
+      "text": "Same here, Zuripay took the money twice. Waiting on a refund.",
+      "matched": ["Zuripay"],
+      "label": "double_debit",
+      "parent": "complaint",
+      "sentiment": "angry",
+      "relevance": 90,
+      "summary": "A customer reports being charged twice for one payment."
+    }
+  ],
+  "budgets": [
+    {
+      "provider": "x",
+      "capUsd": 10,
+      "spentUsd": 4.24,
+      "perQuery": {
+        "(\"Zuripay\" OR \"Zuri pay\") -is:retweet": 1.89,
+        "\"@zuripay_demo\" -is:retweet": 1.11,
+        "\"Zuripay\" \"alternatives\" -is:retweet": 1.24
+      }
+    },
+    {
+      "provider": "llm",
+      "capUsd": 5,
+      "spentUsd": 1.12,
+      "perQuery": {}
+    }
+  ],
+  "briefs": [
+    {
+      "daysAgo": 0,
+      "mentionsSeen": 36,
+      "relevantCount": 14,
+      "overview": "Double debit reports need a closer look, and two developers are considering the payment API.",
+      "groups": [
+        {
+          "label": "double_debit",
+          "summary": "Several customers report duplicate charges and delayed refunds.",
+          "mentions": [0]
+        },
+        {
+          "label": "lead",
+          "summary": "Developers are comparing payment APIs and want reliable webhooks.",
+          "mentions": [2, 7]
+        }
+      ],
+      "actions": [
+        {
+          "mention": 0,
+          "reason": "Check whether today’s duplicate charges share a payment route."
+        },
+        {
+          "mention": 1,
+          "reason": "The report includes an SDK reproduction."
+        },
+        {
+          "mention": 2,
+          "reason": "Settlement and webhook reliability are the buying criteria."
+        }
+      ],
+      "quiet": false
+    },
+    {
+      "daysAgo": 1,
+      "mentionsSeen": 21,
+      "relevantCount": 9,
+      "overview": null,
+      "groups": [
+        {
+          "label": "pending_transaction",
+          "summary": null,
+          "mentions": [3]
+        }
+      ],
+      "actions": [
+        {
+          "mention": 3,
+          "reason": null
+        }
+      ],
+      "quiet": false
+    },
+    {
+      "daysAgo": 2,
+      "mentionsSeen": 4,
+      "relevantCount": 0,
+      "overview": null,
+      "groups": [],
+      "actions": [],
+      "quiet": true
+    }
+  ],
+  "suggestions": [
+    {
+      "term": "Zuri pay",
+      "group": "misspelling",
+      "estMonthlyCost": 0.42
+    },
+    {
+      "term": "#zuridebit",
+      "group": "complaint_phrase",
+      "estMonthlyCost": 1.18
+    },
+    {
+      "term": "Zuripay checkout",
+      "group": "brand",
+      "estMonthlyCost": 0.76
+    }
+  ],
+  "spike": {
+    "minutesAgo": 10,
+    "windowMinutes": 60,
+    "openHours": 3,
+    "label": "double_debit"
+  }
+}

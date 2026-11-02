@@ -21,6 +21,7 @@ const input = {
   keywords: ['Example'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 function reply(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -197,6 +198,22 @@ describe('Bluesky adapter', () => {
       'createSession',
       'searchPosts',
     ]);
+  });
+
+  it('stops instead of logging in again when told to stop during session refresh', async () => {
+    const owner = new AbortController();
+    const fetcher = mockFetch()
+      .mockResolvedValueOnce(reply(session))
+      .mockImplementationOnce(() => {
+        owner.abort();
+        return Promise.resolve(reply({ error: 'ExpiredToken' }, 401));
+      });
+    const result = await createBlueskyAdapter(fetcher, clock).fetchSince({
+      ...input,
+      signal: owner.signal,
+    });
+    expect(result).toEqual({ mentions: [], nextCursor: null, costUsd: 0 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('evicts failed recovery and preserves both errors if refresh and login fail', async () => {

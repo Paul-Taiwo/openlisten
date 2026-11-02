@@ -1,55 +1,138 @@
+import { parseArgs } from 'node:util';
+
 import {
+  INVALID_ARGS_EXIT_CODE,
+  ROOT_ENV_PATH,
   createDb,
+  loadNetworkPolicy,
   createLogger,
   loadPacks,
   createQueues,
   createRedis,
-  loadConfig,
-  rebuildBudgetCounters,
+  leftoverEnvKeys,
+  loadInfraEnv,
   runMigrations,
+  runSetupCheck,
+  runRecoveryCheck,
+  runResetMail,
+  recoverReservations,
+  pruneReservations,
+  pruneResetMail,
+  RESET_MAIL_TICK_MS,
+  RESET_MAIL_TIMEOUT_MS,
+  adminConfig,
+  expireDestinationIntents,
+  pruneAbandonedEvidence,
+  pruneFinishedRequests,
+  pruneLinearPrevious,
+  pruneRemovalEvidence,
+  pruneRetainedGrants,
 } from '@openlisten/core';
-import { resolveJev, resolveLlm } from '@openlisten/llm';
-import { createLinearIssue, sendDigest } from '@openlisten/outputs';
-import { Worker } from 'bullmq';
-import { z } from 'zod';
+import {
+  connectedLinearTransport,
+  createManualLinearIssue,
+  refreshLinearGrant,
+  sendBrief,
+  sendBriefEmail,
+  sendResetEmail,
+  sendDigest,
+  sendSpikeAlert,
+  deleteDiscordWebhook,
+} from '@openlisten/outputs';
+import { Worker, type Queue } from 'bullmq';
 
-import { alertsJob } from './alerts/alertsJob.ts';
-import { classifyJob } from './classify/classifyJob.ts';
-import { MS_PER_SECOND, SYNC_SCHEDULER_ID } from './constants.ts';
-import { createPollers } from './polling/createPollers.ts';
+import { processAlerts } from './alerts/processAlerts.ts';
+import { processBriefs } from './briefs/processBriefs.ts';
+import { processClassify } from './classify/processClassify.ts';
+import {
+  ENV_KEYS_IGNORED,
+  FLEET_LIMITS_MISSING_LOG,
+  ADMIN_SETTINGS_INVALID,
+  REGISTRY_MAX_WORKSPACES,
+  STARTUP_LIMIT_ATTEMPTS,
+  STARTUP_LIMIT_DELAY_MS,
+  DISPATCH_WORKSPACES_PER_TICK,
+} from './constants.ts';
+import { awaitFleetLimits } from './knobs/awaitFleetLimits.ts';
+import { reconcileKnobs } from './knobs/reconcileKnobs.ts';
+import type { DispatchFamily, KnobsDeps, PackHolder } from './types.ts';
 import { dispatchAlerts } from './dispatch/dispatchAlerts.ts';
 import { dispatchClassify } from './dispatch/dispatchClassify.ts';
-import { pollSource } from './polling/pollSource.ts';
-import { mentionBatchJobSchema, pollJobSchema } from './schemas.ts';
+import { alertsFamily } from './dispatch/alertsFamily.ts';
+import { classifyFamily } from './dispatch/classifyFamily.ts';
+import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
+import { recoverBatches } from './recovery/recoverBatches.ts';
+import { runProviderCleanup } from './cleanup/runProviderCleanup.ts';
+import { pruneHistory } from './retention/pruneHistory.ts';
+import { pruneOutstanding } from './retention/pruneOutstanding.ts';
+import { createProcessorDeps } from './runtime/createProcessorDeps.ts';
+import { createRuntimeRegistry } from './runtime/createRuntimeRegistry.ts';
+import { warnUnavailablePacks } from './packs/warnUnavailablePacks.ts';
+import { processPoll } from './polling/processPoll.ts';
 import { syncSchedules } from './polling/syncSchedules.ts';
+import { processSpikes } from './spikes/processSpikes.ts';
+import { processSuggestions } from './suggestions/processSuggestions.ts';
+import { singleFlight } from './sync/singleFlight.ts';
+import { createResetMailLoop } from './accounts/createResetMailLoop.ts';
+import { infraArgsSchema } from './schemas.ts';
 
-const config = (() => {
+const args = (() => {
   try {
-    return loadConfig();
-  } catch (error) {
-    createLogger({ name: 'worker' }).fatal({ err: error }, String(error));
-    process.exit(1);
+    return infraArgsSchema.safeParse(
+      parseArgs({
+        options: { 'infra-env': { type: 'string', default: ROOT_ENV_PATH } },
+        strict: true,
+        allowPositionals: false,
+      }).values,
+    );
+  } catch {
+    return null;
   }
 })();
+if (!args?.success) {
+  createLogger({ name: 'worker' }).fatal(
+    'Pass at most --infra-env <path>. The worker did not start.',
+  );
+  process.exit(INVALID_ARGS_EXIT_CODE);
+}
+const infra = await loadInfraEnv(args.data['infra-env'], process.env);
+if (infra.status === 'refused') {
+  createLogger({ name: 'worker' }).fatal(
+    `${infra.reason}. The worker did not start.`,
+  );
+  process.exit(1);
+}
+const bootstrap = infra.config;
 const logger = createLogger({
   name: 'worker',
-  level: config.LOG_LEVEL,
-  format: config.LOG_FORMAT,
+  level: bootstrap.LOG_LEVEL,
+  format: bootstrap.LOG_FORMAT,
 });
-const packs = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
+await runMigrations(bootstrap.DATABASE_URL);
+logger.info('Migrations applied');
+
+const now = () => new Date();
+const redis = createRedis(bootstrap.REDIS_URL);
+const db = createDb(bootstrap.DATABASE_URL);
+await runSetupCheck(db, process.env, logger, now());
+await runRecoveryCheck(db, process.env, logger, now());
+const adminConfigState = await adminConfig(db, process.env);
+if (adminConfigState.status !== 'ok') {
+  logger.fatal(ADMIN_SETTINGS_INVALID);
+  process.exit(1);
+}
+const { config } = adminConfigState;
+const ignored = leftoverEnvKeys(process.env);
+if (ignored.length > 0) logger.warn({ keys: ignored }, ENV_KEYS_IGNORED);
+const loaded = await loadPacks(config.REGION_PACKS).catch((error: unknown) => {
   logger.fatal({ err: error }, String(error));
   process.exit(1);
 });
-logger.info({ packs: packs.map((pack) => pack.id) }, 'Region packs loaded');
-await runMigrations(config.DATABASE_URL);
-logger.info('Migrations applied');
+const packs: PackHolder = { current: loaded };
+logger.info({ packs: loaded.map((pack) => pack.id) }, 'Region packs loaded');
 
-const redis = createRedis(config.REDIS_URL);
-const db = createDb(config.DATABASE_URL);
-const rebuilt = await rebuildBudgetCounters(db, redis);
-logger.info({ rebuilt }, 'Budget counters rebuilt');
-
-const queues = createQueues(redis);
+const queues = createQueues(redis, bootstrap.QUEUE_PREFIX);
+const queueConnection = { connection: redis, prefix: bootstrap.QUEUE_PREFIX };
 await Promise.all(Object.values(queues).map((queue) => queue.waitUntilReady()));
 logger.info(
   `Queues connected: ${Object.values(queues)
@@ -58,26 +141,134 @@ logger.info(
 );
 
 const pollQueue = queues['poll-source'];
-const deps = {
+const registry = createRuntimeRegistry({
+  db,
+  env: process.env,
+  logger,
+  now,
+  encryptionKey: bootstrap.ENCRYPTION_KEY,
+  maxWorkspaces: REGISTRY_MAX_WORKSPACES,
+});
+const outputs = {
+  sendDigest,
+  createLinearIssue: createManualLinearIssue,
+  connectedLinearTransport,
+  refreshLinearGrant,
+  sendSpikeAlert,
+  sendBrief,
+  sendBriefEmail,
+};
+const adminSettingsState = { available: true };
+const contended = new Set<string>();
+const processors = createProcessorDeps({
   db,
   redis,
-  classifyQueue: queues.classify,
-  alertsQueue: queues.alerts,
-  pollers: createPollers(config, logger, packs),
-  config,
-  logger: logger.child({ module: 'poll' }),
-};
+  queues,
+  registry,
+  outputs,
+  logger,
+  now,
+  prefix: bootstrap.QUEUE_PREFIX,
+  contended,
+});
+
+async function controlPass() {
+  contended.clear();
+  const adminConfigState = await adminConfig(db, process.env);
+  if (adminConfigState.status !== 'ok') {
+    if (adminSettingsState.available) logger.error(ADMIN_SETTINGS_INVALID);
+    adminSettingsState.available = false;
+    return { status: 'admin-unavailable' };
+  }
+  adminSettingsState.available = true;
+  await reconcileKnobs(knobs);
+  const ready = await registry.ready();
+  const workspaces = ready.map((runtime) => runtime.workspaceId);
+  const classifying = ready
+    .filter((runtime) => runtime.llm !== null || runtime.jev !== null)
+    .map((runtime) => runtime.workspaceId);
+  const served = new Set(
+    await rotateWorkspaces(
+      redis,
+      `${bootstrap.QUEUE_PREFIX}:dispatch-cursor`,
+      workspaces,
+      DISPATCH_WORKSPACES_PER_TICK,
+    ),
+  );
+  const recoverable: [DispatchFamily, Queue][] = [
+    [classifyFamily, queues.classify],
+    [alertsFamily, queues.alerts],
+  ];
+  for (const workspaceId of served)
+    for (const [family, queue] of recoverable)
+      await recoverBatches({
+        db,
+        redis,
+        prefix: bootstrap.QUEUE_PREFIX,
+        queue,
+        family,
+        workspaceId,
+        now: now(),
+        logger,
+      });
+  await pruneOutstanding({
+    db,
+    redis,
+    prefix: bootstrap.QUEUE_PREFIX,
+    queues: {
+      briefs: queues.briefs,
+      spikes: queues.spikes,
+      suggestions: queues.suggestions,
+    },
+    logger,
+  });
+  await pruneHistory(db, now());
+  await expireDestinationIntents(db, process.env, now());
+  await pruneLinearPrevious(db, now());
+  await pruneAbandonedEvidence(db);
+  await pruneRemovalEvidence(db);
+  await pruneRetainedGrants(db, process.env);
+  await pruneFinishedRequests(db);
+  await pruneResetMail(db, now());
+  await recoverReservations(db, logger);
+  await pruneReservations(db, now());
+  await runProviderCleanup({
+    db,
+    env: process.env,
+    now,
+    logger,
+    deleteWebhook: deleteDiscordWebhook,
+  });
+  const [scheduled] = await Promise.all([
+    syncSchedules(db, pollQueue, registry, now(), logger),
+    dispatchClassify(
+      db,
+      queues.classify,
+      adminConfigState.config,
+      now,
+      classifying.filter((workspaceId) => served.has(workspaceId)),
+    ),
+    dispatchAlerts(
+      db,
+      queues.alerts,
+      adminConfigState.config,
+      now,
+      workspaces.filter((workspaceId) => served.has(workspaceId)),
+    ),
+    warnUnavailablePacks(db, packs.current, logger),
+  ]);
+  return { status: 'synced', scheduled, workspaces: workspaces.length };
+}
+const syncTick = singleFlight(controlPass);
+
 const pollWorker = new Worker(
   pollQueue.name,
-  async (job) =>
-    job.name === 'sync'
-      ? Promise.all([
-          syncSchedules(db, pollQueue, config),
-          dispatchClassify(db, queues.classify, config),
-          dispatchAlerts(db, queues.alerts, config),
-        ])
-      : pollSource(deps, pollJobSchema.parse(job.data).sourceId),
-  { connection: redis, concurrency: config.WORKER_POLL_CONCURRENCY },
+  processPoll(processors, syncTick),
+  {
+    ...queueConnection,
+    concurrency: config.WORKER_POLL_CONCURRENCY,
+    autorun: false,
+  },
 );
 pollWorker.on('failed', (job, error) => {
   logger.error({ err: error, job: job?.name, jobId: job?.id }, 'Job failed');
@@ -86,69 +277,26 @@ pollWorker.on('error', (error) => {
   logger.error({ err: error }, 'Poll worker error');
 });
 
-const llm = resolveLlm(config);
-const jev = resolveJev(config);
-const llmSetup = llm.status === 'ready' ? llm.setup : null;
-const jevSetup = jev.status === 'ready' ? jev.setup : null;
-const classifyWorker =
-  llmSetup === null && jevSetup === null
-    ? null
-    : new Worker(
-        queues.classify.name,
-        async (job) =>
-          classifyJob(
-            {
-              db,
-              redis,
-              alertsQueue: queues.alerts,
-              llm: llmSetup,
-              jev: jevSetup,
-              packs,
-              config,
-              logger: logger.child({ module: 'classify' }),
-            },
-            z.string().min(1).parse(job.id),
-            mentionBatchJobSchema.parse(job.data),
-          ),
-        { connection: redis, concurrency: config.CLASSIFY_CONCURRENCY },
-      );
-logger.info(
+const classifyWorker = new Worker(
+  queues.classify.name,
+  processClassify(processors),
   {
-    classifier: jevSetup?.classifier.model ?? llmSetup?.provider.model ?? null,
-    summaries:
-      jevSetup === null
-        ? 'from classifier'
-        : (llmSetup?.provider.model ?? 'off'),
-    jev: jev.status === 'disabled' ? jev.reason : 'ready',
-    llm: llm.status === 'disabled' ? llm.reason : 'ready',
+    ...queueConnection,
+    concurrency: config.CLASSIFY_CONCURRENCY,
+    autorun: false,
   },
-  classifyWorker === null
-    ? 'Classification is off; mentions stay queued until Jev or an LLM is configured'
-    : 'Classification on',
 );
-if (classifyWorker !== null) {
-  classifyWorker.on('failed', (job, error) => {
-    logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
-  });
-  classifyWorker.on('error', (error) => {
-    logger.error({ err: error }, 'Classify worker error');
-  });
-}
+classifyWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Classify job failed');
+});
+classifyWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Classify worker error');
+});
 
-const alertsWorker = new Worker(
-  queues.alerts.name,
-  async (job) =>
-    alertsJob(
-      {
-        db,
-        outputs: { sendDigest, createLinearIssue },
-        config,
-        logger: logger.child({ module: 'alerts' }),
-      },
-      mentionBatchJobSchema.parse(job.data),
-    ),
-  { connection: redis },
-);
+const alertsWorker = new Worker(queues.alerts.name, processAlerts(processors), {
+  ...queueConnection,
+  autorun: false,
+});
 alertsWorker.on('failed', (job, error) => {
   logger.error({ err: error, jobId: job?.id }, 'Alerts job failed');
 });
@@ -156,25 +304,114 @@ alertsWorker.on('error', (error) => {
   logger.error({ err: error }, 'Alerts worker error');
 });
 logger.info(
-  { encryption: config.ENCRYPTION_KEY === undefined ? 'off' : 'on' },
-  config.ENCRYPTION_KEY === undefined
+  { encryption: bootstrap.ENCRYPTION_KEY === undefined ? 'off' : 'on' },
+  bootstrap.ENCRYPTION_KEY === undefined
     ? 'Alerts on, but routes are skipped until ENCRYPTION_KEY is set'
     : 'Alerts on',
 );
 
-const scheduled = await syncSchedules(db, pollQueue, config);
-await pollQueue.upsertJobScheduler(
-  SYNC_SCHEDULER_ID,
-  { every: config.SCHEDULE_SYNC_SECONDS * MS_PER_SECOND },
-  { name: 'sync' },
+const spikesWorker = new Worker(queues.spikes.name, processSpikes(processors), {
+  ...queueConnection,
+  autorun: false,
+});
+spikesWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Spike job failed');
+});
+spikesWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Spike worker error');
+});
+
+const briefsWorker = new Worker(queues.briefs.name, processBriefs(processors), {
+  ...queueConnection,
+  autorun: false,
+});
+briefsWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Brief job failed');
+});
+briefsWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Brief worker error');
+});
+logger.info(
+  { everyMinutes: config.BRIEF_TICK_MINUTES },
+  'Daily brief check scheduled',
 );
-logger.info({ scheduled }, 'Sources scheduled');
+
+const suggestionsWorker = new Worker(
+  queues.suggestions.name,
+  processSuggestions(processors),
+  { ...queueConnection, autorun: false },
+);
+suggestionsWorker.on('failed', (job, error) => {
+  logger.error({ err: error, jobId: job?.id }, 'Suggestion job failed');
+});
+suggestionsWorker.on('error', (error) => {
+  logger.error({ err: error }, 'Suggestion worker error');
+});
+
+const knobs: KnobsDeps = {
+  db,
+  env: process.env,
+  redis,
+  lockKey: `${bootstrap.QUEUE_PREFIX}:knobs-lock`,
+  queues,
+  workers: { poll: pollWorker, classify: classifyWorker },
+  packs,
+  logger,
+};
+if (
+  !(await awaitFleetLimits(knobs, {
+    attempts: STARTUP_LIMIT_ATTEMPTS,
+    delayMs: STARTUP_LIMIT_DELAY_MS,
+  }))
+) {
+  logger.fatal(FLEET_LIMITS_MISSING_LOG);
+  process.exit(1);
+}
+await warnUnavailablePacks(db, packs.current, logger);
+const synced = await syncTick();
+logger.info(synced, 'Sources scheduled');
+for (const worker of [
+  pollWorker,
+  classifyWorker,
+  alertsWorker,
+  spikesWorker,
+  briefsWorker,
+  suggestionsWorker,
+])
+  worker.run().catch((error: unknown) => {
+    logger.error({ err: error, queue: worker.name }, 'Worker stopped');
+  });
+
+const resetMail = createResetMailLoop(
+  () =>
+    runResetMail({
+      db,
+      key: bootstrap.ENCRYPTION_KEY,
+      appUrl: config.APP_URL,
+      now,
+      logger,
+      send: (smtp, mail) =>
+        sendResetEmail({ ...smtp, user: smtp.user, to: [mail.to] }, mail, {
+          timeoutMs: RESET_MAIL_TIMEOUT_MS,
+          network: {
+            scope: { kind: 'admin' },
+            loadPolicy: () => loadNetworkPolicy(db, { kind: 'admin' }),
+          },
+        }),
+    }),
+  logger,
+  RESET_MAIL_TICK_MS,
+);
 
 const shutdown = async () => {
   logger.info('Shutting down');
+  await resetMail.stop();
   await pollWorker.close();
-  await classifyWorker?.close();
+  await classifyWorker.close();
   await alertsWorker.close();
+  await spikesWorker.close();
+  await briefsWorker.close();
+  await suggestionsWorker.close();
   await Promise.all(Object.values(queues).map((queue) => queue.close()));
   await redis.quit();
   await db.$client.end();
@@ -182,3 +419,4 @@ const shutdown = async () => {
 };
 process.once('SIGTERM', () => void shutdown());
 process.once('SIGINT', () => void shutdown());
+logger.info('Worker ready');

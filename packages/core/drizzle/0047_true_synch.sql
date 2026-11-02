@@ -1,0 +1,2 @@
+ALTER TABLE "projects" ADD COLUMN "sample" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+CREATE UNIQUE INDEX "projects_one_sample" ON "projects" USING btree ("workspace_id") WHERE "projects"."sample";

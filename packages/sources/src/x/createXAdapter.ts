@@ -1,18 +1,22 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import {
   BudgetExceededError,
+  refusedBeforeDispatch,
   X_RECENT_SEARCH_MINUTES,
+  stoppableFetch,
+  stoppedWork,
   type BudgetGuard,
   type RawMention,
 } from '@openlisten/core';
 import { z } from 'zod';
 
 import { buildXQuery } from './buildXQuery.ts';
+import { cachedPreview } from './cachedPreview.ts';
+import { xPreviewKey } from './xPreviewKey.ts';
 import {
   xConfigSchema,
   xGapSchema,
   xIdSchema,
-  xPreviewSchema,
   xResponseSchema,
 } from '../schemas.ts';
 import type {
@@ -34,34 +38,36 @@ class XRequestError extends Error {
   }
 }
 function spendKey(input: XInput, query: string): string {
-  return (
-    input.config.queryKey ??
-    `x:${createHash('sha256').update(query).digest('hex').slice(0, 24)}`
-  );
+  return input.config.queryKey ?? query;
 }
 
-export function createXAdapter(options: XOptions = {}): SourceAdapter<
+export function createXAdapter(options: XOptions): SourceAdapter<
   XConfig,
   XRegionPack,
   BudgetGuard
 > & {
   preview(input: XInput): Promise<XCostPreview>;
 } {
-  const fetch = options.fetch ?? globalThis.fetch;
-  const now = options.now ?? (() => new Date());
+  const { fetch } = options;
+  const { now } = options;
   const previews = new Map<string, Promise<XCostPreview>>();
   const request = async (
     input: XInput,
     params: URLSearchParams,
     maxResults: number,
+    send: typeof fetch,
   ) => {
     if (!input.budget) throw new Error('X requires a BudgetGuard');
     const queryKey = spendKey(input, params.get('query') ?? '');
     const worstCase = maxResults * input.config.pricePerPostRead;
-    const reservation = await input.budget.reserve(worstCase);
+    const reservation = await input.budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey,
+      operation: 'x-recent-search',
+    });
     let response: Response;
     try {
-      response = await fetch(
+      response = await send(
         `https://api.x.com/2/tweets/search/recent?${params.toString()}`,
         {
           headers: { Authorization: `Bearer ${input.config.bearerToken}` },
@@ -69,7 +75,13 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
         },
       );
     } catch (cause) {
-      await reservation.settle(worstCase, queryKey);
+      if (refusedBeforeDispatch(cause)) {
+        await reservation.closeAfterFailure(cause, 0);
+        throw new XRequestError('X request was refused before sending', {
+          cause,
+        });
+      }
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new XRequestError(
         'X request failed; worst-case spend recorded',
         { cause },
@@ -83,17 +95,18 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
           .parse(await response.json());
         if (body.data?.length) throw new Error('Posts in error response');
       } catch (cause) {
-        await reservation.settle(worstCase, queryKey);
+        await reservation.closeAfterFailure(cause, worstCase);
         throw new XRequestError(
           `Ambiguous X error (HTTP ${String(response.status)}); worst-case spend recorded`,
           { cause },
           worstCase,
         );
       }
-      await reservation.release();
-      throw new XRequestError(
+      const failure = new XRequestError(
         `X search failed (HTTP ${String(response.status)})`,
       );
+      await reservation.closeAfterFailure(failure, 0);
+      throw failure;
     }
     let data: z.infer<typeof xResponseSchema>;
     try {
@@ -104,7 +117,7 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
       )
         throw new Error('Incomplete X response');
     } catch (cause) {
-      await reservation.settle(worstCase, queryKey);
+      await reservation.closeAfterFailure(cause, worstCase);
       throw new XRequestError(
         'Invalid X response; worst-case spend recorded',
         { cause },
@@ -112,7 +125,7 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
       );
     }
     const costUsd = data.data.length * input.config.pricePerPostRead;
-    await reservation.settle(costUsd, queryKey);
+    await reservation.settle(costUsd, 'reported');
     return { data, costUsd };
   };
   const parameters = (input: XInput, maxResults: number) =>
@@ -159,14 +172,26 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
       const tokens = new Set<string>();
       let resuming = gap !== null;
       for (;;) {
+        if (input.signal.aborted)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: gap ? JSON.stringify(gap) : newestId,
+            costUsd,
+          };
         let page: Awaited<ReturnType<typeof request>>;
         try {
-          page = await request(input, params, input.config.maxResults);
+          page = await request(
+            input,
+            params,
+            input.config.maxResults,
+            stoppableFetch(fetch, input.signal),
+          );
         } catch (cause) {
           if (
-            (gap || mentions.size > 0) &&
-            (cause instanceof BudgetExceededError ||
-              cause instanceof XRequestError)
+            stoppedWork(cause) ||
+            ((gap || mentions.size > 0) &&
+              (cause instanceof BudgetExceededError ||
+                cause instanceof XRequestError))
           ) {
             if (cause instanceof XRequestError) costUsd += cause.costUsd;
             return {
@@ -233,14 +258,12 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
       if (!options.cache) throw new Error('X preview requires a Redis cache');
       const { cache } = options;
       const params = parameters(input, input.config.previewMaxResults);
-      const key = `preview:${createHash('sha256')
-        .update(JSON.stringify([input.config, params.get('query')]))
-        .digest('hex')}`;
+      const key = xPreviewKey(input);
       const existing = previews.get(key);
       if (existing) return existing;
       const pending = (async () => {
-        const cached = await cache.get(key);
-        if (cached) return xPreviewSchema.parse(JSON.parse(cached));
+        const cached = cachedPreview(await cache.get(key));
+        if (cached) return cached;
         const lockKey = `${key}:lock`;
         const owner = randomUUID();
         const acquired = await cache.set(
@@ -258,8 +281,8 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
             'X preview already running; retry after it completes',
           );
         try {
-          const rechecked = await cache.get(key);
-          if (rechecked) return xPreviewSchema.parse(JSON.parse(rechecked));
+          const rechecked = cachedPreview(await cache.get(key));
+          if (rechecked) return rechecked;
           const date = now();
           const end = new Date(date.getTime() - 10000);
           const sampleMs = Math.min(
@@ -275,6 +298,7 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
             input,
             params,
             input.config.previewMaxResults,
+            fetch,
           );
           const monthMinutes =
             (Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 1) -
@@ -286,6 +310,7 @@ export function createXAdapter(options: XOptions = {}): SourceAdapter<
             estimatedMonthlyCostUsd:
               (page.costUsd * monthMinutes * 60000) / sampleMs,
             lowerBound: Boolean(page.data.meta.next_token),
+            sampledAt: date.toISOString(),
           };
           await cache.set(
             key,

@@ -1,0 +1,45 @@
+x-openlisten: &openlisten
+  build: .
+  image: openlisten:local
+  env_file: ${OPENLISTEN_ENV_FILE:-.env}
+  environment:
+    DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to your managed Postgres}
+    REDIS_URL: ${REDIS_URL:?Set REDIS_URL to your managed Redis}
+    NODE_EXTRA_CA_CERTS: ${OPENLISTEN_CA_FILE:+/run/openlisten/extra-ca.pem}
+    NEXT_TELEMETRY_DISABLED: '1'
+  volumes:
+    - ${OPENLISTEN_CA_FILE:-/dev/null}:/run/openlisten/extra-ca.pem:ro
+
+services:
+  migrate:
+    <<: *openlisten
+    command: ['pnpm', 'db:migrate']
+
+  app:
+    <<: *openlisten
+    command: ['pnpm', '--filter', '@openlisten/web', 'start']
+    ports:
+      - '127.0.0.1:${APP_PORT:-3000}:3000'
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/login').then((r) => process.exit(r.status < 500 ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    <<: *openlisten
+    command: ['pnpm', '--filter', '@openlisten/worker', 'start']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped

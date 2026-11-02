@@ -6,13 +6,15 @@ import { rssConfigSchema, rssCursorSchema } from '../schemas.ts';
 import type { RssConfig, SourceAdapter } from '../types.ts';
 
 export function createRssAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
-  now: () => Date = () => new Date(),
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
+  now: () => Date,
 ): SourceAdapter<RssConfig> {
   return {
     type: 'rss',
     configSchema: rssConfigSchema,
-    async fetchSince({ config, cursor, keywords }) {
+    async fetchSince({ config, cursor, keywords, signal }) {
+      if (signal.aborted)
+        return { mentions: [], nextCursor: cursor, costUsd: 0 };
       const since =
         cursor === null ? null : new Date(rssCursorSchema.parse(cursor));
       const response = await fetcher(new URL(config.url), {

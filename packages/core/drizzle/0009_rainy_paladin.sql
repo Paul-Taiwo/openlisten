@@ -1,0 +1,1 @@
+ALTER TABLE "budgets" ADD COLUMN "cap_override_usd" numeric(12, 6);

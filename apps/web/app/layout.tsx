@@ -1,16 +1,41 @@
 import type { Metadata } from 'next';
+import { Hanken_Grotesk, IBM_Plex_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 
+import { ToastProvider } from '../components/toast/ToastProvider.tsx';
+import { currentTheme } from '../lib/theme/currentTheme.ts';
 import './globals.css';
 
+const hanken = Hanken_Grotesk({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-hanken',
+});
+
+const plexMono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400'],
+  variable: '--font-plex-mono',
+});
+
 export const metadata: Metadata = {
-  title: 'Openlisten',
+  title: { default: 'Openlisten', template: '%s · Openlisten' },
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode;
+}) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html
+      lang="en"
+      data-theme={await currentTheme()}
+      className={`${hanken.variable} ${plexMono.variable}`}
+    >
+      <body>
+        <ToastProvider>{children}</ToastProvider>
+      </body>
     </html>
   );
 }

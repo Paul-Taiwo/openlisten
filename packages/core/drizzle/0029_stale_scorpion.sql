@@ -1,0 +1,1 @@
+ALTER TABLE "oauth_applications" ADD CONSTRAINT "oauth_applications_id_provider" UNIQUE("id","provider");

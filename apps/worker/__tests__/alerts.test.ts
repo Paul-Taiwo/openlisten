@@ -1,31 +1,64 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   createDb,
   createLogger,
   encryptSecret,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type RouteMatch,
   type TestDatabase,
+  lockRoute,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
 import {
+  createTestDatabase,
+  testConfig,
+  testEnv,
+} from '@openlisten/core/testing';
+import {
+  connectedLinearTransport,
+  refreshLinearGrant,
   addRoute as addStoredRoute,
   OutputRejectedError,
+  createManualLinearIssue,
+  sendBriefEmail,
+  sendBrief,
+  sendDigest,
+  sendSpikeAlert,
   type AlertMention,
   type OutputConfig,
+  type OutputOptions,
+  WebhookGoneError,
 } from '@openlisten/outputs';
-import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { alertsJob } from '../src/alerts/alertsJob.ts';
+import { alertsJob as runAlerts } from '../src/alerts/alertsJob.ts';
 import type { AlertsDeps, OutputClient } from '../src/types.ts';
 
+const { mockWorkspaceFetch } = vi.hoisted(() => ({
+  mockWorkspaceFetch: vi.fn<typeof import('@openlisten/core').workspaceFetch>(),
+}));
+
+vi.mock('@openlisten/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@openlisten/core')>();
+  mockWorkspaceFetch.mockImplementation(actual.workspaceFetch);
+  return { ...actual, workspaceFetch: mockWorkspaceFetch };
+});
+
 const key = randomBytes(32).toString('base64');
-const config = loadConfig({ ...process.env, ENCRYPTION_KEY: key });
+const { config } = testConfig({}, { ...testEnv(), ENCRYPTION_KEY: key });
 let testDb: TestDatabase;
 let db: Db;
 
@@ -33,6 +66,13 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -67,15 +107,20 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
       });
       return Promise.resolve();
     },
-    createLinearIssue: (output, request) => {
-      const error = fail?.(output.kind);
+    createLinearIssue: (access, request) => {
+      const error = fail?.('linear');
       if (error !== undefined) return Promise.reject(error);
-      sent.push({ kind: output.kind, mentionIds: [request.mention.id] });
+      sent.push({ kind: 'linear', mentionIds: [request.mention.id] });
       return Promise.resolve({
         created: true,
         issueUrl: `https://linear.app/issue/${request.mention.id}`,
       });
     },
+    sendSpikeAlert: () => Promise.reject(new Error('unexpected spike alert')),
+    sendBrief: () => Promise.reject(new Error('unexpected brief')),
+    sendBriefEmail: () => Promise.reject(new Error('unexpected brief')),
+    connectedLinearTransport,
+    refreshLinearGrant,
   };
   return { outputs, sent };
 }
@@ -83,11 +128,20 @@ function fakeOutputs(fail?: (kind: string) => Error | undefined) {
 async function setup() {
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Zuripay', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Zuripay',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   const insert = async (
-    values: Partial<AlertMention> & { duplicateOf?: string },
+    values: Partial<AlertMention> & {
+      duplicateOf?: string;
+      alertsBatchId?: string;
+      alertsQueuedAt?: Date;
+      classifiedAt?: Date;
+    },
   ) => {
     const [row] = await db
       .insert(schema.mentions)
@@ -103,7 +157,7 @@ async function setup() {
         parentLabel: 'complaint',
         sentiment: 'negative',
         relevance: 75,
-        classifiedAt: new Date(),
+        classifiedAt: new Date(Date.now() + CLASSIFIED_AFTER_ROUTES_MS),
         ...values,
       })
       .returning({ id: schema.mentions.id });
@@ -111,8 +165,38 @@ async function setup() {
     return row.id;
   };
   const addRoute = (match: RouteMatch, output: OutputConfig) =>
-    addStoredRoute(db, key, { projectId: project.id, match, output });
+    addStoredRoute(db, key, {
+      projectId: project.id,
+      match,
+      output,
+    });
   return { project, insert, addRoute };
+}
+
+const BATCH_ID = '00000000-0000-4000-8000-0000000000b1';
+const CLASSIFIED_AFTER_ROUTES_MS = 3_600_000;
+
+async function alertsJob(
+  alertDeps: AlertsDeps,
+  batchId: string,
+  job: { projectId: string; mentionIds: string[] },
+  final = true,
+) {
+  await db
+    .update(schema.mentions)
+    .set({ alertsBatchId: batchId })
+    .where(
+      and(
+        inArray(schema.mentions.id, job.mentionIds),
+        isNull(schema.mentions.alertsBatchId),
+        isNull(schema.mentions.alertsSettledAt),
+      ),
+    );
+  const outcome = await runAlerts(alertDeps, batchId, job, {
+    token: randomUUID(),
+    final,
+  });
+  return 'status' in outcome ? { sent: 0, failed: 0, stopped: false } : outcome;
 }
 
 function deps(outputs: OutputClient, overrides: Partial<AlertsDeps> = {}) {
@@ -121,8 +205,34 @@ function deps(outputs: OutputClient, overrides: Partial<AlertsDeps> = {}) {
     outputs,
     config,
     logger: createLogger({ name: 'test', level: 'silent' }),
+    now: () => new Date(),
+    signal: new AbortController().signal,
     ...overrides,
   };
+}
+
+async function settledAt(mentionId: string) {
+  const [row] = await db
+    .select({ at: schema.mentions.alertsSettledAt })
+    .from(schema.mentions)
+    .where(eq(schema.mentions.id, mentionId));
+  return row?.at ?? null;
+}
+
+async function batchOf(mentionId: string) {
+  const [row] = await db
+    .select({ batch: schema.mentions.alertsBatchId })
+    .from(schema.mentions)
+    .where(eq(schema.mentions.id, mentionId));
+  return row?.batch ?? null;
+}
+
+async function failuresOf(mentionId: string) {
+  const [row] = await db
+    .select({ failures: schema.mentions.alertsFailures })
+    .from(schema.mentions)
+    .where(eq(schema.mentions.id, mentionId));
+  return row?.failures;
 }
 
 async function deliveriesFor(routeId: string) {
@@ -149,7 +259,7 @@ describe('alertsJob', () => {
       slack,
     );
     const { outputs, sent } = fakeOutputs();
-    const outcome = await alertsJob(deps(outputs), {
+    const outcome = await alertsJob(deps(outputs), BATCH_ID, {
       projectId: project.id,
       mentionIds: [complaint, doubleDebit, praise, quiet, hn, copy],
     });
@@ -163,7 +273,28 @@ describe('alertsJob', () => {
       },
     ]);
     expect(sent[0]?.mentionIds).toHaveLength(2);
-    expect(outcome).toEqual({ sent: 2, failed: 0 });
+    expect(outcome).toEqual({ sent: 2, failed: 0, stopped: false });
+  });
+
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('sends nothing for $name', async ({ draft, sample }) => {
+    const { project, insert, addRoute } = await setup();
+    const complaint = await insert({});
+    await addRoute({ minRelevance: 0 }, slack);
+    await db
+      .update(schema.projects)
+      .set({ draft, sample })
+      .where(eq(schema.projects.id, project.id));
+    const { outputs, sent } = fakeOutputs();
+    expect(
+      await alertsJob(deps(outputs), BATCH_ID, {
+        projectId: project.id,
+        mentionIds: [complaint],
+      }),
+    ).toEqual({ sent: 0, failed: 0, stopped: false });
+    expect(sent).toEqual([]);
   });
 
   it('never sends a mention twice through the same route', async () => {
@@ -172,8 +303,8 @@ describe('alertsJob', () => {
     const routeId = await addRoute({}, slack);
     const { outputs, sent } = fakeOutputs();
     const job = { projectId: project.id, mentionIds: [mention] };
-    await alertsJob(deps(outputs), job);
-    await alertsJob(deps(outputs), job);
+    await alertsJob(deps(outputs), BATCH_ID, job);
+    await alertsJob(deps(outputs), BATCH_ID, job);
     expect(sent).toHaveLength(1);
     expect(await deliveriesFor(routeId)).toMatchObject([
       { mentionId: mention, status: 'sent', attempts: 1 },
@@ -186,7 +317,7 @@ describe('alertsJob', () => {
     const second = await insert({ label: 'bug', parentLabel: 'bug' });
     const routeId = await addRoute({ label: 'bug' }, linear);
     const { outputs, sent } = fakeOutputs();
-    await alertsJob(deps(outputs), {
+    await alertsJob(deps(outputs), BATCH_ID, {
       projectId: project.id,
       mentionIds: [first, second],
     });
@@ -209,12 +340,13 @@ describe('alertsJob', () => {
       () => new OutputRejectedError(404, { cause: null }),
     );
     const job = { projectId: project.id, mentionIds: [mention] };
-    expect(await alertsJob(deps(rejected.outputs), job)).toEqual({
+    expect(await alertsJob(deps(rejected.outputs), BATCH_ID, job)).toEqual({
       sent: 0,
       failed: 1,
+      stopped: false,
     });
     const healthy = fakeOutputs();
-    await alertsJob(deps(healthy.outputs), job);
+    await alertsJob(deps(healthy.outputs), BATCH_ID, job);
     expect(healthy.sent).toHaveLength(0);
     expect(await deliveriesFor(routeId)).toMatchObject([
       { status: 'failed', lastError: expect.stringContaining('404') as string },
@@ -230,18 +362,23 @@ describe('alertsJob', () => {
       kind === 'linear' ? new Error('socket hang up') : undefined,
     );
     const job = { projectId: project.id, mentionIds: [mention] };
-    await expect(alertsJob(deps(flaky.outputs), job)).rejects.toThrow(
-      'Alert delivery failed',
-    );
-    expect(await deliveriesFor(linearRoute)).toMatchObject([
-      { status: 'retrying', attempts: 1 },
-    ]);
+    for (const attempt of [1, 2]) {
+      await expect(
+        alertsJob(deps(flaky.outputs), BATCH_ID, job),
+      ).rejects.toThrow('Alert delivery failed');
+      expect(await deliveriesFor(linearRoute)).toMatchObject([
+        { status: 'retrying', attempts: attempt },
+      ]);
+      expect(await failuresOf(mention)).toBe(1);
+    }
+    expect(flaky.sent).toEqual([{ kind: 'slack', mentionIds: [mention] }]);
     const healthy = fakeOutputs();
-    await alertsJob(deps(healthy.outputs), job);
+    await alertsJob(deps(healthy.outputs), BATCH_ID, job);
     expect(healthy.sent).toEqual([{ kind: 'linear', mentionIds: [mention] }]);
     expect(await deliveriesFor(linearRoute)).toMatchObject([
-      { status: 'sent', attempts: 2, lastError: null },
+      { status: 'sent', attempts: 3, lastError: null },
     ]);
+    expect(await settledAt(mention)).not.toBeNull();
   });
 
   it('skips routes without an encryption key and routes it cannot read', async () => {
@@ -261,18 +398,96 @@ describe('alertsJob', () => {
     const noKey = fakeOutputs();
     await alertsJob(
       deps(noKey.outputs, { config: { ...config, ENCRYPTION_KEY: undefined } }),
+      BATCH_ID,
       job,
     );
     expect(noKey.sent).toHaveLength(0);
     const { outputs, sent } = fakeOutputs();
-    expect(await alertsJob(deps(outputs), job)).toEqual({
+    expect(await alertsJob(deps(outputs), BATCH_ID, job)).toEqual({
       sent: 1,
       failed: 0,
+      stopped: false,
     });
     expect(sent).toHaveLength(1);
   });
 
-  it('sends once when two jobs deliver the same route and mention at once', async () => {
+  it('settles a batch it fully evaluated, and only for its own batch', async () => {
+    const { project, insert, addRoute } = await setup();
+    const owned = { alertsBatchId: BATCH_ID, alertsQueuedAt: new Date() };
+    const noRoutes = await insert(owned);
+    const other = await insert({
+      alertsBatchId: randomUUID(),
+      alertsQueuedAt: new Date(),
+    });
+    const { outputs } = fakeOutputs();
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [noRoutes, other],
+    });
+    expect(await settledAt(noRoutes)).not.toBeNull();
+    expect(await settledAt(other)).toBeNull();
+    const noMatch = await insert(owned);
+    await addRoute({ label: 'praise' }, slack);
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [noMatch],
+    });
+    expect(await settledAt(noMatch)).not.toBeNull();
+  });
+
+  it('releases instead of settling when the key is missing or a route cannot be read', async () => {
+    const { project, insert, addRoute } = await setup();
+    const owned = { alertsBatchId: BATCH_ID, alertsQueuedAt: new Date() };
+    const keyless = await insert(owned);
+    await addRoute({}, slack);
+    await alertsJob(
+      deps(fakeOutputs().outputs, {
+        config: { ...config, ENCRYPTION_KEY: undefined },
+      }),
+      BATCH_ID,
+      { projectId: project.id, mentionIds: [keyless] },
+    );
+    expect(await settledAt(keyless)).toBeNull();
+    expect(await batchOf(keyless)).toBeNull();
+    await db.insert(schema.routes).values({
+      projectId: project.id,
+      match: {},
+      outputType: 'slack',
+      outputConfig: encryptSecret(
+        JSON.stringify(slack),
+        randomBytes(32).toString('base64'),
+      ),
+    });
+    const unreadable = await insert(owned);
+    await alertsJob(deps(fakeOutputs().outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [unreadable],
+    });
+    expect(await settledAt(unreadable)).toBeNull();
+    expect(await batchOf(unreadable)).toBeNull();
+  });
+
+  it('skips a route created after the post was classified, but keeps a legacy route with no creation time', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({
+      classifiedAt: new Date(Date.now() - 60_000),
+    });
+    const newer = await addRoute({}, slack);
+    const legacy = await addRoute({}, slack);
+    await db
+      .update(schema.routes)
+      .set({ createdAt: null })
+      .where(eq(schema.routes.id, legacy));
+    const { outputs } = fakeOutputs();
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    expect(await deliveriesFor(newer)).toEqual([]);
+    expect(await deliveriesFor(legacy)).toMatchObject([{ status: 'sent' }]);
+  });
+
+  it('blocks a second attempt of the same batch while the first has a request in flight', async () => {
     const { project, insert, addRoute } = await setup();
     const mention = await insert({});
     const routeId = await addRoute({}, slack);
@@ -295,20 +510,254 @@ describe('alertsJob', () => {
       },
     };
     const job = { projectId: project.id, mentionIds: [mention] };
-    const first = alertsJob(deps(gated), job);
+    const first = alertsJob(deps(gated), BATCH_ID, job);
     await entered;
-    const second = alertsJob(deps(gated), job);
-    await vi.waitFor(async () => {
-      const [blocked] = await db.execute<{ count: string }>(
-        sql`select count(*)::text as count from pg_locks where locktype = 'advisory' and not granted and database = (select oid from pg_database where datname = current_database())`,
-      );
-      expect(Number(blocked?.count)).toBeGreaterThanOrEqual(1);
-    });
+    expect(
+      await runAlerts(deps(gated), BATCH_ID, job, {
+        token: randomUUID(),
+        final: true,
+      }),
+    ).toEqual({ status: 'blocked' });
+    expect(sends).toBe(1);
     release();
-    await Promise.all([first, second]);
+    await first;
     expect(sends).toBe(1);
     expect(await deliveriesFor(routeId)).toMatchObject([
       { status: 'sent', attempts: 1 },
     ]);
+  });
+
+  it('sends nothing when the destination is removed while the send waits for its lock', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeId = await addRoute({}, slack);
+    const { outputs, sent } = fakeOutputs();
+    let removeNow: () => void = () => undefined;
+    const removal = new Promise<void>((resolve) => {
+      removeNow = resolve;
+    });
+    let locked: () => void = () => undefined;
+    const holding = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockRoute(tx, routeId);
+      locked();
+      await removal;
+      await tx.delete(schema.routes).where(eq(schema.routes.id, routeId));
+    });
+    await holding;
+    const job = alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    for (let tries = 0; tries < 100; tries += 1) {
+      const [row] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if ((row?.waiting ?? 0) > 0) break;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    removeNow();
+    await holder;
+    await job;
+    expect(sent).toEqual([]);
+    expect(await deliveriesFor(routeId)).toEqual([]);
+    expect(await settledAt(mention)).toBeNull();
+  });
+
+  it('marks a connected destination as needing reconnect when its webhook is gone, keeping the mention pending', async () => {
+    const { project, insert } = await setup();
+    const mention = await insert({});
+    const [app] = await db
+      .insert(schema.oauthApplications)
+      .values({ provider: 'slack', generation: 1, enabled: true, secrets: 'x' })
+      .returning({ id: schema.oauthApplications.id });
+    const [connection] = await db
+      .insert(schema.destinationConnections)
+      .values({
+        projectId: project.id,
+        provider: 'slack',
+        applicationId: app?.id ?? '',
+        details: 'sealed',
+      })
+      .returning({ id: schema.destinationConnections.id });
+    const routeId = await addStoredRoute(db, key, {
+      projectId: project.id,
+      match: {},
+      output: slack,
+      connectionId: connection?.id,
+    });
+    const { outputs } = fakeOutputs(() => new WebhookGoneError(404));
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    const [state] = await db
+      .select({ state: schema.destinationConnections.state })
+      .from(schema.destinationConnections);
+    expect(state?.state).toBe('needs-reconnect');
+    expect(await deliveriesFor(routeId)).toEqual([]);
+    expect(await settledAt(mention)).toBeNull();
+    expect(await failuresOf(mention)).toBe(0);
+  });
+
+  it('still fails a manual destination whose webhook is gone, as before', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeId = await addRoute({}, slack);
+    const { outputs } = fakeOutputs(() => new WebhookGoneError(404));
+    await alertsJob(deps(outputs), BATCH_ID, {
+      projectId: project.id,
+      mentionIds: [mention],
+    });
+    expect(await deliveriesFor(routeId)).toMatchObject([{ status: 'failed' }]);
+  });
+
+  it('stops before the next Linear issue once ownership is lost and releases the batch', async () => {
+    const { project, insert, addRoute } = await setup();
+    const owned = { alertsBatchId: BATCH_ID, alertsQueuedAt: new Date() };
+    const first = await insert(owned);
+    const second = await insert(owned);
+    const routeId = await addRoute({}, linear);
+    const owner = new AbortController();
+    const { outputs, sent } = fakeOutputs();
+    const outcome = await alertsJob(
+      deps(
+        {
+          ...outputs,
+          createLinearIssue: (output, request, options) => {
+            owner.abort();
+            return outputs.createLinearIssue(output, request, options);
+          },
+        },
+        { signal: owner.signal },
+      ),
+      BATCH_ID,
+      { projectId: project.id, mentionIds: [first, second] },
+    );
+    expect(outcome).toEqual({ sent: 1, failed: 0, stopped: true });
+    expect(sent).toHaveLength(1);
+    expect(await deliveriesFor(routeId)).toMatchObject([{ status: 'sent' }]);
+    const rows = await db
+      .select({ batch: schema.mentions.alertsBatchId })
+      .from(schema.mentions)
+      .where(inArray(schema.mentions.id, [first, second]));
+    expect(rows.map((row) => row.batch)).toEqual([null, null]);
+  });
+
+  it('sends nothing and releases the batch when ownership is lost before the first route', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({
+      alertsBatchId: BATCH_ID,
+      alertsQueuedAt: new Date(),
+    });
+    await addRoute({}, slack);
+    const owner = new AbortController();
+    owner.abort();
+    const { outputs, sent } = fakeOutputs();
+    expect(
+      await alertsJob(deps(outputs, { signal: owner.signal }), BATCH_ID, {
+        projectId: project.id,
+        mentionIds: [mention],
+      }),
+    ).toEqual({ sent: 0, failed: 0, stopped: true });
+    expect(sent).toEqual([]);
+  });
+
+  it('hands digests a delivery transport and Linear a credentialed one for the project workspace', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({ label: 'bug', parentLabel: 'bug' });
+    await addRoute({}, slack);
+    await addRoute({}, linear);
+    const given = new Map<string, string>();
+    const { outputs } = fakeOutputs();
+    const tagged: Parameters<typeof mockWorkspaceFetch.mockImplementation>[0] =
+      (tx, workspaceId, purpose) => () =>
+        Promise.reject(new Error(`${workspaceId}:${purpose}`));
+    mockWorkspaceFetch
+      .mockImplementationOnce(tagged)
+      .mockImplementationOnce(tagged);
+    const transport = async (kind: string, fetch: OutputOptions['fetch']) => {
+      const reason: unknown = await fetch(
+        'https://transport.invalid',
+        {},
+      ).catch((error: unknown) => error);
+      given.set(kind, reason instanceof Error ? reason.message : 'none');
+    };
+    await alertsJob(
+      deps({
+        ...outputs,
+        sendDigest: async (output, digest, options) => {
+          await transport(output.kind, options.fetch);
+          return outputs.sendDigest(output, digest, options);
+        },
+        createLinearIssue: async (access, request, options) => {
+          await transport('linear', options.fetch);
+          return outputs.createLinearIssue(access, request, options);
+        },
+      }),
+      BATCH_ID,
+      { projectId: project.id, mentionIds: [mention] },
+    );
+    expect(given.get('slack')).toBe(`${DEFAULT_WORKSPACE_ID}:delivery`);
+    expect(given.get('linear')).toBe(`${DEFAULT_WORKSPACE_ID}:credentialed`);
+  });
+
+  it('refuses a private webhook through the real policy without connecting', async () => {
+    const server = createServer();
+    const hits = { count: 0 };
+    server.on('connection', (socket) => {
+      hits.count += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, '127.0.0.1', resolve);
+    });
+    const address = server.address();
+    if (address === null || typeof address === 'string')
+      throw new Error('no port');
+    try {
+      const { project, insert, addRoute } = await setup();
+      const mention = await insert({});
+      const routeId = await addRoute(
+        {},
+        {
+          kind: 'webhook',
+          url: `http://localhost:${String(address.port)}/hook`,
+          secret: 'invented-secret-'.repeat(3),
+        },
+      );
+      const refused = () =>
+        expect(
+          alertsJob(
+            deps({
+              sendDigest,
+              createLinearIssue: createManualLinearIssue,
+              sendSpikeAlert,
+              sendBrief,
+              sendBriefEmail,
+              connectedLinearTransport,
+              refreshLinearGrant,
+            }),
+            BATCH_ID,
+            { projectId: project.id, mentionIds: [mention] },
+          ),
+        ).rejects.toThrow('Alert delivery failed');
+      await refused();
+      await refused();
+      expect(await failuresOf(mention)).toBe(0);
+      expect(await deliveriesFor(routeId)).toMatchObject([
+        {
+          status: 'retrying',
+          lastError: expect.stringContaining(
+            'Outbound request refused',
+          ) as string,
+        },
+      ]);
+      expect(hits.count).toBe(0);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

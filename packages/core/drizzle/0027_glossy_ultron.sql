@@ -1,0 +1,1 @@
+ALTER TABLE "routes" ADD CONSTRAINT "routes_id_project" UNIQUE("id","project_id");

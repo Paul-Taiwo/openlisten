@@ -1,14 +1,19 @@
 import type { RawMention } from '@openlisten/core';
-import { keywordMatcher } from '@openlisten/sources';
+import { keywordFinder, keywordMatcher } from '@openlisten/sources';
+
+import type { MatchedMention } from '../types.ts';
 
 export function prefilter(
   candidates: RawMention[],
   keywords: string[],
   negativeKeywords: string[],
-): RawMention[] {
-  const wanted = keywordMatcher(keywords);
+): MatchedMention[] {
+  const find = keywordFinder(keywords);
   const unwanted = keywordMatcher(negativeKeywords);
-  return candidates.filter(
-    (mention) => wanted(mention.text) && !unwanted(mention.text),
-  );
+  return candidates.flatMap((mention) => {
+    const matchedKeywords = find(mention.text);
+    return matchedKeywords.length > 0 && !unwanted(mention.text)
+      ? [{ mention, matchedKeywords }]
+      : [];
+  });
 }

@@ -1,23 +1,57 @@
+import { and, eq, sql } from 'drizzle-orm';
+
+import { MICROS_PER_USD } from '../constants.ts';
+import { budgetReservations } from '../db/schema.ts';
 import { budgetMonth } from './budgetMonth.ts';
 import { budgetRow } from './budgetRow.ts';
-import type { BudgetProvider, Db, Spend } from '../types.ts';
+import { monthProjection } from './monthProjection.ts';
+import { projectCap } from './projectCap.ts';
+import type { BudgetProvider, Db, Spend, CapRule } from '../types.ts';
 
 export async function getSpend(
   db: Db,
   projectId: string,
   provider: BudgetProvider,
-  now: Date = new Date(),
-): Promise<Spend | null> {
-  const row = await budgetRow(db, projectId, provider, budgetMonth(now));
-  if (!row) return null;
-  const start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1);
-  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
-  const elapsed = now.getTime() - start;
+  now: Date,
+  rule: CapRule,
+): Promise<Spend> {
+  const month = budgetMonth(now);
+  const [row, capUsd, [held]] = await Promise.all([
+    budgetRow(db, projectId, provider, month),
+    projectCap(db, projectId, provider, rule),
+    db
+      .select({
+        estimated: sql<string>`coalesce(sum(${budgetReservations.countedMicros}) filter (where ${budgetReservations.basis} in ('conservative', 'recovered')), 0)`,
+        reserved: sql<string>`coalesce(sum(${budgetReservations.worstMicros}) filter (where ${budgetReservations.state} = 'open'), 0)`,
+      })
+      .from(budgetReservations)
+      .where(
+        and(
+          eq(budgetReservations.projectId, projectId),
+          eq(budgetReservations.provider, provider),
+          eq(budgetReservations.month, month),
+        ),
+      ),
+  ]);
+  const estimatedUsd = Number(held?.estimated ?? 0) / MICROS_PER_USD;
+  const reservedUsd = Number(held?.reserved ?? 0) / MICROS_PER_USD;
+  if (row === undefined)
+    return {
+      capUsd,
+      spentUsd: 0,
+      perQuery: {},
+      projectedUsd: 0,
+      recorded: false,
+      estimatedUsd,
+      reservedUsd,
+    };
   return {
-    capUsd: row.capUsd,
+    capUsd,
     spentUsd: row.spentUsd,
     perQuery: row.perQuery,
-    projectedUsd:
-      elapsed === 0 ? row.spentUsd : (row.spentUsd * (end - start)) / elapsed,
+    projectedUsd: monthProjection(row.spentUsd, now),
+    recorded: true,
+    estimatedUsd,
+    reservedUsd,
   };
 }

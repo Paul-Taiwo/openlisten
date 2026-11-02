@@ -1,12 +1,25 @@
 import { vi } from 'vitest';
 import { z } from 'zod';
 
-import type { AlertMention, Digest } from '../src/types.ts';
+import type {
+  AlertMention,
+  Digest,
+  SpikeAlert,
+  SpikePost,
+} from '../src/types.ts';
 
 export interface RecordedCall {
   url: URL;
   init: RequestInit;
   body: Record<string, unknown>;
+}
+
+function formOrJson(body: string): Record<string, unknown> {
+  try {
+    return z.record(z.string(), z.unknown()).parse(JSON.parse(body));
+  } catch {
+    return Object.fromEntries(new URLSearchParams(body));
+  }
 }
 
 export function recordingFetch(
@@ -22,9 +35,7 @@ export function recordingFetch(
           .toString(),
       ),
       init,
-      body: z
-        .record(z.string(), z.unknown())
-        .parse(JSON.parse(z.string().parse(init.body))),
+      body: formOrJson(z.string().parse(init.body)),
     };
     calls.push(call);
     return respond(call, calls.length - 1);
@@ -63,3 +74,44 @@ export function firstMention(input: Digest): AlertMention {
   if (mention === undefined) throw new Error('fixture missing');
   return mention;
 }
+
+export function spikePost(): SpikePost {
+  return {
+    url: 'https://example.com/posts/1',
+    sourceType: 'x',
+    author: 'Somebody',
+    text: 'RAW POST TEXT',
+    summary: null,
+    label: 'complaint',
+    relevance: 75,
+    createdAt: new Date('2026-10-14T00:30:00Z'),
+    foundersTagged: ['zurifounder'],
+  };
+}
+export function spikeAlert(): SpikeAlert {
+  return {
+    project: { id: '11111111-1111-4111-8111-111111111111', name: 'Zuripay' },
+    detectedAt: new Date('2026-10-14T01:00:00Z'),
+    windowMinutes: 60,
+    mentions: 137,
+    authors: 43,
+    weightedCount: 151,
+    baselinePerWindow: 6,
+    founderTags: 7,
+    labelCounts: [
+      { label: 'complaint', count: 91 },
+      { label: 'bug', count: 44 },
+      { label: 'unlabelled', count: 2 },
+    ],
+    topPosts: [spikePost()],
+    surge: {
+      requestedHours: 3,
+      grantedHours: 2.5,
+      until: new Date('2026-10-14T03:30:00Z'),
+      projectedCostUsd: 1.2,
+      remainingBudgetUsd: 3.4,
+    },
+  };
+}
+
+export const clock = () => new Date('2026-10-14T00:00:00Z');

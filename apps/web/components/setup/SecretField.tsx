@@ -1,0 +1,54 @@
+import type { ConnectionKey } from '../../lib/types.ts';
+import { Button } from '../ui/button.tsx';
+import { SetupField } from './SetupField.tsx';
+
+export function SecretField({
+  name,
+  label,
+  value,
+  stored,
+  cleared,
+  disabled,
+  onChange,
+  onClear,
+}: {
+  name: ConnectionKey;
+  label: string;
+  value: string;
+  stored: boolean;
+  cleared: boolean;
+  disabled: boolean;
+  onChange: (value: string) => void;
+  onClear: (cleared: boolean) => void;
+}) {
+  const placeholder = stored && !cleared ? 'Saved. Type to replace it.' : '';
+  return (
+    <div className="grid gap-1">
+      <SetupField
+        id={`connection-${name}`}
+        label={label}
+        type="password"
+        autoComplete="off"
+        placeholder={placeholder}
+        disabled={disabled}
+        value={value}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+      {stored ? (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={disabled}
+          onClick={() => {
+            onClear(!cleared);
+          }}
+          className="h-7 w-fit px-0 text-xs text-brand hover:bg-transparent"
+        >
+          {cleared ? 'Keep the saved key' : 'Remove the saved key'}
+        </Button>
+      ) : null}
+    </div>
+  );
+}

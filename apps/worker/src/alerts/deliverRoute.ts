@@ -1,15 +1,33 @@
-import { OutputRejectedError } from '@openlisten/outputs';
+import {
+  WorkStoppedError,
+  markNeedsReconnect,
+  stoppableFetch,
+  workspaceFetch,
+  policyRefusal,
+} from '@openlisten/core';
 
-import type { RouteDelivery, RouteOutcome } from '../types.ts';
+import type { RouteDelivery, AlertRouteOutcome } from '../types.ts';
+import { manualLinearAccess } from '@openlisten/outputs';
+
+import { WEBHOOK_GONE_LOG } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
+import { deliveryFailure } from './deliveryFailure.ts';
 import { recordDelivery } from './recordDelivery.ts';
 
 export async function deliverRoute(
   delivery: RouteDelivery,
-): Promise<RouteOutcome> {
-  const { deps, tx, route, output, project, now } = delivery;
-  const options = { timeoutMs: deps.config.OUTPUT_REQUEST_TIMEOUT_MS };
-  const outcome: RouteOutcome = { sent: 0, failed: 0, retry: null };
+): Promise<AlertRouteOutcome> {
+  const { deps, tx, route, output, project, now, workspaceId } = delivery;
+  const options = { timeoutMs: deps.config.OUTPUT_REQUEST_TIMEOUT_MS, now };
+  const outcome: AlertRouteOutcome = {
+    sent: 0,
+    failed: 0,
+    stopped: false,
+    retry: null,
+    paused: false,
+  };
   if (delivery.mentions.length === 0) return outcome;
+  const { signal } = deps;
 
   const succeed = async (mentionIds: string[], externalUrl: string | null) => {
     await recordDelivery(tx, {
@@ -23,17 +41,36 @@ export async function deliverRoute(
     outcome.sent += mentionIds.length;
   };
   const fail = async (mentionIds: string[], error: unknown) => {
-    const definitive = error instanceof OutputRejectedError;
+    const { status, lastError, definitive, gone } = deliveryFailure(error);
+    if (gone && route.connectionId !== null) {
+      await markNeedsReconnect(tx, route.connectionId, now());
+      outcome.paused = true;
+      deps.logger.warn(
+        { routeId: route.id, mentions: mentionIds.length },
+        WEBHOOK_GONE_LOG,
+      );
+      return;
+    }
     await recordDelivery(tx, {
       routeId: route.id,
       mentionIds,
-      status: definitive ? 'failed' : 'retrying',
-      lastError: error instanceof Error ? error.message : String(error),
+      status,
+      lastError,
       externalUrl: null,
       updatedAt: now(),
     });
     if (definitive) outcome.failed += mentionIds.length;
-    else outcome.retry ??= new Error('Alert delivery failed', { cause: error });
+    else {
+      const attributable = !policyRefusal(error);
+      if (
+        outcome.retry === null ||
+        (attributable && !outcome.retry.attributable)
+      )
+        outcome.retry = new ProviderOutcomeError('Alert delivery failed', {
+          cause: error,
+          attributable,
+        });
+    }
     deps.logger.warn(
       {
         err: error,
@@ -46,15 +83,34 @@ export async function deliverRoute(
   };
 
   if (output.kind === 'linear') {
+    const access = manualLinearAccess(output);
+    if (access === null) {
+      outcome.paused = true;
+      return outcome;
+    }
     for (const mention of delivery.mentions) {
+      if (signal.aborted) {
+        outcome.stopped = true;
+        break;
+      }
       let issueUrl: string;
       try {
         ({ issueUrl } = await deps.outputs.createLinearIssue(
-          output,
+          access,
           { project, mention },
-          options,
+          {
+            ...options,
+            fetch: stoppableFetch(
+              workspaceFetch(tx, workspaceId, 'credentialed'),
+              signal,
+            ),
+          },
         ));
       } catch (error) {
+        if (error instanceof WorkStoppedError) {
+          outcome.stopped = true;
+          break;
+        }
         await fail([mention.id], error);
         continue;
       }
@@ -64,13 +120,27 @@ export async function deliverRoute(
   }
 
   const ids = delivery.mentions.map((mention) => mention.id);
+  if (signal.aborted) {
+    outcome.stopped = true;
+    return outcome;
+  }
   try {
     await deps.outputs.sendDigest(
       output,
       { project, mentions: delivery.mentions },
-      options,
+      {
+        ...options,
+        fetch: stoppableFetch(
+          workspaceFetch(tx, workspaceId, 'delivery'),
+          signal,
+        ),
+      },
     );
   } catch (error) {
+    if (error instanceof WorkStoppedError) {
+      outcome.stopped = true;
+      return outcome;
+    }
     await fail(ids, error);
     return outcome;
   }

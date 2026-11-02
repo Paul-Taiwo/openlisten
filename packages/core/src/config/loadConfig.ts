@@ -1,7 +1,7 @@
 import { configSchema } from '../schemas.ts';
-import type { Config } from '../types.ts';
+import type { Config, EnvSource } from '../types.ts';
 
-export function loadConfig(source: NodeJS.ProcessEnv = process.env): Config {
+export function loadConfig(source: EnvSource = process.env): Config {
   const result = configSchema.safeParse(source);
   if (!result.success) {
     const problems = result.error.issues.map((issue) => {

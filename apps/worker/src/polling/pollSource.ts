@@ -6,6 +6,7 @@ import {
   createBudgetGuard,
   rawMentionSchema,
   schema,
+  capRule,
 } from '@openlisten/core';
 import { UnrecoverableError } from 'bullmq';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -30,7 +31,7 @@ export async function pollSource(
   sourceId: string,
 ): Promise<PollOutcome> {
   const { db, redis, config } = deps;
-  const now = deps.now ?? (() => new Date());
+  const { now } = deps;
   const lockKey = `poll-lock:${sourceId}`;
   const owner = randomUUID();
   const locked = await redis.set(
@@ -72,6 +73,7 @@ export async function pollSource(
       .from(projects)
       .where(eq(projects.id, source.projectId));
     if (!project) throw new Error(`Project of source ${source.id} is missing`);
+    if (project.draft || project.sample) return { status: 'skipped' };
     const ownsLease = async () =>
       !lease.lost && (await redis.get(lockKey)) === owner;
 
@@ -90,12 +92,13 @@ export async function pollSource(
       source,
       project,
       surgeActive: source.surgeUntil !== null && source.surgeUntil > now(),
+      signal: deps.signal,
       budget: createBudgetGuard({
+        logger: deps.logger,
         db,
-        redis,
         projectId: project.id,
         provider: 'x',
-        capUsd: config.X_MONTHLY_CAP_USD,
+        cap: capRule('x', config, deps.limits),
         warningPercent: config.BUDGET_WARNING_PERCENT,
         now,
       }),
@@ -123,7 +126,7 @@ export async function pollSource(
       );
     }
     const kept = prefilter(valid, project.keywords, project.negativeKeywords)
-      .map((mention) => ({ mention, hash: contentHash(mention.text) }))
+      .map((item) => ({ ...item, hash: contentHash(item.mention.text) }))
       .sort(
         (a, b) => a.mention.createdAt.getTime() - b.mention.createdAt.getTime(),
       );
@@ -149,7 +152,7 @@ export async function pollSource(
       );
 
       let count = 0;
-      for (const { mention, hash } of kept) {
+      for (const { mention, matchedKeywords, hash } of kept) {
         const [original] = await tx
           .select({
             id: mentions.id,
@@ -175,6 +178,7 @@ export async function pollSource(
           .insert(mentions)
           .values({
             ...mention,
+            matchedKeywords,
             projectId: project.id,
             sourceId: source.id,
             contentHash: hash,
@@ -214,8 +218,11 @@ export async function pollSource(
       return count;
     });
 
-    const queued = await dispatchClassify(db, deps.classifyQueue, config, now);
-    await dispatchAlerts(db, deps.alertsQueue, config, now);
+    const workspaces = [project.workspaceId];
+    const queued = deps.classifierReady
+      ? await dispatchClassify(db, deps.classifyQueue, config, now, workspaces)
+      : 0;
+    await dispatchAlerts(db, deps.alertsQueue, config, now, workspaces);
     return {
       status: 'polled',
       fetched: result.mentions.length,

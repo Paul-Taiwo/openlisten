@@ -1,0 +1,3 @@
+ALTER TABLE "oauth_applications" ADD COLUMN "credential_error_revision" integer;--> statement-breakpoint
+ALTER TABLE "oauth_applications" ADD COLUMN "credential_error_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "oauth_applications" ADD CONSTRAINT "oauth_applications_credential_error" CHECK (("oauth_applications"."credential_error_revision" is null and "oauth_applications"."credential_error_at" is null) or ("oauth_applications"."credential_error_revision" is not null and "oauth_applications"."credential_error_at" is not null and "oauth_applications"."credential_error_revision" >= 1 and "oauth_applications"."credential_error_revision" <= "oauth_applications"."revision"));

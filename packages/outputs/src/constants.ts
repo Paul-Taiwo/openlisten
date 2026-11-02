@@ -40,3 +40,90 @@ export const LINEAR_REJECTION_TYPES = new Map([
   ['graphql error', 400],
 ]);
 export const MARKDOWN_URL_CHARACTERS = /[()[\]<>*`|\\]/g;
+export const SPIKE_POST_TEXT_LIMIT = 280;
+
+export const AUTHOR_DISPLAY_LIMIT = 80;
+export const SPIKE_NUMBER_DECIMALS = 1;
+export const CURRENCY_DECIMALS = 2;
+export const UNKNOWN_AUTHOR = 'unknown author';
+
+export const SMTP_TRANSIENT_MIN = 400;
+export const SMTP_REJECTION_MIN = 500;
+export const SMTP_REPLY_MAX = 599;
+export const SMTP_AUTH_REJECTION = 535;
+export const SMTP_PARTIAL_REJECTION = 550;
+export const SMTP_AUTH_CODES = new Set(['EAUTH', 'ENOAUTH', 'EOAUTH2']);
+export const SMTP_ERROR_CODES = new Set([
+  'ECONNECTION',
+  'ETIMEDOUT',
+  'EDNS',
+  'ESOCKET',
+  'ETLS',
+  'EREQUIRETLS',
+  'EAUTH',
+  'ENOAUTH',
+  'EOAUTH2',
+  'EENVELOPE',
+  'EMESSAGE',
+  'ESTREAM',
+  'EPROTOCOL',
+  'ECONFIG',
+  'EMAXRECIPIENTS',
+]);
+
+export const BRIEF_PROJECT_DISPLAY_LIMIT = 120;
+export const AI_SUMMARY_LABEL = 'AI summary:';
+export const LINEAR_TEAM_QUERY =
+  'query Team($id: String!) { team(id: $id) { id } }';
+export const ROUTE_NAME_MAX_LENGTH = 80;
+export const OAUTH_RESPONSE_MAX_BYTES = 65_536;
+export const LINEAR_RESPONSE_MAX_BYTES = 262_144;
+export const OAUTH_NAME_MAX = 200;
+export const OAUTH_TOKEN_MAX = 4096;
+export const OAUTH_URL_MAX = 2048;
+export const SLACK_OAUTH_ACCESS_URL = 'https://slack.com/api/oauth.v2.access';
+export const SLACK_OAUTH_SCOPE = 'incoming-webhook';
+export const SLACK_WEBHOOK_HOST = 'hooks.slack.com';
+export const SLACK_WEBHOOK_PATH = '/services/';
+export const SLACK_CLIENT_ERRORS = [
+  'invalid_client_id',
+  'bad_client_secret',
+] as const;
+export const SLACK_GRANT_ERRORS = [
+  'invalid_code',
+  'bad_redirect_uri',
+  'oauth_authorization_url_mismatch',
+] as const;
+export const DISCORD_OAUTH_TOKEN_URL = 'https://discord.com/api/oauth2/token';
+export const DISCORD_OAUTH_SCOPE = 'webhook.incoming';
+export const DISCORD_WEBHOOK_BASE = 'https://discord.com/api/webhooks/';
+export const LINEAR_OAUTH_TOKEN_URL = 'https://api.linear.app/oauth/token';
+export const LINEAR_OAUTH_SCOPES = ['read', 'issues:create'] as const;
+export const OAUTH_CLIENT_ERRORS = [
+  'invalid_client',
+  'unauthorized_client',
+] as const;
+export const OAUTH_GRANT_ERRORS = ['invalid_grant'] as const;
+export const DISCORD_WEBHOOK_API = 'https://discord.com/api/v10/webhooks/';
+export const DISCORD_UNKNOWN_WEBHOOK = 10015;
+export const DISCORD_ERROR_MAX_BYTES = 4096;
+export const WEBHOOK_ERROR_MAX_BYTES = 4096;
+export const SLACK_WEBHOOK_GONE = [
+  'no_service',
+  'no_active_hooks',
+  'invalid_token',
+  'channel_not_found',
+  'channel_is_archived',
+  'team_disabled',
+  'no_team',
+] as const;
+export const DISCORD_WEBHOOK_GONE = [10003, 10015, 50027] as const;
+export const LINEAR_TEAMS_PAGE = 50;
+export const LINEAR_TEAMS_QUERY = `query OpenlistenTeams($after: String) {
+  organization { id name }
+  teams(first: ${String(LINEAR_TEAMS_PAGE)}, after: $after) {
+    nodes { id name }
+    pageInfo { hasNextPage endCursor }
+  }
+}`;
+export const HTTP_TOO_MANY_REQUESTS = 429;

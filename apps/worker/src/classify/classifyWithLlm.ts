@@ -1,22 +1,27 @@
-import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  projectPacks,
+  refusedBeforeDispatch,
+  stoppedWork,
+  policyRefusal,
+  type BudgetReservation,
+} from '@openlisten/core';
 import {
   ClassifyBatchError,
   classifyBatch,
   estimateInputBytes,
   type LlmSetup,
+  llmCostUsd,
+  PROVIDER_OVERHEAD_TOKENS,
 } from '@openlisten/llm';
 
-import {
-  BUDGET_QUERY_KEY,
-  CLASSIFY_ATTEMPTS,
-  PROVIDER_OVERHEAD_TOKENS,
-} from '../constants.ts';
+import { BUDGET_QUERY_KEY, CLASSIFY_ATTEMPTS } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import type {
   ClassifyContext,
   GroupOutcome,
   PendingMention,
 } from '../types.ts';
-import { llmCostUsd } from './llmCostUsd.ts';
 import { saveClassifications } from './saveClassifications.ts';
 
 export async function classifyWithLlm(
@@ -25,7 +30,19 @@ export async function classifyWithLlm(
   group: PendingMention[],
 ): Promise<GroupOutcome> {
   const { deps, project } = context;
-  const input = { project, packs: deps.packs, mentions: group };
+  if (deps.signal.aborted)
+    return {
+      exhausted: false,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: true,
+    };
+  const input = {
+    project,
+    packs: projectPacks(deps.packs, project),
+    mentions: group,
+  };
   const attemptWorstCase =
     llm.provider.billedCallsPerRequest *
     llmCostUsd(llm, {
@@ -34,24 +51,32 @@ export async function classifyWithLlm(
     });
   let reservation: BudgetReservation;
   try {
-    reservation = await context.budget.reserve(
-      CLASSIFY_ATTEMPTS * attemptWorstCase,
-    );
+    reservation = await context.budget.reserve({
+      worstCaseUsd: CLASSIFY_ATTEMPTS * attemptWorstCase,
+      queryKey: BUDGET_QUERY_KEY,
+      operation: 'llm-classify',
+    });
   } catch (error) {
     if (!(error instanceof BudgetExceededError)) throw error;
     deps.logger.warn(
       { jobId: context.jobId, projectId: project.id },
       'LLM budget exhausted; mentions left unclassified',
     );
-    return { exhausted: true, failed: [], labels: new Map(), failure: null };
+    return {
+      exhausted: true,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: false,
+    };
   }
   try {
-    const result = await classifyBatch(llm.provider, input);
+    const result = await classifyBatch(llm.provider, input, deps.signal);
     await reservation.settle(
       result.usage === null
         ? CLASSIFY_ATTEMPTS * attemptWorstCase
         : llmCostUsd(llm, result.usage),
-      BUDGET_QUERY_KEY,
+      result.usage === null ? 'conservative' : 'reported',
     );
     if (result.refused) {
       deps.logger.warn(
@@ -65,6 +90,7 @@ export async function classifyWithLlm(
       failed: result.unclassified,
       labels: result.classifications,
       failure: null,
+      stopped: result.stopped,
     };
   } catch (error) {
     if (!(error instanceof ClassifyBatchError)) throw error;
@@ -72,9 +98,19 @@ export async function classifyWithLlm(
       (error.usage === null
         ? error.completedAttempts * attemptWorstCase
         : llmCostUsd(llm, error.usage)) +
-      (error.definitive ? 0 : attemptWorstCase);
-    if (spent === 0) await reservation.release();
-    else await reservation.settle(spent, BUDGET_QUERY_KEY);
-    throw error;
+      (error.definitive || refusedBeforeDispatch(error) ? 0 : attemptWorstCase);
+    await reservation.closeAfterFailure(error, spent);
+    if (stoppedWork(error))
+      return {
+        exhausted: false,
+        failed: [],
+        labels: new Map(),
+        failure: null,
+        stopped: true,
+      };
+    throw new ProviderOutcomeError('LLM classification failed', {
+      cause: error,
+      attributable: !error.definitive && !policyRefusal(error),
+    });
   }
 }

@@ -1,19 +1,37 @@
+import { randomUUID } from 'node:crypto';
+
 import { z } from 'zod';
 import {
+  createRedis,
+  loadBootstrapConfig,
   loadConfig,
   loadPacks,
   BudgetExceededError,
   rawMentionSchema,
   type BudgetGuard,
 } from '@openlisten/core';
+import { testEnv } from '@openlisten/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { buildXQuery } from '../src/x/buildXQuery.ts';
 import { createXAdapter } from '../src/x/createXAdapter.ts';
+import { xPreviewKey } from '../src/x/xPreviewKey.ts';
 import { xConfigSchema } from '../src/schemas.ts';
 import type { XPreviewCache } from '../src/types.ts';
 import { xConfigFromEnv } from '../src/x/xConfigFromEnv.ts';
 import { xPollIntervalMinutes } from '../src/x/xPollIntervalMinutes.ts';
 import fixture from './fixtures/x.json';
+
+function closeVia(
+  settle: (usd: number, basis: 'reported' | 'conservative') => Promise<unknown>,
+  release: () => Promise<unknown>,
+) {
+  return async (failure: unknown, spentUsd: number) => {
+    if (spentUsd === 0) await release();
+    else await settle(spentUsd, 'conservative');
+  };
+}
+
+const clock = () => new Date('2026-10-14T12:00:00Z');
 
 function setup() {
   const settle = vi.fn().mockResolvedValue({
@@ -23,9 +41,11 @@ function setup() {
     exhausted: false,
   });
   const release = vi.fn().mockResolvedValue(undefined);
-  const reserve = vi
-    .fn<BudgetGuard['reserve']>()
-    .mockResolvedValue({ settle, release });
+  const reserve = vi.fn<BudgetGuard['reserve']>().mockResolvedValue({
+    settle,
+    release,
+    closeAfterFailure: closeVia(settle, release),
+  });
   const fetch = vi
     .fn<typeof globalThis.fetch>()
     .mockImplementation(() =>
@@ -47,6 +67,7 @@ function setup() {
     keywords: ['Example', '@sample'],
     negativeKeywords: ['giveaway'],
     packs: [],
+    signal: new AbortController().signal,
     budget: { reserve },
   };
   return { input, fetch, reserve, settle, release };
@@ -91,7 +112,7 @@ describe('X adapter', () => {
   });
   it('uses official search, author expansions and bigint-safe newest cursor', async () => {
     const { input, fetch, reserve, settle } = setup();
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: '2000000000000000000',
     });
@@ -107,11 +128,12 @@ describe('X adapter', () => {
     expect(url.pathname).toBe('/2/tweets/search/recent');
     expect(url.searchParams.get('expansions')).toBe('author_id');
     expect(url.searchParams.get('since_id')).toBe('2000000000000000000');
-    expect(reserve).toHaveBeenCalledWith(0.5);
-    expect(settle).toHaveBeenCalledWith(
-      0.01,
-      expect.stringMatching(/^x:[a-f0-9]{24}$/),
-    );
+    expect(reserve).toHaveBeenCalledWith({
+      worstCaseUsd: 0.5,
+      queryKey: url.searchParams.get('query'),
+      operation: 'x-recent-search',
+    });
+    expect(settle).toHaveBeenCalledWith(0.01, 'reported');
   });
   it('drains pages keeping the original since_id and newest id', async () => {
     const { input, fetch } = setup();
@@ -131,7 +153,7 @@ describe('X adapter', () => {
         }),
       ),
     );
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: '1999999999999999999',
     });
@@ -141,9 +163,111 @@ describe('X adapter', () => {
     expect(url.searchParams.get('since_id')).toBe('1999999999999999999');
     expect(url.searchParams.get('next_token')).toBe('opaque');
   });
+  it('makes no paid request once ownership is lost before the first page', async () => {
+    const { input, fetch, reserve } = setup();
+    const owner = new AbortController();
+    owner.abort();
+    const cursor = '1999999999999999999';
+    expect(
+      await createXAdapter({ fetch, now: clock }).fetchSince({
+        ...input,
+        cursor,
+        signal: owner.signal,
+      }),
+    ).toEqual({ mentions: [], nextCursor: cursor, costUsd: 0 });
+    expect(reserve).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('stops after a paid page once ownership is lost, and resumes the gap without skipping or repaying a page', async () => {
+    const { input, fetch, reserve, settle } = setup();
+    const owner = new AbortController();
+    fetch.mockImplementationOnce(() => {
+      owner.abort();
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({
+            ...fixture,
+            meta: { ...fixture.meta, next_token: 'opaque' },
+          }),
+        ),
+      );
+    });
+    const adapter = createXAdapter({ fetch, now: clock });
+    const stopped = await adapter.fetchSince({
+      ...input,
+      cursor: '1999999999999999999',
+      signal: owner.signal,
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(reserve).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(stopped.mentions).toHaveLength(2);
+    expect(stopped.costUsd).toBeGreaterThan(0);
+    const gap = z
+      .object({
+        sinceId: z.string(),
+        untilId: z.string(),
+        newestId: z.string(),
+      })
+      .parse(JSON.parse(stopped.nextCursor ?? ''));
+    expect(gap).toMatchObject({
+      sinceId: '1999999999999999999',
+      newestId: '2000000000000000002',
+      untilId: '2000000000000000001',
+    });
+
+    fetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          data: [{ ...fixture.data[0], id: '2000000000000000000' }],
+          meta: { result_count: 1 },
+        }),
+      ),
+    );
+    fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ data: [], meta: { result_count: 0 } })),
+    );
+    const resumed = await adapter.fetchSince({
+      ...input,
+      cursor: stopped.nextCursor,
+    });
+    const gapPage = new URL(z.string().parse(fetch.mock.calls[1]?.[0]));
+    expect(gapPage.searchParams.get('since_id')).toBe('1999999999999999999');
+    expect(gapPage.searchParams.get('until_id')).toBe('2000000000000000001');
+    expect(gapPage.searchParams.get('next_token')).toBeNull();
+    const fresh = new URL(z.string().parse(fetch.mock.calls[2]?.[0]));
+    expect(fresh.searchParams.get('since_id')).toBe('2000000000000000002');
+    expect(resumed.mentions.map((mention) => mention.externalId)).toEqual([
+      '2000000000000000000',
+    ]);
+    expect(resumed.nextCursor).toBe('2000000000000000002');
+  });
+  it('sends no paid page when ownership is lost while its budget is being reserved', async () => {
+    const { input, fetch, reserve, release, settle } = setup();
+    const owner = new AbortController();
+    reserve.mockImplementationOnce(() => {
+      owner.abort();
+      return Promise.resolve({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      });
+    });
+    const cursor = '1999999999999999999';
+    expect(
+      await createXAdapter({ fetch, now: clock }).fetchSince({
+        ...input,
+        cursor,
+        signal: owner.signal,
+      }),
+    ).toEqual({ mentions: [], nextCursor: cursor, costUsd: 0 });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(settle).not.toHaveBeenCalled();
+  });
   it('does not make a paid call without a guard or after cap refusal', async () => {
     const { input, fetch, reserve } = setup();
-    const adapter = createXAdapter({ fetch });
+    const adapter = createXAdapter({ fetch, now: clock });
     const { budget, ...unguarded } = input;
     expect(budget.reserve).toBe(reserve);
     await expect(adapter.fetchSince(unguarded)).rejects.toThrow('BudgetGuard');
@@ -155,7 +279,7 @@ describe('X adapter', () => {
   });
   it('settles ambiguous network/parse failures at worst case and releases definite errors', async () => {
     const { input, fetch, settle, release } = setup();
-    const adapter = createXAdapter({ fetch });
+    const adapter = createXAdapter({ fetch, now: clock });
     fetch.mockRejectedValueOnce(new Error('secret token'));
     await expect(adapter.fetchSince(input)).rejects.toThrow('worst-case');
     fetch.mockResolvedValueOnce(new Response('not JSON'));
@@ -181,7 +305,11 @@ describe('X adapter', () => {
       );
       if (failure === 'budget')
         reserve
-          .mockResolvedValueOnce({ settle, release })
+          .mockResolvedValueOnce({
+            settle,
+            release,
+            closeAfterFailure: closeVia(settle, release),
+          })
           .mockRejectedValueOnce(new BudgetExceededError('x', 0.5));
       else
         fetch.mockResolvedValueOnce(
@@ -189,7 +317,7 @@ describe('X adapter', () => {
             status: 503,
           }),
         );
-      const adapter = createXAdapter({ fetch });
+      const adapter = createXAdapter({ fetch, now: clock });
       const first = await adapter.fetchSince({
         ...input,
         cursor: '1999999999999999999',
@@ -251,9 +379,13 @@ describe('X adapter', () => {
       ),
     );
     reserve
-      .mockResolvedValueOnce({ settle, release })
+      .mockResolvedValueOnce({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      })
       .mockRejectedValueOnce(new BudgetExceededError('x', 1));
-    const result = await createXAdapter({ fetch }).fetchSince({
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince({
       ...input,
       cursor: JSON.stringify({
         sinceId: '1999999999999999999',
@@ -276,7 +408,9 @@ describe('X adapter', () => {
       ),
     );
     fetch.mockRejectedValueOnce(new Error('timeout'));
-    const result = await createXAdapter({ fetch }).fetchSince(input);
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince(
+      input,
+    );
     expect(result.mentions).toHaveLength(2);
     expect(result.costUsd).toBeCloseTo(0.51);
     expect(JSON.parse(result.nextCursor ?? '')).toHaveProperty(
@@ -301,8 +435,38 @@ describe('X adapter', () => {
     expect(first.lowerBound).toBe(false);
     expect(await adapter.preview(input)).toEqual(first);
     expect(fetch).toHaveBeenCalledTimes(1);
-    expect(reserve).toHaveBeenCalledWith(0.05);
+    expect(reserve).toHaveBeenCalledWith(
+      expect.objectContaining({ worstCaseUsd: 0.05 }),
+    );
     expect(set.mock.calls.at(-1)?.slice(2, 4)).toEqual(['EX', 900]);
+  });
+  it('keeps the original sample time on a cache hit and treats an old cached value as a miss', async () => {
+    const { input, fetch } = setup();
+    const { cache } = memoryCache();
+    await cache.set(
+      xPreviewKey(input),
+      JSON.stringify({
+        sampledPosts: 1,
+        sampleCostUsd: 0,
+        estimatedMonthlyCostUsd: 0,
+        lowerBound: false,
+      }),
+      'EX',
+      900,
+    );
+    const first = await createXAdapter({
+      fetch,
+      cache,
+      now: () => new Date('2026-10-13T12:00:00Z'),
+    }).preview(input);
+    expect(first.sampledAt).toBe('2026-10-13T12:00:00.000Z');
+    const later = await createXAdapter({
+      fetch,
+      cache,
+      now: () => new Date('2026-10-13T12:10:00Z'),
+    }).preview(input);
+    expect(later.sampledAt).toBe('2026-10-13T12:00:00.000Z');
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
   it('isolates cached previews by project and marks truncated samples as lower bounds', async () => {
     const { input, fetch } = setup();
@@ -317,7 +481,7 @@ describe('X adapter', () => {
         ),
       ),
     );
-    const adapter = createXAdapter({ fetch, cache });
+    const adapter = createXAdapter({ fetch, cache, now: clock });
     expect((await adapter.preview(input)).lowerBound).toBe(true);
     await adapter.preview({
       ...input,
@@ -337,19 +501,84 @@ describe('X adapter', () => {
           resolveResponse = resolve;
         }),
     );
-    const first = createXAdapter({ fetch, cache }).preview(input);
+    const first = createXAdapter({ fetch, cache, now: clock }).preview(input);
     await vi.waitFor(() => {
       expect(fetch).toHaveBeenCalledTimes(1);
     });
     await expect(
-      createXAdapter({ fetch, cache }).preview(input),
+      createXAdapter({ fetch, cache, now: clock }).preview(input),
     ).rejects.toThrow('already running');
     resolveResponse(new Response('malformed'));
     await expect(first).rejects.toThrow('worst-case');
     await expect(
-      createXAdapter({ fetch, cache }).preview(input),
+      createXAdapter({ fetch, cache, now: clock }).preview(input),
     ).resolves.toBeDefined();
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+  it("keeps each project's preview lock and result in its own Redis key, even with the same token and keywords", async () => {
+    const redis = createRedis(loadBootstrapConfig(testEnv()).REDIS_URL);
+    const { input, fetch } = setup();
+    const [alpha, bravo] = [randomUUID(), randomUUID()].map((projectId) => ({
+      ...input,
+      config: { ...input.config, projectId },
+    }));
+    if (alpha === undefined || bravo === undefined) throw new Error('setup');
+    const owned = [alpha, bravo].flatMap((side) => [
+      xPreviewKey(side),
+      `${xPreviewKey(side)}:lock`,
+    ]);
+    const answers: ((response: Response) => void)[] = [];
+    const started: Promise<unknown>[] = [];
+    const preview = (side: typeof alpha) => {
+      const pending = createXAdapter({
+        fetch,
+        cache: redis,
+        now: clock,
+      }).preview(side);
+      started.push(pending.catch(() => undefined));
+      return pending;
+    };
+    fetch.mockImplementation(
+      () =>
+        new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        }),
+    );
+    try {
+      const first = preview(alpha);
+      await vi.waitFor(() => {
+        expect(fetch).toHaveBeenCalledTimes(1);
+      });
+      const second = preview(bravo);
+      await vi.waitFor(() => {
+        expect(fetch).toHaveBeenCalledTimes(2);
+      });
+      const bravoLock = await redis.get(`${xPreviewKey(bravo)}:lock`);
+      expect(bravoLock).not.toBeNull();
+      answers[0]?.(new Response('malformed'));
+      await expect(first).rejects.toThrow('worst-case');
+      expect(await redis.get(`${xPreviewKey(alpha)}:lock`)).toBeNull();
+      expect(await redis.get(`${xPreviewKey(bravo)}:lock`)).toBe(bravoLock);
+      answers[1]?.(new Response(JSON.stringify(fixture)));
+      const result = await second;
+      expect(await redis.get(xPreviewKey(alpha))).toBeNull();
+      expect(
+        JSON.parse((await redis.get(xPreviewKey(bravo))) ?? 'null'),
+      ).toEqual(result);
+      fetch.mockImplementation(() =>
+        Promise.resolve(new Response(JSON.stringify(fixture))),
+      );
+      await preview(alpha);
+      expect(fetch).toHaveBeenCalledTimes(3);
+    } finally {
+      fetch.mockImplementation(() =>
+        Promise.reject(new Error('invented cleanup refusal')),
+      );
+      for (const answer of answers) answer(new Response('malformed'));
+      await Promise.all(started);
+      await redis.del(...owned);
+      await redis.quit();
+    }
   });
   it('accepts partial expansion errors, settles actual posts and preserves missing authors', async () => {
     const { input, fetch, settle } = setup();
@@ -362,12 +591,14 @@ describe('X adapter', () => {
         }),
       ),
     );
-    const result = await createXAdapter({ fetch }).fetchSince(input);
+    const result = await createXAdapter({ fetch, now: clock }).fetchSince(
+      input,
+    );
     expect(result.mentions).toHaveLength(2);
     expect(result.mentions.every((mention) => mention.author === null)).toBe(
       true,
     );
-    expect(settle).toHaveBeenCalledWith(0.01, expect.stringMatching(/^x:/));
+    expect(settle).toHaveBeenCalledWith(0.01, 'reported');
   });
   it('bounds first polls and retains the same start time when resuming', async () => {
     const { input, fetch, reserve, settle, release } = setup();
@@ -380,7 +611,11 @@ describe('X adapter', () => {
       ),
     );
     reserve
-      .mockResolvedValueOnce({ settle, release })
+      .mockResolvedValueOnce({
+        settle,
+        release,
+        closeAfterFailure: closeVia(settle, release),
+      })
       .mockRejectedValueOnce(new BudgetExceededError('x', 1));
     const date = new Date('2026-10-13T12:00:00Z');
     const adapter = createXAdapter({ fetch, now: () => date });
@@ -407,7 +642,7 @@ describe('X adapter', () => {
     const cause = new Error('connection reset');
     fetch.mockRejectedValueOnce(cause);
     await expect(
-      createXAdapter({ fetch }).fetchSince(input),
+      createXAdapter({ fetch, now: clock }).fetchSince(input),
     ).rejects.toHaveProperty('cause', cause);
   });
   it('maps central settings and disables X without a credential', () => {

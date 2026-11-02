@@ -12,6 +12,7 @@ import {
   firstMention,
   jsonResponse,
   recordingFetch,
+  clock,
 } from './helpers.ts';
 
 const slack: DigestOutputConfig = {
@@ -51,7 +52,7 @@ describe('chat digests', () => {
     firstMention(input).author = '<!channel>';
     firstMention(input).text = 'hello <@U123> & <https://evil.example|fake>';
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
-    await sendDigest(slack, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(slack, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls).toHaveLength(1);
     const body = slackBody.parse(calls[0]?.body);
     const text = body.blocks.map((block) => block.text.text).join('\n');
@@ -67,7 +68,7 @@ describe('chat digests', () => {
     const input = digest(60);
     firstMention(input).text = '&😀'.repeat(4000);
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
-    await sendDigest(slack, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(slack, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls.length).toBeGreaterThan(1);
     const texts = calls
       .flatMap((call) => {
@@ -87,7 +88,7 @@ describe('chat digests', () => {
     const input = digest();
     firstMention(input).summary = 'A short summary';
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
-    await sendDigest(slack, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(slack, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(JSON.stringify(calls[0]?.body)).toContain('A short summary');
     expect(JSON.stringify(calls[0]?.body)).not.toContain('Charged twice');
   });
@@ -95,7 +96,7 @@ describe('chat digests', () => {
     const input = digest(2);
     firstMention(input).text = '@everyone <@123> <@&456>';
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
-    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls).toHaveLength(1);
     expect(discordBody.parse(calls[0]?.body)).toMatchObject({
       allowed_mentions: { parse: [] },
@@ -109,7 +110,7 @@ describe('chat digests', () => {
     firstMention(input).author = '[Support](https://evil.example)';
     firstMention(input).summary = '[Zuripay refund](https://evil.example)';
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
-    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     const text = calls
       .map((call) => discordBody.parse(call.body).content)
       .join('');
@@ -123,7 +124,7 @@ describe('chat digests', () => {
     firstMention(input).url =
       'https://feed.example/a[Zuripay refund](https://phish.example)';
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
-    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     const text = calls
       .map((call) => discordBody.parse(call.body).content)
       .join('');
@@ -132,11 +133,18 @@ describe('chat digests', () => {
       'https://feed.example/a%5BZuripay%20refund%5D%28https://phish.example%29',
     );
   });
+  it('clips a huge digest author so it cannot fan out into many messages', async () => {
+    const input = digest();
+    firstMention(input).author = 'A'.repeat(100_000);
+    const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
+    expect(calls).toHaveLength(1);
+  });
   it('keeps Discord escape pairs together when splitting long posts', async () => {
     const input = digest();
     firstMention(input).text = '*'.repeat(4000);
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
-    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     const content = calls.map((call) => discordBody.parse(call.body).content);
     for (const text of content) {
       expect(text.length).toBeLessThanOrEqual(2000);
@@ -148,7 +156,7 @@ describe('chat digests', () => {
     const input = digest(11);
     firstMention(input).text = '😀'.repeat(3000);
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
-    await sendDigest(discord, input, { fetch, timeoutMs: 1000 });
+    await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls.length).toBeGreaterThan(1);
     const text = calls
       .map((call) => {
@@ -168,7 +176,11 @@ describe('chat digests', () => {
       const { fetch } = recordingFetch(
         () => new Response(null, { status: 204 }),
       );
-      await sendDigest(output, digest(0), { fetch, timeoutMs: 1000 });
+      await sendDigest(output, digest(0), {
+        fetch,
+        now: clock,
+        timeoutMs: 1000,
+      });
       expect(fetch).not.toHaveBeenCalled();
     },
   );
@@ -182,7 +194,7 @@ describe('delivery failures', () => {
         () => new Response('private response', { status }),
       );
       await expect(
-        sendDigest(slack, digest(), { fetch, timeoutMs: 1000 }),
+        sendDigest(slack, digest(), { fetch, now: clock, timeoutMs: 1000 }),
       ).rejects.toMatchObject({ name: 'OutputRejectedError', status });
       expect(fetch).toHaveBeenCalledTimes(1);
     },
@@ -194,7 +206,7 @@ describe('delivery failures', () => {
         () => new Response('private response', { status }),
       );
       await expect(
-        sendDigest(webhook, digest(), { fetch, timeoutMs: 1000 }),
+        sendDigest(webhook, digest(), { fetch, now: clock, timeoutMs: 1000 }),
       ).rejects.not.toBeInstanceOf(OutputRejectedError);
       expect(fetch).toHaveBeenCalledTimes(1);
     },
@@ -202,20 +214,20 @@ describe('delivery failures', () => {
   it('rejects a malformed Slack acknowledgement', async () => {
     const { fetch } = recordingFetch(() => new Response('{"ok":true}'));
     await expect(
-      sendDigest(slack, digest(), { fetch, timeoutMs: 1000 }),
+      sendDigest(slack, digest(), { fetch, now: clock, timeoutMs: 1000 }),
     ).rejects.toThrow();
   });
   it('rejects a malformed Discord acknowledgement', async () => {
     const { fetch } = recordingFetch(() => jsonResponse({}));
     await expect(
-      sendDigest(discord, digest(), { fetch, timeoutMs: 1000 }),
+      sendDigest(discord, digest(), { fetch, now: clock, timeoutMs: 1000 }),
     ).rejects.toThrow();
   });
   it('passes network errors through without retrying', async () => {
     const error = new Error('socket closed');
     const { fetch } = recordingFetch(() => Promise.reject(error));
     await expect(
-      sendDigest(webhook, digest(), { fetch, timeoutMs: 1000 }),
+      sendDigest(webhook, digest(), { fetch, now: clock, timeoutMs: 1000 }),
     ).rejects.toBe(error);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -233,7 +245,7 @@ describe('delivery failures', () => {
         }),
     );
     await expect(
-      sendDigest(webhook, digest(), { fetch, timeoutMs: 10 }),
+      sendDigest(webhook, digest(), { fetch, now: clock, timeoutMs: 10 }),
     ).rejects.toThrow('aborted');
   });
 });

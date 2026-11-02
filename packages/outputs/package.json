@@ -11,6 +11,8 @@
   },
   "dependencies": {
     "@openlisten/core": "workspace:*",
-    "zod": "^4.6.7"
+    "drizzle-orm": "0.45.4",
+    "nodemailer": "10.1.7",
+    "zod": "4.6.7"
   }
 }

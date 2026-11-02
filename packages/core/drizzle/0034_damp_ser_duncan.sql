@@ -1,0 +1,2 @@
+ALTER TABLE "destination_connections" ADD COLUMN "admission_closed_revision" integer;--> statement-breakpoint
+ALTER TABLE "destination_connections" ADD CONSTRAINT "destination_connections_admission_closed" CHECK (("destination_connections"."admission_closed_at" is null) = ("destination_connections"."admission_closed_revision" is null));

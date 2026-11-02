@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "projects_one_draft" ON "projects" USING btree ("draft") WHERE "projects"."draft";

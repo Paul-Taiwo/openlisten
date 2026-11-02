@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { keywordFinder } from '../src/text/keywordFinder.ts';
 import { keywordMatcher } from '../src/text/keywordMatcher.ts';
 import { plainText } from '../src/text/plainText.ts';
 
@@ -20,6 +21,27 @@ describe('keywordMatcher', () => {
 
   it('matches nothing without keywords', () => {
     expect(keywordMatcher(['', '  '])('anything')).toBe(false);
+  });
+});
+
+describe('keywordFinder', () => {
+  const find = keywordFinder(['Zuripay', 'transfer', 'Node SDK', 'C++']);
+
+  it('returns each matched keyword once, spelled as the project keyword', () => {
+    expect(find('ZURIPAY transfer failed. zuripay, fix this transfer')).toEqual(
+      ['Zuripay', 'transfer'],
+    );
+  });
+
+  it('respects word boundaries and escapes symbols', () => {
+    expect(find('transfers via the Node SDK in C++')).toEqual([
+      'Node SDK',
+      'C++',
+    ]);
+  });
+
+  it('finds nothing without keywords', () => {
+    expect(keywordFinder([' '])('Zuripay')).toEqual([]);
   });
 });
 

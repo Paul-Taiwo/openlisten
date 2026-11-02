@@ -1,19 +1,23 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
+  capRule,
+  loadPacks,
   contentHash,
   createDb,
   createLogger,
   createRedis,
   getSpend,
-  loadConfig,
+  OutboundRefusedError,
   runMigrations,
   schema,
+  WorkStoppedError,
   type CoreLabel,
   type Db,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import {
   createOpenAiProvider,
   LlmRejectedError,
@@ -24,18 +28,38 @@ import {
   type LlmRequest,
 } from '@openlisten/llm';
 import { Queue } from 'bullmq';
-import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
-import { classifyJob } from '../src/classify/classifyJob.ts';
+import { classifyJob as runClassify } from '../src/classify/classifyJob.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import type { ClassifyDeps } from '../src/types.ts';
 
-const config = loadConfig({ ...process.env, LLM_MONTHLY_BUDGET_USD: '5' });
+const { mockSaveSummaries } = vi.hoisted(() => ({
+  mockSaveSummaries: vi.fn(),
+}));
+
+vi.mock('../src/classify/saveSummaries.ts', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../src/classify/saveSummaries.ts')>();
+  mockSaveSummaries.mockImplementation(actual.saveSummaries);
+  return { saveSummaries: mockSaveSummaries };
+});
+
+const { config, limits } = testConfig({ LLM_MONTHLY_BUDGET_USD: '5' });
 const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
 let alertsQueue: Queue;
+const OPENAI_TEST_URL = 'https://openai.test/v1';
 const usage = { inputTokens: 1000, outputTokens: 500 };
 
 beforeAll(async () => {
@@ -43,6 +67,13 @@ beforeAll(async () => {
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
   alertsQueue = new Queue(`test-alerts-${randomUUID()}`, { connection: redis });
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -87,7 +118,11 @@ const labelAll =
 async function setup(provider: LlmProvider, capUsd = '5') {
   const [project] = await db
     .insert(schema.projects)
-    .values({ name: 'Moniepoint', description: 'payments app' })
+    .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
+      name: 'Moniepoint',
+      description: 'payments app',
+    })
     .returning();
   if (!project) throw new Error('no project');
   const insert = async (externalId: string, duplicateOf: string | null) => {
@@ -110,6 +145,7 @@ async function setup(provider: LlmProvider, capUsd = '5') {
   const original = await insert(randomUUID(), null);
   const copy = await insert(randomUUID(), original);
   const deps: ClassifyDeps = {
+    workspaceId: DEFAULT_WORKSPACE_ID,
     db,
     redis,
     alertsQueue,
@@ -117,7 +153,10 @@ async function setup(provider: LlmProvider, capUsd = '5') {
     jev: null,
     packs: [],
     config: { ...config, LLM_MONTHLY_BUDGET_USD: Number(capUsd) },
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
+    now: () => new Date(),
+    signal: new AbortController().signal,
   };
   return { project, original, copy, deps };
 }
@@ -130,6 +169,34 @@ async function alertedIds(projectId: string): Promise<string[]> {
     .flatMap((data) => data.mentionIds);
 }
 
+const batches = new Map<string, string>();
+
+async function classifyJob(
+  deps: ClassifyDeps,
+  label: string,
+  job: { projectId: string; mentionIds: string[] },
+  final = true,
+) {
+  const batchId = batches.get(label) ?? randomUUID();
+  batches.set(label, batchId);
+  await db
+    .update(schema.mentions)
+    .set({ classifyBatchId: batchId })
+    .where(
+      and(
+        inArray(schema.mentions.id, job.mentionIds),
+        isNull(schema.mentions.classifiedAt),
+      ),
+    );
+  const outcome = await runClassify(deps, batchId, job, {
+    token: randomUUID(),
+    final,
+  });
+  return 'status' in outcome
+    ? { classified: 0, unclassified: 0, alerted: 0, stopped: false }
+    : outcome;
+}
+
 const mention = async (id: string) => {
   const [row] = await db
     .select()
@@ -139,6 +206,51 @@ const mention = async (id: string) => {
 };
 
 describe('classifyJob', () => {
+  it('classifies with only the packs the project chose', async () => {
+    const [ng] = await loadPacks(['ng']);
+    if (ng === undefined) throw new Error('no ng pack');
+    const systems: string[] = [];
+    const { project, original, deps } = await setup(
+      fakeProvider((request) => {
+        systems.push(request.system);
+        return labelAll('complaint')(request);
+      }),
+    );
+    await classifyJob({ ...deps, packs: [ng] }, 'packs-off', {
+      projectId: project.id,
+      mentionIds: [original],
+    });
+    expect(systems.join('\n')).not.toContain('double_debit');
+  });
+
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])(
+    'leaves mentions of $name for later without calling the AI',
+    async ({ draft, sample }) => {
+      const calls: string[] = [];
+      const { project, original, deps } = await setup(
+        fakeProvider((request) => {
+          calls.push(request.prompt);
+          return labelAll('complaint')(request);
+        }),
+      );
+      await db
+        .update(schema.projects)
+        .set({ draft, sample })
+        .where(eq(schema.projects.id, project.id));
+      expect(
+        await classifyJob(deps, 'draft-batch', {
+          projectId: project.id,
+          mentionIds: [original],
+        }),
+      ).toEqual({ classified: 0, unclassified: 0, alerted: 0, stopped: false });
+      expect(calls).toEqual([]);
+      expect((await mention(original))?.classifiedAt).toBeNull();
+    },
+  );
+
   it('labels the original and its duplicates, records spend and queues alerts', async () => {
     const { project, original, copy, deps } = await setup(
       fakeProvider(labelAll('complaint')),
@@ -147,7 +259,12 @@ describe('classifyJob', () => {
       projectId: project.id,
       mentionIds: [original],
     });
-    expect(outcome).toEqual({ classified: 1, unclassified: 0, alerted: 2 });
+    expect(outcome).toEqual({
+      classified: 1,
+      unclassified: 0,
+      alerted: 2,
+      stopped: false,
+    });
     for (const id of [original, copy]) {
       expect(await mention(id)).toMatchObject({
         label: 'complaint',
@@ -155,13 +272,183 @@ describe('classifyJob', () => {
         relevance: 80,
       });
     }
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeCloseTo(
-      0.007,
-      6,
-    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007, 6);
     expect((await alertedIds(project.id)).sort()).toEqual(
       [original, copy].sort(),
     );
+  });
+
+  it('stops after a bad first answer once ownership is lost, releasing the batch without stamping or a second call', async () => {
+    const owner = new AbortController();
+    const calls: string[] = [];
+    const { project, original, deps } = await setup(
+      fakeProvider((request) => {
+        calls.push(request.prompt);
+        owner.abort();
+        return { status: 'invalid', usage };
+      }),
+    );
+    const batchId = randomUUID();
+    await db
+      .update(schema.mentions)
+      .set({ classifyBatchId: batchId, classifyQueuedAt: new Date() })
+      .where(eq(schema.mentions.id, original));
+    const outcome = await classifyJob(
+      { ...deps, signal: owner.signal },
+      batchId,
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome).toEqual({
+      classified: 0,
+      unclassified: 0,
+      alerted: 0,
+      stopped: true,
+    });
+    expect(calls).toHaveLength(1);
+    expect(await mention(original)).toMatchObject({
+      classifiedAt: null,
+      classifyBatchId: null,
+      classifyQueuedAt: null,
+    });
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007, 6);
+  });
+
+  it('schedules no further Jev calls once ownership is lost, keeping finished labels', async () => {
+    const owner = new AbortController();
+    const { project, original, deps } = await setup(
+      fakeProvider(labelAll('complaint')),
+    );
+    const [other] = await db
+      .insert(schema.mentions)
+      .values({
+        projectId: project.id,
+        sourceType: 'x',
+        externalId: randomUUID(),
+        url: `https://x.com/i/web/status/${randomUUID()}`,
+        text: 'moniepoint app froze',
+        createdAt: new Date(),
+        contentHash: randomUUID(),
+      })
+      .returning({ id: schema.mentions.id });
+    if (other === undefined) throw new Error('no mention');
+    const batchId = randomUUID();
+    await db
+      .update(schema.mentions)
+      .set({ classifyBatchId: batchId, classifyQueuedAt: new Date() })
+      .where(inArray(schema.mentions.id, [original, other.id]));
+    const classified: string[] = [];
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        llm: null,
+        signal: owner.signal,
+        jev: {
+          pricePerMtok: 1,
+          concurrency: 1,
+          classifier: {
+            model: 'jev-fake',
+            classify: (input) => {
+              classified.push(input.text);
+              owner.abort();
+              return Promise.resolve({
+                inputTokens: 100,
+                classification: {
+                  relevance: 80,
+                  label: 'complaint',
+                  parentLabel: 'complaint',
+                  sentiment: 'negative',
+                  summary: null,
+                  labelConfidence: 0.9,
+                },
+              });
+            },
+          },
+        },
+      },
+      batchId,
+      { projectId: project.id, mentionIds: [original, other.id] },
+    );
+    expect(classified).toHaveLength(1);
+    expect(outcome).toMatchObject({ classified: 1, stopped: true });
+    const rows = await db
+      .select({
+        id: schema.mentions.id,
+        label: schema.mentions.label,
+        batch: schema.mentions.classifyBatchId,
+      })
+      .from(schema.mentions)
+      .where(inArray(schema.mentions.id, [original, other.id]));
+    expect(rows.filter((row) => row.label === 'complaint')).toHaveLength(1);
+    expect(rows.find((row) => row.label === null)?.batch).toBeNull();
+    await db.delete(schema.projects).where(eq(schema.projects.id, project.id));
+  });
+
+  it('treats a stop during summaries as a stop, keeping finished labels and recording no summary spend', async () => {
+    const { project, original, deps } = await setup(
+      fakeProvider(() => {
+        throw new WorkStoppedError();
+      }),
+    );
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          pricePerMtok: 0,
+          concurrency: 1,
+          classifier: {
+            model: 'jev-fake',
+            classify: () =>
+              Promise.resolve({
+                inputTokens: 0,
+                classification: {
+                  relevance: 90,
+                  label: 'complaint',
+                  parentLabel: 'complaint',
+                  sentiment: 'negative',
+                  summary: null,
+                  labelConfidence: 0.9,
+                },
+              }),
+          },
+        },
+      },
+      randomUUID(),
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome).toMatchObject({ classified: 1, stopped: true });
+    expect((await mention(original))?.label).toBe('complaint');
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBe(0);
+    await db.delete(schema.projects).where(eq(schema.projects.id, project.id));
   });
 
   it('marks a refused batch unclassified instead of retrying forever', async () => {
@@ -172,7 +459,12 @@ describe('classifyJob', () => {
       projectId: project.id,
       mentionIds: [original],
     });
-    expect(outcome).toEqual({ classified: 0, unclassified: 1, alerted: 0 });
+    expect(outcome).toEqual({
+      classified: 0,
+      unclassified: 1,
+      alerted: 0,
+      stopped: false,
+    });
     const row = await mention(original);
     expect(row?.label).toBeNull();
     expect(row?.classifiedAt).not.toBeNull();
@@ -206,11 +498,22 @@ describe('classifyJob', () => {
         projectId: project.id,
         mentionIds: [original],
       }),
-    ).rejects.toThrow('socket hang up');
-    expect((await mention(original))?.classifiedAt).toBeNull();
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeGreaterThan(
-      0,
-    );
+    ).rejects.toMatchObject({ attributable: true });
+    expect(await mention(original)).toMatchObject({
+      classifiedAt: null,
+      classifyFailures: 1,
+    });
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeGreaterThan(0);
   });
 
   it('never queues the same mention for alerts twice when a batch is retried', async () => {
@@ -302,6 +605,8 @@ async function duplicatePoll(
         classifyQueue,
         alertsQueue,
         config,
+        limits,
+        classifierReady: true,
         logger: deps.logger,
         pollers: {
           fake: () =>
@@ -320,6 +625,8 @@ async function duplicatePoll(
               costUsd: 0,
             }),
         },
+        now: () => new Date(),
+        signal: new AbortController().signal,
       },
       source.id,
     );
@@ -415,6 +722,7 @@ describe('classifyJob alongside polling', () => {
         maxTokens: 8000,
         timeoutMs: 1000,
         apiKey: 'fake',
+        baseURL: OPENAI_TEST_URL,
         fetch: () =>
           Promise.resolve(
             new Response(JSON.stringify({ error: { message: 'no' } }), {
@@ -430,7 +738,17 @@ describe('classifyJob alongside polling', () => {
           mentionIds: [original],
         }),
       ).rejects.toThrow();
-      expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBe(0);
+      expect(
+        (
+          await getSpend(
+            db,
+            project.id,
+            'llm',
+            new Date(),
+            capRule('llm', config, limits),
+          )
+        ).spentUsd,
+      ).toBe(0);
     },
   );
 
@@ -441,6 +759,7 @@ describe('classifyJob alongside polling', () => {
       maxTokens: 8000,
       timeoutMs: 1000,
       apiKey: 'fake',
+      baseURL: OPENAI_TEST_URL,
       fetch: () => Promise.reject(new Error('timed out')),
     });
     const { project, original, deps } = await setup(provider);
@@ -450,9 +769,17 @@ describe('classifyJob alongside polling', () => {
         mentionIds: [original],
       }),
     ).rejects.toThrow();
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeGreaterThan(
-      0,
-    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -548,9 +875,145 @@ describe('classifyJob with Jev', () => {
     });
     expect(prompts).toHaveLength(1);
     expect(prompts[0]).not.toContain('weather');
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeCloseTo(
-      0.007 + 2 * 0.000042,
-      6,
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007 + 2 * 0.000042, 6);
+  });
+
+  it('keeps the save error and one settlement when summaries fail to save', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const saveFailure = new Error('invented save failure');
+    mockSaveSummaries.mockRejectedValueOnce(saveFailure);
+    const warn = vi.spyOn(deps.logger, 'warn');
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-save-failure',
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: saveFailure }),
+      'Summaries skipped; mentions keep their labels',
+    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.007 + 0.000042, 6);
+  });
+
+  it.each([
+    {
+      name: 'an unsent policy refusal releases',
+      failure: new OutboundRefusedError('address', 'invented refusal', false),
+      charged: false,
+    },
+    {
+      name: 'a provider failure charges the worst case',
+      failure: new Error('invented provider failure'),
+      charged: true,
+    },
+  ])(
+    'closes the summary reservation once: $name',
+    async ({ failure, charged }) => {
+      const { project, original, deps } = await setup(
+        fakeProvider(summarizeAll),
+      );
+      const warn = vi.spyOn(deps.logger, 'warn');
+      const jevCost = 0.000042;
+      await classifyJob(
+        {
+          ...deps,
+          llm: {
+            provider: {
+              model: 'fake',
+              billedCallsPerRequest: 1,
+              complete: () => Promise.reject(failure),
+            },
+            priceInputPerMtok: 2,
+            priceOutputPerMtok: 10,
+          },
+          jev: {
+            classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+            pricePerMtok: 0.042,
+            concurrency: 5,
+          },
+        },
+        `jev-${String(charged)}`,
+        { projectId: project.id, mentionIds: [original] },
+      );
+      expect(warn).toHaveBeenCalledWith(
+        expect.objectContaining({ err: failure }),
+        'Summaries skipped; mentions keep their labels',
+      );
+      const { spentUsd } = await getSpend(
+        db,
+        project.id,
+        'llm',
+        new Date(),
+        capRule('llm', config, limits),
+      );
+      if (charged) expect(spentUsd).toBeGreaterThan(jevCost);
+      else expect(spentUsd).toBeCloseTo(jevCost, 9);
+    },
+  );
+
+  it('keeps the settlement error when the summary spend cannot be recorded', async () => {
+    const { project, original, deps } = await setup(fakeProvider(summarizeAll));
+    const warn = vi.spyOn(deps.logger, 'warn');
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        llm: {
+          provider: {
+            model: 'fake',
+            billedCallsPerRequest: 1,
+            complete: async (request) => {
+              await db
+                .delete(schema.budgets)
+                .where(eq(schema.budgets.projectId, project.id));
+              return fakeProvider(summarizeAll).complete(request);
+            },
+          },
+          priceInputPerMtok: 2,
+          priceOutputPerMtok: 10,
+        },
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 75 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-settle-failure',
+      { projectId: project.id, mentionIds: [original] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: new Error('Budget row is missing'),
+      }),
+      'Summaries skipped; mentions keep their labels',
     );
   });
 
@@ -574,10 +1037,17 @@ describe('classifyJob with Jev', () => {
       label: 'complaint',
       summary: null,
     });
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeCloseTo(
-      0.000042,
-      9,
-    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeCloseTo(0.000042, 9);
   });
 
   it('charges nothing and retries the job when Jev rejects the key', async () => {
@@ -601,7 +1071,17 @@ describe('classifyJob with Jev', () => {
       ),
     ).rejects.toThrow('Jev could not classify every mention');
     expect((await mention(original))?.classifiedAt).toBeNull();
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBe(0);
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBe(0);
   });
 
   it('saves the mentions Jev answered and retries the job for the rest', async () => {
@@ -633,9 +1113,17 @@ describe('classifyJob with Jev', () => {
     ).rejects.toThrow('Jev could not classify every mention');
     expect(await mention(original)).toMatchObject({ label: 'praise' });
     expect((await mention(broken))?.classifiedAt).toBeNull();
-    expect((await getSpend(db, project.id, 'llm'))?.spentUsd).toBeGreaterThan(
-      0.000042,
-    );
+    expect(
+      (
+        await getSpend(
+          db,
+          project.id,
+          'llm',
+          new Date(),
+          capRule('llm', config, limits),
+        )
+      ).spentUsd,
+    ).toBeGreaterThan(0.000042);
   });
 });
 

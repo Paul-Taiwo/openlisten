@@ -1,16 +1,22 @@
-import { BudgetExceededError, type BudgetReservation } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  projectPacks,
+  refusedBeforeDispatch,
+  stoppedWork,
+  policyRefusal,
+  type BudgetReservation,
+} from '@openlisten/core';
 import {
   buildJevQuestions,
   LlmRejectedError,
+  PROVIDER_OVERHEAD_TOKENS,
+  TOKENS_PER_MTOK,
   type Classification,
   type JevSetup,
 } from '@openlisten/llm';
 
-import {
-  JEV_QUERY_KEY,
-  PROVIDER_OVERHEAD_TOKENS,
-  TOKENS_PER_MTOK,
-} from '../constants.ts';
+import { JEV_QUERY_KEY } from '../constants.ts';
+import { ProviderOutcomeError } from '../execution/providerOutcomeError.ts';
 import type {
   ClassifyContext,
   GroupOutcome,
@@ -24,7 +30,8 @@ export async function classifyWithJev(
   group: PendingMention[],
 ): Promise<GroupOutcome> {
   const { deps, project } = context;
-  const questions = buildJevQuestions(deps.packs);
+  const packs = projectPacks(deps.packs, project);
+  const questions = buildJevQuestions(packs);
   const questionBytes = Buffer.byteLength(JSON.stringify(questions));
   const questionCount = Object.keys(questions).length;
   const usd = (tokens: number) => (tokens * jev.pricePerMtok) / TOKENS_PER_MTOK;
@@ -39,16 +46,27 @@ export async function classifyWithJev(
     );
   let reservation: BudgetReservation;
   try {
-    reservation = await context.budget.reserve(
-      group.reduce((total, mention) => total + worstFor(mention), 0),
-    );
+    reservation = await context.budget.reserve({
+      worstCaseUsd: group.reduce(
+        (total, mention) => total + worstFor(mention),
+        0,
+      ),
+      queryKey: JEV_QUERY_KEY,
+      operation: 'jev-classify',
+    });
   } catch (error) {
     if (!(error instanceof BudgetExceededError)) throw error;
     deps.logger.warn(
       { jobId: context.jobId, projectId: project.id },
       'LLM budget exhausted; mentions left unclassified',
     );
-    return { exhausted: true, failed: [], labels: new Map(), failure: null };
+    return {
+      exhausted: true,
+      failed: [],
+      labels: new Map(),
+      failure: null,
+      stopped: false,
+    };
   }
 
   const settled: PromiseSettledResult<{
@@ -56,13 +74,18 @@ export async function classifyWithJev(
     classification: Classification;
     tokens: number;
   }>[] = [];
+  let stopped = false;
   for (let index = 0; index < group.length; index += jev.concurrency) {
+    if (deps.signal.aborted) {
+      stopped = true;
+      break;
+    }
     settled.push(
       ...(await Promise.allSettled(
         group.slice(index, index + jev.concurrency).map(async (mention) => {
           const result = await jev.classifier.classify({
             project,
-            packs: deps.packs,
+            packs,
             text: mention.text,
           });
           return {
@@ -79,32 +102,45 @@ export async function classifyWithJev(
   const failed: string[] = [];
   let spent = 0;
   let firstFailure: unknown = null;
+  let attributable = false;
   settled.forEach((outcome, index) => {
     if (outcome.status === 'fulfilled') {
       labels.set(outcome.value.id, outcome.value.classification);
       spent += usd(outcome.value.tokens);
       return;
     }
-    firstFailure ??= outcome.reason;
     const mention = group[index];
     if (mention === undefined) return;
+    if (stoppedWork(outcome.reason)) {
+      stopped = true;
+      return;
+    }
+    firstFailure ??= outcome.reason;
     failed.push(mention.id);
-    if (!(outcome.reason instanceof LlmRejectedError)) {
+    if (
+      !(outcome.reason instanceof LlmRejectedError) &&
+      !refusedBeforeDispatch(outcome.reason)
+    ) {
       spent += worstFor(mention);
+      if (!policyRefusal(outcome.reason)) attributable = true;
     }
   });
-  if (spent === 0) await reservation.release();
-  else await reservation.settle(spent, JEV_QUERY_KEY);
+  if (firstFailure !== null)
+    await reservation.closeAfterFailure(firstFailure, spent);
+  else if (spent === 0) await reservation.release();
+  else await reservation.settle(spent, 'reported');
   await saveClassifications(context, labels);
   return {
     exhausted: false,
+    stopped,
     failed,
     labels,
     failure:
       failed.length === 0
         ? null
-        : new Error('Jev could not classify every mention', {
+        : new ProviderOutcomeError('Jev could not classify every mention', {
             cause: firstFailure,
+            attributable,
           }),
   };
 }

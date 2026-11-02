@@ -1,6 +1,12 @@
-import type { Config, CoreLabel, LlmEffort, Sentiment } from '@openlisten/core';
-import type Anthropic from '@anthropic-ai/sdk';
-import type OpenAI from 'openai';
+import type {
+  Config,
+  CoreLabel,
+  KeywordGroup,
+  LlmEffort,
+  OutboundFetch,
+  OutboundRefusalOutcome,
+  Sentiment,
+} from '@openlisten/core';
 import type { z } from 'zod';
 
 export interface LlmUsage {
@@ -31,8 +37,7 @@ export interface AnthropicOptions {
   effort: LlmEffort;
   maxTokens: number;
   timeoutMs: number;
-  client?: Anthropic;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
 }
 
 export interface OpenAiOptions {
@@ -41,9 +46,8 @@ export interface OpenAiOptions {
   maxTokens: number;
   timeoutMs: number;
   apiKey?: string;
-  baseURL?: string;
-  client?: OpenAI;
-  fetch?: typeof globalThis.fetch;
+  baseURL: string;
+  fetch: OutboundFetch;
 }
 
 export interface ClassifierPack {
@@ -72,6 +76,7 @@ export interface ClassifyBatchResult {
   unclassified: string[];
   usage: LlmUsage | null;
   refused: boolean;
+  stopped: boolean;
 }
 
 export interface LlmSetup {
@@ -88,7 +93,7 @@ export interface JevOptions {
   model: string;
   timeoutMs: number;
   minLabelConfidence: number;
-  fetch?: typeof globalThis.fetch;
+  fetch: OutboundFetch;
 }
 
 export interface JevInput {
@@ -126,6 +131,56 @@ export interface SummarizeResult {
   usage: LlmUsage | null;
 }
 
+export interface SuggestInput {
+  name: string;
+  website: string | null;
+  xHandle: string | null;
+  description: string;
+}
+
+export interface KeywordSuggestion {
+  term: string;
+  group: KeywordGroup;
+}
+
+export interface SuggestResult {
+  suggestions: KeywordSuggestion[] | null;
+  usage: LlmUsage | null;
+}
+
+export interface DiscoveryInput {
+  project: { name: string; description: string; keywords: string[] };
+  posts: { id: string; text: string }[];
+  maxTerms: number;
+}
+
+export interface DiscoveredTerm {
+  term: string;
+  group: KeywordGroup;
+  evidence: string[];
+}
+
+export interface DiscoveryResult {
+  terms: DiscoveredTerm[] | null;
+  usage: LlmUsage | null;
+}
+
+export interface BriefInput {
+  project: { name: string; description: string };
+  mentions: { id: string; sourceType: string; label: string; text: string }[];
+}
+
+export interface BriefDraft {
+  overview: string;
+  groups: Map<string, string>;
+  actions: { mentionId: string; reason: string }[];
+}
+
+export interface BriefResult {
+  draft: BriefDraft | null;
+  usage: LlmUsage | null;
+}
+
 export type JevConfig = Pick<
   Config,
   | 'TYPESAFE_API_KEY'
@@ -135,3 +190,7 @@ export type JevConfig = Pick<
   | 'JEV_MIN_LABEL_CONFIDENCE'
   | 'JEV_CONCURRENCY'
 >;
+
+export type LlmCheck =
+  | { status: 'ok' | 'failed' | OutboundRefusalOutcome }
+  | { status: 'missing'; reason: string };

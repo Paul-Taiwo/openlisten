@@ -1,7 +1,8 @@
 import { schema } from '@openlisten/core';
 import type { Classification } from '@openlisten/llm';
-import { and, eq, isNull, or } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
+import { claimFence } from '../execution/claimFence.ts';
 import { lockContentHashes } from '../locks/lockContentHashes.ts';
 import type { ClassifyContext } from '../types.ts';
 
@@ -12,19 +13,35 @@ export async function saveClassifications(
   labels: Map<string, Classification>,
 ): Promise<number> {
   if (labels.size === 0) return 0;
+  const { claim, project } = context;
   await context.deps.db.transaction(async (tx) => {
     await lockContentHashes(
       tx,
-      context.project.id,
+      project.id,
       [...labels.keys()].flatMap((id) => context.hashOf.get(id) ?? []),
     );
     for (const [id, classification] of labels) {
+      const [original] = await tx
+        .update(mentions)
+        .set({ ...classification, classifiedAt: context.now() })
+        .where(
+          and(
+            eq(mentions.id, id),
+            eq(mentions.projectId, project.id),
+            eq(mentions.classifyBatchId, claim.batchId),
+            isNull(mentions.classifiedAt),
+            claimFence(claim),
+          ),
+        )
+        .returning({ id: mentions.id });
+      if (original === undefined) continue;
       await tx
         .update(mentions)
         .set({ ...classification, classifiedAt: context.now() })
         .where(
           and(
-            or(eq(mentions.id, id), eq(mentions.duplicateOf, id)),
+            eq(mentions.duplicateOf, original.id),
+            eq(mentions.projectId, project.id),
             isNull(mentions.classifiedAt),
           ),
         );

@@ -1,7 +1,21 @@
-import { SENTIMENTS } from '@openlisten/core';
+import {
+  BRIEF_MAX_ACTIONS,
+  KEYWORD_GROUPS,
+  SENTIMENTS,
+} from '@openlisten/core';
 import { z } from 'zod';
 
-import { JEV_RELEVANCE_LEVELS, SUMMARY_MAX_LENGTH } from './constants.ts';
+import {
+  BRIEF_LINK_PATTERN,
+  JEV_RELEVANCE_LEVELS,
+  KEYWORD_SUGGESTIONS_MAX,
+  KEYWORD_TERM_PATTERN,
+  KEYWORD_TERM_MAX_LENGTH,
+  DISCOVERED_TERMS_MAX,
+  DISCOVERY_KIND_NAMES,
+  DISCOVERY_REFS_MAX,
+  SUMMARY_MAX_LENGTH,
+} from './constants.ts';
 import { labelTable } from './classify/labelTable.ts';
 import type { ClassifierPack } from './types.ts';
 
@@ -14,6 +28,32 @@ export const summaryTextSchema = z
 
 export const summariesSchema = z.object({
   results: z.array(z.object({ ref: z.string(), summary: summaryTextSchema })),
+});
+
+const briefLineSchema = summaryTextSchema.refine(
+  (line) => !BRIEF_LINK_PATTERN.test(line),
+  'must not contain a link, domain or handle',
+);
+
+export const briefDraftSchema = z.object({
+  overview: briefLineSchema,
+  groups: z.array(z.object({ label: z.string(), summary: briefLineSchema })),
+  actions: z
+    .array(z.object({ ref: z.string(), reason: briefLineSchema }))
+    .max(BRIEF_MAX_ACTIONS),
+});
+
+export const keywordTermSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(KEYWORD_TERM_MAX_LENGTH)
+  .regex(KEYWORD_TERM_PATTERN);
+
+export const keywordDraftSchema = z.object({
+  suggestions: z
+    .array(z.object({ term: keywordTermSchema, group: z.enum(KEYWORD_GROUPS) }))
+    .max(KEYWORD_SUGGESTIONS_MAX),
 });
 
 function labelEnum(packs: ClassifierPack[]) {
@@ -61,3 +101,15 @@ export function jevResponseSchema(packs: ClassifierPack[]) {
     usage: z.object({ input_tokens: z.int().nonnegative() }),
   });
 }
+
+export const discoveryDraftSchema = z.object({
+  suggestions: z
+    .array(
+      z.object({
+        term: keywordTermSchema,
+        kind: z.enum(DISCOVERY_KIND_NAMES),
+        refs: z.array(z.string()).min(1).max(DISCOVERY_REFS_MAX),
+      }),
+    )
+    .max(DISCOVERED_TERMS_MAX),
+});

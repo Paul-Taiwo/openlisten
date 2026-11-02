@@ -4,7 +4,10 @@ import {
   createLogger,
   SECONDS_PER_HOUR,
   SECONDS_PER_MINUTE,
+  type OutboundFetch,
   type RawMention,
+  WorkStoppedError,
+  stoppableFetch,
 } from '@openlisten/core';
 import { z } from 'zod';
 
@@ -40,10 +43,10 @@ function searchQuery(keywords: string[]): string {
 }
 
 export function createRedditAdapter(
-  options: RedditOptions = {},
+  options: RedditOptions,
 ): SourceAdapter<RedditConfig> {
-  const fetch = options.fetch ?? globalThis.fetch;
-  const now = options.now ?? (() => new Date());
+  const { fetch } = options;
+  const { now } = options;
   const logger = options.logger ?? createLogger({ name: 'reddit' });
   const wait =
     options.wait ??
@@ -55,6 +58,7 @@ export function createRedditAdapter(
   const lanes = new Map<string, Promise<void>>();
 
   const send = (
+    fetcher: OutboundFetch,
     key: string,
     config: RedditConfig,
     url: URL,
@@ -69,12 +73,13 @@ export function createRedditAdapter(
         if (delay) await wait(delay);
         let response: Response;
         try {
-          response = await fetch(url, {
+          response = await fetcher(url, {
             ...init,
             redirect: 'error',
             signal: AbortSignal.timeout(config.timeoutMs),
           });
         } catch (cause) {
+          if (cause instanceof WorkStoppedError) throw cause;
           throw new Error('Reddit request failed', { cause });
         }
         const remaining = response.headers.get('x-ratelimit-remaining');
@@ -121,6 +126,7 @@ export function createRedditAdapter(
   };
 
   const sessionFor = async (
+    fetcher: OutboundFetch,
     key: string,
     config: RedditConfig,
     credentials: RedditCredentials,
@@ -129,6 +135,7 @@ export function createRedditAdapter(
     if (!session) {
       session = (async () => {
         const response = await send(
+          fetcher,
           key,
           config,
           new URL('https://www.reddit.com/api/v1/access_token'),
@@ -172,7 +179,7 @@ export function createRedditAdapter(
     }
     if (value.expiresAt <= now().getTime()) {
       if (sessions.get(key) === session) sessions.delete(key);
-      return sessionFor(key, config, credentials);
+      return sessionFor(fetcher, key, config, credentials);
     }
     return { session, value };
   };
@@ -180,7 +187,8 @@ export function createRedditAdapter(
   return {
     type: 'reddit',
     configSchema: redditConfigSchema,
-    async fetchSince({ config, cursor, keywords, negativeKeywords }) {
+    async fetchSince({ config, cursor, keywords, negativeKeywords, signal }) {
+      const gated = stoppableFetch(fetch, signal);
       if (
         !config.clientId ||
         !config.clientSecret ||
@@ -223,78 +231,88 @@ export function createRedditAdapter(
       const tokens = new Set<string>();
       let count = 0;
       let oldest: number | null = null;
-      for (;;) {
-        let auth = await sessionFor(key, config, credentials);
-        const url = new URL(
-          `https://oauth.reddit.com/search?${params.toString()}`,
-        );
-        const search = (token: string) =>
-          send(key, config, url, {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              'User-Agent': credentials.userAgent,
-            },
-          });
-        let response = await search(auth.value.token);
-        if (response.status === 401) {
-          await response.body?.cancel();
-          if (sessions.get(key) === auth.session) sessions.delete(key);
-          auth = await sessionFor(key, config, credentials);
-          response = await search(auth.value.token);
-        }
-        if (!response.ok)
-          throw new Error(
-            `Reddit search failed (HTTP ${String(response.status)})`,
+      try {
+        for (;;) {
+          let auth = await sessionFor(gated, key, config, credentials);
+          const url = new URL(
+            `https://oauth.reddit.com/search?${params.toString()}`,
           );
-        let page: z.infer<typeof redditListingSchema>;
-        try {
-          page = redditListingSchema.parse(await response.json());
-        } catch (cause) {
-          throw new Error('Invalid Reddit search response', { cause });
-        }
-        if (page.data.children.length > config.pageSize)
-          throw new Error('Reddit search exceeded requested page size');
-        count += page.data.children.length;
-        let passedLowerBound = false;
-        for (const { data: post } of page.data.children) {
-          oldest = Math.min(oldest ?? post.created_utc, post.created_utc);
-          if (post.created_utc < since) {
-            passedLowerBound = true;
-            continue;
+          const search = (token: string) =>
+            send(gated, key, config, url, {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                'User-Agent': credentials.userAgent,
+              },
+            });
+          let response = await search(auth.value.token);
+          if (response.status === 401) {
+            await response.body?.cancel();
+            if (sessions.get(key) === auth.session) sessions.delete(key);
+            auth = await sessionFor(gated, key, config, credentials);
+            response = await search(auth.value.token);
           }
-          if (post.created_utc > until) continue;
-          const text = [post.title.trim(), post.selftext.trim()]
-            .filter(Boolean)
-            .join('\n\n');
-          if (!matches(text) || excludes(text)) continue;
-          mentions.set(post.id, {
-            sourceType: 'reddit',
-            externalId: post.id,
-            url: `https://www.reddit.com${post.permalink}`,
-            author: post.author === '[deleted]' ? null : post.author,
-            text,
-            createdAt: new Date(post.created_utc * 1000),
-          });
+          if (!response.ok)
+            throw new Error(
+              `Reddit search failed (HTTP ${String(response.status)})`,
+            );
+          let page: z.infer<typeof redditListingSchema>;
+          try {
+            page = redditListingSchema.parse(await response.json());
+          } catch (cause) {
+            throw new Error('Invalid Reddit search response', { cause });
+          }
+          if (page.data.children.length > config.pageSize)
+            throw new Error('Reddit search exceeded requested page size');
+          count += page.data.children.length;
+          let passedLowerBound = false;
+          for (const { data: post } of page.data.children) {
+            oldest = Math.min(oldest ?? post.created_utc, post.created_utc);
+            if (post.created_utc < since) {
+              passedLowerBound = true;
+              continue;
+            }
+            if (post.created_utc > until) continue;
+            const text = [post.title.trim(), post.selftext.trim()]
+              .filter(Boolean)
+              .join('\n\n');
+            if (!matches(text) || excludes(text)) continue;
+            mentions.set(post.id, {
+              sourceType: 'reddit',
+              externalId: post.id,
+              url: `https://www.reddit.com${post.permalink}`,
+              author: post.author === '[deleted]' ? null : post.author,
+              text,
+              createdAt: new Date(post.created_utc * 1000),
+            });
+          }
+          if (passedLowerBound) break;
+          if (count >= REDDIT_MAX_LISTING_RESULTS) {
+            logger.warn(
+              {
+                keywords,
+                limit: REDDIT_MAX_LISTING_RESULTS,
+                oldestFetched: new Date((oldest ?? until) * 1000).toISOString(),
+              },
+              'Reddit search saturated; older posts in this window were not fetched',
+            );
+            break;
+          }
+          const token = page.data.after;
+          if (!token) break;
+          if (tokens.has(token) || page.data.children.length === 0)
+            throw new Error('Reddit search pagination made no progress');
+          tokens.add(token);
+          params.set('after', token);
+          params.set('count', String(count));
         }
-        if (passedLowerBound) break;
-        if (count >= REDDIT_MAX_LISTING_RESULTS) {
-          logger.warn(
-            {
-              keywords,
-              limit: REDDIT_MAX_LISTING_RESULTS,
-              oldestFetched: new Date((oldest ?? until) * 1000).toISOString(),
-            },
-            'Reddit search saturated; older posts in this window were not fetched',
-          );
-          break;
-        }
-        const token = page.data.after;
-        if (!token) break;
-        if (tokens.has(token) || page.data.children.length === 0)
-          throw new Error('Reddit search pagination made no progress');
-        tokens.add(token);
-        params.set('after', token);
-        params.set('count', String(count));
+      } catch (error) {
+        if (error instanceof WorkStoppedError)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: cursor,
+            costUsd: 0,
+          };
+        throw error;
       }
       return {
         mentions: [...mentions.values()],

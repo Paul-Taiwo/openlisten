@@ -3,7 +3,9 @@ import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { loadConfig } from '../src/config/loadConfig.ts';
+import { decryptBound } from '../src/crypto/decryptBound.ts';
 import { decryptSecret } from '../src/crypto/decryptSecret.ts';
+import { encryptBound } from '../src/crypto/encryptBound.ts';
 import { encryptSecret } from '../src/crypto/encryptSecret.ts';
 
 const key = randomBytes(32).toString('base64');
@@ -40,6 +42,46 @@ describe('secret encryption', () => {
       .subarray(0, 4)
       .toString('base64');
     expect(() => decryptSecret(parts.join('.'), key)).toThrow();
+  });
+});
+
+describe('bound encryption', () => {
+  const context = 'openlisten:settings:v2:instance';
+
+  it('round-trips only under the exact context it was sealed with', () => {
+    const stored = encryptBound('{"X_BEARER_TOKEN":"t"}', key, context);
+    expect(stored.startsWith('v2.')).toBe(true);
+    expect(decryptBound(stored, key, context)).toBe('{"X_BEARER_TOKEN":"t"}');
+    expect(() =>
+      decryptBound(stored, key, 'openlisten:route:v2:instance'),
+    ).toThrow();
+    expect(() =>
+      decryptBound(stored, key, 'openlisten:settings:v2:other'),
+    ).toThrow();
+  });
+
+  it('refuses a changed prefix, tag or payload', () => {
+    const parts = encryptBound('secret', key, context).split('.');
+    const swap = (index: number, value: string) =>
+      parts.map((part, at) => (at === index ? value : part)).join('.');
+    expect(() => decryptBound(swap(0, 'v1'), key, context)).toThrow();
+    expect(() => decryptBound(swap(0, 'v3'), key, context)).toThrow();
+    expect(() =>
+      decryptBound(swap(2, randomBytes(16).toString('base64')), key, context),
+    ).toThrow();
+    expect(() =>
+      decryptBound(
+        swap(3, Buffer.from('other').toString('base64')),
+        key,
+        context,
+      ),
+    ).toThrow();
+  });
+
+  it('never opens an unbound value', () => {
+    expect(() =>
+      decryptBound(encryptSecret('secret', key), key, context),
+    ).toThrow();
   });
 });
 

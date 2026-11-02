@@ -9,15 +9,13 @@ import type { LlmProvider, OpenAiOptions } from '../types.ts';
 
 export function createOpenAiProvider(options: OpenAiOptions): LlmProvider {
   const { model } = options;
-  const client =
-    options.client ??
-    new OpenAI({
-      apiKey: options.apiKey ?? OLLAMA_PLACEHOLDER_KEY,
-      timeout: options.timeoutMs,
-      maxRetries: 0,
-      fetch: options.fetch,
-      baseURL: options.baseURL,
-    });
+  const client = new OpenAI({
+    apiKey: options.apiKey ?? OLLAMA_PLACEHOLDER_KEY,
+    timeout: options.timeoutMs,
+    maxRetries: 0,
+    fetch: options.fetch,
+    baseURL: options.baseURL,
+  });
   const limit =
     options.kind === 'openai'
       ? { max_completion_tokens: options.maxTokens }

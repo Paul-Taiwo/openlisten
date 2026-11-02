@@ -1,4 +1,9 @@
-import { SOURCE_USER_AGENT, type RawMention } from '@openlisten/core';
+import {
+  SOURCE_USER_AGENT,
+  type RawMention,
+  WorkStoppedError,
+  stoppableFetch,
+} from '@openlisten/core';
 
 import { LOBSTERS_BASE_URL, LOBSTERS_COMMENT_AUTHOR } from '../constants.ts';
 import { keywordMatcher } from '../text/keywordMatcher.ts';
@@ -16,14 +21,15 @@ function later(a: Date | null, b: Date): Date {
 }
 
 export function createLobstersAdapter(
-  fetcher: (url: URL, init: RequestInit) => Promise<Response> = fetch,
+  fetcher: (url: URL, init: RequestInit) => Promise<Response>,
 ): SourceAdapter<LobstersConfig> {
   return {
     type: 'lobsters',
     configSchema: lobstersConfigSchema,
-    async fetchSince({ config, cursor, keywords }) {
+    async fetchSince({ config, cursor, keywords, signal }) {
+      const send = stoppableFetch(fetcher, signal);
       const get = async (path: string) => {
-        const response = await fetcher(new URL(path, LOBSTERS_BASE_URL), {
+        const response = await send(new URL(path, LOBSTERS_BASE_URL), {
           headers: { 'User-Agent': SOURCE_USER_AGENT },
           signal: AbortSignal.timeout(config.timeoutMs),
         });
@@ -46,54 +52,66 @@ export function createLobstersAdapter(
       const mentions = new Map<string, RawMention>();
 
       let newestStory = storiesSince;
-      for (let page = 1; ; page += 1) {
-        const path =
-          page === 1 ? '/newest.json' : `/newest/page/${String(page)}.json`;
-        const stories = lobstersStoriesSchema.parse(
-          await (await get(path)).json(),
-        );
-        let reachedCursor = storiesSince === null || stories.length === 0;
-        for (const story of stories) {
-          const createdAt = new Date(story.created_at);
-          if (storiesSince !== null && createdAt < storiesSince) {
-            reachedCursor = true;
-            continue;
+      let newestComment = commentsSince;
+      try {
+        for (let page = 1; ; page += 1) {
+          const path =
+            page === 1 ? '/newest.json' : `/newest/page/${String(page)}.json`;
+          const stories = lobstersStoriesSchema.parse(
+            await (await get(path)).json(),
+          );
+          let reachedCursor = storiesSince === null || stories.length === 0;
+          for (const story of stories) {
+            const createdAt = new Date(story.created_at);
+            if (storiesSince !== null && createdAt < storiesSince) {
+              reachedCursor = true;
+              continue;
+            }
+            newestStory = later(newestStory, createdAt);
+            const text = [story.title, plainText(story.description), story.url]
+              .filter(Boolean)
+              .join('\n\n');
+            if (!matches(text)) continue;
+            mentions.set(`s/${story.short_id}`, {
+              sourceType: 'lobsters',
+              externalId: `s/${story.short_id}`,
+              url: story.short_id_url,
+              author: story.submitter_user,
+              text,
+              createdAt,
+            });
           }
-          newestStory = later(newestStory, createdAt);
-          const text = [story.title, plainText(story.description), story.url]
-            .filter(Boolean)
-            .join('\n\n');
-          if (!matches(text)) continue;
-          mentions.set(`s/${story.short_id}`, {
+          if (reachedCursor) break;
+        }
+
+        const comments = readFeedItems(
+          await (await get('/comments.rss')).text(),
+        );
+        for (const comment of comments) {
+          if (comment.date === null || comment.link === null) continue;
+          if (commentsSince !== null && comment.date < commentsSince) continue;
+          newestComment = later(newestComment, comment.date);
+          if (!matches(comment.body)) continue;
+          const externalId = new URL(comment.link).pathname.slice(1);
+          mentions.set(externalId, {
             sourceType: 'lobsters',
-            externalId: `s/${story.short_id}`,
-            url: story.short_id_url,
-            author: story.submitter_user,
-            text,
-            createdAt,
+            externalId,
+            url: comment.link,
+            author:
+              LOBSTERS_COMMENT_AUTHOR.exec(comment.author ?? '')?.[1] ??
+              comment.author,
+            text: comment.body,
+            createdAt: comment.date,
           });
         }
-        if (reachedCursor) break;
-      }
-
-      let newestComment = commentsSince;
-      const comments = readFeedItems(await (await get('/comments.rss')).text());
-      for (const comment of comments) {
-        if (comment.date === null || comment.link === null) continue;
-        if (commentsSince !== null && comment.date < commentsSince) continue;
-        newestComment = later(newestComment, comment.date);
-        if (!matches(comment.body)) continue;
-        const externalId = new URL(comment.link).pathname.slice(1);
-        mentions.set(externalId, {
-          sourceType: 'lobsters',
-          externalId,
-          url: comment.link,
-          author:
-            LOBSTERS_COMMENT_AUTHOR.exec(comment.author ?? '')?.[1] ??
-            comment.author,
-          text: comment.body,
-          createdAt: comment.date,
-        });
+      } catch (error) {
+        if (error instanceof WorkStoppedError)
+          return {
+            mentions: [...mentions.values()],
+            nextCursor: cursor,
+            costUsd: 0,
+          };
+        throw error;
       }
 
       const next = {

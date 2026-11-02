@@ -1,0 +1,2 @@
+ALTER TABLE "network_exceptions" DROP CONSTRAINT "network_exceptions_scope";--> statement-breakpoint
+ALTER TABLE "network_exceptions" ADD CONSTRAINT "network_exceptions_scope" CHECK ("network_exceptions"."scope" in ('workspace', 'admin'));

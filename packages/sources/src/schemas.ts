@@ -12,6 +12,7 @@ import {
   X_MIN_PAGE_SIZE,
   X_RECENT_SEARCH_MINUTES,
   httpsOriginSchema,
+  xHandleSchema,
 } from '@openlisten/core';
 import { z } from 'zod';
 
@@ -43,6 +44,8 @@ export const rssConfigSchema = z.object({
   url: z.url({ protocol: /^https?$/ }),
   timeoutMs: z.number().int().min(1).max(MAX_TIMER_MS),
 });
+
+export const rssSourceConfigSchema = rssConfigSchema.pick({ url: true });
 
 export const rssCursorSchema = z.iso.datetime();
 
@@ -244,7 +247,6 @@ export const redditListingSchema = z.object({
 });
 export const redditRateNumberSchema = z.coerce.number().nonnegative();
 
-export const xHandleSchema = z.string().regex(/^[A-Za-z0-9_]{1,15}$/);
 export const xLanguageSchema = z.string().regex(/^[a-z]{2,3}$/);
 export const xIdSchema = z.string().regex(/^\d{1,19}$/);
 export const xConfigSchema = z.object({
@@ -305,6 +307,7 @@ export const xPreviewSchema = z.object({
   sampleCostUsd: z.number().nonnegative(),
   estimatedMonthlyCostUsd: z.number().nonnegative(),
   lowerBound: z.boolean(),
+  sampledAt: z.iso.datetime(),
 });
 export const xGapSchema = z.object({
   sinceId: xIdSchema.nullable(),

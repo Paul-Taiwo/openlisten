@@ -1,13 +1,13 @@
-import Anthropic from '@anthropic-ai/sdk';
 import { loadConfig } from '@openlisten/core';
-import OpenAI from 'openai';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { OPENAI_API_URL } from '../src/constants.ts';
 import { createAnthropicProvider } from '../src/providers/createAnthropicProvider.ts';
 import { createOpenAiProvider } from '../src/providers/createOpenAiProvider.ts';
 import { resolveLlm } from '../src/providers/resolveLlm.ts';
 
+const refuseFetch = () => Promise.reject(new Error('no network in tests'));
 const schema = z.object({ results: z.array(z.object({ ref: z.string() })) });
 const request = { system: 'sys', prompt: 'posts', schema, schemaName: 'out' };
 
@@ -50,11 +50,6 @@ const anthropicMessage = (stopReason: string, text: string) => ({
 describe('Anthropic provider', () => {
   function provider(model: string, body: unknown) {
     const recorder = recordingFetch(body);
-    const client = new Anthropic({
-      apiKey: 'test-key',
-      fetch: recorder.fetch,
-      maxRetries: 0,
-    });
     return {
       ...recorder,
       llm: createAnthropicProvider({
@@ -63,7 +58,7 @@ describe('Anthropic provider', () => {
         effort: 'low',
         maxTokens: 8000,
         timeoutMs: 1000,
-        client,
+        fetch: recorder.fetch,
       }),
     };
   }
@@ -152,11 +147,7 @@ describe('Anthropic billing', () => {
       effort: 'low',
       maxTokens: 8000,
       timeoutMs: 1000,
-      client: new Anthropic({
-        apiKey: 'k',
-        fetch: recorder.fetch,
-        maxRetries: 0,
-      }),
+      fetch: recorder.fetch,
     });
     expect((await llm.complete(request)).usage).toEqual({
       inputTokens: 2000,
@@ -172,6 +163,7 @@ describe('Anthropic billing', () => {
       effort: 'low',
       maxTokens: 8000,
       timeoutMs: 1000,
+      fetch: recordingFetch({}).fetch,
     });
     expect(llm.billedCallsPerRequest).toBe(1);
   });
@@ -197,6 +189,7 @@ describe('Anthropic billing', () => {
       model: 'm',
       maxTokens: 4000,
       timeoutMs: 1000,
+      baseURL: OPENAI_API_URL,
       fetch,
     });
     await expect(openai.complete(request)).rejects.toThrow();
@@ -224,11 +217,6 @@ describe('OpenAI-compatible provider', () => {
 
   function provider(kind: 'openai' | 'ollama', body: unknown) {
     const recorder = recordingFetch(body);
-    const client = new OpenAI({
-      apiKey: 'test-key',
-      fetch: recorder.fetch,
-      maxRetries: 0,
-    });
     return {
       ...recorder,
       llm: createOpenAiProvider({
@@ -236,7 +224,9 @@ describe('OpenAI-compatible provider', () => {
         model: 'm',
         maxTokens: 4000,
         timeoutMs: 1000,
-        client,
+        apiKey: 'test-key',
+        baseURL: OPENAI_API_URL,
+        fetch: recorder.fetch,
       }),
     };
   }
@@ -277,7 +267,7 @@ describe('resolveLlm', () => {
       'Set LLM_PRICE_INPUT_PER_MTOK',
     ],
   ])('stays off when incomplete: %o', (env, reason) => {
-    const resolved = resolveLlm(loadConfig({ ...base, ...env }));
+    const resolved = resolveLlm(loadConfig({ ...base, ...env }), refuseFetch);
     expect(resolved.status).toBe('disabled');
     expect(resolved.status === 'disabled' && resolved.reason).toContain(reason);
   });
@@ -291,6 +281,7 @@ describe('resolveLlm', () => {
         LLM_PRICE_INPUT_PER_MTOK: '2',
         LLM_PRICE_OUTPUT_PER_MTOK: '10',
       }),
+      refuseFetch,
     );
     expect(resolved).toMatchObject({
       status: 'ready',
@@ -303,7 +294,10 @@ describe('resolveLlm', () => {
   });
 
   it('prices Ollama at zero', () => {
-    const resolved = resolveLlm(loadConfig({ ...base, LLM_MODEL: 'llama' }));
+    const resolved = resolveLlm(
+      loadConfig({ ...base, LLM_MODEL: 'llama' }),
+      refuseFetch,
+    );
     expect(resolved).toMatchObject({
       status: 'ready',
       setup: { priceInputPerMtok: 0, priceOutputPerMtok: 0 },

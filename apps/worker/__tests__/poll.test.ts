@@ -1,32 +1,40 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_WORKSPACE_ID,
   BudgetExceededError,
   contentHash,
   createDb,
   createLogger,
   createRedis,
-  loadConfig,
   runMigrations,
   schema,
   type Db,
   type RawMention,
   type TestDatabase,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import { createTestDatabase, testConfig } from '@openlisten/core/testing';
 import { Queue, QueueEvents, UnrecoverableError, Worker } from 'bullmq';
 import { eq, sql } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
+import { MS_PER_HOUR } from '../src/constants.ts';
 import { dispatchClassify } from '../src/dispatch/dispatchClassify.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import { prefilter } from '../src/polling/prefilter.ts';
 import type { PollDeps, Poller } from '../src/types.ts';
 
-const config = loadConfig({
-  ...process.env,
-  CLASSIFY_BATCH_SIZE: '2',
-});
+const invented = testConfig();
+const { limits } = invented;
+const config = { ...invented.config, CLASSIFY_BATCH_SIZE: 2 };
 const redis = createRedis(config.REDIS_URL);
 let testDb: TestDatabase;
 let db: Db;
@@ -41,6 +49,13 @@ beforeAll(async () => {
   classifyQueue = new Queue(`test-classify-${randomUUID()}`, {
     connection: redis,
   });
+});
+
+afterEach(async () => {
+  await db
+    .update(schema.projects)
+    .set({ draft: false })
+    .where(eq(schema.projects.draft, true));
 });
 
 afterAll(async () => {
@@ -66,6 +81,7 @@ async function setup(poller: Poller) {
   const [project] = await db
     .insert(schema.projects)
     .values({
+      workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'p',
       description: 'd',
       keywords: ['moniepoint'],
@@ -84,8 +100,12 @@ async function setup(poller: Poller) {
     classifyQueue,
     alertsQueue,
     pollers: { fake: poller },
+    classifierReady: true,
     config,
+    limits,
     logger: createLogger({ name: 'test', level: 'silent' }),
+    now: () => new Date(),
+    signal: new AbortController().signal,
   };
   return { project, source, deps };
 }
@@ -113,7 +133,9 @@ describe('prefilter', () => {
       ['moniepoint'],
       ['job'],
     );
-    expect(kept.map((item) => item.externalId)).toEqual(['1']);
+    expect(kept).toMatchObject([
+      { mention: { externalId: '1' }, matchedKeywords: ['moniepoint'] },
+    ]);
   });
 });
 
@@ -138,6 +160,7 @@ describe('pollSource', () => {
       .from(schema.mentions)
       .where(eq(schema.mentions.projectId, project.id));
     expect(saved.map((row) => row.externalId)).toEqual(['a']);
+    expect(saved[0]?.matchedKeywords).toEqual(['moniepoint']);
     expect(saved[0]?.sourceId).toBe(source.id);
     const [updated] = await db
       .select()
@@ -197,6 +220,21 @@ describe('pollSource', () => {
     expect(batches.map((job) => job.mentionIds.length).sort()).toEqual([1, 2]);
   });
 
+  it('saves mentions but queues no classify work while the workspace has no classifier', async () => {
+    const { project, source, deps } = await setup(
+      returning([mention('quiet', 'moniepoint debited me twice')]),
+    );
+    expect(
+      await pollSource({ ...deps, classifierReady: false }, source.id),
+    ).toMatchObject({ status: 'polled', inserted: 1, queued: 0 });
+    expect(await queuedFor(project.id)).toEqual([]);
+    const [saved] = await db
+      .select({ batch: schema.mentions.classifyBatchId })
+      .from(schema.mentions)
+      .where(eq(schema.mentions.projectId, project.id));
+    expect(saved?.batch).toBeNull();
+  });
+
   it('drops mentions that fail the shared schema', async () => {
     const { project, source, deps } = await setup(
       returning([
@@ -217,6 +255,29 @@ describe('pollSource', () => {
     await redis.set(`poll-lock:${source.id}`, 'other', 'EX', 60);
     expect(await pollSource(deps, source.id)).toEqual({ status: 'locked' });
     await redis.del(`poll-lock:${source.id}`);
+  });
+
+  it.each([
+    { name: 'a setup draft', draft: true, sample: false },
+    { name: 'a sample project', draft: false, sample: true },
+  ])('skips a source whose project is $name', async ({ draft, sample }) => {
+    let called = false;
+    const { project, source, deps } = await setup(() => {
+      called = true;
+      return null;
+    });
+    await db
+      .update(schema.projects)
+      .set({ draft, sample })
+      .where(eq(schema.projects.id, project.id));
+    expect(await pollSource(deps, source.id)).toEqual({ status: 'skipped' });
+    expect(called).toBe(false);
+    expect(
+      await db
+        .select()
+        .from(schema.runs)
+        .where(eq(schema.runs.sourceId, source.id)),
+    ).toEqual([]);
   });
 
   it('records a disabled source without polling', async () => {
@@ -254,6 +315,33 @@ describe('pollSource', () => {
     await expect(pollSource(deps, source.id)).rejects.toBeInstanceOf(
       UnrecoverableError,
     );
+  });
+
+  it('refuses paid X reads at the cap while the source is in surge', async () => {
+    let surgeActive = false;
+    let paid = false;
+    const { source, deps } = await setup(async (context) => {
+      ({ surgeActive } = context);
+      await context.budget.reserve({
+        worstCaseUsd: 0.01,
+        queryKey: 'q',
+        operation: 'x-recent-search',
+      });
+      paid = true;
+      return { mentions: [], nextCursor: null, costUsd: 0 };
+    });
+    await db
+      .update(schema.sources)
+      .set({ surgeUntil: new Date(Date.now() + MS_PER_HOUR) })
+      .where(eq(schema.sources.id, source.id));
+    await expect(
+      pollSource(
+        { ...deps, config: { ...config, X_MONTHLY_CAP_USD: 0 } },
+        source.id,
+      ),
+    ).rejects.toBeInstanceOf(UnrecoverableError);
+    expect(surgeActive).toBe(true);
+    expect(paid).toBe(false);
   });
 
   it('runs a queued poll job through a BullMQ worker into a classify job', async () => {
@@ -412,7 +500,9 @@ describe('pollSource under failure and concurrency', () => {
       sourceId: source.id,
       contentHash: 'earlier-unrelated-content',
     });
-    await dispatchClassify(db, classifyQueue, config);
+    await dispatchClassify(db, classifyQueue, config, () => new Date(), [
+      DEFAULT_WORKSPACE_ID,
+    ]);
     const ids = (await queuedFor(project.id)).flatMap((job) => job.mentionIds);
     expect(ids).toHaveLength(3);
     expect(new Set(ids).size).toBe(3);

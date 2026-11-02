@@ -1,15 +1,20 @@
-import { BudgetExceededError } from '@openlisten/core';
+import {
+  BudgetExceededError,
+  refusedBeforeDispatch,
+  stoppedWork,
+} from '@openlisten/core';
 import {
   estimateSummaryInputBytes,
   LlmRejectedError,
   summarizeBatch,
   type Classification,
   type LlmSetup,
+  llmCostUsd,
+  PROVIDER_OVERHEAD_TOKENS,
 } from '@openlisten/llm';
 
-import { PROVIDER_OVERHEAD_TOKENS, SUMMARY_QUERY_KEY } from '../constants.ts';
+import { SUMMARY_QUERY_KEY } from '../constants.ts';
 import type { ClassifyContext, PendingMention } from '../types.ts';
-import { llmCostUsd } from './llmCostUsd.ts';
 import { saveSummaries } from './saveSummaries.ts';
 
 export async function summarizeRelevant(
@@ -19,6 +24,7 @@ export async function summarizeRelevant(
   labels: Map<string, Classification>,
 ): Promise<number> {
   const { deps, project } = context;
+  if (deps.signal.aborted) return 0;
   const relevant = pending.filter(
     (mention) =>
       (labels.get(mention.id)?.relevance ?? -1) >=
@@ -33,21 +39,30 @@ export async function summarizeRelevant(
       outputTokens: deps.config.LLM_MAX_OUTPUT_TOKENS,
     });
   try {
-    const reservation = await context.budget.reserve(worstCase);
-    try {
-      const result = await summarizeBatch(llm.provider, input);
-      await reservation.settle(
-        result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
-        SUMMARY_QUERY_KEY,
-      );
-      await saveSummaries(context, result.summaries);
-      return result.summaries.size;
-    } catch (error) {
-      if (error instanceof LlmRejectedError) await reservation.release();
-      else await reservation.settle(worstCase, SUMMARY_QUERY_KEY);
-      throw error;
-    }
+    const reservation = await context.budget.reserve({
+      worstCaseUsd: worstCase,
+      queryKey: SUMMARY_QUERY_KEY,
+      operation: 'llm-summary',
+    });
+    const result = await summarizeBatch(llm.provider, input).catch(
+      async (error: unknown) => {
+        await reservation.closeAfterFailure(
+          error,
+          error instanceof LlmRejectedError || refusedBeforeDispatch(error)
+            ? 0
+            : worstCase,
+        );
+        throw error;
+      },
+    );
+    await reservation.settle(
+      result.usage === null ? worstCase : llmCostUsd(llm, result.usage),
+      result.usage === null ? 'conservative' : 'reported',
+    );
+    await saveSummaries(context, result.summaries);
+    return result.summaries.size;
   } catch (error) {
+    if (stoppedWork(error)) throw error;
     deps.logger.warn(
       {
         err: error,

@@ -1,4 +1,12 @@
-import type { Config, Logger, RegionPack } from '@openlisten/core';
+import {
+  type Config,
+  type Db,
+  type Logger,
+  type RegionPack,
+  sourceInterval,
+  type AdminLimits,
+  workspaceFetch,
+} from '@openlisten/core';
 import {
   blueskyConfigSchema,
   createBlueskyAdapter,
@@ -16,31 +24,31 @@ import {
   xConfigFromEnv,
 } from '@openlisten/sources';
 
-import type { PollContext, Poller } from '../types.ts';
-
-function searchInput(context: PollContext, packs: RegionPack[]) {
-  return {
-    cursor: context.source.cursor,
-    keywords: context.project.keywords,
-    negativeKeywords: context.project.negativeKeywords,
-    packs,
-  };
-}
+import type { Poller } from '../types.ts';
+import { searchInput } from './searchInput.ts';
 
 export function createPollers(
+  db: Db,
   config: Config,
+  limits: AdminLimits,
   logger: Logger,
   packs: RegionPack[],
+  now: () => Date,
+  workspaceId: string,
 ): Record<string, Poller> {
-  const hn = createHackerNewsAdapter();
-  const github = createGitHubAdapter();
-  const bluesky = createBlueskyAdapter();
-  const rss = createRssAdapter();
-  const lobsters = createLobstersAdapter();
+  const publicRead = workspaceFetch(db, workspaceId, 'public-read');
+  const credentialed = workspaceFetch(db, workspaceId, 'credentialed');
+  const hn = createHackerNewsAdapter(publicRead, now);
+  const github = createGitHubAdapter(credentialed, now);
+  const bluesky = createBlueskyAdapter(credentialed, now);
+  const rss = createRssAdapter(publicRead, now);
+  const lobsters = createLobstersAdapter(publicRead);
   const reddit = createRedditAdapter({
     logger: logger.child({ source: 'reddit' }),
+    now,
+    fetch: credentialed,
   });
-  const x = createXAdapter();
+  const x = createXAdapter({ now, fetch: credentialed });
 
   return {
     hn: (context) =>
@@ -118,7 +126,12 @@ export function createPollers(
       const xConfig = xConfigFromEnv(config, {
         projectId: project.id,
         surgeMode: context.surgeActive,
-        pollIntervalMinutes: source.pollIntervalMinutes,
+        pollIntervalMinutes: sourceInterval(
+          source.type,
+          source.pollIntervalMinutes,
+          config,
+          limits,
+        ),
         ownHandle: project.xHandle ?? undefined,
       });
       return xConfig === null

@@ -19,6 +19,7 @@ const input = {
   keywords: ['node'],
   negativeKeywords: [],
   packs: [],
+  signal: new AbortController().signal,
 };
 
 function serve(body: string, status = 200) {
@@ -33,6 +34,8 @@ function rss(items: string): string {
 
 const item = (title: string, extra = '') =>
   `<item><title>${title}</title><link>https://example.com/${encodeURIComponent(title)}</link>${extra}</item>`;
+
+const clock = () => new Date('2026-10-14T12:00:00Z');
 
 describe('RSS adapter', () => {
   it('reads a recorded Atom feed with links, authors and dates', async () => {
@@ -132,15 +135,16 @@ describe('RSS adapter', () => {
 
   it('rejects responses that are not feeds', async () => {
     await expect(
-      createRssAdapter(serve('<html><body>node</body></html>')).fetchSince(
-        input,
-      ),
+      createRssAdapter(
+        serve('<html><body>node</body></html>'),
+        clock,
+      ).fetchSince(input),
     ).rejects.toThrow('Response is not an RSS or Atom feed');
   });
 
   it('rejects HTTP failures', async () => {
     await expect(
-      createRssAdapter(serve('', 503)).fetchSince(input),
+      createRssAdapter(serve('', 503), clock).fetchSince(input),
     ).rejects.toThrow('Feed request failed: HTTP 503');
   });
 
@@ -157,7 +161,7 @@ describe('RSS adapter', () => {
 
   it('rejects a malformed cursor', async () => {
     await expect(
-      createRssAdapter(serve(rss(''))).fetchSince({
+      createRssAdapter(serve(rss('')), clock).fetchSince({
         ...input,
         cursor: 'yesterday',
       }),

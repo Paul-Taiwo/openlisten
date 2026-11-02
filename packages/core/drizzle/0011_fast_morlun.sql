@@ -1,0 +1,1 @@
+ALTER TABLE "keyword_suggestions" ADD COLUMN "position" integer;

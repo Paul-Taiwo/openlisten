@@ -5,8 +5,7 @@ export function fetchOutput(
   init: RequestInit,
   options: OutputOptions,
 ): Promise<Response> {
-  const fetch = options.fetch ?? globalThis.fetch;
-  return fetch(url, {
+  return options.fetch(url, {
     ...init,
     redirect: 'error',
     signal: AbortSignal.timeout(options.timeoutMs),

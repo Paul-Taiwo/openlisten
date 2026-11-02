@@ -3,15 +3,31 @@ import { z } from 'zod';
 
 describe('public subpaths', () => {
   it.each([
-    ['@openlisten/core/config', ['loadConfig']],
+    [
+      '@openlisten/core/config',
+      ['leftoverEnvKeys', 'loadBootstrapConfig', 'loadConfig'],
+    ],
     ['@openlisten/core/logger', ['createLogger']],
-    ['@openlisten/core/testing', ['createTestDatabase']],
+    [
+      '@openlisten/core/testing',
+      [
+        'createSingleConnectionDb',
+        'createTestDatabase',
+        'deniedPolicyFetch',
+        'initializeSettings',
+        'noExceptionsPolicy',
+        'seedLinearRoute',
+        'testConfig',
+        'testEnv',
+      ],
+    ],
     [
       '@openlisten/core/packs',
       [
         'DEFAULT_PACKS_DIR',
         'loadPacks',
         'packCodes',
+        'projectPacks',
         'regionPackSchema',
         'xHandleSchema',
       ],
