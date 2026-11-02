@@ -20,6 +20,7 @@ export async function runSpikeProject(
     deps.config,
   );
   const detected =
+    deps.classifying &&
     !deps.signal.aborted &&
     (await detectSpike(deps, project, settings, late ? now : observedAt, now));
   const delivered = await deliverSpikes(deps, project.id, now);

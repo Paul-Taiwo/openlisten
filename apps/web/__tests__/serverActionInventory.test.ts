@@ -114,7 +114,12 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/connections/actions/saveConnectionsAction.ts': admitted(
     'saveConnectionsAction',
   ),
-  'lib/feed/actions/markHandledAction.ts': admitted('markHandledAction'),
+  'lib/feed/actions/countNewMentionsAction.ts': admitted(
+    'countNewMentionsAction',
+  ),
+  'lib/feed/actions/setMentionStateAction.ts': admitted(
+    'setMentionStateAction',
+  ),
   'lib/feed/actions/relabelAction.ts': admitted('relabelAction'),
   'lib/suggestions/actions/dismissSuggestionAction.ts': admitted(
     'dismissSuggestionAction',

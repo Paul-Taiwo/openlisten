@@ -6,6 +6,7 @@ import {
   OUTBOUND_SCHEMES,
   SMTP_TLS_MODES,
   MAX_POLL_INTERVAL_MINUTES,
+  MENTION_STATES,
   routeMatchSchema,
   MIN_POLL_INTERVAL_MINUTES,
   OAUTH_PROVIDERS,
@@ -134,12 +135,16 @@ export const feedParamsSchema = z.object({
   mention: z.uuid().nullable().catch(null),
 });
 
+export const newMentionsInputSchema = z.object({
+  params: feedParamsSchema,
+  since: z.iso.datetime(),
+});
+
 export const mentionIdSchema = z.uuid();
-export const handledSchema = z.boolean();
 export const labelIdSchema = z.string().regex(/^[a-z_]+$/);
-export const markHandledInputSchema = z.object({
+export const mentionStateInputSchema = z.object({
   mentionId: mentionIdSchema,
-  handled: handledSchema,
+  state: z.enum(MENTION_STATES),
 });
 export const relabelInputSchema = z.object({
   mentionId: mentionIdSchema,

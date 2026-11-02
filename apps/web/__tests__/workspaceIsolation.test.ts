@@ -41,7 +41,7 @@ import { saveConnectionsAction } from '../lib/connections/actions/saveConnection
 import { testConnectionAction } from '../lib/connections/actions/testConnectionAction.ts';
 import { previewXAction } from '../lib/cost/actions/previewXAction.ts';
 import { saveCostAction } from '../lib/cost/actions/saveCostAction.ts';
-import { markHandledAction } from '../lib/feed/actions/markHandledAction.ts';
+import { setMentionStateAction } from '../lib/feed/actions/setMentionStateAction.ts';
 import { relabelAction } from '../lib/feed/actions/relabelAction.ts';
 import { pageProject } from '../lib/projects/pageProject.ts';
 import { selectProject } from '../lib/projects/selectProject.ts';
@@ -372,7 +372,8 @@ function refusals(target: {
   return [
     {
       name: 'markHandled',
-      call: () => markHandledAction(target.project, target.mention, true),
+      call: () =>
+        setMentionStateAction(target.project, target.mention, 'handled'),
       refusal: { ok: false },
     },
     {
@@ -655,7 +656,11 @@ describe('a workspace owner aiming at another workspace', () => {
   it('cannot reach another workspace’s mention through its own project', async () => {
     const before = await snapshot(otherWorkspace);
     expect(
-      await markHandledAction(ids.ownProject, ids.foreignMention, true),
+      await setMentionStateAction(
+        ids.ownProject,
+        ids.foreignMention,
+        'handled',
+      ),
     ).toEqual({ ok: false });
     expect(
       await relabelAction(ids.ownProject, ids.foreignMention, 'bug'),
@@ -724,10 +729,10 @@ describe('who may act', () => {
   it('lets a member triage but not change caps or routes', async () => {
     await signInAs('member@example.test');
     expect(
-      await markHandledAction(ids.ownProject, ids.ownMention, true),
+      await setMentionStateAction(ids.ownProject, ids.ownMention, 'handled'),
     ).toEqual({ ok: true });
     expect(
-      await markHandledAction(ids.ownProject, ids.ownMention, false),
+      await setMentionStateAction(ids.ownProject, ids.ownMention, 'open'),
     ).toEqual({ ok: true });
     expect(await editCapAction(ids.ownProject, 'x', 1, null)).toBe('invalid');
     expect(
@@ -758,7 +763,7 @@ describe('who may act', () => {
       .where(eq(users.id, person('owner@example.test')));
     try {
       expect(
-        await markHandledAction(ids.ownProject, ids.ownMention, true),
+        await setMentionStateAction(ids.ownProject, ids.ownMention, 'handled'),
       ).toEqual({ ok: true });
       expect(await selectWorkspace(DEFAULT_WORKSPACE_ID)).toBe(true);
     } finally {
@@ -773,7 +778,7 @@ describe('who may act', () => {
     await signInAs('loner@example.test');
     expect(await pageScope('read')).toBeNull();
     expect(
-      await markHandledAction(ids.ownProject, ids.ownMention, true),
+      await setMentionStateAction(ids.ownProject, ids.ownMention, 'handled'),
     ).toEqual({ ok: false });
   });
 });
@@ -787,7 +792,7 @@ describe('invalid admin settings', () => {
     await db.update(adminSettings).set({ value: '{"values":7}' });
     try {
       expect(
-        await markHandledAction(ids.ownProject, ids.ownMention, true),
+        await setMentionStateAction(ids.ownProject, ids.ownMention, 'handled'),
       ).toEqual({ ok: false });
       expect(
         await relabelAction(ids.ownProject, ids.ownMention, 'bug'),
@@ -833,7 +838,7 @@ describe('switching workspace', () => {
     expect(await selectWorkspace(otherWorkspace)).toBe(true);
     const foreignBefore = await snapshot(otherWorkspace);
     expect(
-      await markHandledAction(ids.ownProject, ids.ownMention, true),
+      await setMentionStateAction(ids.ownProject, ids.ownMention, 'handled'),
     ).toEqual({ ok: true });
     expect(
       await saveProductAction(null, DEFAULT_WORKSPACE_ID, {
@@ -842,7 +847,7 @@ describe('switching workspace', () => {
       }),
     ).toEqual({ status: 'ok', projectId: ids.ownDraft });
     expect(await snapshot(otherWorkspace)).toEqual(foreignBefore);
-    await markHandledAction(ids.ownProject, ids.ownMention, false);
+    await setMentionStateAction(ids.ownProject, ids.ownMention, 'open');
   });
 });
 

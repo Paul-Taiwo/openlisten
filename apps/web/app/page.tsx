@@ -1,4 +1,4 @@
-import { roleAllows } from '@openlisten/core';
+import { effectiveConfig, roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 
@@ -19,6 +19,7 @@ import {
   SETUP_PATH,
 } from '../lib/constants.ts';
 import { feedParamsSchema, projectParamSchema } from '../lib/schemas.ts';
+import { serverDb } from '../lib/server/serverDb.ts';
 import { shellData } from '../lib/shell/shellData.ts';
 
 export const metadata: Metadata = {
@@ -32,12 +33,19 @@ export default async function MentionsPage({
 }) {
   const now = new Date();
   const query = await searchParams;
-  const params = feedParamsSchema.parse(query);
   const page = await pageProject(
     'read',
     projectParamSchema.parse(query).project,
   );
   if (page === null) return <NoWorkspace title="Mentions" />;
+  const effective = await effectiveConfig(
+    serverDb(),
+    process.env,
+    page.scope.context.workspaceId,
+  );
+  const defaultMin =
+    effective.status === 'ok' ? effective.config.BRIEF_MIN_RELEVANCE : 0;
+  const params = feedParamsSchema.parse({ min: defaultMin, ...query });
   const { choice } = page;
   const shell = await shellData(page.scope, choice, now);
   const { current } = choice;
@@ -84,7 +92,8 @@ export default async function MentionsPage({
         missingMention={result.missingMention}
         params={params}
         labelOptions={labels}
-        filterOptions={filterOptions(labels)}
+        filterOptions={filterOptions(labels, defaultMin)}
+        since={now.toISOString()}
       />
     </AppShell>
   );

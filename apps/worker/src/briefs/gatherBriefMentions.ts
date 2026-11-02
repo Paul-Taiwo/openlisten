@@ -37,6 +37,7 @@ export async function gatherBriefMentions(
     lte(mentions.createdAt, period.end),
     isNull(mentions.duplicateOf),
     isNull(mentions.briefedAt),
+    eq(mentions.dismissed, false),
     isNotNull(mentions.label),
     isNotNull(mentions.parentLabel),
     isNotNull(mentions.sentiment),

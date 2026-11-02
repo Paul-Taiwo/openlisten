@@ -1,10 +1,11 @@
 import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import { mentions, projects } from '../src/db/schema.ts';
-import { setHandled } from '../src/mentions/setHandled.ts';
+import { setMentionState } from '../src/mentions/setMentionState.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import type { Db, TestDatabase } from '../src/types.ts';
 
@@ -62,18 +63,52 @@ async function handledState(projectId: string): Promise<boolean[]> {
     .map((row) => row.handled);
 }
 
-describe('setHandled', () => {
+describe('setMentionState', () => {
   it('marks the original and every copy when given a copy', async () => {
     const projectId = await project('group');
     const original = await mention(projectId, `${projectId}-a`, null);
     const copy = await mention(projectId, `${projectId}-b`, original);
     await mention(projectId, `${projectId}-c`, original);
 
-    expect(await setHandled(db, projectId, copy, true)).toBe(3);
+    expect(await setMentionState(db, projectId, copy, 'handled')).toBe(3);
     expect(await handledState(projectId)).toEqual([true, true, true]);
 
-    expect(await setHandled(db, projectId, original, false)).toBe(3);
+    expect(await setMentionState(db, projectId, original, 'open')).toBe(3);
     expect(await handledState(projectId)).toEqual([false, false, false]);
+  });
+
+  it('keeps a mention in one state: dismissing clears handled and back', async () => {
+    const projectId = await project('dismiss');
+    const original = await mention(projectId, `${projectId}-a`, null);
+    await mention(projectId, `${projectId}-b`, original);
+    const states = async () =>
+      (
+        await db
+          .select({
+            handled: mentions.handled,
+            dismissed: mentions.dismissed,
+          })
+          .from(mentions)
+          .where(eq(mentions.projectId, projectId))
+      ).map(({ handled, dismissed }) => ({ handled, dismissed }));
+
+    await setMentionState(db, projectId, original, 'handled');
+    expect(await setMentionState(db, projectId, original, 'dismissed')).toBe(2);
+    expect(await states()).toEqual([
+      { handled: false, dismissed: true },
+      { handled: false, dismissed: true },
+    ]);
+    await setMentionState(db, projectId, original, 'handled');
+    expect(await states()).toEqual([
+      { handled: true, dismissed: false },
+      { handled: true, dismissed: false },
+    ]);
+    await expect(
+      db
+        .update(mentions)
+        .set({ handled: true, dismissed: true })
+        .where(eq(mentions.id, original)),
+    ).rejects.toThrow();
   });
 
   it('leaves other projects alone and reports an unknown mention', async () => {
@@ -81,7 +116,7 @@ describe('setHandled', () => {
     const theirs = await project('theirs');
     const other = await mention(theirs, `${theirs}-a`, null);
 
-    expect(await setHandled(db, mine, other, true)).toBeNull();
+    expect(await setMentionState(db, mine, other, 'handled')).toBeNull();
     expect(await handledState(theirs)).toEqual([false]);
   });
 });

@@ -60,7 +60,7 @@ export function FeedToolbar({
             if (status !== '')
               update({ status: status === 'open' ? null : status });
           }}
-          aria-label="Handled status"
+          aria-label="Status"
           className="gap-0.5 rounded-md bg-fill p-1"
         >
           {FEED_STATUSES.map((status) => (
@@ -129,7 +129,7 @@ export function FeedToolbar({
             value={String(params.min)}
             options={options.relevance}
             onChange={(min) => {
-              update({ min: min === '0' ? null : min });
+              update({ min });
             }}
           />
         </div>
@@ -139,7 +139,9 @@ export function FeedToolbar({
           <Switch checked={grouped} onCheckedChange={onGroupedChange} />
           Group by intent
         </label>
-        <span className="max-sm:hidden">j/k move · e handle · l relabel</span>
+        <span className="max-sm:hidden">
+          j/k move · e handle · x dismiss · l relabel
+        </span>
       </div>
     </div>
   );

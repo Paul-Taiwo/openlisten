@@ -9,6 +9,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   BOOKKEEPING_FAILED_LOG,
   CLASSIFY_STOPPED_LOG,
+  CLASSIFY_TEXT_CHARS,
   UNCERTAIN_EXECUTION_LOG,
 } from '../constants.ts';
 import { classifyFamily } from '../dispatch/classifyFamily.ts';
@@ -78,7 +79,7 @@ export async function classifyJob(
     const pending = await db
       .select({
         id: mentions.id,
-        text: mentions.text,
+        text: sql<string>`left(${mentions.text}, ${CLASSIFY_TEXT_CHARS})`,
         sourceType: mentions.sourceType,
         contentHash: mentions.contentHash,
       })

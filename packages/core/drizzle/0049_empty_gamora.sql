@@ -1,0 +1,2 @@
+ALTER TABLE "mentions" ADD COLUMN "dismissed" boolean DEFAULT false NOT NULL;--> statement-breakpoint
+ALTER TABLE "mentions" ADD CONSTRAINT "mentions_one_triage_state" CHECK (not ("mentions"."handled" and "mentions"."dismissed"));

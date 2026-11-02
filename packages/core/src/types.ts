@@ -16,6 +16,7 @@ import type {
   BRIEF_QUIET_DAY_MODES,
   CAPABILITIES,
   CORE_LABELS,
+  MENTION_STATES,
   INFRA_CONFIG_KEYS,
   KEYWORD_GROUPS,
   MCP_SCOPES,
@@ -98,6 +99,7 @@ export type LogFormat = (typeof LOG_FORMATS)[number];
 export type LlmProviderName = (typeof LLM_PROVIDERS)[number];
 export type LlmEffort = (typeof LLM_EFFORTS)[number];
 export type CoreLabel = (typeof CORE_LABELS)[number];
+export type MentionState = (typeof MENTION_STATES)[number];
 export type KeywordGroup = (typeof KEYWORD_GROUPS)[number];
 export type Sentiment = (typeof SENTIMENTS)[number];
 export type QueueName = (typeof QUEUE_NAMES)[number];

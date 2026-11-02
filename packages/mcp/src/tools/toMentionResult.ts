@@ -18,5 +18,6 @@ export function toMentionResult(mention: Mention): MentionResult {
     summary: mention.summary,
     text: clipText(mention.text, MENTION_TEXT_LIMIT),
     handled: mention.handled,
+    dismissed: mention.dismissed,
   };
 }

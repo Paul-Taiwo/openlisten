@@ -26,6 +26,7 @@ export function MentionDetail({
   onRelabelEscape,
   onRelabelClose,
   onToggleHandled,
+  onToggleDismissed,
 }: {
   mention: FeedMention;
   labelOptions: LabelOption[];
@@ -35,6 +36,7 @@ export function MentionDetail({
   onRelabelEscape: () => void;
   onRelabelClose: (() => void) | undefined;
   onToggleHandled: () => void;
+  onToggleDismissed: () => void;
 }) {
   const { label, parentLabel, relevance, sentiment, summary, copies } = mention;
   const sourceName =
@@ -177,18 +179,29 @@ export function MentionDetail({
             <Icon name="arrow-square-out" className="size-3" />
           </a>
         </Button>
-        <Button
-          type="button"
-          data-primary-action
-          onClick={onToggleHandled}
-          className={cn(
-            'h-8 max-sm:h-11',
-            mention.handled && 'bg-fill text-ink hover:bg-hover',
-          )}
-        >
-          <Icon name="check" className="size-3" />
-          {mention.handled ? 'Reopen mention' : 'Mark handled'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onToggleDismissed}
+            className="h-8 max-sm:h-11"
+          >
+            <Icon name="x" className="size-3" />
+            {mention.state === 'dismissed' ? 'Reopen mention' : 'Dismiss'}
+          </Button>
+          <Button
+            type="button"
+            data-primary-action
+            onClick={onToggleHandled}
+            className={cn(
+              'h-8 max-sm:h-11',
+              mention.state === 'handled' && 'bg-fill text-ink hover:bg-hover',
+            )}
+          >
+            <Icon name="check" className="size-3" />
+            {mention.state === 'handled' ? 'Reopen mention' : 'Mark handled'}
+          </Button>
+        </div>
       </div>
 
       <dl className="mt-8 grid grid-cols-2 gap-6 border-t pt-6">

@@ -64,6 +64,7 @@ import {
   LOG_FORMATS,
   LOG_LEVELS,
   MAX_POLL_INTERVAL_MINUTES,
+  SPIKE_WEIGHT_MAX,
   BOUND_SECRET_VERSION,
   ENCRYPTED_SECRET_VERSION,
   ENCRYPTION_IV_BYTES,
@@ -97,6 +98,8 @@ import { canonicalHost } from './network/canonicalHost.ts';
 import { classifyAddress } from './network/classifyAddress.ts';
 import { exceptionRange } from './network/exceptionRange.ts';
 import { timeZones } from './dates/timeZones.ts';
+
+const spikeWeightSchema = z.coerce.number().min(0).max(SPIKE_WEIGHT_MAX);
 
 export const mcpTokenValueSchema = z
   .string()
@@ -359,6 +362,15 @@ export const configSchema = z.object({
   SPIKE_BASELINE_DAYS: z.coerce.number().int().positive().default(7),
   SPIKE_CEO_TAG_WEIGHT: z.coerce.number().min(1).default(3),
   SPIKE_SURGE_HOURS: z.coerce.number().positive().default(3),
+  SPIKE_MIN_RELEVANCE: z.coerce.number().int().min(0).max(100).default(50),
+  SPIKE_WEIGHT_BUG: spikeWeightSchema.default(1),
+  SPIKE_WEIGHT_COMPLAINT: spikeWeightSchema.default(1),
+  SPIKE_WEIGHT_QUESTION: spikeWeightSchema.default(0.5),
+  SPIKE_WEIGHT_FEATURE_REQUEST: spikeWeightSchema.default(0.5),
+  SPIKE_WEIGHT_COMPETITOR_MENTION: spikeWeightSchema.default(0.5),
+  SPIKE_WEIGHT_LEAD: spikeWeightSchema.default(0),
+  SPIKE_WEIGHT_PRAISE: spikeWeightSchema.default(0),
+  SPIKE_WEIGHT_OTHER: spikeWeightSchema.default(0),
   BRIEF_TIME: briefTimeSchema.default('08:00'),
   BRIEF_TIMEZONE: briefTimeZoneSchema.default('UTC'),
   BRIEF_TICK_MINUTES: z.coerce

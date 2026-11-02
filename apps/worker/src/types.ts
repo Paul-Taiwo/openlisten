@@ -322,6 +322,8 @@ export interface SpikeSettings {
   ceoTagWeight: number;
   surgeHours: number;
   minAuthors: number;
+  minRelevance: number;
+  weights: Record<CoreLabel, number>;
 }
 
 export interface SpikeDeps {
@@ -334,6 +336,7 @@ export interface SpikeDeps {
   now: () => Date;
   signal: AbortSignal;
   onRequest: () => void;
+  classifying: boolean;
 }
 
 export interface SpikeMeasure extends Pick<

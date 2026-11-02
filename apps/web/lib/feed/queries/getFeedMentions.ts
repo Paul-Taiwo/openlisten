@@ -1,17 +1,17 @@
 import 'server-only';
 
-import { CORE_LABELS, schema } from '@openlisten/core';
-import { and, desc, eq, gte, inArray, isNull, or, sql } from 'drizzle-orm';
+import { schema } from '@openlisten/core';
+import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 
 import { FEED_LIMIT } from '../../constants.ts';
 import { sourceTypeSchema } from '../../schemas.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import type { FeedParams, FeedResult } from '../../types.ts';
+import { feedFilters } from '../feedFilters.ts';
 import { mentionAge } from '../mentionAge.ts';
+import { mentionState } from '../mentionState.ts';
 
 const { mentions } = schema;
-
-const handledByStatus = { open: false, handled: true, all: null } as const;
 
 export async function getFeedMentions(
   projectId: string,
@@ -19,33 +19,10 @@ export async function getFeedMentions(
   now: Date,
 ): Promise<FeedResult> {
   const db = serverDb();
-  const handled = handledByStatus[params.status];
-  const parent = CORE_LABELS.find((core) => core === params.label);
   const rows = await db
     .select()
     .from(mentions)
-    .where(
-      and(
-        eq(mentions.projectId, projectId),
-        isNull(mentions.duplicateOf),
-        handled === null ? undefined : eq(mentions.handled, handled),
-        params.q === ''
-          ? undefined
-          : sql`to_tsvector('simple', ${mentions.text}) @@ websearch_to_tsquery('simple', ${params.q})`,
-        params.label === null
-          ? undefined
-          : or(
-              eq(mentions.label, params.label),
-              parent === undefined
-                ? undefined
-                : eq(mentions.parentLabel, parent),
-            ),
-        params.source === null
-          ? undefined
-          : eq(mentions.sourceType, params.source),
-        params.min === 0 ? undefined : gte(mentions.relevance, params.min),
-      ),
-    )
+    .where(feedFilters(projectId, params))
     .orderBy(
       ...(params.sort === 'relevance'
         ? [sql`${mentions.relevance} desc nulls last`, desc(mentions.createdAt)]
@@ -121,7 +98,7 @@ export async function getFeedMentions(
     parentLabel: row.parentLabel,
     sentiment: row.sentiment,
     summary: row.summary,
-    handled: row.handled,
+    state: mentionState(row),
     matchedKeywords: row.matchedKeywords,
     copies: copies
       .filter((copy) => copy.duplicateOf === row.id)

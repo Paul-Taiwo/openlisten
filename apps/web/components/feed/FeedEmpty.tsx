@@ -25,7 +25,7 @@ export function FeedEmpty({
     'Matching public conversations will appear here as your sources find them.';
   let action: (() => void) | null = null;
   if (handledAll) {
-    title = 'All visible mentions handled';
+    title = 'You’re caught up';
     body = 'Widen the filter to see more conversations.';
     action = onShowAll;
   } else if (filtered) {

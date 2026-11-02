@@ -64,6 +64,7 @@ export {
   BLUESKY_MAX_PAGE_SIZE,
   BRIEF_MAX_ACTIONS,
   CORE_LABELS,
+  MENTION_STATES,
   DEFAULT_PACKS_DIR,
   DELIVERY_STATUSES,
   GITHUB_MAX_PAGE_SIZE,
@@ -197,7 +198,7 @@ export { planSettingsChange } from './settings/planSettingsChange.ts';
 export { writeSettings } from './settings/writeSettings.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';
-export { setHandled } from './mentions/setHandled.ts';
+export { setMentionState } from './mentions/setMentionState.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,
@@ -287,6 +288,7 @@ export type {
   OutboundRefusalOutcome,
   EnvSource,
   CoreLabel,
+  MentionState,
   Db,
   DeliveryStatus,
   HandleCheckOptions,

@@ -40,6 +40,7 @@ import {
 } from 'vitest';
 
 import { classifyJob as runClassify } from '../src/classify/classifyJob.ts';
+import { CLASSIFY_TEXT_CHARS } from '../src/constants.ts';
 import { pollSource } from '../src/polling/pollSource.ts';
 import type { ClassifyDeps } from '../src/types.ts';
 
@@ -835,6 +836,32 @@ async function insertMention(projectId: string, text: string) {
 }
 
 describe('classifyJob with Jev', () => {
+  it('sends models no more than the classify text cap of a long post', async () => {
+    const seen: number[] = [];
+    const { project, deps } = await setup(fakeProvider(summarizeAll));
+    const long = await insertMention(
+      project.id,
+      'x'.repeat(CLASSIFY_TEXT_CHARS * 3),
+    );
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          classifier: fakeJev((input) => {
+            seen.push(input.text.length);
+            return { label: 'bug', relevance: 10 };
+          }),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-long',
+      { projectId: project.id, mentionIds: [long] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(seen).toEqual([CLASSIFY_TEXT_CHARS]);
+  });
+
   it('labels with Jev and summarizes only relevant mentions with the LLM', async () => {
     const prompts: string[] = [];
     const { project, original, copy, deps } = await setup(

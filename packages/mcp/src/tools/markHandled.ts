@@ -1,5 +1,5 @@
 import { sameMcpPrincipal } from '../server/sameMcpPrincipal.ts';
-import { setHandled } from '@openlisten/core';
+import { setMentionState } from '@openlisten/core';
 
 import type { MarkHandledArgs, MarkHandledResult, McpDeps } from '../types.ts';
 import { McpToolError } from './mcpToolError.ts';
@@ -24,7 +24,7 @@ export async function markHandled(
     if (!sameMcpPrincipal(fresh.principal, context.principal))
       throw new McpToolError(MCP_AUTH_REFUSED);
     await requireAdminSettings(deps, tx);
-    return setHandled(tx, project.id, args.id, true);
+    return setMentionState(tx, project.id, args.id, 'handled');
   });
   if (handled === null) {
     throw new McpToolError(MCP_MENTION_REFUSED);

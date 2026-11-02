@@ -152,6 +152,9 @@
   .settings-summary {
     @apply min-h-8 cursor-pointer list-none text-base font-semibold;
   }
+  .info-tip {
+    @apply ml-1.5 inline-grid size-6 place-items-center rounded-full align-middle text-muted-foreground hover:bg-hover hover:text-ink data-[state=open]:bg-fill max-sm:size-8;
+  }
   .settings-summary::-webkit-details-marker {
     display: none;
   }

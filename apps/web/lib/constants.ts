@@ -125,7 +125,7 @@ export const NAV_ITEMS = [
   { href: SUGGESTIONS_PATH, label: 'Suggestions', icon: 'tray', tab: true },
   { href: SETTINGS_PATH, label: 'Settings', icon: 'gear-six', tab: false },
 ] as const;
-export const FEED_STATUSES = ['open', 'all', 'handled'] as const;
+export const FEED_STATUSES = ['open', 'handled', 'dismissed', 'all'] as const;
 export const FEED_SORTS = ['latest', 'relevance'] as const;
 export const MIN_RELEVANCE_OPTIONS = [50, 70, 80, 90] as const;
 export const RELEVANCE_MAX = 100;
@@ -172,6 +172,7 @@ export const FEED_STATUS_NAMES = {
   open: 'Open',
   all: 'All',
   handled: 'Handled',
+  dismissed: 'Dismissed',
 } as const;
 export const MOBILE_QUERY = '(max-width: 639px)';
 export const UNCLASSIFIED_GROUP = 'unclassified';
@@ -188,7 +189,21 @@ export const BRIEF_HISTORY_LIMIT = 30;
 export const COUNT_WORDS = ['One', 'Two', 'Three'] as const;
 export const BRIEFS_PATH = '/briefs';
 export const BUDGET_REFRESH_MS = 60_000;
+export const NEW_MENTIONS_POLL_MS = 60_000;
+export const STATE_DONE = {
+  open: 'Mention reopened.',
+  handled: 'Marked handled.',
+  dismissed: 'Dismissed.',
+} as const;
+export const STATE_PENDING = {
+  open: 'Reopened',
+  handled: 'Marked handled',
+  dismissed: 'Dismissed',
+} as const;
+export const INFO_TIP_CLOSE = 'Got it';
 export const NON_BREAKING_HYPHEN = '\u2011';
+export const APP_DESCRIPTION =
+  'Hear what people say about your product on X, Hacker News, GitHub, Bluesky and more. Open source and self-hosted.';
 export const SETUP_PATH = '/setup';
 export const NEW_PROJECT_LABEL = 'New project';
 export const SETUP_STEP_IDS = [
@@ -459,6 +474,15 @@ export const DEFAULTS_KEYS = [
   'SPIKE_BASELINE_DAYS',
   'SPIKE_CEO_TAG_WEIGHT',
   'SPIKE_SURGE_HOURS',
+  'SPIKE_MIN_RELEVANCE',
+  'SPIKE_WEIGHT_BUG',
+  'SPIKE_WEIGHT_COMPLAINT',
+  'SPIKE_WEIGHT_QUESTION',
+  'SPIKE_WEIGHT_FEATURE_REQUEST',
+  'SPIKE_WEIGHT_COMPETITOR_MENTION',
+  'SPIKE_WEIGHT_LEAD',
+  'SPIKE_WEIGHT_PRAISE',
+  'SPIKE_WEIGHT_OTHER',
   'SUGGEST_MAX_POSTS',
   'SUGGEST_POST_CHARS',
   'SUGGEST_MAX_TERMS',
@@ -563,6 +587,7 @@ export const DEFAULTS_GROUPS = [
   },
   {
     title: 'Spike alerts',
+    info: 'Only mentions the classifier has scored count toward a spike. Each label counts as the number you set, from 0 to 5, and 0 leaves it out. With no AI or TypeSafe key, spikes never fire.',
     collapsed: true,
     capNote: false,
     quietDay: false,
@@ -602,6 +627,36 @@ export const DEFAULTS_GROUPS = [
         type: 'number',
         help: 'Hours.',
       },
+      {
+        key: 'SPIKE_MIN_RELEVANCE',
+        label: 'Count mentions from relevance',
+        type: 'number',
+        help: 'Allowed: 0 to 100.',
+      },
+      { key: 'SPIKE_WEIGHT_BUG', label: 'Bug counts as', type: 'number' },
+      {
+        key: 'SPIKE_WEIGHT_COMPLAINT',
+        label: 'Complaint counts as',
+        type: 'number',
+      },
+      {
+        key: 'SPIKE_WEIGHT_QUESTION',
+        label: 'Question counts as',
+        type: 'number',
+      },
+      {
+        key: 'SPIKE_WEIGHT_FEATURE_REQUEST',
+        label: 'Feature request counts as',
+        type: 'number',
+      },
+      {
+        key: 'SPIKE_WEIGHT_COMPETITOR_MENTION',
+        label: 'Competitor mention counts as',
+        type: 'number',
+      },
+      { key: 'SPIKE_WEIGHT_LEAD', label: 'Lead counts as', type: 'number' },
+      { key: 'SPIKE_WEIGHT_PRAISE', label: 'Praise counts as', type: 'number' },
+      { key: 'SPIKE_WEIGHT_OTHER', label: 'Other counts as', type: 'number' },
     ],
   },
   {

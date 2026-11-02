@@ -56,6 +56,7 @@ export function processSpikes(deps: ProcessorDeps): JobProcessor {
             limits: runtime.limits,
             signal: execution.signal,
             onRequest: execution.requested,
+            classifying: runtime.jev !== null || runtime.llm !== null,
           },
           project,
           observedAt,

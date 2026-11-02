@@ -470,6 +470,7 @@ export const mentions = pgTable(
     text: text().notNull(),
     matchedKeywords: jsonb().$type<string[]>().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull(),
+    foundAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     contentHash: text().notNull(),
     relevance: integer(),
     labelConfidence: doublePrecision(),
@@ -478,6 +479,7 @@ export const mentions = pgTable(
     sentiment: text().$type<Sentiment>(),
     summary: text(),
     handled: boolean().notNull().default(false),
+    dismissed: boolean().notNull().default(false),
     classifiedAt: timestamp({ withTimezone: true }),
     duplicateOf: uuid().references((): AnyPgColumn => mentions.id, {
       onDelete: 'set null',
@@ -515,6 +517,11 @@ export const mentions = pgTable(
     ),
     index('mentions_project_content_hash').on(t.projectId, t.contentHash),
     index('mentions_project_created_at').on(t.projectId, t.createdAt),
+    index('mentions_project_found_at').on(t.projectId, t.foundAt),
+    check(
+      'mentions_one_triage_state',
+      sql`not (${t.handled} and ${t.dismissed})`,
+    ),
     index('mentions_text_search').using(
       'gin',
       sql`to_tsvector('simple', ${t.text})`,

@@ -7,6 +7,7 @@ import {
   eq,
   gt,
   gte,
+  isNotNull,
   isNull,
   lte,
   sql,
@@ -36,10 +37,23 @@ export async function measureSpike(
     windowStart.getTime() -
       settings.baselineDays * MINUTES_PER_DAY * MS_PER_MINUTE,
   );
-  const inWindow = and(
+  const counted = and(
     eq(mentions.projectId, projectId),
+    isNull(mentions.duplicateOf),
+    isNotNull(mentions.classifiedAt),
+    gte(mentions.relevance, settings.minRelevance),
+  );
+  const weight = sql<number>`case coalesce(${mentions.parentLabel}, ${mentions.label}) ${sql.join(
+    Object.entries(settings.weights).map(
+      ([label, value]) => sql`when ${label} then ${value}::float8`,
+    ),
+    sql` `,
+  )} else 0::float8 end`;
+  const inWindow = and(
+    counted,
     gt(mentions.createdAt, windowStart),
     lte(mentions.createdAt, now),
+    sql`${weight} > 0`,
   );
   const tagged =
     founders.size === 0
@@ -49,6 +63,10 @@ export async function measureSpike(
   const [totals] = await tx
     .select({
       mentions: count(),
+      weighted:
+        sql<number>`coalesce(sum(${weight} * case when ${tagged} then ${settings.ceoTagWeight}::float8 else 1 end), 0)::float8`.mapWith(
+          Number,
+        ),
       founderTags: count(sql`case when ${tagged} then 1 end`),
       authors: countDistinct(
         sql`${mentions.sourceType} || ':' || lower(${mentions.author})`,
@@ -57,11 +75,13 @@ export async function measureSpike(
     .from(mentions)
     .where(inWindow);
   const [baseline] = await tx
-    .select({ value: count() })
+    .select({
+      value: sql<number>`coalesce(sum(${weight}), 0)::float8`.mapWith(Number),
+    })
     .from(mentions)
     .where(
       and(
-        eq(mentions.projectId, projectId),
+        counted,
         gte(mentions.createdAt, baselineStart),
         lte(mentions.createdAt, windowStart),
       ),
@@ -83,7 +103,7 @@ export async function measureSpike(
       createdAt: mentions.createdAt,
     })
     .from(mentions)
-    .where(and(inWindow, isNull(mentions.duplicateOf)))
+    .where(inWindow)
     .orderBy(
       ...(founders.size === 0 ? [] : [desc(tagged)]),
       sql`${mentions.relevance} desc nulls last`,
@@ -94,8 +114,12 @@ export async function measureSpike(
   if (totals === undefined || baseline === undefined) {
     throw new Error('Spike counts returned no row');
   }
-  const { mentions: total, founderTags, authors } = totals;
-  const weightedCount = total + (settings.ceoTagWeight - 1) * founderTags;
+  const {
+    mentions: total,
+    weighted: weightedCount,
+    founderTags,
+    authors,
+  } = totals;
   const baselinePerWindow =
     baseline.value /
     ((settings.baselineDays * MINUTES_PER_DAY) / settings.windowMinutes);

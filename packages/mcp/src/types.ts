@@ -82,6 +82,7 @@ export interface MentionResult {
   summary: string | null;
   text: string;
   handled: boolean;
+  dismissed: boolean;
 }
 
 export interface BriefResult {

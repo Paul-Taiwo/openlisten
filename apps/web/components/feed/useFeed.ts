@@ -2,10 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react';
 
-import { markHandledAction } from '../../lib/feed/actions/markHandledAction.ts';
+import { setMentionStateAction } from '../../lib/feed/actions/setMentionStateAction.ts';
 import {
   FEED_FAILURE_TOAST,
   FEED_UNDO_TOAST,
+  STATE_DONE,
   UNDO_MS,
 } from '../../lib/constants.ts';
 import { relabelAction } from '../../lib/feed/actions/relabelAction.ts';
@@ -16,6 +17,7 @@ import type {
   FeedParams,
   FeedRetry,
   LabelOption,
+  MentionState,
 } from '../../lib/types.ts';
 import { useDismissToast } from '../toast/useDismissToast.ts';
 import { useToast } from '../toast/useToast.ts';
@@ -31,6 +33,7 @@ export function useFeed(
   initial: FeedMention[],
   status: FeedParams['status'],
   preferredId: string | null,
+  arrange: (list: FeedMention[]) => FeedMention[],
 ) {
   const [mentions, setMentions] = useState(initial);
   const [selectedId, setSelectedId] = useState<string | null>(() => {
@@ -45,6 +48,7 @@ export function useFeed(
   const inflight = useRef(new Set<string>());
   const settleLater = useRef(new Set<string>());
   const undoToast = useRef(0);
+  const previous = useRef(new Map<string, MentionState>());
   const latest = useRef({ retry, undo, settle });
   useEffect(() => {
     latest.current = { retry, undo, settle };
@@ -61,9 +65,9 @@ export function useFeed(
     return `${FEED_FAILURE_TOAST}:${topic}:${failure.id}`;
   }
 
-  function setHandledLocally(id: string, handled: boolean) {
+  function setStateLocally(id: string, state: MentionState) {
     setMentions((list) =>
-      list.map((item) => (item.id === id ? { ...item, handled } : item)),
+      list.map((item) => (item.id === id ? { ...item, state } : item)),
     );
   }
 
@@ -91,17 +95,18 @@ export function useFeed(
   }
 
   function after(id: string): string | null {
-    const index = mentions.findIndex((mention) => mention.id === id);
-    const rest = mentions.filter(
+    const order = arrange(mentions);
+    const index = order.findIndex((mention) => mention.id === id);
+    const rest = order.filter(
       (mention, position) => mention.id !== pendingId && position !== index,
     );
-    const later = rest.find((mention) => mentions.indexOf(mention) > index);
+    const later = rest.find((mention) => order.indexOf(mention) > index);
     const earlier = rest.at(-1);
     if (later !== undefined) return later.id;
     return earlier === undefined ? null : earlier.id;
   }
 
-  async function setHandled(id: string, handled: boolean) {
+  async function setState(id: string, state: MentionState) {
     const mention = mentions.find((item) => item.id === id);
     if (mention === undefined) return;
     dismiss(failureKey({ kind: 'handle', id }));
@@ -117,16 +122,17 @@ export function useFeed(
     inflight.current.add(id);
     setPendingId(id);
     if (selectedId === id) setSelectedId(after(id));
-    setHandledLocally(id, handled);
-    const result = await attempt(markHandledAction(projectId, id, handled));
+    previous.current.set(id, mention.state);
+    setStateLocally(id, state);
+    const result = await attempt(setMentionStateAction(projectId, id, state));
     if (!current()) return;
     inflight.current.delete(id);
     if (!result.ok) {
       settleLater.current.delete(id);
       setPendingId((pending) => (pending === id ? null : pending));
-      setHandledLocally(id, mention.handled);
+      setStateLocally(id, mention.state);
       setSelectedId(id);
-      fail({ kind: 'handle', id, handled });
+      fail({ kind: 'handle', id, state });
       return;
     }
     if (settleLater.current.delete(id) || undoToast.current !== toastToken) {
@@ -134,13 +140,10 @@ export function useFeed(
       return;
     }
     const copies = mention.copies.length;
-    let message = 'Mention reopened.';
-    if (handled) {
-      message =
-        copies === 0
-          ? 'Marked handled.'
-          : `Marked handled. Original and ${plural(copies, 'matching copy', 'matching copies')} updated.`;
-    }
+    const message =
+      state === 'open' || copies === 0
+        ? STATE_DONE[state]
+        : `${STATE_DONE[state]} Original and ${plural(copies, 'matching copy', 'matching copies')} updated.`;
     toast(message, 'success', {
       key: FEED_UNDO_TOAST,
       durationMs: UNDO_MS,
@@ -156,13 +159,13 @@ export function useFeed(
     });
   }
 
-  function toggleHandled(id: string) {
+  function toggle(id: string, state: Exclude<MentionState, 'open'>) {
     const mention = mentions.find((item) => item.id === id);
     if (mention === undefined) return Promise.resolve();
-    return setHandled(id, !mention.handled);
+    return setState(id, mention.state === state ? 'open' : state);
   }
 
-  async function restore(id: string, handled: boolean) {
+  async function restore(id: string, state: MentionState) {
     undoToast.current += 1;
     const toastToken = undoToast.current;
     dismiss(FEED_UNDO_TOAST);
@@ -170,24 +173,24 @@ export function useFeed(
     settleLater.current.delete(id);
     const current = begin(`handled:${id}`);
     inflight.current.add(id);
-    const result = await attempt(markHandledAction(projectId, id, handled));
+    const result = await attempt(setMentionStateAction(projectId, id, state));
     if (!current()) return;
     inflight.current.delete(id);
     settleLater.current.delete(id);
     if (!result.ok) {
-      fail({ kind: 'undo', id, handled });
+      fail({ kind: 'undo', id, state });
       return;
     }
     setPendingId((pending) => (pending === id ? null : pending));
-    setHandledLocally(id, handled);
+    setStateLocally(id, state);
     if (undoToast.current === toastToken) setSelectedId(id);
-    toast(handled ? 'Marked handled.' : 'Mention reopened.', 'success');
+    toast(STATE_DONE[state], 'success');
   }
 
   function undo(id: string) {
     const mention = mentions.find((item) => item.id === id);
     if (mention === undefined) return Promise.resolve();
-    return restore(id, !mention.handled);
+    return restore(id, previous.current.get(id) ?? 'open');
   }
 
   async function relabel(id: string, option: LabelOption) {
@@ -223,8 +226,8 @@ export function useFeed(
   }
 
   function retry(failure: FeedRetry) {
-    if (failure.kind === 'handle') void setHandled(failure.id, failure.handled);
-    if (failure.kind === 'undo') void restore(failure.id, failure.handled);
+    if (failure.kind === 'handle') void setState(failure.id, failure.state);
+    if (failure.kind === 'undo') void restore(failure.id, failure.state);
     if (failure.kind === 'relabel') void relabel(failure.id, failure.option);
   }
 
@@ -233,7 +236,8 @@ export function useFeed(
     selectedId,
     select: setSelectedId,
     pendingId,
-    toggleHandled,
+    toggleHandled: (id: string) => toggle(id, 'handled'),
+    toggleDismissed: (id: string) => toggle(id, 'dismissed'),
     undo,
     relabel,
   };

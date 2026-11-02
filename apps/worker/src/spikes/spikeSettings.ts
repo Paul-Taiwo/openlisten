@@ -6,6 +6,20 @@ export function spikeSettings(
   packs: RegionPack[],
   config: Config,
 ): SpikeSettings {
+  const shared = {
+    minAuthors: config.SPIKE_MIN_AUTHORS,
+    minRelevance: config.SPIKE_MIN_RELEVANCE,
+    weights: {
+      bug: config.SPIKE_WEIGHT_BUG,
+      feature_request: config.SPIKE_WEIGHT_FEATURE_REQUEST,
+      complaint: config.SPIKE_WEIGHT_COMPLAINT,
+      question: config.SPIKE_WEIGHT_QUESTION,
+      lead: config.SPIKE_WEIGHT_LEAD,
+      praise: config.SPIKE_WEIGHT_PRAISE,
+      competitor_mention: config.SPIKE_WEIGHT_COMPETITOR_MENTION,
+      other: config.SPIKE_WEIGHT_OTHER,
+    },
+  };
   const [first] = packs;
   if (first !== undefined) {
     const settings = first.spike_alerts;
@@ -16,7 +30,7 @@ export function spikeSettings(
       baselineDays: settings.baseline_days,
       ceoTagWeight: settings.ceo_tag_weight,
       surgeHours: settings.surge_hours,
-      minAuthors: config.SPIKE_MIN_AUTHORS,
+      ...shared,
     };
   }
   return {
@@ -26,6 +40,6 @@ export function spikeSettings(
     baselineDays: config.SPIKE_BASELINE_DAYS,
     ceoTagWeight: config.SPIKE_CEO_TAG_WEIGHT,
     surgeHours: config.SPIKE_SURGE_HOURS,
-    minAuthors: config.SPIKE_MIN_AUTHORS,
+    ...shared,
   };
 }

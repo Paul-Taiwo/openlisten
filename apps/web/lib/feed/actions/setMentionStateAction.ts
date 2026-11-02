@@ -1,24 +1,24 @@
 'use server';
 
-import { setHandled } from '@openlisten/core';
+import { setMentionState, type MentionState } from '@openlisten/core';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { recheckScope } from '../../auth/recheckScope.ts';
 import { projectById } from '../../projects/projectById.ts';
-import { markHandledInputSchema } from '../../schemas.ts';
+import { mentionStateInputSchema } from '../../schemas.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import type { ActionResult } from '../../types.ts';
 
-export async function markHandledAction(
+export async function setMentionStateAction(
   projectId: string,
   mentionId: string,
-  handled: boolean,
+  state: MentionState,
 ): Promise<ActionResult> {
   const admitted = await admitScopedAction(
     ['triage'],
     { projectId },
-    markHandledInputSchema,
-    { mentionId, handled },
+    mentionStateInputSchema,
+    { mentionId, state },
   );
   if (admitted.status !== 'admitted') return { ok: false };
   const { context, input } = admitted;
@@ -27,7 +27,7 @@ export async function markHandledAction(
   if (current === null) return { ok: false };
   const updated = await serverDb().transaction(async (tx) =>
     (await recheckScope(tx, context))
-      ? setHandled(tx, current.id, input.mentionId, input.handled)
+      ? setMentionState(tx, current.id, input.mentionId, input.state)
       : null,
   );
   return { ok: updated !== null };

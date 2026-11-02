@@ -6,7 +6,10 @@ import {
 } from '../constants.ts';
 import type { FilterOptions, LabelOption } from '../types.ts';
 
-export function filterOptions(labels: LabelOption[]): FilterOptions {
+export function filterOptions(
+  labels: LabelOption[],
+  defaultMin: number,
+): FilterOptions {
   return {
     label: [
       { value: ANY_FILTER, name: 'All labels' },
@@ -21,10 +24,13 @@ export function filterOptions(labels: LabelOption[]): FilterOptions {
     ],
     relevance: [
       { value: '0', name: 'All relevance' },
-      ...MIN_RELEVANCE_OPTIONS.map((min) => ({
-        value: String(min),
-        name: `At least ${String(min)}`,
-      })),
+      ...[...new Set([defaultMin, ...MIN_RELEVANCE_OPTIONS])]
+        .filter((min) => min > 0)
+        .sort((a, b) => a - b)
+        .map((min) => ({
+          value: String(min),
+          name: `At least ${String(min)}`,
+        })),
     ],
   };
 }

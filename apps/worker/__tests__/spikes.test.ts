@@ -142,6 +142,7 @@ function deps(outputs: OutputClient): SpikeDeps {
     now: () => now,
     signal: new AbortController().signal,
     onRequest: () => undefined,
+    classifying: true,
   };
 }
 
@@ -175,6 +176,9 @@ async function project(founderHandles: string[] = [], packs: string[] = []) {
       author: `user${String(index)}`,
       createdAt: at(index),
       contentHash: randomUUID(),
+      label: 'complaint',
+      relevance: 80,
+      classifiedAt: now,
       ...values,
     }));
     const saved = await db
@@ -198,6 +202,48 @@ const steadyBaseline = (perHour: number) => (index: number) =>
   minutesAgo(61 + Math.floor((index * 60) / perHour));
 
 describe('spike detection', () => {
+  it('ignores other, low relevance, unclassified and duplicate mentions', async () => {
+    const zuripay = await project();
+    const at = (index: number) => minutesAgo(index * 2);
+    await zuripay.mentions(20, at, { label: 'other' });
+    await zuripay.mentions(20, at, { relevance: 10 });
+    await zuripay.mentions(20, at, {
+      label: null,
+      relevance: null,
+      classifiedAt: null,
+    });
+    const [original] = await zuripay.mentions(1, at);
+    await zuripay.mentions(20, at, { duplicateOf: original });
+    const { outputs } = fakeOutputs();
+    expect(await checkSpikes(deps(outputs))).toMatchObject({ detected: 0 });
+  });
+
+  it('weights labels, with pack labels using their parent weight', async () => {
+    const zuripay = await project();
+    const at = (index: number) => minutesAgo(index * 2);
+    await zuripay.mentions(6, at, { label: 'question' });
+    await zuripay.mentions(2, at, {
+      label: 'double_debit',
+      parentLabel: 'complaint',
+    });
+    const { outputs } = fakeOutputs();
+    expect(await checkSpikes(deps(outputs))).toMatchObject({ detected: 1 });
+    const [spike] = await db
+      .select()
+      .from(schema.spikes)
+      .where(eq(schema.spikes.projectId, zuripay.id));
+    expect(spike?.alert).toMatchObject({ mentions: 8, weightedCount: 5 });
+  });
+
+  it('never fires without a classifier', async () => {
+    const zuripay = await project();
+    await zuripay.mentions(20, (index) => minutesAgo(index * 2));
+    const { outputs } = fakeOutputs();
+    expect(
+      await checkSpikes({ ...deps(outputs), classifying: false }),
+    ).toMatchObject({ detected: 0 });
+  });
+
   it('stays quiet below min_mentions', async () => {
     const zuripay = await project();
     await zuripay.mentions(4, (index) => minutesAgo(index * 5));
@@ -248,7 +294,11 @@ describe('spike detection', () => {
       relevance: 90,
       duplicateOf: original,
     });
-    await zuripay.mentions(3, (index) => minutesAgo(index + 5));
+    await zuripay.mentions(2, (index) => minutesAgo(index + 5));
+    await zuripay.mentions(2, (index) => minutesAgo(index + 8), {
+      label: 'bug',
+      author: 'bug-reporter',
+    });
     await addRoute(db, key, {
       projectId: zuripay.id,
       match: { label: 'praise' },
@@ -276,14 +326,14 @@ describe('spike detection', () => {
     ).catch((error: unknown) => error);
     expect(reason).toEqual(new Error(`${DEFAULT_WORKSPACE_ID}:delivery`));
     expect(alerts[0]).toMatchObject({
-      mentions: 6,
+      mentions: 5,
       labelCounts: [
         { label: 'complaint', count: 3 },
-        { label: 'unlabelled', count: 3 },
+        { label: 'bug', count: 2 },
       ],
       surge: null,
     });
-    expect(alerts[0]?.topPosts).toHaveLength(4);
+    expect(alerts[0]?.topPosts).toHaveLength(5);
     expect(alerts[0]?.topPosts[0]).toMatchObject({ relevance: 90 });
     await zuripay.mentions(10, (index) => minutesAgo(index));
     expect(await checkSpikes(deps(outputs))).toEqual({

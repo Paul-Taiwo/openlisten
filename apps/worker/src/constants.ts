@@ -6,6 +6,7 @@ import {
 
 export const SYNC_SCHEDULER_ID = 'sync-schedules';
 export const MS_PER_SECOND = 1000;
+export const CLASSIFY_TEXT_CHARS = 8000;
 export const MS_PER_MINUTE = 60_000;
 export const SOURCE_SCHEDULER_PREFIX = 'source:';
 export const DISPATCH_BATCHES = 50;

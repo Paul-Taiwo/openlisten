@@ -16,7 +16,7 @@ import {
   vi,
 } from 'vitest';
 
-import { markHandledAction } from '../lib/feed/actions/markHandledAction.ts';
+import { setMentionStateAction } from '../lib/feed/actions/setMentionStateAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
 
 const { mockActionScope, mockProjectChoice, mockServerDb } = vi.hoisted(() => ({
@@ -120,9 +120,9 @@ afterAll(async () => {
   await testDb.drop();
 });
 
-describe('markHandledAction', () => {
+describe('setMentionStateAction', () => {
   it('marks the whole copy group handled from a copy, asking for triage on the project', async () => {
-    expect(await markHandledAction(projectId, copyId, true)).toEqual({
+    expect(await setMentionStateAction(projectId, copyId, 'handled')).toEqual({
       ok: true,
     });
     expect(mockActionScope).toHaveBeenCalledWith(['triage'], { projectId });
@@ -137,8 +137,10 @@ describe('markHandledAction', () => {
         mention: string,
         handled: unknown,
       ): Promise<unknown>;
-    } = { call: markHandledAction };
-    expect(await markHandledAction(projectId, 'not-a-uuid', true)).toEqual({
+    } = { call: setMentionStateAction };
+    expect(
+      await setMentionStateAction(projectId, 'not-a-uuid', 'handled'),
+    ).toEqual({
       ok: false,
     });
     expect(await client.call(projectId, originalId, 'yes')).toEqual({
@@ -149,22 +151,26 @@ describe('markHandledAction', () => {
 
   it('writes nothing when the request is not authorized', async () => {
     mockActionScope.mockResolvedValue(null);
-    expect(await markHandledAction(projectId, originalId, true)).toEqual({
+    expect(
+      await setMentionStateAction(projectId, originalId, 'handled'),
+    ).toEqual({
       ok: false,
     });
     expect(await handledIn(projectId)).toEqual([false, false]);
   });
 
   it('refuses a mention from another project, and a project that is not one of the projects', async () => {
-    expect(await markHandledAction(projectId, foreignId, true)).toEqual({
+    expect(
+      await setMentionStateAction(projectId, foreignId, 'handled'),
+    ).toEqual({
       ok: false,
     });
     mockProjectChoice.mockResolvedValue({ all: [], current: null });
     expect(
-      await markHandledAction(
+      await setMentionStateAction(
         '00000000-0000-4000-8000-000000000000',
         originalId,
-        true,
+        'handled',
       ),
     ).toEqual({ ok: false });
     expect(await handledIn(otherProjectId)).toEqual([false]);

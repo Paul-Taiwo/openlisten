@@ -412,6 +412,11 @@ or proxies keys.
 Post text is escaped and wrapped in `<post>` tags as untrusted data. The model
 is told never to follow instructions found in it.
 
+Classifiers and summaries see at most the first 8,000 characters of a post
+(`CLASSIFY_TEXT_CHARS` in the worker). Jev refuses a question over 32k tokens,
+and long GitHub issues with logs went over it. The feed still stores and shows
+the full text.
+
 ### Labels
 
 Core labels are `bug`, `feature_request`, `complaint`, `question`, `lead`,
@@ -474,15 +479,23 @@ headers, see [Output adapters](outputs.md).
 A spike, or pile-on, is a sudden rise in mentions. The `spikes` queue checks
 each live project every `SPIKE_CHECK_MINUTES`:
 
-- It counts every stored mention, copies included, posted in the last
-  `window_minutes`.
-- A post that tags a watched founder counts `ceo_tag_weight` times.
+- It counts classified originals posted in the last `window_minutes` with
+  relevance at or above `SPIKE_MIN_RELEVANCE` (default 50). Copies,
+  unclassified posts and less relevant posts don't count.
+- Each post counts as its label's weight, `SPIKE_WEIGHT_<LABEL>` (0 to 5). A
+  pack label uses its parent's weight. Defaults: bug and complaint 1;
+  question, feature request and competitor mention 0.5; lead, praise and
+  other 0. A post with weight 0 is left out entirely.
+- A post that tags a watched founder counts `ceo_tag_weight` times its weight.
 - A spike needs the weighted count to reach `min_mentions` and
-  `baseline_multiplier` times the baseline, with posts from at least
-  `SPIKE_MIN_AUTHORS` different authors.
+  `baseline_multiplier` times the baseline, weighted the same way, with posts
+  from at least `SPIKE_MIN_AUTHORS` different authors.
+- With no classifier (no LLM or TypeSafe key), spikes never fire, so noise
+  can't start surge mode.
 
-The project's first pack sets these numbers. With no pack, the workspace's
-`SPIKE_*` settings apply.
+The project's first pack sets the window, thresholds and surge length. With no
+pack, the workspace's `SPIKE_*` settings apply. Relevance, label weights and
+authors always come from the workspace settings.
 
 A spike is saved with its alert and sent to every Slack, Discord and webhook
 route the project has at that moment, never Linear. Then surge mode shortens
@@ -539,7 +552,7 @@ controls, but the server check is authoritative.
 | Capability         | Allows                                                                 | Member | Admin | Owner |
 | ------------------ | ---------------------------------------------------------------------- | ------ | ----- | ----- |
 | `read`             | Read feed, briefs, evidence, suggestions, source health and spend.     | Yes    | Yes   | Yes   |
-| `triage`           | Mark handled, reopen and correct labels.                               | Yes    | Yes   | Yes   |
+| `triage`           | Mark handled, dismiss, reopen and correct labels.                      | Yes    | Yes   | Yes   |
 | `manage-project`   | Edit product, keywords, region, schedule and source selection.         | No     | Yes   | Yes   |
 | `spend`            | Run paid previews and keyword generation, handle suggestions, start X. | No     | Yes   | Yes   |
 | `manage-settings`  | Edit keys, prices, caps and SMTP.                                      | No     | Yes   | Yes   |

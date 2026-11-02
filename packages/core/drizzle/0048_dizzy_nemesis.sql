@@ -1,0 +1,2 @@
+ALTER TABLE "mentions" ADD COLUMN "found_at" timestamp with time zone DEFAULT now() NOT NULL;--> statement-breakpoint
+CREATE INDEX "mentions_project_found_at" ON "mentions" USING btree ("project_id","found_at");

@@ -1,11 +1,11 @@
 'use client';
 
 import { Dialog as DialogPrimitive } from 'radix-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import { useIsMobile } from '../../hooks/useIsMobile.ts';
-import { UNCLASSIFIED_GROUP } from '../../lib/constants.ts';
-import { labelName } from '../../lib/feed/labelName.ts';
+import { feedSections } from '../../lib/feed/feedSections.ts';
+import { visibleMentions } from '../../lib/feed/visibleMentions.ts';
 import { typingTarget } from '../../lib/feed/typingTarget.ts';
 import type { FeedMention, FeedParams, LabelOption } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -25,6 +25,10 @@ export function FeedBody({
   params,
   labelOptions,
   grouped,
+  collapsed,
+  onToggleGroup,
+  focusOnMount,
+  onFocused,
 }: {
   projectId: string;
   initial: FeedMention[];
@@ -33,8 +37,14 @@ export function FeedBody({
   params: FeedParams;
   labelOptions: LabelOption[];
   grouped: boolean;
+  collapsed: ReadonlySet<string>;
+  onToggleGroup: (key: string) => void;
+  focusOnMount: boolean;
+  onFocused: () => void;
 }) {
-  const feed = useFeed(projectId, initial, params.status, focusId);
+  const feed = useFeed(projectId, initial, params.status, focusId, (list) =>
+    visibleMentions(list, grouped, collapsed),
+  );
   const { update } = useFeedParams();
   const [relabelOpen, setRelabelOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -42,28 +52,33 @@ export function FeedBody({
   const listRef = useRef<HTMLDivElement>(null);
   const focusTarget = useRef<'row' | 'action' | null>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
+  const groupId = useId();
 
   const selected = feed.mentions.find(
     (mention) => mention.id === feed.selectedId,
   );
 
-  const sections = grouped
-    ? [
-        ...new Set(
-          feed.mentions.map(
-            (mention) => mention.parentLabel ?? UNCLASSIFIED_GROUP,
-          ),
-        ),
-      ].map((parent) => ({
-        key: parent,
-        title:
-          parent === UNCLASSIFIED_GROUP ? 'Not classified' : labelName(parent),
-        items: feed.mentions.filter(
-          (mention) => (mention.parentLabel ?? UNCLASSIFIED_GROUP) === parent,
-        ),
-      }))
-    : [{ key: 'all', title: undefined, items: feed.mentions }];
-  const ordered = sections.flatMap((section) => section.items);
+  const sections = feedSections(feed.mentions, grouped);
+  const ordered = visibleMentions(feed.mentions, grouped, collapsed);
+
+  const hiddenSelection =
+    selected !== undefined &&
+    ordered.length > 0 &&
+    !ordered.some((mention) => mention.id === selected.id);
+
+  useEffect(() => {
+    if (!hiddenSelection) return;
+    const all = sections.flatMap((section) => section.items);
+    const position = all.findIndex((mention) => mention.id === feed.selectedId);
+    const visible = ordered.filter((mention) => mention.id !== feed.pendingId);
+    const next =
+      visible.find((mention) => all.indexOf(mention) > position) ??
+      visible.at(-1);
+    if (next === undefined) return;
+    if (document.activeElement?.closest('[data-group-toggle]') === null)
+      focusTarget.current = 'row';
+    feed.select(next.id);
+  });
 
   function focusRow(id: string | null) {
     const list = listRef.current;
@@ -73,6 +88,11 @@ export function FeedBody({
     );
     if (row !== null) row.focus();
   }
+  useEffect(() => {
+    if (!focusOnMount) return;
+    focusRow(feed.selectedId);
+    onFocused();
+  });
 
   useEffect(() => {
     const target = focusTarget.current;
@@ -120,6 +140,11 @@ export function FeedBody({
         focusTarget.current = mobileOpen ? 'action' : 'row';
         void feed.toggleHandled(selectedId);
       }
+      if (event.key === 'x') {
+        event.preventDefault();
+        focusTarget.current = mobileOpen ? 'action' : 'row';
+        void feed.toggleDismissed(selectedId);
+      }
       if (event.key === 'l') {
         event.preventDefault();
         setRelabelOpen(true);
@@ -162,6 +187,10 @@ export function FeedBody({
           focusTarget.current = mobileOpen ? 'action' : 'row';
           void feed.toggleHandled(selected.id);
         }}
+        onToggleDismissed={() => {
+          focusTarget.current = mobileOpen ? 'action' : 'row';
+          void feed.toggleDismissed(selected.id);
+        }}
       />
     );
 
@@ -188,13 +217,13 @@ export function FeedBody({
               q: null,
               label: null,
               source: null,
-              min: null,
+              min: '0',
               status: null,
               mention: null,
             });
           }}
           onShowAll={() => {
-            update({ status: 'all' });
+            update({ status: 'all', min: '0' });
           }}
         />
       ) : (
@@ -208,33 +237,61 @@ export function FeedBody({
             {sections.map((section) => (
               <section key={section.key} aria-label={section.title}>
                 {section.title === undefined ? null : (
-                  <h3 className="flex items-center justify-between border-b bg-fill px-4 py-[9px] text-xs font-medium">
-                    {section.title}
-                    <span className="font-mono">{section.items.length}</span>
+                  <h3 className="border-b bg-fill text-xs font-medium">
+                    <button
+                      type="button"
+                      data-group-toggle
+                      aria-expanded={!collapsed.has(section.key)}
+                      aria-controls={`${groupId}-${section.key}`}
+                      onClick={() => {
+                        onToggleGroup(section.key);
+                      }}
+                      className="flex w-full items-center gap-2 px-4 py-[9px] text-left outline-offset-[-2px] hover:bg-hover"
+                    >
+                      <Icon
+                        name={
+                          collapsed.has(section.key)
+                            ? 'caret-right'
+                            : 'caret-down'
+                        }
+                        className="size-3 text-muted-foreground"
+                      />
+                      <span className="grow">{section.title}</span>
+                      <span className="font-mono">{section.items.length}</span>
+                    </button>
                   </h3>
                 )}
-                {section.items.map((mention) => (
-                  <MentionRow
-                    key={mention.id}
-                    mention={mention}
-                    selected={mention.id === feed.selectedId}
-                    pending={mention.id === feed.pendingId}
-                    onSelect={() => {
-                      choose(mention.id);
-                    }}
-                    onToggleHandled={() => {
-                      feed.select(mention.id);
-                      void feed.toggleHandled(mention.id);
-                    }}
-                    onUndo={() => {
-                      void feed.undo(mention.id);
-                    }}
-                    onRelabel={() => {
-                      feed.select(mention.id);
-                      setRelabelOpen(true);
-                    }}
-                  />
-                ))}
+                <div
+                  id={`${groupId}-${section.key}`}
+                  hidden={collapsed.has(section.key)}
+                >
+                  {section.items.map((mention) => (
+                    <MentionRow
+                      key={mention.id}
+                      mention={mention}
+                      selected={mention.id === feed.selectedId}
+                      pending={mention.id === feed.pendingId}
+                      onSelect={() => {
+                        choose(mention.id);
+                      }}
+                      onToggleHandled={() => {
+                        feed.select(mention.id);
+                        void feed.toggleHandled(mention.id);
+                      }}
+                      onToggleDismissed={() => {
+                        feed.select(mention.id);
+                        void feed.toggleDismissed(mention.id);
+                      }}
+                      onUndo={() => {
+                        void feed.undo(mention.id);
+                      }}
+                      onRelabel={() => {
+                        feed.select(mention.id);
+                        setRelabelOpen(true);
+                      }}
+                    />
+                  ))}
+                </div>
               </section>
             ))}
           </div>

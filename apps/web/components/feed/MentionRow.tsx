@@ -1,4 +1,5 @@
 import { cn } from 'cn';
+import { STATE_PENDING } from '../../lib/constants.ts';
 import { labelName } from '../../lib/feed/labelName.ts';
 import type { FeedMention } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
@@ -10,6 +11,7 @@ export function MentionRow({
   pending,
   onSelect,
   onToggleHandled,
+  onToggleDismissed,
   onUndo,
   onRelabel,
 }: {
@@ -18,6 +20,7 @@ export function MentionRow({
   pending: boolean;
   onSelect: () => void;
   onToggleHandled: () => void;
+  onToggleDismissed: () => void;
   onUndo: () => void;
   onRelabel: () => void;
 }) {
@@ -29,7 +32,7 @@ export function MentionRow({
       >
         <span className="flex items-center gap-2">
           <Icon name="check" className="size-3" />
-          {mention.handled ? 'Marked handled' : 'Reopened'}
+          {STATE_PENDING[mention.state]}
         </span>
         <button
           type="button"
@@ -104,11 +107,19 @@ export function MentionRow({
       >
         <button
           type="button"
-          aria-label={`${mention.handled ? 'Reopen' : 'Mark handled'}: ${mention.author ?? 'mention'}`}
+          aria-label={`${mention.state === 'handled' ? 'Reopen' : 'Mark handled'}: ${mention.author ?? 'mention'}`}
           onClick={onToggleHandled}
           className="grid size-8 place-items-center rounded-md hover:bg-hover"
         >
           <Icon name="check" className="size-3" />
+        </button>
+        <button
+          type="button"
+          aria-label={`${mention.state === 'dismissed' ? 'Reopen' : 'Dismiss'}: ${mention.author ?? 'mention'}`}
+          onClick={onToggleDismissed}
+          className="grid size-8 place-items-center rounded-md hover:bg-hover"
+        >
+          <Icon name="x" className="size-3" />
         </button>
         <button
           type="button"

@@ -972,6 +972,10 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
       mentions(ownerId, count, {
         text: `spike marker ${ownerId}`,
         createdAt: new Date(Date.now() - 60_000),
+        label: 'complaint',
+        parentLabel: 'complaint',
+        relevance: 80,
+        classifiedAt: new Date(),
       });
     const owners = await Promise.all(
       [tenants.a, tenants.b].map(async (tenant) => {

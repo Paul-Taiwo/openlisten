@@ -19,7 +19,7 @@ import type { ActionResult, FeedMention, LabelOption } from '../lib/types.ts';
 const { mockMarkHandled, mockRelabel } = vi.hoisted(() => ({
   mockMarkHandled:
     vi.fn<
-      (projectId: string, id: string, handled: boolean) => Promise<ActionResult>
+      (projectId: string, id: string, state: string) => Promise<ActionResult>
     >(),
   mockRelabel:
     vi.fn<
@@ -27,8 +27,8 @@ const { mockMarkHandled, mockRelabel } = vi.hoisted(() => ({
     >(),
 }));
 
-vi.mock('../lib/feed/actions/markHandledAction.ts', () => ({
-  markHandledAction: mockMarkHandled,
+vi.mock('../lib/feed/actions/setMentionStateAction.ts', () => ({
+  setMentionStateAction: mockMarkHandled,
 }));
 vi.mock('../lib/feed/actions/relabelAction.ts', () => ({
   relabelAction: mockRelabel,
@@ -71,7 +71,7 @@ function mention(id: string): FeedMention {
     parentLabel: 'praise',
     sentiment: 'positive',
     summary: null,
-    handled: false,
+    state: 'open',
     matchedKeywords: [],
     copies: [],
   };
@@ -82,9 +82,12 @@ function wrapper({ children }: { children: ReactNode }) {
 }
 
 function feed(ids: string[]) {
-  return renderHook(() => useFeed('project', ids.map(mention), 'open', null), {
-    wrapper,
-  });
+  return renderHook(
+    () => useFeed('project', ids.map(mention), 'open', null, (list) => list),
+    {
+      wrapper,
+    },
+  );
 }
 
 const ids = (list: FeedMention[]) => list.map((item) => item.id);
@@ -121,7 +124,7 @@ describe('feed Undo', () => {
       vi.advanceTimersByTime(UNDO_MS * 2);
     });
     expect(result.current.mentions).toEqual([
-      expect.objectContaining({ id: 'a', handled: false }),
+      expect.objectContaining({ id: 'a', state: 'open' }),
     ]);
   });
 
@@ -136,11 +139,34 @@ describe('feed Undo', () => {
       vi.advanceTimersByTime(UNDO_MS * 2);
     });
     expect(mockMarkHandled.mock.calls.map((call) => call[2])).toEqual([
-      true,
-      false,
+      'handled',
+      'open',
     ]);
     expect(result.current.mentions).toEqual([
-      expect.objectContaining({ id: 'a', handled: false }),
+      expect.objectContaining({ id: 'a', state: 'open' }),
+    ]);
+  });
+});
+
+describe('feed Dismiss', () => {
+  it('dismisses a handled mention and Undo puts it back to handled', async () => {
+    const { result } = renderHook(
+      () => useFeed('project', [mention('a')], 'all', null, (list) => list),
+      { wrapper },
+    );
+    await act(() => result.current.toggleHandled('a'));
+    act(() => {
+      vi.advanceTimersByTime(UNDO_MS * 2);
+    });
+    await act(() => result.current.toggleDismissed('a'));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+      await Promise.resolve();
+    });
+    expect(mockMarkHandled.mock.calls.map((call) => call[2])).toEqual([
+      'handled',
+      'dismissed',
+      'handled',
     ]);
   });
 });
@@ -160,18 +186,18 @@ describe('feed actions racing each other', () => {
       await pendingA;
     });
     expect(result.current.mentions).toEqual([
-      expect.objectContaining({ id: 'a', handled: false }),
-      expect.objectContaining({ id: 'b', handled: true }),
+      expect.objectContaining({ id: 'a', state: 'open' }),
+      expect.objectContaining({ id: 'b', state: 'handled' }),
     ]);
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
   });
 
   it.each([
-    { outcome: 'succeeds', result: OK, handled: false },
-    { outcome: 'fails', result: FAILED, handled: true },
+    { outcome: 'succeeds', result: OK, state: 'open', retry: false },
+    { outcome: 'fails', result: FAILED, state: 'handled', retry: true },
   ])(
     'keeps A visible when its Undo $outcome after B was handled, without taking B’s place',
-    async ({ result: undone, handled }) => {
+    async ({ result: undone, state, retry }) => {
       const { result } = feed(['a', 'b', 'c']);
       await act(() => result.current.toggleHandled('a'));
       const reversal = deferred();
@@ -192,12 +218,12 @@ describe('feed actions racing each other', () => {
         vi.advanceTimersByTime(UNDO_MS * 2);
       });
       expect(result.current.mentions).toEqual([
-        expect.objectContaining({ id: 'a', handled }),
-        expect.objectContaining({ id: 'c', handled: false }),
+        expect.objectContaining({ id: 'a', state }),
+        expect.objectContaining({ id: 'c', state: 'open' }),
       ]);
       expect(result.current.selectedId).toBe('c');
       expect(screen.queryByRole('button', { name: 'Retry' }) !== null).toBe(
-        handled,
+        retry,
       );
     },
   );
@@ -211,8 +237,8 @@ describe('feed actions racing each other', () => {
       await Promise.resolve();
     });
     expect(mockMarkHandled.mock.calls.map((call) => call[2])).toEqual([
-      true,
-      true,
+      'handled',
+      'handled',
     ]);
   });
 

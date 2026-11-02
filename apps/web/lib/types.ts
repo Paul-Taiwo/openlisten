@@ -40,6 +40,7 @@ import type {
   OutboundRefusalOutcome,
   OutboundScheme,
   SmtpTlsMode,
+  MentionState,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -79,6 +80,7 @@ import type {
   themeSchema,
 } from './schemas.ts';
 
+export type { MentionState };
 export type Theme = z.infer<typeof themeSchema>;
 
 export interface LoginState {
@@ -124,6 +126,12 @@ export interface MentionCopy {
   author: string | null;
 }
 
+export interface FeedSection {
+  key: string;
+  title: string | undefined;
+  items: FeedMention[];
+}
+
 export interface FeedMention {
   id: string;
   sourceType: SourceType;
@@ -136,7 +144,7 @@ export interface FeedMention {
   parentLabel: CoreLabel | null;
   sentiment: Sentiment | null;
   summary: string | null;
-  handled: boolean;
+  state: MentionState;
   matchedKeywords: string[];
   copies: MentionCopy[];
 }
@@ -158,8 +166,8 @@ export interface ProjectChoice {
 }
 
 export type FeedRetry =
-  | { kind: 'handle'; id: string; handled: boolean }
-  | { kind: 'undo'; id: string; handled: boolean }
+  | { kind: 'handle'; id: string; state: MentionState }
+  | { kind: 'undo'; id: string; state: MentionState }
   | { kind: 'relabel'; id: string; option: LabelOption };
 
 export interface FilterOption {
@@ -416,6 +424,7 @@ export interface DefaultsField {
 
 export interface DefaultsGroup {
   title: string;
+  info?: string;
   collapsed: boolean;
   capNote: boolean;
   quietDay: boolean;

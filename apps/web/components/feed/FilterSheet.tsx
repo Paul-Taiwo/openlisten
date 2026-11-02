@@ -115,7 +115,7 @@ export function FilterSheet({
               Filter mentions
             </DialogTitle>
             <DialogDescription className="text-muted-foreground">
-              Choose source, intent, relevance and handled status.
+              Choose source, intent, relevance and status.
             </DialogDescription>
           </div>
           <Picker
@@ -141,7 +141,7 @@ export function FilterSheet({
           />
           <Picker
             id="filter-status"
-            label="Handled status"
+            label="Status"
             value={status}
             options={FEED_STATUSES.map((value) => ({
               value,
@@ -166,7 +166,7 @@ export function FilterSheet({
                 onApply({
                   label: label === ANY_FILTER ? null : label,
                   source: source === ANY_FILTER ? null : source,
-                  min: min === '0' ? null : min,
+                  min,
                   status: status === 'open' ? null : status,
                 });
                 setOpen(false);
