@@ -9,7 +9,7 @@ import {
   MILLISECONDS_PER_SECOND,
   SLACK_BLOCK_LIMIT,
   SLACK_SECTION_LIMIT,
-  SPIKE_POST_TEXT_LIMIT,
+  POST_PREVIEW_LIMIT,
 } from '../src/constants.ts';
 import {
   briefSchema,
@@ -89,7 +89,16 @@ const network: SmtpNetwork = {
   resolve: () => Promise.resolve([{ address: '1.1.1.1', family: 4 }]),
 };
 const slackBody = z.object({
-  blocks: z.array(z.object({ text: z.object({ text: z.string() }) })),
+  blocks: z
+    .array(
+      z.union([
+        z.object({ text: z.object({ text: z.string() }) }),
+        z.object({ type: z.literal('divider') }),
+      ]),
+    )
+    .transform((blocks) =>
+      blocks.flatMap((block) => ('text' in block ? [block] : [])),
+    ),
 });
 const discordBody = z.object({
   content: z.string(),
@@ -264,8 +273,8 @@ describe('brief rendering and delivery', () => {
       await sendBrief(output, input, { fetch, now: clock, timeoutMs });
       expect(calls).toHaveLength(1);
       const rendered = text(output, calls[0]?.body);
-      expect(rendered).toContain('Ж'.repeat(SPIKE_POST_TEXT_LIMIT - 1));
-      expect(rendered).not.toContain('Ж'.repeat(SPIKE_POST_TEXT_LIMIT));
+      expect(rendered).toContain('Ж'.repeat(POST_PREVIEW_LIMIT - 1));
+      expect(rendered).not.toContain('Ж'.repeat(POST_PREVIEW_LIMIT));
       expect(rendered).not.toContain('😀'.repeat(AUTHOR_DISPLAY_LIMIT));
       expect(rendered).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/u);
     },

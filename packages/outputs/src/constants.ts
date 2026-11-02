@@ -40,7 +40,16 @@ export const LINEAR_REJECTION_TYPES = new Map([
   ['graphql error', 400],
 ]);
 export const MARKDOWN_URL_CHARACTERS = /[()[\]<>*`|\\]/g;
-export const SPIKE_POST_TEXT_LIMIT = 280;
+export const POST_PREVIEW_LIMIT = 280;
+export const SOURCE_DISPLAY_NAMES: Record<string, string> = {
+  x: 'X',
+  hn: 'Hacker News',
+  github: 'GitHub',
+  bluesky: 'Bluesky',
+  lobsters: 'Lobsters',
+  reddit: 'Reddit',
+  rss: 'RSS',
+};
 
 export const AUTHOR_DISPLAY_LIMIT = 80;
 export const SPIKE_NUMBER_DECIMALS = 1;

@@ -3,6 +3,8 @@ import { splitText } from '../text/splitText.ts';
 import type { ChatSection, SlackBlock } from '../types.ts';
 import { escapeSlack } from './escapeSlack.ts';
 
+const DIVIDER: SlackBlock = { type: 'divider' };
+
 function sections(text: string): SlackBlock[] {
   return splitText(text, SLACK_SECTION_LIMIT, escapeSlack).map((part) => ({
     type: 'section',
@@ -19,7 +21,7 @@ export function slackBlocks(content: ChatSection[]): SlackBlock[] {
     );
     const link = `<${target}|Open mention>`;
     return link.length > SLACK_SECTION_LIMIT
-      ? [...body, ...sections(url)]
+      ? [...body, ...sections(url), DIVIDER]
       : [
           ...body,
           {
@@ -30,6 +32,7 @@ export function slackBlocks(content: ChatSection[]): SlackBlock[] {
               verbatim: true as const,
             },
           },
+          DIVIDER,
         ];
   });
 }

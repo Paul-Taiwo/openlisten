@@ -6,6 +6,7 @@ import {
   OutputRejectedError,
   outputConfigSchema,
 } from '../src/index.ts';
+import { POST_PREVIEW_LIMIT } from '../src/constants.ts';
 import type { DigestOutputConfig } from '../src/types.ts';
 import {
   digest,
@@ -29,16 +30,23 @@ const webhook: DigestOutputConfig = {
   secret: 's'.repeat(32),
 };
 const slackBody = z.object({
-  blocks: z.array(
-    z.object({
-      type: z.literal('section'),
-      text: z.object({
-        type: z.literal('mrkdwn'),
-        text: z.string(),
-        verbatim: z.literal(true),
-      }),
-    }),
-  ),
+  blocks: z
+    .array(
+      z.union([
+        z.object({
+          type: z.literal('section'),
+          text: z.object({
+            type: z.literal('mrkdwn'),
+            text: z.string(),
+            verbatim: z.literal(true),
+          }),
+        }),
+        z.object({ type: z.literal('divider') }),
+      ]),
+    )
+    .transform((blocks) =>
+      blocks.flatMap((block) => ('text' in block ? [block] : [])),
+    ),
 });
 const discordBody = z.object({
   content: z.string(),
@@ -64,7 +72,7 @@ describe('chat digests', () => {
     expect(calls[0]?.init).toMatchObject({ redirect: 'error', method: 'POST' });
     expect(calls[0]?.init.signal).toBeDefined();
   });
-  it('splits Slack sections and messages without losing long text', async () => {
+  it('splits Slack messages at the block limit, keeps every mention and cuts long posts to a preview', async () => {
     const input = digest(60);
     firstMention(input).text = '&😀'.repeat(4000);
     const { fetch, calls } = recordingFetch(() => new Response('ok'));
@@ -80,9 +88,24 @@ describe('chat digests', () => {
         });
       })
       .join('');
-    expect(texts.match(/&amp;/g)).toHaveLength(4000);
-    expect(texts.match(/😀/g)).toHaveLength(4000);
+    expect(texts.match(/😀/g)?.length).toBeLessThan(POST_PREVIEW_LIMIT);
+    expect(texts).toContain('…');
     for (const mention of input.mentions) expect(texts).toContain(mention.url);
+  });
+  it('shows a long post on one line, cut to a preview', async () => {
+    const input = digest();
+    firstMention(input).text =
+      `Title line\n\n## Heading\n${'word '.repeat(200)}`;
+    const { fetch, calls } = recordingFetch(() => new Response('ok'));
+    await sendDigest(slack, input, { fetch, now: clock, timeoutMs: 1000 });
+    const text = slackBody
+      .parse(calls[0]?.body)
+      .blocks.map((block) => block.text.text)
+      .join('\n');
+    expect(text).toContain('Title line ## Heading word');
+    expect(text).toContain('Double debit · 75/100 · angry');
+    expect(text).toContain('Hacker News · Someone');
+    expect(text).toContain('Zuripay: 1 new mention');
   });
   it('uses summaries when available', async () => {
     const input = digest();
@@ -140,9 +163,9 @@ describe('chat digests', () => {
     await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls).toHaveLength(1);
   });
-  it('keeps Discord escape pairs together when splitting long posts', async () => {
-    const input = digest();
-    firstMention(input).text = '*'.repeat(4000);
+  it('keeps Discord escape pairs together when splitting many previews', async () => {
+    const input = digest(20);
+    for (const mention of input.mentions) mention.text = '*'.repeat(4000);
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
     await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     const content = calls.map((call) => discordBody.parse(call.body).content);
@@ -150,11 +173,14 @@ describe('chat digests', () => {
       expect(text.length).toBeLessThanOrEqual(2000);
       expect(text).not.toMatch(/\\$/);
     }
-    expect(content.join('').match(/\\\*/g)).toHaveLength(4000);
+    expect(content.length).toBeGreaterThan(1);
+    expect(content.join('').match(/\\\*/g)).toHaveLength(
+      20 * (POST_PREVIEW_LIMIT - 1),
+    );
   });
-  it('splits Discord long content without cutting Unicode pairs', async () => {
-    const input = digest(11);
-    firstMention(input).text = '😀'.repeat(3000);
+  it('splits Discord content without cutting Unicode pairs', async () => {
+    const input = digest(20);
+    for (const mention of input.mentions) mention.text = '😀'.repeat(3000);
     const { fetch, calls } = recordingFetch(() => jsonResponse({ id: '123' }));
     await sendDigest(discord, input, { fetch, now: clock, timeoutMs: 1000 });
     expect(calls.length).toBeGreaterThan(1);
@@ -167,7 +193,7 @@ describe('chat digests', () => {
         return body.content;
       })
       .join('');
-    expect(text.match(/😀/g)).toHaveLength(3000);
+    expect(text.match(/😀/g)?.length).toBeGreaterThan(0);
     for (const mention of input.mentions) expect(text).toContain(mention.url);
   });
   it.each([slack, discord, webhook])(

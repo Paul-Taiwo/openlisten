@@ -78,10 +78,12 @@ export interface OutputOptions {
   fetch: OutboundFetch;
   now: () => Date;
 }
-export interface SlackBlock {
-  type: 'section';
-  text: { type: 'mrkdwn'; text: string; verbatim: true };
-}
+export type SlackBlock =
+  | {
+      type: 'section';
+      text: { type: 'mrkdwn'; text: string; verbatim: true };
+    }
+  | { type: 'divider' };
 
 export type OutputPatch = z.infer<typeof outputPatchSchema>;
 

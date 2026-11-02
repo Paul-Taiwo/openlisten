@@ -2,11 +2,12 @@ import {
   AI_SUMMARY_LABEL,
   AUTHOR_DISPLAY_LIMIT,
   BRIEF_PROJECT_DISPLAY_LIMIT,
-  SPIKE_POST_TEXT_LIMIT,
+  SOURCE_DISPLAY_NAMES,
   UNKNOWN_AUTHOR,
 } from '../constants.ts';
 import { clipText } from '../text/clipText.ts';
 import { markdownSafeUrl } from '../text/markdownSafeUrl.ts';
+import { postPreview } from '../text/postPreview.ts';
 import type {
   AlertMention,
   Brief,
@@ -24,8 +25,8 @@ function mentionSection(
 ): ChatSection {
   return {
     text: [
-      `${mention.sourceType} · ${clipText(mention.author ?? UNKNOWN_AUTHOR, AUTHOR_DISPLAY_LIMIT)} · ${String(mention.relevance)}/100`,
-      clipText(mention.summary ?? mention.text, SPIKE_POST_TEXT_LIMIT),
+      `${SOURCE_DISPLAY_NAMES[mention.sourceType] ?? mention.sourceType} · ${clipText(mention.author ?? UNKNOWN_AUTHOR, AUTHOR_DISPLAY_LIMIT)} · ${String(mention.relevance)}/100`,
+      postPreview(mention),
       ...(reason === null ? [] : [aiLine(reason)]),
     ].join('\n'),
     url: markdownSafeUrl(mention.url),

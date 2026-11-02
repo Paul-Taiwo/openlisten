@@ -11,7 +11,9 @@ const { mentions } = schema;
 export async function saveClassifications(
   context: ClassifyContext,
   labels: Map<string, Classification>,
+  stamp = true,
 ): Promise<number> {
+  const classifiedAt = stamp ? context.now() : null;
   if (labels.size === 0) return 0;
   const { claim, project } = context;
   await context.deps.db.transaction(async (tx) => {
@@ -23,7 +25,7 @@ export async function saveClassifications(
     for (const [id, classification] of labels) {
       const [original] = await tx
         .update(mentions)
-        .set({ ...classification, classifiedAt: context.now() })
+        .set({ ...classification, classifiedAt })
         .where(
           and(
             eq(mentions.id, id),
@@ -37,7 +39,7 @@ export async function saveClassifications(
       if (original === undefined) continue;
       await tx
         .update(mentions)
-        .set({ ...classification, classifiedAt: context.now() })
+        .set({ ...classification, classifiedAt })
         .where(
           and(
             eq(mentions.duplicateOf, original.id),

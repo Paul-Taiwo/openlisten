@@ -836,6 +836,69 @@ async function insertMention(projectId: string, text: string) {
 }
 
 describe('classifyJob with Jev', () => {
+  it('keeps a mention out of alerts until its summary is written', async () => {
+    const during: (Date | null | undefined)[] = [];
+    let target = '';
+    const { project, deps } = await setup({
+      model: 'fake',
+      billedCallsPerRequest: 1,
+      complete: (async (request: LlmRequest<unknown>) => {
+        during.push((await mention(target))?.classifiedAt);
+        return summarizeAll(request);
+      }) as LlmProvider['complete'],
+    });
+    target = await insertMention(project.id, 'zuripay charged me twice');
+    const outcome = await classifyJob(
+      {
+        ...deps,
+        jev: {
+          classifier: fakeJev(() => ({ label: 'complaint', relevance: 80 })),
+          pricePerMtok: 0.042,
+          concurrency: 5,
+        },
+      },
+      'jev-summary-order',
+      { projectId: project.id, mentionIds: [target] },
+    );
+    expect(outcome.classified).toBe(1);
+    expect(during).toEqual([null]);
+    expect(await mention(target)).toMatchObject({
+      summary: 'Charged twice',
+    });
+    expect((await mention(target))?.classifiedAt).not.toBeNull();
+  });
+
+  it('keeps the labels Jev finished when another post in the batch is rejected', async () => {
+    const { project, deps } = await setup(fakeProvider(summarizeAll));
+    const good = await insertMention(project.id, 'zuripay charged me twice');
+    const bad = await insertMention(project.id, 'rejected post');
+    const classifier = fakeJev(() => ({ label: 'complaint', relevance: 80 }));
+    await expect(
+      classifyJob(
+        {
+          ...deps,
+          jev: {
+            classifier: {
+              ...classifier,
+              classify: (input) =>
+                input.text.includes('rejected')
+                  ? Promise.reject(new LlmRejectedError(400, { cause: null }))
+                  : classifier.classify(input),
+            },
+            pricePerMtok: 0.042,
+            concurrency: 5,
+          },
+        },
+        'jev-partial',
+        { projectId: project.id, mentionIds: [good, bad] },
+        false,
+      ),
+    ).rejects.toThrow();
+    expect((await mention(good))?.classifiedAt).not.toBeNull();
+    expect((await mention(good))?.summary).toBe('Charged twice');
+    expect((await mention(bad))?.classifiedAt).toBeNull();
+  });
+
   it('sends models no more than the classify text cap of a long post', async () => {
     const seen: number[] = [];
     const { project, deps } = await setup(fakeProvider(summarizeAll));

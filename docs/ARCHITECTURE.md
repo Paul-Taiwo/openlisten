@@ -399,7 +399,9 @@ Two classifiers can fill relevance, label and sentiment:
   three typed questions per mention: label, relevance and sentiment. A pack
   label below `JEV_MIN_LABEL_CONFIDENCE` falls back to its parent core label.
   The LLM then writes one-line summaries for mentions at or above
-  `SUMMARY_MIN_RELEVANCE`.
+  `SUMMARY_MIN_RELEVANCE`. Jev's labels are saved first but the mentions are
+  marked classified only after the summaries, so an alert never goes out
+  before its summary.
 - **The LLM classifier** otherwise. It sends batches of up to 20 posts and
   requires an answer that matches a zod schema. Bad JSON is retried once. A
   batch that still fails, is refused or has no budget left is marked

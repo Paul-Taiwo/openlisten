@@ -28,6 +28,7 @@ import type {
 } from '../types.ts';
 import { classifyWithJev } from './classifyWithJev.ts';
 import { classifyWithLlm } from './classifyWithLlm.ts';
+import { stampClassified } from './stampClassified.ts';
 import { summarizeRelevant } from './summarizeRelevant.ts';
 
 const { mentions, projects } = schema;
@@ -123,6 +124,7 @@ export async function classifyJob(
           return 0;
         });
       }
+      if (!stopped) await stampClassified(context, [...outcome.labels.keys()]);
     } else if (deps.llm !== null) {
       const { llm } = deps;
       const batch = await classifyWithLlm(context, llm, pending);

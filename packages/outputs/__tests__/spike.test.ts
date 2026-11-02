@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
 import {
-  SPIKE_POST_TEXT_LIMIT,
+  POST_PREVIEW_LIMIT,
   AUTHOR_DISPLAY_LIMIT,
   SLACK_BLOCK_LIMIT,
   SLACK_SECTION_LIMIT,
@@ -40,11 +40,18 @@ const webhook: DigestOutputConfig = {
   secret: 'fake-secret-'.repeat(4),
 };
 const slackBody = z.object({
-  blocks: z.array(
-    z.object({
-      text: z.object({ text: z.string(), verbatim: z.literal(true) }),
-    }),
-  ),
+  blocks: z
+    .array(
+      z.union([
+        z.object({
+          text: z.object({ text: z.string(), verbatim: z.literal(true) }),
+        }),
+        z.object({ type: z.literal('divider') }),
+      ]),
+    )
+    .transform((blocks) =>
+      blocks.flatMap((block) => ('text' in block ? [block] : [])),
+    ),
 });
 const discordBody = z.object({
   content: z.string(),
@@ -76,10 +83,10 @@ describe('spike preview decisions', () => {
   it.each(['text', 'summary'] as const)(
     'caps long %s without cutting a Unicode pair',
     (field) => {
-      const text = 'a'.repeat(SPIKE_POST_TEXT_LIMIT - 2) + '😀' + 'TRAILER';
+      const text = 'a'.repeat(POST_PREVIEW_LIMIT - 2) + '😀' + 'TRAILER';
       const input = { ...post(), [field]: text };
       const preview = spikePostPreview(input);
-      expect(preview.length).toBeLessThanOrEqual(SPIKE_POST_TEXT_LIMIT);
+      expect(preview.length).toBeLessThanOrEqual(POST_PREVIEW_LIMIT);
       expect(preview).not.toContain('TRAILER');
       expect(preview.endsWith('…')).toBe(true);
       expect(preview).not.toMatch(/[\uD800-\uDBFF]…$/u);
@@ -87,7 +94,7 @@ describe('spike preview decisions', () => {
     },
   );
   it('does not truncate a preview exactly at its cap', () => {
-    const text = 'a'.repeat(SPIKE_POST_TEXT_LIMIT);
+    const text = 'a'.repeat(POST_PREVIEW_LIMIT);
     expect(spikePostPreview({ ...post(), text })).toBe(text);
   });
 });
@@ -270,10 +277,8 @@ describe('spike chat delivery', () => {
       });
       expect(calls).toHaveLength(1);
       const text = chatText(output, calls[0]?.body);
-      expect(text.match(/Ж/g)?.length).toBeLessThanOrEqual(
-        SPIKE_POST_TEXT_LIMIT,
-      );
-      expect(text).not.toContain('Ж'.repeat(SPIKE_POST_TEXT_LIMIT + 1));
+      expect(text.match(/Ж/g)?.length).toBeLessThanOrEqual(POST_PREVIEW_LIMIT);
+      expect(text).not.toContain('Ж'.repeat(POST_PREVIEW_LIMIT + 1));
     },
   );
   it('splits Slack metadata within platform limits without losing escape units', async () => {

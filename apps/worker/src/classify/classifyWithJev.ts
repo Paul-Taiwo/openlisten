@@ -129,7 +129,7 @@ export async function classifyWithJev(
     await reservation.closeAfterFailure(firstFailure, spent);
   else if (spent === 0) await reservation.release();
   else await reservation.settle(spent, 'reported');
-  await saveClassifications(context, labels);
+  await saveClassifications(context, labels, false);
   return {
     exhausted: false,
     stopped,
