@@ -5,7 +5,7 @@ id: ng
 name: Nigeria
 description: Pidgin-aware examples, labels for double debits, failed transfers and pending transactions, local complaint phrases and brand watchlists.
 version: 0.1.0
-maintainers: [Paul-Taiwo] # replace with real maintainer
+maintainers: [Paul-Taiwo]
 languages: [en, pcm] # pcm = Nigerian Pidgin
 
 x_query:

@@ -344,7 +344,6 @@ Planned after v1:
 - Reconnect a Slack, Discord or Linear destination in place, without disconnecting it first.
 - Source adapters for Dev.to, Stack Overflow and Mastodon, then YouTube.
 - Full-archive X backfill, with a cost estimate first.
-- One Brain push.
 - Single sign-on and user provisioning (SSO, OIDC and SCIM).
 - Postgres row-level security as an extra layer of tenant isolation.
 - The MCP server published as its own npm package.

@@ -9,8 +9,8 @@
   "scripts": {
     "mcp:issue": "pnpm --silent --filter @openlisten/core mcp:issue",
     "typecheck": "pnpm -r typecheck",
-    "lint": "pnpm typegen && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . && prettier --check .",
-    "format": "prettier --write .",
+    "lint": "pnpm typegen && node --max-old-space-size=4096 node_modules/eslint/bin/eslint.js . && prettier --check . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
+    "format": "prettier --write . --ignore-path .gitignore --ignore-path .prettierignore --ignore-path .git/info/exclude",
     "test": "vitest run",
     "db:generate": "pnpm --filter @openlisten/core exec drizzle-kit generate",
     "db:migrate": "pnpm --filter @openlisten/worker migrate",

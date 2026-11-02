@@ -47,7 +47,7 @@ beforeAll(async () => {
   await initializeSettings(db, ENV);
   const inserted = await db
     .insert(workspaces)
-    .values([{ name: 'M8 A' }, { name: 'M8 B' }])
+    .values([{ name: 'Workspace A' }, { name: 'Workspace B' }])
     .returning({ id: workspaces.id });
   const [first, second] = inserted;
   if (first === undefined || second === undefined)
@@ -139,7 +139,7 @@ async function save(workspaceId: string, change: Partial<SettingsChange>) {
   );
 }
 
-describe('M8 real-row workspace settings boundaries', () => {
+describe('real-row workspace settings boundaries', () => {
   it('clears only A’s X credentials and sources while preserving both workspaces’ cursors', async () => {
     const peer = await settingsRow(b);
     const peerSources = await sourceRows(b);
