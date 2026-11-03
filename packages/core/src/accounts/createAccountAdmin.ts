@@ -8,6 +8,7 @@ import {
 import {
   invitations,
   memberships,
+  projects,
   securityEvents,
   users,
   workspaces,
@@ -18,6 +19,9 @@ import {
   workspacePlanSchema,
 } from '../schemas.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
+import { planLimits } from '../plans/planLimits.ts';
+import { lockSettings } from '../settings/lockSettings.ts';
+import { readAdminSettings } from '../settings/readAdminSettings.ts';
 import { readSystemEmail } from '../settings/readSystemEmail.ts';
 import type {
   AccountUser,
@@ -39,6 +43,7 @@ import { accountLinkUrl } from './accountLinkUrl.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { issueOwnerInvitation } from './issueOwnerInvitation.ts';
 import { lockRecipient } from './lockRecipient.ts';
+import { lockSignups } from './lockSignups.ts';
 import { lockSuperAdmins } from './lockSuperAdmins.ts';
 import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
 import { firstOwnerState } from './firstOwnerState.ts';
@@ -240,18 +245,45 @@ export function createAccountAdmin(options: AccountsOptions) {
     request: SuperAdminInputRequest,
   ): Promise<WorkspacePlanOutcome> {
     const parsed = workspacePlanSchema.safeParse(request.input);
-    if (!parsed.success) return 'invalid';
+    if (!parsed.success) return { status: 'invalid' };
     const { workspaceId, plan } = parsed.data;
     return db.transaction(async (tx): Promise<WorkspacePlanOutcome> => {
       await lockSuperAdmins(tx);
       const actorId = await request.authorize(tx);
-      if (actorId === null) return 'password';
+      if (actorId === null) return { status: 'password' };
+      await lockSignups(tx);
+      await lockSettings(tx, workspaceId);
+      const state = await readAdminSettings(tx);
+      if (state.status !== 'ok')
+        throw new Error('Admin settings are unreadable');
+      const limits = planLimits(plan, state.settings);
+      if (limits !== null) {
+        const live = await tx
+          .select({ keywords: projects.keywords })
+          .from(projects)
+          .where(
+            and(
+              eq(projects.workspaceId, workspaceId),
+              eq(projects.draft, false),
+              eq(projects.sample, false),
+            ),
+          );
+        const keywords = Math.max(0, ...live.map((row) => row.keywords.length));
+        if (live.length > limits.maxProjects || keywords > limits.maxKeywords)
+          return {
+            status: 'over-limit',
+            plan,
+            projects: live.length,
+            keywords,
+            limits,
+          };
+      }
       const [updated] = await tx
         .update(workspaces)
         .set({ plan })
         .where(eq(workspaces.id, workspaceId))
         .returning({ id: workspaces.id });
-      if (updated === undefined) return 'missing';
+      if (updated === undefined) return { status: 'missing' };
       await tx.insert(securityEvents).values({
         at: now(),
         actorUserId: actorId,
@@ -261,7 +293,7 @@ export function createAccountAdmin(options: AccountsOptions) {
         targetType: 'workspace',
         targetId: workspaceId,
       });
-      return 'ok';
+      return { status: 'ok' };
     });
   }
 

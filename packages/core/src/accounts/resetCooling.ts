@@ -20,6 +20,7 @@ export async function resetCooling(
     .where(
       and(
         sql`lower(${accountMail.email}) = ${email.toLowerCase()}`,
+        eq(accountMail.kind, 'reset'),
         or(
           inArray(accountMail.state, ['pending', 'sending']),
           and(

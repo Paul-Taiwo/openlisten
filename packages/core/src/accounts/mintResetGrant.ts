@@ -17,6 +17,7 @@ export async function mintResetGrant(
     .where(
       and(
         eq(accountTokens.userId, userId),
+        eq(accountTokens.purpose, PASSWORD_RESET_PURPOSE),
         isNull(accountTokens.consumedAt),
         isNull(accountTokens.revokedAt),
       ),

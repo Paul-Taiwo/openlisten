@@ -53,6 +53,7 @@ export function PlansForm({
               {fields.map((field) => (
                 <AdminInput
                   key={field.key}
+                  showKey={false}
                   field={field}
                   value={values[field.key] ?? ''}
                   invalid={save.invalid.some((key) => key.endsWith(field.key))}
@@ -87,6 +88,7 @@ export function PlansForm({
             </p>
             <div className="admin-grid mt-4">
               <AdminInput
+                showKey={false}
                 field={maxWorkspaces}
                 value={cap}
                 invalid={save.invalid.some((key) =>

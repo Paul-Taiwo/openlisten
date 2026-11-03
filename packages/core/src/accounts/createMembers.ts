@@ -2,12 +2,10 @@ import { memberCapability } from './memberCapability.ts';
 import { randomBytes } from 'node:crypto';
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 
+import { ACCOUNT_TOKEN_BYTES, INVITATION_TTL_MS } from '../constants.ts';
 import {
-  ACCOUNT_EMAIL_LOCK_PREFIX,
-  ACCOUNT_TOKEN_BYTES,
-  INVITATION_TTL_MS,
-} from '../constants.ts';
-import {
+  accountMail,
+  accountTokens,
   invitations,
   memberships,
   securityEvents,
@@ -31,6 +29,7 @@ import type {
 import { accountDigest } from './accountDigest.ts';
 import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
+import { lockRecipient } from './lockRecipient.ts';
 import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
 import { ownerAccepted } from './ownerAccepted.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
@@ -70,6 +69,36 @@ export function createMembers(options: AccountsOptions) {
           eq(memberships.workspaceId, workspaceId),
           eq(memberships.role, 'owner'),
           isNull(users.disabledAt),
+        ),
+      );
+  }
+  async function claimPending(
+    tx: DbTransaction,
+    userId: string,
+    passwordHash: string,
+  ) {
+    await tx
+      .update(users)
+      .set({ passwordHash, passwordChangedAt: now(), emailVerifiedAt: now() })
+      .where(eq(users.id, userId));
+    await tx
+      .update(accountTokens)
+      .set({ revokedAt: now() })
+      .where(
+        and(
+          eq(accountTokens.userId, userId),
+          isNull(accountTokens.consumedAt),
+          isNull(accountTokens.revokedAt),
+        ),
+      );
+    await tx
+      .update(accountMail)
+      .set({ state: 'skipped', claimedAt: now(), finishedAt: now() })
+      .where(
+        and(
+          eq(accountMail.userId, userId),
+          eq(accountMail.kind, 'verify'),
+          eq(accountMail.state, 'pending'),
         ),
       );
   }
@@ -447,24 +476,24 @@ export function createMembers(options: AccountsOptions) {
     const actor =
       request.session === null ? null : await accounts.resolve(request.session);
     const [existing] = await db
-      .select({ id: users.id, email: users.email })
+      .select({ id: users.id, emailVerifiedAt: users.emailVerifiedAt })
       .from(users)
       .where(sql`lower(${users.email}) = ${preliminary.email.toLowerCase()}`);
     if (actor !== null && actor.userId !== existing?.id)
       return { status: 'wrong-account' };
-    if (existing !== undefined && actor === null) return { status: 'sign-in' };
-    if (existing === undefined && request.password === null)
+    const claimable =
+      existing === undefined || existing.emailVerifiedAt === null;
+    if (!claimable && actor === null) return { status: 'sign-in' };
+    if (claimable && actor === null && request.password === null)
       return { status: 'invalid' };
     const passwordHash =
-      existing === undefined && request.password !== null
+      claimable && actor === null && request.password !== null
         ? await passwords.hash(request.password)
         : null;
     const outcome = await db.transaction(
       async (tx): Promise<InvitationAcceptance> => {
         await lockWorkspaceMembers(tx, preliminary.workspaceId);
-        await tx.execute(
-          sql`select pg_advisory_xact_lock(hashtextextended(${ACCOUNT_EMAIL_LOCK_PREFIX + preliminary.email.toLowerCase()}, 0))`,
-        );
+        await lockRecipient(tx, preliminary.email);
         const row = await invitation(request.token, tx);
         if (row === null) return { status: 'invalid' };
         let userId: string;
@@ -480,24 +509,38 @@ export function createMembers(options: AccountsOptions) {
           ({ userId } = live);
         } else {
           const [user] = await tx
-            .select({ id: users.id })
-            .from(users)
-            .where(sql`lower(${users.email}) = ${row.email.toLowerCase()}`);
-          if (user !== undefined) return { status: 'sign-in' };
-          if (passwordHash === null) return { status: 'invalid' };
-          const [created] = await tx
-            .insert(users)
-            .values({
-              email: row.email,
-              passwordHash,
-              passwordChangedAt: now(),
-              createdAt: now(),
-              superAdmin: false,
+            .select({
+              id: users.id,
+              emailVerifiedAt: users.emailVerifiedAt,
+              disabledAt: users.disabledAt,
             })
-            .onConflictDoNothing()
-            .returning({ id: users.id });
-          if (created === undefined) return { status: 'sign-in' };
-          userId = created.id;
+            .from(users)
+            .where(sql`lower(${users.email}) = ${row.email.toLowerCase()}`)
+            .for('update');
+          if (
+            user !== undefined &&
+            (user.emailVerifiedAt !== null || user.disabledAt !== null)
+          )
+            return { status: 'sign-in' };
+          if (passwordHash === null) return { status: 'invalid' };
+          if (user === undefined) {
+            const [created] = await tx
+              .insert(users)
+              .values({
+                email: row.email,
+                passwordHash,
+                passwordChangedAt: now(),
+                createdAt: now(),
+                superAdmin: false,
+              })
+              .onConflictDoNothing()
+              .returning({ id: users.id });
+            if (created === undefined) return { status: 'sign-in' };
+            userId = created.id;
+          } else {
+            await claimPending(tx, user.id, passwordHash);
+            userId = user.id;
+          }
         }
         await tx
           .insert(memberships)

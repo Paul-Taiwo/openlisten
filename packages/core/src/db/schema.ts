@@ -21,6 +21,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import {
+  ACCOUNT_MAIL_KINDS,
   ACCOUNT_MAIL_STATES,
   MAX_BUDGET_MICROS,
   PAID_OPERATIONS,
@@ -48,8 +49,8 @@ import {
   OAUTH_PROVIDERS,
   OUTBOUND_SCHEMES,
   OUTBOUND_SCOPE_KINDS,
-  PASSWORD_RESET_PURPOSE,
   RECOVERY_PURPOSE,
+  USER_TOKEN_PURPOSES,
   PROJECT_JOB_KINDS,
   PROJECT_RUN_DISPOSITIONS,
   PROJECT_RUN_STATES,
@@ -63,6 +64,7 @@ import type {
   LinearRefreshOutcomeKind,
   DestinationRequestState,
   LinearRequestOperation,
+  AccountMailKind,
   AccountMailState,
   BudgetProvider,
   CostBasis,
@@ -193,6 +195,7 @@ export const users = pgTable(
     superAdmin: boolean().notNull().default(false),
     disabledAt: timestamp({ withTimezone: true }),
     passwordChangedAt: timestamp({ withTimezone: true }).notNull(),
+    emailVerifiedAt: timestamp({ withTimezone: true }).defaultNow(),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex('users_email_ci').on(sql`lower(${t.email})`)],
@@ -248,7 +251,7 @@ export const accountTokens = pgTable(
     check('account_tokens_purpose', oneOf(t.purpose, ACCOUNT_TOKEN_PURPOSES)),
     check(
       'account_tokens_target',
-      sql`(${t.purpose} = ${literals([PASSWORD_RESET_PURPOSE])}) = (${t.userId} is not null)`,
+      sql`(${oneOf(t.purpose, USER_TOKEN_PURPOSES)}) = (${t.userId} is not null)`,
     ),
     uniqueIndex('account_tokens_one_claim')
       .on(sql`(true)`)
@@ -271,12 +274,14 @@ export const accountMail = pgTable(
     userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
     requestedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     requestedAt: timestamp({ withTimezone: true }).notNull(),
+    kind: text().$type<AccountMailKind>().notNull().default('reset'),
     state: text().$type<AccountMailState>().notNull(),
     claimedAt: timestamp({ withTimezone: true }),
     finishedAt: timestamp({ withTimezone: true }),
   },
   (t) => [
     check('account_mail_state', oneOf(t.state, ACCOUNT_MAIL_STATES)),
+    check('account_mail_kind', oneOf(t.kind, ACCOUNT_MAIL_KINDS)),
     check(
       'account_mail_lifecycle',
       sql`case ${t.state}
@@ -286,7 +291,7 @@ export const accountMail = pgTable(
       end`,
     ),
     uniqueIndex('account_mail_one_open')
-      .on(sql`lower(${t.email})`)
+      .on(sql`lower(${t.email})`, t.kind)
       .where(sql`${t.state} in ('pending', 'sending')`),
     index('account_mail_scan').on(t.state, t.requestedAt, t.id),
   ],

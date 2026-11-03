@@ -47,6 +47,7 @@ export async function runResetMail(deps: ResetMailDeps): Promise<void> {
           .where(
             and(
               eq(accountMail.state, 'sending'),
+              eq(accountMail.kind, 'reset'),
               lt(
                 accountMail.claimedAt,
                 new Date(now().getTime() - RESET_MAIL_STALE_MS),
@@ -69,7 +70,12 @@ export async function runResetMail(deps: ResetMailDeps): Promise<void> {
         db
           .select({ id: accountMail.id })
           .from(accountMail)
-          .where(eq(accountMail.state, 'pending'))
+          .where(
+            and(
+              eq(accountMail.state, 'pending'),
+              eq(accountMail.kind, 'reset'),
+            ),
+          )
           .orderBy(asc(accountMail.requestedAt), asc(accountMail.id))
           .limit(RESET_MAIL_BATCH)
           .for('update', { skipLocked: true }),

@@ -65,6 +65,8 @@ export {
   BRIEF_MAX_ACTIONS,
   CORE_LABELS,
   MENTION_STATES,
+  UNVERIFIED_ACCOUNT_MS,
+  VERIFY_PAGE_PATH,
   PLAN_IDS,
   LIMITED_PLAN_IDS,
   DEFAULT_PLAN_LIMITS,
@@ -203,6 +205,7 @@ export { writeSettings } from './settings/writeSettings.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';
 export { setMentionState } from './mentions/setMentionState.ts';
+export { runVerifyMail } from './accounts/runVerifyMail.ts';
 export { planLimits } from './plans/planLimits.ts';
 export { signupSettings } from './plans/signupSettings.ts';
 export { workspacePlan } from './plans/workspacePlan.ts';
@@ -297,10 +300,13 @@ export type {
   EnvSource,
   CoreLabel,
   MentionState,
+  SignupOutcome,
+  VerifyEmailOutcome,
   PlanId,
   LimitedPlanId,
   PlanLimits,
   SignupSettings,
+  WorkspacePlanOutcome,
   Db,
   DeliveryStatus,
   HandleCheckOptions,

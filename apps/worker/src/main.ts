@@ -15,6 +15,7 @@ import {
   runSetupCheck,
   runRecoveryCheck,
   runResetMail,
+  runVerifyMail,
   recoverReservations,
   pruneReservations,
   pruneResetMail,
@@ -35,6 +36,8 @@ import {
   sendBrief,
   sendBriefEmail,
   sendResetEmail,
+  sendVerifyEmail,
+  OutputRejectedError,
   sendDigest,
   sendSpikeAlert,
   deleteDiscordWebhook,
@@ -64,6 +67,7 @@ import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
 import { recoverBatches } from './recovery/recoverBatches.ts';
 import { runProviderCleanup } from './cleanup/runProviderCleanup.ts';
 import { pruneHistory } from './retention/pruneHistory.ts';
+import { pruneUnverified } from './retention/pruneUnverified.ts';
 import { pruneOutstanding } from './retention/pruneOutstanding.ts';
 import { createProcessorDeps } from './runtime/createProcessorDeps.ts';
 import { createRuntimeRegistry } from './runtime/createRuntimeRegistry.ts';
@@ -223,6 +227,7 @@ async function controlPass() {
     logger,
   });
   await pruneHistory(db, now());
+  await pruneUnverified(db, now());
   await expireDestinationIntents(db, process.env, now());
   await pruneLinearPrevious(db, now());
   await pruneAbandonedEvidence(db);
@@ -382,23 +387,42 @@ for (const worker of [
     logger.error({ err: error, queue: worker.name }, 'Worker stopped');
   });
 
+const accountMailOptions = {
+  timeoutMs: RESET_MAIL_TIMEOUT_MS,
+  network: {
+    scope: { kind: 'admin' as const },
+    loadPolicy: () => loadNetworkPolicy(db, { kind: 'admin' }),
+  },
+};
 const resetMail = createResetMailLoop(
-  () =>
-    runResetMail({
+  async () => {
+    const shared = {
       db,
       key: bootstrap.ENCRYPTION_KEY,
       appUrl: config.APP_URL,
       now,
       logger,
+    };
+    await runResetMail({
+      ...shared,
       send: (smtp, mail) =>
-        sendResetEmail({ ...smtp, user: smtp.user, to: [mail.to] }, mail, {
-          timeoutMs: RESET_MAIL_TIMEOUT_MS,
-          network: {
-            scope: { kind: 'admin' },
-            loadPolicy: () => loadNetworkPolicy(db, { kind: 'admin' }),
-          },
-        }),
-    }),
+        sendResetEmail(
+          { ...smtp, user: smtp.user, to: [mail.to] },
+          mail,
+          accountMailOptions,
+        ),
+    });
+    await runVerifyMail({
+      ...shared,
+      send: (smtp, mail) =>
+        sendVerifyEmail(
+          { ...smtp, user: smtp.user, to: [mail.to] },
+          mail,
+          accountMailOptions,
+        ),
+      rejected: (error) => error instanceof OutputRejectedError,
+    });
+  },
   logger,
   RESET_MAIL_TICK_MS,
 );

@@ -11,6 +11,8 @@ import {
   BOOTSTRAP_PATH,
   FORGOT_PATH,
   SETUP_COPY,
+  SIGNUP_FORM_COPY,
+  SIGNUP_PATH,
 } from '../../lib/constants.ts';
 import type { AccountFormRules, LoginState } from '../../lib/types.ts';
 import { login } from './login.ts';
@@ -20,9 +22,11 @@ const initialState: LoginState = { error: null };
 export function LoginForm({
   rules,
   setupPending,
+  signupOpen,
 }: {
   rules: AccountFormRules;
   setupPending: boolean;
+  signupOpen: boolean;
 }) {
   const [state, action, pending] = useActionState(login, initialState);
   const [email, setEmail] = useState('');
@@ -76,6 +80,26 @@ export function LoginForm({
           Forgot password?
         </Link>
       </p>
+      {signupOpen && (
+        <>
+          <p className="account-reset-help">
+            <strong className="block font-medium text-ink">
+              {SIGNUP_FORM_COPY.loginPrompt}
+            </strong>
+            <Link href={SIGNUP_PATH} className="account-return">
+              {SIGNUP_FORM_COPY.loginLink}
+            </Link>
+          </p>
+          <p className="account-reset-help">
+            <strong className="block font-medium text-ink">
+              {SIGNUP_FORM_COPY.resendPrompt}
+            </strong>
+            <Link href={SIGNUP_PATH} className="account-return">
+              {SIGNUP_FORM_COPY.resendLink}
+            </Link>
+          </p>
+        </>
+      )}
       {setupPending && (
         <p className="account-reset-help">
           <strong className="block font-medium text-ink">

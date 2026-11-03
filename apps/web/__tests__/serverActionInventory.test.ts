@@ -269,6 +269,20 @@ const INVENTORY: Record<string, ActionEntry> = {
     parse: IN_CORE,
     origin: 'actionOrigin, before sign-in',
   },
+  'app/signup/signup.ts': {
+    action: 'signup',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-up',
+  },
+  'app/verify/verifyEmail.ts': {
+    action: 'verifyEmail',
+    kind: 'public',
+    guards: ['actionOrigin'],
+    parse: IN_CORE,
+    origin: 'actionOrigin, before sign-in',
+  },
   'app/login/login.ts': {
     action: 'login',
     kind: 'public',

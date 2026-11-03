@@ -4,6 +4,7 @@ import {
   DEFAULT_WORKSPACE_ID,
   createDb,
   createRedis,
+  lockSettings,
   runMigrations,
   schema,
   writeSettings,
@@ -16,7 +17,7 @@ import {
 } from '@openlisten/core/testing';
 import type * as Llm from '@openlisten/llm';
 import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -611,6 +612,59 @@ describe('Free plan limits', () => {
     });
     expect((await project(id))?.keywords).toEqual([]);
     expect(await saveKeywordsAction(id, terms(10))).toEqual({ ok: true });
+  });
+
+  async function whileSettingsLocked(during: () => Promise<void>) {
+    let release = (): void => undefined;
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let locked = (): void => undefined;
+    const ready = new Promise<void>((resolve) => {
+      locked = resolve;
+    });
+    const holder = db.transaction(async (tx) => {
+      await lockSettings(tx, DEFAULT_WORKSPACE_ID);
+      locked();
+      await released;
+    });
+    await ready;
+    try {
+      await during();
+    } finally {
+      release();
+      await holder;
+    }
+  }
+
+  async function untilWaiting() {
+    for (let poll = 0; poll < 250; poll += 1) {
+      const [row] = await db.execute<{ waiting: number }>(
+        sql`select count(*)::int as waiting from pg_stat_activity
+            where datname = current_database() and wait_event_type = 'Lock'`,
+      );
+      if (row !== undefined && row.waiting > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('the save never waited on the settings lock');
+  }
+
+  it('applies a plan move that lands while a keyword save waits', async () => {
+    await db
+      .delete(projects)
+      .where(eq(projects.workspaceId, DEFAULT_WORKSPACE_ID));
+    const id = await newDraft();
+    let saving: ReturnType<typeof saveKeywordsAction> | undefined;
+    await whileSettingsLocked(async () => {
+      saving = saveKeywordsAction(id, terms(11));
+      await untilWaiting();
+      await db
+        .update(schema.workspaces)
+        .set({ plan: 'free' })
+        .where(eq(schema.workspaces.id, DEFAULT_WORKSPACE_ID));
+    });
+    expect(await saving).toEqual({ ok: false, problem: 'plan-keywords' });
+    expect((await project(id))?.keywords).toEqual([]);
   });
 
   it('allows one listening project on the Free plan', async () => {

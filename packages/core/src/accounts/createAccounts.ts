@@ -7,6 +7,8 @@ import {
   CLAIM_TOKEN_PURPOSES,
   RECOVERY_PURPOSE,
   SETTINGS_ROW_ID,
+  PASSWORD_RESET_PURPOSE,
+  EMAIL_VERIFICATION_PURPOSE,
 } from '../constants.ts';
 import {
   accountTokens,
@@ -25,6 +27,8 @@ import {
   bootstrapAccountSchema,
   issueAccountTokenSchema,
   opaqueTokenSchema,
+  signupAccountSchema,
+  verifyEmailSchema,
 } from '../schemas.ts';
 import type {
   AccountSession,
@@ -33,7 +37,9 @@ import type {
   Db,
   DbTransaction,
   SessionPrincipal,
+  SignupOutcome,
   StepUpProof,
+  VerifyEmailOutcome,
 } from '../types.ts';
 import { accountDigest } from './accountDigest.ts';
 import { accountTokenValue } from './accountTokenValue.ts';
@@ -42,6 +48,14 @@ import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import { queueResetMail } from './queueResetMail.ts';
+import { queueVerifyMail } from './queueVerifyMail.ts';
+import { lockRecipient } from './lockRecipient.ts';
+import { lockSignupRoom } from './lockSignupRoom.ts';
+import { lockSignups } from './lockSignups.ts';
+import { openSignupWorkspace } from './openSignupWorkspace.ts';
+import { signupSettings } from '../plans/signupSettings.ts';
+import { readAdminSettings } from '../settings/readAdminSettings.ts';
+import { readSystemEmail } from '../settings/readSystemEmail.ts';
 
 export function createAccounts(
   options: AccountsOptions,
@@ -87,6 +101,7 @@ export function createAccounts(
       .where(
         and(
           eq(accountTokens.userId, userId),
+          eq(accountTokens.purpose, PASSWORD_RESET_PURPOSE),
           isNull(accountTokens.consumedAt),
           isNull(accountTokens.revokedAt),
         ),
@@ -133,6 +148,7 @@ export function createAccounts(
           .where(
             and(
               eq(accountTokens.userId, user.id),
+              eq(accountTokens.purpose, PASSWORD_RESET_PURPOSE),
               isNull(accountTokens.consumedAt),
               isNull(accountTokens.revokedAt),
             ),
@@ -272,6 +288,7 @@ export function createAccounts(
         user.passwordHash !== candidate.passwordHash
       )
         return null;
+      if (user.emailVerifiedAt === null) return null;
       const token = accountTokenValue();
       const expiresAt = new Date(now().getTime() + ACCOUNT_SESSION_MS);
       await tx.insert(sessions).values({
@@ -285,6 +302,144 @@ export function createAccounts(
     });
     if (signed !== null) await limiter.release(reservation);
     return signed;
+  }
+
+  async function signup(input: unknown): Promise<SignupOutcome> {
+    const parsed = signupAccountSchema.safeParse(input);
+    if (!parsed.success) return 'invalid';
+    const { email, address } = parsed.data;
+    const state = await readAdminSettings(db);
+    if (state.status !== 'ok' || !signupSettings(state.settings).open)
+      return 'closed';
+    if ((await readSystemEmail(db, options.key)).status !== 'ok')
+      return 'closed';
+    const reservation = await limiter.reserve('signup', email, address);
+    if (reservation === null) return 'limited';
+    const passwordHash = await passwords.hash(accountTokenValue());
+    return db.transaction(async (tx): Promise<SignupOutcome> => {
+      await lockRecipient(tx, email);
+      const live = await lockSignupRoom(tx);
+      if (live?.signup.open !== true) return 'closed';
+      if (!live.room) return 'full';
+      const [existing] = await tx
+        .select({
+          id: users.id,
+          email: users.email,
+          emailVerifiedAt: users.emailVerifiedAt,
+        })
+        .from(users)
+        .where(sql`lower(${users.email}) = ${email}`);
+      if (existing !== undefined) {
+        if (existing.emailVerifiedAt === null)
+          await queueVerifyMail(tx, existing, now());
+        return 'sent';
+      }
+      const [user] = await tx
+        .insert(users)
+        .values({
+          email,
+          passwordHash,
+          superAdmin: false,
+          passwordChangedAt: now(),
+          emailVerifiedAt: null,
+          createdAt: now(),
+        })
+        .onConflictDoNothing()
+        .returning({ id: users.id, email: users.email });
+      if (user === undefined) return 'sent';
+      await queueVerifyMail(tx, user, now());
+      await event(tx, 'account.signup', user.id);
+      return 'sent';
+    });
+  }
+
+  async function verifyEmail(input: unknown): Promise<VerifyEmailOutcome> {
+    const parsed = verifyEmailSchema.safeParse(input);
+    if (!parsed.success) return 'invalid';
+    const { token, password, address } = parsed.data;
+    const reservation = await limiter.reserve('verify', token, address);
+    if (reservation === null) return 'limited';
+    const live = () =>
+      and(
+        eq(accountTokens.tokenDigest, accountDigest(token)),
+        eq(accountTokens.purpose, EMAIL_VERIFICATION_PURPOSE),
+        isNull(accountTokens.consumedAt),
+        isNull(accountTokens.revokedAt),
+        gt(accountTokens.expiresAt, now()),
+      );
+    const [target] = await db
+      .select({ userId: users.id, email: users.email })
+      .from(accountTokens)
+      .innerJoin(users, eq(users.id, accountTokens.userId))
+      .where(live());
+    if (target === undefined) return 'invalid';
+    const { userId } = target;
+    const passwordHash = await passwords.hash(password);
+    const outcome = await db.transaction(
+      async (tx): Promise<VerifyEmailOutcome> => {
+        await lockRecipient(tx, target.email);
+        await lockSignups(tx);
+        const [user] = await tx
+          .select()
+          .from(users)
+          .where(eq(users.id, userId))
+          .for('update');
+        if (user?.disabledAt !== null) return 'invalid';
+        const [grant] = await tx
+          .select({ id: accountTokens.id })
+          .from(accountTokens)
+          .where(and(live(), eq(accountTokens.userId, user.id)))
+          .for('update');
+        if (grant === undefined) return 'invalid';
+        const consume = () =>
+          tx
+            .update(accountTokens)
+            .set({ consumedAt: now() })
+            .where(eq(accountTokens.id, grant.id));
+        if (user.emailVerifiedAt !== null) {
+          await consume();
+          return 'already';
+        }
+        const [member] = await tx
+          .select({ workspaceId: memberships.workspaceId })
+          .from(memberships)
+          .where(eq(memberships.userId, user.id))
+          .limit(1);
+        if (
+          member === undefined &&
+          !(await openSignupWorkspace(tx, user.id, now()))
+        )
+          return 'full';
+        await consume();
+        await tx
+          .update(users)
+          .set({
+            emailVerifiedAt: now(),
+            passwordHash,
+            passwordChangedAt: now(),
+          })
+          .where(eq(users.id, user.id));
+        await tx
+          .update(accountTokens)
+          .set({ revokedAt: now() })
+          .where(
+            and(
+              eq(accountTokens.userId, user.id),
+              isNull(accountTokens.consumedAt),
+              isNull(accountTokens.revokedAt),
+            ),
+          );
+        await tx
+          .update(sessions)
+          .set({ revokedAt: now() })
+          .where(eq(sessions.userId, user.id));
+        await event(tx, 'account.email-verified', user.id);
+        return 'ok';
+      },
+    );
+    if (outcome === 'ok' || outcome === 'already')
+      await limiter.release(reservation);
+    return outcome;
   }
 
   async function resolve(
@@ -436,6 +591,7 @@ export function createAccounts(
         .where(
           and(
             eq(accountTokens.userId, user.id),
+            eq(accountTokens.purpose, PASSWORD_RESET_PURPOSE),
             isNull(accountTokens.consumedAt),
             isNull(accountTokens.revokedAt),
           ),
@@ -598,6 +754,8 @@ export function createAccounts(
     unlockAccount,
     bootstrap,
     login,
+    signup,
+    verifyEmail,
     resolve,
     logout,
     confirmPassword,

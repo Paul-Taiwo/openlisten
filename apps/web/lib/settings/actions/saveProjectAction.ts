@@ -1,6 +1,6 @@
 'use server';
 
-import { projectPacks } from '@openlisten/core';
+import { effectiveConfig, lockSettings, projectPacks } from '@openlisten/core';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { lockProject } from '../../projects/lockProject.ts';
@@ -33,13 +33,15 @@ export async function saveProjectAction(
   const installed = await serverPacks();
   const effective = await runtimeConfig(context);
   return serverDb().transaction(async (tx) => {
+    await lockSettings(tx, context.workspaceId);
     const project = await lockProject(tx, context, input.projectId, false);
     if (project === null) return 'invalid';
     const proposed = proposedProject(project, input.change);
     if (proposed.keywords.length === 0) return 'no-keywords';
     if (input.change.kind === 'keywords') {
-      if (effective.status !== 'ok') return 'failed';
-      if (overKeywordLimit(effective.plan, proposed.keywords, project.keywords))
+      const live = await effectiveConfig(tx, process.env, context.workspaceId);
+      if (effective.status !== 'ok' || live.status !== 'ok') return 'failed';
+      if (overKeywordLimit(live.plan, proposed.keywords, project.keywords))
         return 'plan-keywords';
     }
     if (await xPolling(tx, project.id)) {

@@ -25,6 +25,59 @@ export const LOGIN_WINDOW_MINUTES = 15;
 export const LOGIN_PATH = '/login';
 export const BOOTSTRAP_PATH = '/bootstrap';
 export const FORGOT_PATH = '/forgot';
+export const SIGNUP_PATH = '/signup';
+export const TERMS_PATH = '/terms';
+export const PRIVACY_PATH = '/privacy';
+export const SIGNUP_FORM_COPY = {
+  title: 'Create your Openlisten account',
+  lead: 'Hear what people say about your product. We’ll email you a link to confirm your address and choose a password.',
+  agree: 'I agree to the',
+  terms: 'Terms',
+  and: 'and the',
+  privacy: 'Privacy policy',
+  submit: 'Create account',
+  pending: 'Creating account…',
+  sentTitle: 'Check your email',
+  sentBody:
+    'Open the link we sent to choose your password and finish creating your account. It works for 24 hours. If you already have an account, sign in instead.',
+  closedTitle: 'Sign-up isn’t open',
+  closedBody: 'Ask the person who runs this server for an invitation.',
+  signInPrompt: 'Already have an account?',
+  signInLink: 'Sign in',
+  loginPrompt: 'New to Openlisten?',
+  loginLink: 'Create an account',
+  resendPrompt: 'Didn’t get your confirmation email?',
+  resendLink: 'Sign up again with the same address',
+  problems: {
+    invalid: 'Check your email, and tick the box to agree to the terms.',
+    closed: 'Sign-up isn’t open right now.',
+    full: 'Sign-up is full for now. Try again later.',
+    limited: 'Too many tries. Wait 15 minutes, then try again.',
+    failed: 'Sign-up is unavailable. Try again.',
+  },
+} as const;
+export const VERIFY_COPY = {
+  title: 'Choose your password',
+  doneTitle: 'Your account is ready',
+  missingTitle: 'This link isn’t complete',
+  lead: 'This confirms your email and finishes creating your account.',
+  submit: 'Create account',
+  pending: 'Creating account…',
+  results: {
+    ok: 'Your email is confirmed and your workspace is ready. Sign in to start.',
+    already: 'Your email is already confirmed. Sign in to continue.',
+    invalid:
+      'This link has expired or was already used. Sign up again to get a new one.',
+    full: 'Sign-up is full right now, so your account wasn’t created. Try again later.',
+    limited: 'Too many tries. Wait 15 minutes, then try again.',
+    failed: 'Confirming is unavailable. Try again.',
+  },
+  missing:
+    'This link is missing its code. Open the link from your email again.',
+  signIn: 'Sign in',
+  signUp: 'Sign up again',
+} as const;
+
 export const SAMPLE_COPY = {
   load: 'Try sample data',
   pending: 'Loading sample data…',
@@ -1193,7 +1246,7 @@ export const WORKSPACE_CREATE_COPY = {
   reissueSubmit: 'Create link',
 } as const;
 export const ADMIN_EMAIL_STATUS =
-  'Sends password reset emails. Invitations are still copied as links.';
+  'Sends password reset and sign-up confirmation emails. Invitations are still copied as links.';
 export const ADMIN_ACCOUNTS_LIMIT = 50;
 export const ACCOUNTS_COPY = {
   email: 'Email',
@@ -1339,6 +1392,10 @@ export const WORKSPACE_PLAN_COPY = {
     forbidden: 'Only a Super admin can change plans.',
     failed: 'The plan wasn’t changed. Try again.',
   },
+  overProjects: (plan: string, count: number, max: number) =>
+    `This workspace has ${String(count)} listening projects. ${plan} allows ${String(max)}. Stop listening on ${String(count - max)} of them first.`,
+  overKeywords: (plan: string, count: number, max: number) =>
+    `A listening project has ${String(count)} keywords. ${plan} allows ${String(max)}. Remove ${String(count - max)} first.`,
 } as const;
 export const PLAN_LIMIT_FIELDS = [
   { key: 'maxProjects', label: 'Projects per workspace', unit: '' },
@@ -1673,7 +1730,7 @@ export const ADMIN_SECTION_LEADS = {
   accounts:
     'Everyone who can sign in to this server. Help someone back in when they forget their password or hit the sign-in limit.',
   'system-email':
-    'Sends password resets. Invitations are copied as links. Workspace briefs use each workspace’s own email.',
+    'Sends password resets and sign-up confirmations. Invitations are copied as links. Workspace briefs use each workspace’s own email.',
   'connected-apps':
     'Register an app with Slack, Discord or Linear so people in every workspace can connect destinations in one click. Without an app, people can still add destinations manually.',
   network:

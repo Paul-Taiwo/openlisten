@@ -75,3 +75,4 @@ export { sendBrief } from './brief/sendBrief.ts';
 export { briefText } from './brief/briefText.ts';
 export { sendBriefEmail } from './email/sendBriefEmail.ts';
 export { sendResetEmail } from './email/sendResetEmail.ts';
+export { sendVerifyEmail } from './email/sendVerifyEmail.ts';

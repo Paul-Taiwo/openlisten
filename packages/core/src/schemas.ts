@@ -970,6 +970,22 @@ export const accountLoginSchema = z.object({
   password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
   address: z.string().max(ACCOUNT_ADDRESS_MAX_LENGTH).nullable(),
 });
+const accountAddressSchema = z
+  .string()
+  .max(ACCOUNT_ADDRESS_MAX_LENGTH)
+  .nullable()
+  .optional()
+  .default(null);
+export const signupAccountSchema = z.object({
+  email: accountEmailSchema,
+  accepted: z.literal(true),
+  address: accountAddressSchema,
+});
+export const verifyEmailSchema = z.object({
+  token: z.string().trim().pipe(opaqueTokenSchema),
+  password: accountPasswordSchema,
+  address: accountAddressSchema,
+});
 export const issueAccountTokenSchema = z.discriminatedUnion('purpose', [
   z.object({ purpose: z.literal('bootstrap') }),
   z.object({ purpose: z.literal('password-reset'), email: accountEmailSchema }),

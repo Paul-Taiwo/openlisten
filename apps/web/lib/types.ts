@@ -42,6 +42,7 @@ import type {
   SmtpTlsMode,
   MentionState,
   PlanId,
+  WorkspacePlanOutcome,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -86,6 +87,11 @@ export type Theme = z.infer<typeof themeSchema>;
 
 export interface LoginState {
   error: string | null;
+}
+
+export interface SignupState {
+  error: string | null;
+  sent: boolean;
 }
 
 export type UiIconName = (typeof UI_ICON_NAMES)[number];
@@ -962,7 +968,7 @@ export interface AdminWorkspace {
 }
 
 export type WorkspacePlanResult =
-  'ok' | 'invalid' | 'password' | 'missing' | 'forbidden' | 'failed';
+  WorkspacePlanOutcome | { status: 'forbidden' | 'failed' };
 
 export interface AdminPack {
   id: string;

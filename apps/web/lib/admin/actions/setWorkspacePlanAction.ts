@@ -13,17 +13,17 @@ export async function setWorkspacePlanAction(
   password: unknown,
 ): Promise<WorkspacePlanResult> {
   try {
-    if (!(await actionOrigin())) return 'failed';
+    if (!(await actionOrigin())) return { status: 'failed' };
     const actor = await currentActor();
-    if (actor?.superAdmin !== true) return 'forbidden';
+    if (actor?.superAdmin !== true) return { status: 'forbidden' };
     const proven = await stepUpProof(password);
-    if (proven === null) return 'password';
+    if (proven === null) return { status: 'password' };
     return await serverAccountAdmin().setWorkspacePlan({
       input,
       authorize: superAdminHolder(proven),
     });
   } catch (err) {
     logAccountFailure(err, 'admin-set-workspace-plan');
-    return 'failed';
+    return { status: 'failed' };
   }
 }

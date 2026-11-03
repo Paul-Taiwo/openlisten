@@ -1,6 +1,6 @@
 'use server';
 
-import { effectiveConfig } from '@openlisten/core';
+import { effectiveConfig, lockSettings } from '@openlisten/core';
 
 import { actionScope } from '../auth/actionScope.ts';
 import { lockProject } from '../projects/lockProject.ts';
@@ -22,18 +22,19 @@ export async function saveKeywordsAction(
   const parsed = keywordChoicesSchema.safeParse(choices);
   if (!id.success || !parsed.success) return { ok: false };
   const unique = uniqueChoices(parsed.data);
-  const effective = await effectiveConfig(
-    serverDb(),
-    process.env,
-    context.workspaceId,
-  );
-  if (effective.status !== 'ok') return { ok: false };
-  if (overKeywordLimit(effective.plan, keywordColumns(unique).keywords))
-    return { ok: false, problem: 'plan-keywords' };
-  const ok = await serverDb().transaction(async (tx) => {
-    if ((await lockProject(tx, context, id.data, true)) === null) return false;
+  return serverDb().transaction(async (tx): Promise<KeywordsSaveResult> => {
+    await lockSettings(tx, context.workspaceId);
+    const effective = await effectiveConfig(
+      tx,
+      process.env,
+      context.workspaceId,
+    );
+    if (effective.status !== 'ok') return { ok: false };
+    if ((await lockProject(tx, context, id.data, true)) === null)
+      return { ok: false };
+    if (overKeywordLimit(effective.plan, keywordColumns(unique).keywords))
+      return { ok: false, problem: 'plan-keywords' };
     await applyKeywords(tx, id.data, unique);
-    return true;
+    return { ok: true };
   });
-  return { ok };
 }

@@ -345,11 +345,23 @@ export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
 export const CLAIM_TOKEN_PURPOSES = ['bootstrap'] as const;
 export const PASSWORD_RESET_PURPOSE = 'password-reset';
 export const RECOVERY_PURPOSE = 'recovery';
+export const EMAIL_VERIFICATION_PURPOSE = 'email-verification';
+export const USER_TOKEN_PURPOSES = [
+  PASSWORD_RESET_PURPOSE,
+  EMAIL_VERIFICATION_PURPOSE,
+] as const;
 export const ACCOUNT_TOKEN_PURPOSES = [
   ...CLAIM_TOKEN_PURPOSES,
-  PASSWORD_RESET_PURPOSE,
+  ...USER_TOKEN_PURPOSES,
   RECOVERY_PURPOSE,
 ] as const;
+export const ACCOUNT_MAIL_KINDS = ['reset', 'verify'] as const;
+export const VERIFY_LINK_MS = 24 * 60 * 60_000;
+export const VERIFY_LIVE_LINKS_MAX = 3;
+export const VERIFY_PAGE_PATH = '/verify';
+export const UNVERIFIED_ACCOUNT_MS = 7 * 24 * 60 * 60_000;
+export const SIGNUP_WORKSPACE_NAME = 'My workspace';
+export const SIGNUP_LOCK = 'accounts:signup';
 export const ACCOUNT_MAIL_STATES = [
   'pending',
   'sending',
@@ -675,7 +687,6 @@ export const INVITATION_TTL_DAYS = 7;
 export const INVITATION_TTL_MS =
   INVITATION_TTL_DAYS * MINUTES_PER_DAY * SECONDS_PER_MINUTE * MS_PER_SECOND;
 export const MEMBERS_LOCK_PREFIX = 'members:workspace:';
-export const ACCOUNT_EMAIL_LOCK_PREFIX = 'accounts:email:';
 
 export const ADDRESS_CLASSES = ['refused', 'exception', 'public'] as const;
 export const IANA_IPV4_SPECIAL_PURPOSE_REGISTRY: readonly (readonly [

@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import type {
   OUTBOUND_PURPOSES,
   OUTBOUND_SCHEMES,
+  ACCOUNT_MAIL_KINDS,
   ACCOUNT_MAIL_STATES,
   PAID_OPERATIONS,
   COST_BASES,
@@ -151,9 +152,14 @@ export type PlanId = (typeof PLAN_IDS)[number];
 export type LimitedPlanId = (typeof LIMITED_PLAN_IDS)[number];
 export type PlanLimits = z.infer<typeof planLimitsSchema>;
 export type SignupSettings = Required<z.infer<typeof signupSettingsSchema>>;
+export interface SignupRoom {
+  signup: SignupSettings;
+  room: boolean;
+}
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
 export type AccountMailState = (typeof ACCOUNT_MAIL_STATES)[number];
+export type AccountMailKind = (typeof ACCOUNT_MAIL_KINDS)[number];
 export type PaidOperation = (typeof PAID_OPERATIONS)[number];
 export type CostBasis = (typeof COST_BASES)[number];
 export type ReservationState = (typeof RESERVATION_STATES)[number];
@@ -470,6 +476,9 @@ export interface ResetMailDeps {
     mail: ResetMail,
   ) => Promise<void>;
 }
+export interface VerifyMailDeps extends ResetMailDeps {
+  rejected: (error: unknown) => boolean;
+}
 export interface ResetMail {
   to: string;
   link: string;
@@ -523,7 +532,16 @@ export interface SuperAdminInputRequest {
   input: unknown;
   authorize: (tx: DbTransaction) => Promise<string | null>;
 }
-export type WorkspacePlanOutcome = 'ok' | 'invalid' | 'password' | 'missing';
+export type WorkspacePlanOutcome =
+  | { status: 'ok' }
+  | { status: 'invalid' | 'password' | 'missing' }
+  | {
+      status: 'over-limit';
+      plan: PlanId;
+      projects: number;
+      keywords: number;
+      limits: PlanLimits;
+    };
 export type CreateWorkspaceOutcome =
   | { status: 'joined'; workspaceId: string }
   | { status: 'invalid' | 'password' };
@@ -552,6 +570,7 @@ export interface AccountsOptions {
   now: () => Date;
   namespace: string;
   logger?: Logger;
+  key?: string;
 }
 export interface McpTokensOptions extends AccountsOptions {
   env: EnvSource;
@@ -581,6 +600,9 @@ export interface AccountSession {
   token: string;
   expiresAt: Date;
 }
+export type SignupOutcome = 'sent' | 'closed' | 'full' | 'invalid' | 'limited';
+export type VerifyEmailOutcome =
+  'ok' | 'already' | 'invalid' | 'full' | 'limited';
 
 export type Capability = (typeof CAPABILITIES)[number];
 

@@ -136,3 +136,22 @@ export const LINEAR_TEAMS_QUERY = `query OpenlistenTeams($after: String) {
   }
 }`;
 export const HTTP_TOO_MANY_REQUESTS = 429;
+
+export const EMAIL_THEME = {
+  canvas: '#f7f8fb',
+  paper: '#ffffff',
+  line: '#e9ebf1',
+  ink: '#222639',
+  muted: '#5f6478',
+  accent: '#4e61f6',
+  accentInk: '#ffffff',
+  darkCanvas: '#11131c',
+  darkPaper: '#191c29',
+  darkLine: '#2a2f43',
+  darkInk: '#e1e5f3',
+  darkMuted: '#a3aac2',
+  darkAccent: '#6b7bff',
+} as const;
+export const EMAIL_FONT =
+  "'Hanken Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif";
+export const EMAIL_LOGO_PATH = '/brand/email-logo.png';

@@ -133,6 +133,14 @@ export interface SmtpConfig {
   from: string;
   to: string[];
 }
+export interface AccountEmailContent {
+  preheader: string;
+  heading: string;
+  body: string;
+  action: { label: string; url: string };
+  note: string;
+}
+
 export interface EmailMessage {
   from: string;
   to: string[];

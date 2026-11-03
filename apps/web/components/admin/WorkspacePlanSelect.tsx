@@ -11,6 +11,7 @@ import {
   WORKSPACE_PLAN_COPY,
 } from '../../lib/constants.ts';
 import { setWorkspacePlanAction } from '../../lib/admin/actions/setWorkspacePlanAction.ts';
+import { workspacePlanProblem } from '../../lib/admin/workspacePlanProblem.ts';
 import type { WorkspacePlanResult } from '../../lib/types.ts';
 import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
 import { useToast } from '../toast/useToast.ts';
@@ -39,12 +40,12 @@ export function WorkspacePlanSelect({
               const result = await setWorkspacePlanAction(
                 { workspaceId: workspace.id, plan },
                 password,
-              ).catch((): WorkspacePlanResult => 'failed');
-              if (result === 'password') return 'password';
-              if (result === 'ok') {
+              ).catch((): WorkspacePlanResult => ({ status: 'failed' }));
+              if (result.status === 'password') return 'password';
+              if (result.status === 'ok') {
                 toast(WORKSPACE_PLAN_COPY.saved, 'success');
                 router.refresh();
-              } else toast(WORKSPACE_PLAN_COPY.problems[result], 'error');
+              } else toast(workspacePlanProblem(result), 'error');
               return 'done';
             },
           });

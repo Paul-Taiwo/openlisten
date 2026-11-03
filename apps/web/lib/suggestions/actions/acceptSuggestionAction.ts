@@ -1,6 +1,11 @@
 'use server';
 
-import { projectPacks, schema } from '@openlisten/core';
+import {
+  effectiveConfig,
+  lockSettings,
+  projectPacks,
+  schema,
+} from '@openlisten/core';
 import { keywordTermSchema } from '@openlisten/llm';
 import { and, eq } from 'drizzle-orm';
 
@@ -40,6 +45,7 @@ export async function acceptSuggestionAction(
   const installed = await serverPacks();
   const effective = await runtimeConfig(context);
   return serverDb().transaction(async (tx) => {
+    await lockSettings(tx, context.workspaceId);
     const locked = await lockProject(tx, context, input.projectId, false);
     if (locked === null) return 'invalid';
     const [row] = await tx
@@ -64,7 +70,9 @@ export async function acceptSuggestionAction(
     const proposed = proposedProject(locked, { kind: 'term', term: term.data });
     if (activeTerms(proposed).size > KEYWORD_CHOICES_MAX) return 'full';
     if (effective.status !== 'ok') return 'failed';
-    if (overKeywordLimit(effective.plan, proposed.keywords, locked.keywords))
+    const live = await effectiveConfig(tx, process.env, context.workspaceId);
+    if (live.status !== 'ok') return 'failed';
+    if (overKeywordLimit(live.plan, proposed.keywords, locked.keywords))
       return 'plan-keywords';
     if (await xPolling(tx, input.projectId)) {
       if (
