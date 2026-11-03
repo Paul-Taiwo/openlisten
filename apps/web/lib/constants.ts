@@ -88,6 +88,8 @@ export const SAMPLE_COPY = {
   settingsTitle: 'Sample projects don’t listen',
   settingsBody: 'Start setup to listen for your own product.',
 } as const;
+export const RESUMED_BANNER =
+  'Listening paused while nobody used this workspace. It’s on again now.';
 export const BUDGET_COPY = {
   estimated: (amount: string) =>
     `Includes ${amount} estimated where usage wasn't reported.`,

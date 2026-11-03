@@ -477,7 +477,7 @@ export type DeferReason =
 
 export type WorkspaceAdmission =
   | { kind: 'run'; workspaceId: string; runtime: Runtime }
-  | { kind: 'skip'; reason: 'missing' | 'suspended' }
+  | { kind: 'skip'; reason: 'missing' | 'suspended' | 'paused' }
   | { kind: 'defer'; workspaceId: string; reason: DeferReason };
 
 export interface RegistryEntry {
@@ -695,6 +695,7 @@ export interface WorkspaceLease {
 
 export interface WorkspaceTuple {
   status: WorkspaceStatus;
+  paused: boolean;
   settings: string;
   networkRevision: number;
   adminSettings: string;

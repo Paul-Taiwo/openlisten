@@ -11,10 +11,19 @@ export async function accountPageData(actor: ShellActor, now: Date) {
   const shell =
     choice.status === 'ok'
       ? await shellData(
-          { actor, workspace: choice.workspace, workspaces: choice.workspaces },
+          {
+            actor,
+            workspace: choice.workspace,
+            workspaces: choice.workspaces,
+            resumed: false,
+          },
           await projectChoice(choice.workspace.id),
           now,
         )
-      : await shellData({ actor, workspace: null, workspaces: [] }, null, now);
+      : await shellData(
+          { actor, workspace: null, workspaces: [], resumed: false },
+          null,
+          now,
+        );
   return { email: shell.identity.email, shell };
 }

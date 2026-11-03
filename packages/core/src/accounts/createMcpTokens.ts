@@ -18,6 +18,7 @@ import {
 } from '../constants.ts';
 import { mcpTokens, securityEvents, users } from '../db/schema.ts';
 import { mcpTokenScopesSchema, mcpTokenValueSchema } from '../schemas.ts';
+import { touchWorkspace } from '../plans/touchWorkspace.ts';
 import { adminConfig } from '../settings/adminConfig.ts';
 import type {
   DbTransaction,
@@ -261,6 +262,7 @@ export function createMcpTokens(options: McpTokensOptions) {
           ),
         ),
       );
+    await touchWorkspace(db, principal.workspaceId, at);
   }
 
   return {

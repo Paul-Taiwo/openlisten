@@ -1,6 +1,10 @@
 import 'server-only';
 
-import { authorizeWorkspace, type Capability } from '@openlisten/core';
+import {
+  authorizeWorkspace,
+  touchWorkspace,
+  type Capability,
+} from '@openlisten/core';
 import { notFound } from 'next/navigation';
 
 import { serverDb } from '../server/serverDb.ts';
@@ -34,5 +38,6 @@ export async function pageScope(
     workspace: choice.workspace,
     workspaces: choice.workspaces,
     actor: { userId: actor.userId, superAdmin: actor.superAdmin },
+    resumed: await touchWorkspace(db, choice.workspace.id, new Date()),
   };
 }

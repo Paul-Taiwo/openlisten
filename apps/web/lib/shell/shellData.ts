@@ -56,6 +56,7 @@ export async function shellData(
       suggestionCount: 0,
       canAddProject,
       projectLimit: null,
+      resumed: scope.resumed,
     };
   }
   const effective = await effectiveConfig(db, process.env, scope.workspace.id);
@@ -104,5 +105,6 @@ export async function shellData(
       list.filter((item) => !item.sample).length >= effective.plan.maxProjects
         ? effective.plan.maxProjects
         : null,
+    resumed: scope.resumed,
   };
 }

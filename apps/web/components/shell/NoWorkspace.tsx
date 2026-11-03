@@ -14,6 +14,7 @@ export async function NoWorkspace({ title }: { title: string }) {
       actor: { userId: actor.userId, superAdmin: actor.superAdmin },
       workspace: null,
       workspaces: [],
+      resumed: false,
     },
     null,
     new Date(),

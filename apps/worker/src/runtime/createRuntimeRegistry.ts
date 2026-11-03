@@ -17,6 +17,7 @@ import {
   REGISTRY_BUILD_ATTEMPTS,
   SETTINGS_UNREADABLE_LOG,
   WORKSPACE_LOAD_FAILED_LOG,
+  WORKSPACE_PAUSED_LOG,
   WORKSPACE_SUSPENDED_LOG,
 } from '../constants.ts';
 import type {
@@ -101,7 +102,9 @@ export function createRuntimeRegistry(
       return;
     }
     if (admission.kind === 'skip') {
-      logger.warn({ workspaceId }, WORKSPACE_SUSPENDED_LOG);
+      if (admission.reason === 'paused')
+        logger.info({ workspaceId }, WORKSPACE_PAUSED_LOG);
+      else logger.warn({ workspaceId }, WORKSPACE_SUSPENDED_LOG);
       return;
     }
     const message = {
@@ -172,13 +175,13 @@ export function createRuntimeRegistry(
     for (let attempt = 0; attempt < REGISTRY_BUILD_ATTEMPTS; attempt += 1) {
       const tuple = await readWorkspaceTuple(db, workspaceId);
       if (tuple === null) return { kind: 'skip', reason: 'missing' };
-      if (tuple.status !== 'active') {
-        const suspended: WorkspaceAdmission = {
+      if (tuple.status !== 'active' || tuple.paused) {
+        const skipped: WorkspaceAdmission = {
           kind: 'skip',
-          reason: 'suspended',
+          reason: tuple.status === 'active' ? 'paused' : 'suspended',
         };
-        announce(workspaceId, suspended, '');
-        return suspended;
+        announce(workspaceId, skipped, '');
+        return skipped;
       }
       const key = tupleKey(tuple);
       const cached = entries.get(workspaceId);
@@ -203,7 +206,8 @@ export function createRuntimeRegistry(
         })();
       const entry = await flight;
       const after = await readWorkspaceTuple(db, workspaceId);
-      if (after?.status !== 'active' || tupleKey(after) !== key) continue;
+      if (after?.status !== 'active' || after.paused || tupleKey(after) !== key)
+        continue;
       store(workspaceId, entry);
       announce(workspaceId, entry.admission, key);
       return entry.admission;

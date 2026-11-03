@@ -163,6 +163,8 @@ export const workspaces = pgTable(
     status: text().$type<WorkspaceStatus>().notNull().default('active'),
     plan: text().$type<PlanId>().notNull().default('unlimited'),
     networkPolicyRevision: integer().notNull().default(0),
+    lastActiveAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    pausedAt: timestamp({ withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [

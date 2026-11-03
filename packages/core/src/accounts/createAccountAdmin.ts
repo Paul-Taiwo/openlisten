@@ -280,7 +280,7 @@ export function createAccountAdmin(options: AccountsOptions) {
       }
       const [updated] = await tx
         .update(workspaces)
-        .set({ plan })
+        .set({ plan, pausedAt: null, lastActiveAt: now() })
         .where(eq(workspaces.id, workspaceId))
         .returning({ id: workspaces.id });
       if (updated === undefined) return { status: 'missing' };

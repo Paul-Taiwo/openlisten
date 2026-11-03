@@ -303,6 +303,7 @@ describe('getSuggestions and the nav count', () => {
           role: ownerContext.role,
         },
         workspaces: [],
+        resumed: false,
       },
       {
         all: [{ id: projectId, name: 'Zuripay', packs: [], sample: false }],
@@ -346,6 +347,7 @@ describe('getSuggestions and the nav count', () => {
             actor: { userId: ownerContext.principal.userId, superAdmin: true },
             workspace: { id: workspaceId, name, role: ownerContext.role },
             workspaces: [],
+            resumed: false,
           },
           {
             all: [{ id, name, packs: [], sample: false }],

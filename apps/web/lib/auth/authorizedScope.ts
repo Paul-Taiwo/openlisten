@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   authorizeWorkspace,
+  touchWorkspace,
   type Capability,
   type WorkspaceContext,
 } from '@openlisten/core';
@@ -32,7 +33,8 @@ export async function authorizedScope(
     (context): context is WorkspaceContext => context !== null,
   );
   const [first] = granted;
-  return first !== undefined && granted.length === capabilities.length
-    ? { ...first, capabilities }
-    : null;
+  if (first === undefined || granted.length !== capabilities.length)
+    return null;
+  await touchWorkspace(db, choice.workspace.id, now);
+  return { ...first, capabilities };
 }

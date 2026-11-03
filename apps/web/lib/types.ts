@@ -118,6 +118,7 @@ export interface ShellData {
   suggestionCount: number;
   canAddProject: boolean;
   projectLimit: number | null;
+  resumed: boolean;
 }
 
 export type FeedParams = z.infer<typeof feedParamsSchema>;
@@ -379,6 +380,7 @@ export interface ShellScope {
   actor: ShellActor;
   workspace: MemberWorkspace | null;
   workspaces: MemberWorkspace[];
+  resumed: boolean;
 }
 
 export interface ShellIdentity {
@@ -414,6 +416,7 @@ export interface PageScope {
   workspace: MemberWorkspace;
   workspaces: MemberWorkspace[];
   actor: ShellActor;
+  resumed: boolean;
 }
 
 export interface SettingsScope {

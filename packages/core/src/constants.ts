@@ -341,6 +341,7 @@ export const DEFAULT_SIGNUP_SETTINGS = {
   maxWorkspaces: 50,
 } as const;
 export const PLAN_LIMIT_CEILING = 100_000;
+export const WORKSPACE_ACTIVITY_MS = 60 * 60_000;
 export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
 export const CLAIM_TOKEN_PURPOSES = ['bootstrap'] as const;
 export const PASSWORD_RESET_PURPOSE = 'password-reset';

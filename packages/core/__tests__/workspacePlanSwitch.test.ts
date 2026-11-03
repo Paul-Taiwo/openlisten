@@ -125,4 +125,25 @@ describe('Super admin plan switch', () => {
     expect(await move(id, 'unlimited')).toEqual({ status: 'ok' });
     expect(await planOf(id)).toBe('unlimited');
   });
+
+  it('clears an idle pause and restarts the idle clock', async () => {
+    const id = await workspace([{ keywords: 1 }]);
+    await db
+      .update(workspaces)
+      .set({
+        plan: 'free',
+        pausedAt: new Date('2026-10-01T00:00:00Z'),
+        lastActiveAt: new Date('2026-09-01T00:00:00Z'),
+      })
+      .where(eq(workspaces.id, id));
+    expect(await move(id, 'free')).toEqual({ status: 'ok' });
+    const [row] = await db
+      .select({
+        pausedAt: workspaces.pausedAt,
+        lastActiveAt: workspaces.lastActiveAt,
+      })
+      .from(workspaces)
+      .where(eq(workspaces.id, id));
+    expect(row).toEqual({ pausedAt: null, lastActiveAt: now() });
+  });
 });

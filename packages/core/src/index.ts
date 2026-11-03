@@ -209,6 +209,7 @@ export { runVerifyMail } from './accounts/runVerifyMail.ts';
 export { planLimits } from './plans/planLimits.ts';
 export { signupSettings } from './plans/signupSettings.ts';
 export { workspacePlan } from './plans/workspacePlan.ts';
+export { touchWorkspace } from './plans/touchWorkspace.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,

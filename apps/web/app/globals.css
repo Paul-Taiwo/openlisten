@@ -95,6 +95,10 @@
 }
 
 @layer components {
+  .shell-banner {
+    @apply border-b bg-fill px-6 py-2 text-sm max-sm:px-4;
+  }
+
   .account-title {
     @apply mb-2.5 text-xl font-semibold;
   }

@@ -189,6 +189,41 @@ describe('syncSchedules with the real registry', () => {
   });
 });
 
+describe('idle pause with the real registry', () => {
+  it('removes the poll schedules of a paused workspace, skips its work, and brings both back once the pause clears', async () => {
+    const queue = new Queue(`poll-${randomUUID()}`, {
+      connection: redis,
+      prefix,
+    });
+    queues.push(queue);
+    const idle = await workspace('Idlely');
+    const own = await sourceIn(idle);
+    const live = registry();
+    const logger = createLogger({ name: 'test', level: 'silent' });
+    await syncSchedules(db, queue, live, new Date(), logger);
+    expect(await queue.getJobScheduler(own.schedulerId)).toBeDefined();
+
+    await db
+      .update(schema.workspaces)
+      .set({ pausedAt: new Date() })
+      .where(eq(schema.workspaces.id, idle));
+    expect(await live.forWorkspace(idle)).toEqual({
+      kind: 'skip',
+      reason: 'paused',
+    });
+    await syncSchedules(db, queue, live, new Date(), logger);
+    expect(await queue.getJobScheduler(own.schedulerId)).toBeUndefined();
+
+    await db
+      .update(schema.workspaces)
+      .set({ pausedAt: null })
+      .where(eq(schema.workspaces.id, idle));
+    expect((await live.forWorkspace(idle)).kind).toBe('run');
+    await syncSchedules(db, queue, live, new Date(), logger);
+    expect(await queue.getJobScheduler(own.schedulerId)).toBeDefined();
+  });
+});
+
 describe('project job planning with the real registry', () => {
   it.each([
     ['suggestions', processSuggestions, SUGGEST_DISPATCH_JOB],

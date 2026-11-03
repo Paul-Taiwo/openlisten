@@ -162,6 +162,8 @@ export const SETTINGS_UNREADABLE_LOG =
   'Stored settings cannot be read; polling, classification and delivery are paused until they are fixed';
 export const KEYS_LOCKED_LOG =
   'Saved keys are locked: set the same ENCRYPTION_KEY and restart. Polling, classification and delivery are paused for this workspace';
+export const WORKSPACE_PAUSED_LOG =
+  'Workspace is paused after going unused; its work resumes when a member comes back';
 export const WORKSPACE_SUSPENDED_LOG =
   'Workspace is suspended; its work is skipped until it is reactivated';
 export const CLASSIFICATION_ON_LOG = 'Settings applied; classification on';

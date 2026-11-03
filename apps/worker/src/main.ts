@@ -68,6 +68,8 @@ import { recoverBatches } from './recovery/recoverBatches.ts';
 import { runProviderCleanup } from './cleanup/runProviderCleanup.ts';
 import { pruneHistory } from './retention/pruneHistory.ts';
 import { pruneUnverified } from './retention/pruneUnverified.ts';
+import { pruneRetention } from './retention/pruneRetention.ts';
+import { pauseIdleWorkspaces } from './retention/pauseIdleWorkspaces.ts';
 import { pruneOutstanding } from './retention/pruneOutstanding.ts';
 import { createProcessorDeps } from './runtime/createProcessorDeps.ts';
 import { createRuntimeRegistry } from './runtime/createRuntimeRegistry.ts';
@@ -228,6 +230,8 @@ async function controlPass() {
   });
   await pruneHistory(db, now());
   await pruneUnverified(db, now());
+  await pruneRetention(db, now());
+  await pauseIdleWorkspaces(db, now());
   await expireDestinationIntents(db, process.env, now());
   await pruneLinearPrevious(db, now());
   await pruneAbandonedEvidence(db);

@@ -40,7 +40,6 @@ export async function syncSchedules(
   const wanted = new Set<string>();
   for (const source of enabled) {
     const id = `${SOURCE_SCHEDULER_PREFIX}${source.id}`;
-    wanted.add(id);
     if (!admissions.has(source.workspaceId))
       admissions.set(
         source.workspaceId,
@@ -55,6 +54,8 @@ export async function syncSchedules(
           }),
       );
     const admission = admissions.get(source.workspaceId);
+    if (admission?.kind === 'skip' && admission.reason === 'paused') continue;
+    wanted.add(id);
     if (admission?.kind !== 'run') continue;
     const { config, limits } = admission.runtime;
     const minutes =
