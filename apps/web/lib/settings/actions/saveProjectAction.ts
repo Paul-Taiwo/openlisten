@@ -37,12 +37,11 @@ export async function saveProjectAction(
     if (project === null) return 'invalid';
     const proposed = proposedProject(project, input.change);
     if (proposed.keywords.length === 0) return 'no-keywords';
-    if (
-      effective.status === 'ok' &&
-      proposed.keywords.length > project.keywords.length &&
-      overKeywordLimit(effective.plan, proposed.keywords)
-    )
-      return 'plan-keywords';
+    if (input.change.kind === 'keywords') {
+      if (effective.status !== 'ok') return 'failed';
+      if (overKeywordLimit(effective.plan, proposed.keywords, project.keywords))
+        return 'plan-keywords';
+    }
     if (await xPolling(tx, project.id)) {
       if (effective.status !== 'ok') return 'failed';
       const query = xQuery(

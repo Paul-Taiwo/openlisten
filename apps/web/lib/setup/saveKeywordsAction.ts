@@ -27,10 +27,8 @@ export async function saveKeywordsAction(
     process.env,
     context.workspaceId,
   );
-  if (
-    effective.status === 'ok' &&
-    overKeywordLimit(effective.plan, keywordColumns(unique).keywords)
-  )
+  if (effective.status !== 'ok') return { ok: false };
+  if (overKeywordLimit(effective.plan, keywordColumns(unique).keywords))
     return { ok: false, problem: 'plan-keywords' };
   const ok = await serverDb().transaction(async (tx) => {
     if ((await lockProject(tx, context, id.data, true)) === null) return false;

@@ -63,13 +63,10 @@ export async function acceptSuggestionAction(
       return 'invalid';
     const proposed = proposedProject(locked, { kind: 'term', term: term.data });
     if (activeTerms(proposed).size > KEYWORD_CHOICES_MAX) return 'full';
-    if (
-      effective.status === 'ok' &&
-      overKeywordLimit(effective.plan, proposed.keywords)
-    )
+    if (effective.status !== 'ok') return 'failed';
+    if (overKeywordLimit(effective.plan, proposed.keywords, locked.keywords))
       return 'plan-keywords';
     if (await xPolling(tx, input.projectId)) {
-      if (effective.status !== 'ok') return 'failed';
       if (
         xQuery(effective.config, proposed, projectPacks(installed, proposed))
           .status === 'invalid'
