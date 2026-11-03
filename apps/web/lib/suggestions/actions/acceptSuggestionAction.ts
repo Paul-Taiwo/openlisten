@@ -16,6 +16,7 @@ import { runtimeConfig } from '../../server/runtimeConfig.ts';
 import { serverDb } from '../../server/serverDb.ts';
 import { serverPacks } from '../../server/serverPacks.ts';
 import { activeTerms } from '../../settings/activeTerms.ts';
+import { overKeywordLimit } from '../../plans/overKeywordLimit.ts';
 import { proposedProject } from '../../settings/proposedProject.ts';
 import { xPolling } from '../../settings/xPolling.ts';
 import { usableTerm } from '../../setup/usableTerm.ts';
@@ -62,6 +63,11 @@ export async function acceptSuggestionAction(
       return 'invalid';
     const proposed = proposedProject(locked, { kind: 'term', term: term.data });
     if (activeTerms(proposed).size > KEYWORD_CHOICES_MAX) return 'full';
+    if (
+      effective.status === 'ok' &&
+      overKeywordLimit(effective.plan, proposed.keywords)
+    )
+      return 'plan-keywords';
     if (await xPolling(tx, input.projectId)) {
       if (effective.status !== 'ok') return 'failed';
       if (

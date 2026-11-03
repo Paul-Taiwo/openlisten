@@ -57,6 +57,7 @@ import {
   SMTP_TLS_MODES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
+  PLAN_IDS,
 } from '../constants.ts';
 import type {
   LinearRefreshOutcomeKind,
@@ -95,6 +96,7 @@ import type {
   SmtpTlsMode,
   WorkspaceRole,
   WorkspaceStatus,
+  PlanId,
 } from '../types.ts';
 
 const usd = () => numeric({ precision: 12, scale: 6, mode: 'number' });
@@ -157,11 +159,13 @@ export const workspaces = pgTable(
     id: uuid().primaryKey().defaultRandom(),
     name: text().notNull(),
     status: text().$type<WorkspaceStatus>().notNull().default('active'),
+    plan: text().$type<PlanId>().notNull().default('unlimited'),
     networkPolicyRevision: integer().notNull().default(0),
     createdAt: createdAt(),
   },
   (t) => [
     check('workspaces_status', oneOf(t.status, WORKSPACE_STATUSES)),
+    check('workspaces_plan', oneOf(t.plan, PLAN_IDS)),
     check(
       'workspaces_network_policy_revision',
       sql`${t.networkPolicyRevision} >= 0`,

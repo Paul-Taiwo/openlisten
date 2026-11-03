@@ -180,7 +180,9 @@ export function MobileMenu({
                     onSwitched={close}
                   />
                 )}
-                {shell.project === null || !shell.canAddProject ? null : (
+                {shell.project === null ||
+                !shell.canAddProject ||
+                shell.projectLimit !== null ? null : (
                   <Link
                     href={SETUP_PATH}
                     className="drawer-row"

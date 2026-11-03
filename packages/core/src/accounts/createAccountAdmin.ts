@@ -12,7 +12,11 @@ import {
   users,
   workspaces,
 } from '../db/schema.ts';
-import { createWorkspaceSchema, reissueOwnerLinkSchema } from '../schemas.ts';
+import {
+  createWorkspaceSchema,
+  reissueOwnerLinkSchema,
+  workspacePlanSchema,
+} from '../schemas.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
 import { readSystemEmail } from '../settings/readSystemEmail.ts';
 import type {
@@ -23,6 +27,7 @@ import type {
   AdminResetRequest,
   AdminUnlockOutcome,
   CreateWorkspaceOutcome,
+  WorkspacePlanOutcome,
   SuperAdminInputRequest,
   ReissueOwnerLinkOutcome,
   DbTransaction,
@@ -231,6 +236,35 @@ export function createAccountAdmin(options: AccountsOptions) {
     });
   }
 
+  async function setWorkspacePlan(
+    request: SuperAdminInputRequest,
+  ): Promise<WorkspacePlanOutcome> {
+    const parsed = workspacePlanSchema.safeParse(request.input);
+    if (!parsed.success) return 'invalid';
+    const { workspaceId, plan } = parsed.data;
+    return db.transaction(async (tx): Promise<WorkspacePlanOutcome> => {
+      await lockSuperAdmins(tx);
+      const actorId = await request.authorize(tx);
+      if (actorId === null) return 'password';
+      const [updated] = await tx
+        .update(workspaces)
+        .set({ plan })
+        .where(eq(workspaces.id, workspaceId))
+        .returning({ id: workspaces.id });
+      if (updated === undefined) return 'missing';
+      await tx.insert(securityEvents).values({
+        at: now(),
+        actorUserId: actorId,
+        workspaceId,
+        operation: `workspace.plan.${plan}`,
+        result: 'ok',
+        targetType: 'workspace',
+        targetId: workspaceId,
+      });
+      return 'ok';
+    });
+  }
+
   async function reissueOwnerLink(
     request: SuperAdminInputRequest,
   ): Promise<ReissueOwnerLinkOutcome> {
@@ -296,6 +330,7 @@ export function createAccountAdmin(options: AccountsOptions) {
     signInStatus,
     setSuperAdmin,
     createWorkspace,
+    setWorkspacePlan,
     reissueOwnerLink,
   };
 }

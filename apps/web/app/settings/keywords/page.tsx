@@ -9,6 +9,7 @@ import { projectParamSchema } from '../../../lib/schemas.ts';
 import { getLiveKeywordChoices } from '../../../lib/settings/queries/getLiveKeywordChoices.ts';
 import { getSettingsPage } from '../../../lib/settings/queries/getSettingsPage.ts';
 import { settingsUrl } from '../../../lib/settings/settingsUrl.ts';
+import { currentPlanLimits } from '../../../lib/plans/currentPlanLimits.ts';
 import { termRules } from '../../../lib/setup/termRules.ts';
 
 export const metadata: Metadata = { title: 'Edit keywords' };
@@ -33,7 +34,7 @@ export default async function KeywordsSettingsPage({
           projectId={project.id}
           initial={await getLiveKeywordChoices(project.id)}
           groups={KEYWORD_GROUPS}
-          termRules={termRules()}
+          termRules={termRules(await currentPlanLimits(context.workspaceId))}
           xPolling={project.xPolling}
           worstCaseUsd={project.previewWorstCaseUsd}
         />

@@ -7,7 +7,7 @@ import {
   schema,
   type Capability,
 } from '@openlisten/core';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, count, eq, ne } from 'drizzle-orm';
 
 import { actionOrigin } from '../auth/actionOrigin.ts';
 import { actionScope } from '../auth/actionScope.ts';
@@ -19,6 +19,7 @@ import { settingsDb } from '../server/settingsDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
 import type { StartOutcome } from '../types.ts';
 import { lockProject } from '../projects/lockProject.ts';
+import { overKeywordLimit } from '../plans/overKeywordLimit.ts';
 import { xQuery } from './xQuery.ts';
 import { getSampleProject } from '../projects/queries/getSampleProject.ts';
 
@@ -50,6 +51,22 @@ export async function startListeningAction(
     const project = await lockProject(tx, context, id.data, true);
     if (project === null) return 'failed';
     if (project.keywords.length === 0) return 'no-keywords';
+    if (overKeywordLimit(effective.plan, project.keywords))
+      return 'plan-keywords';
+    if (effective.plan !== null) {
+      const [live] = await tx
+        .select({ total: count() })
+        .from(projects)
+        .where(
+          and(
+            eq(projects.workspaceId, workspaceId),
+            eq(projects.draft, false),
+            eq(projects.sample, false),
+          ),
+        );
+      if ((live?.total ?? 0) >= effective.plan.maxProjects)
+        return 'plan-projects';
+    }
     const [xSource] = await tx
       .select({ id: sources.id })
       .from(sources)

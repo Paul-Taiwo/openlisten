@@ -22,6 +22,8 @@ import type {
   MCP_SCOPES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
+  PLAN_IDS,
+  LIMITED_PLAN_IDS,
   DELIVERY_STATUSES,
   LLM_EFFORTS,
   LLM_PROVIDERS,
@@ -84,6 +86,8 @@ import type {
   configSchema,
   adminLimitsSchema,
   adminSettingsSchema,
+  planLimitsSchema,
+  signupSettingsSchema,
   rawMentionSchema,
   regionPackSchema,
   routeMatchSchema,
@@ -143,6 +147,10 @@ export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
 export type BriefQuietDay = (typeof BRIEF_QUIET_DAY_MODES)[number];
 export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
+export type PlanId = (typeof PLAN_IDS)[number];
+export type LimitedPlanId = (typeof LIMITED_PLAN_IDS)[number];
+export type PlanLimits = z.infer<typeof planLimitsSchema>;
+export type SignupSettings = Required<z.infer<typeof signupSettingsSchema>>;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
 export type AccountTokenPurpose = (typeof ACCOUNT_TOKEN_PURPOSES)[number];
 export type AccountMailState = (typeof ACCOUNT_MAIL_STATES)[number];
@@ -317,6 +325,8 @@ export interface AdminChange {
   limits: AdminLimitChoices;
   clearLimits: AdminLimitKey[];
   email: SystemEmailChange | null;
+  plans: AdminSettings['plans'] | null;
+  signup: AdminSettings['signup'] | null;
 }
 export type AdminWriteOutcome =
   | {
@@ -332,7 +342,13 @@ export interface LimitImpact {
 export type WorkspaceOptions = z.infer<typeof workspaceOptionsSchema>;
 export type WorkspaceSecrets = z.infer<typeof workspaceSecretsSchema>;
 export type ResolvedConfig =
-  | { status: 'ok'; config: Config; limits: AdminLimits; exceeded: string[] }
+  | {
+      status: 'ok';
+      config: Config;
+      limits: AdminLimits;
+      plan: PlanLimits | null;
+      exceeded: string[];
+    }
   | { status: 'invalid'; problems: string[] };
 export type SettingsPlan =
   | { status: 'unreadable' }
@@ -369,6 +385,7 @@ export type EffectiveConfig =
       status: 'ok';
       config: Config;
       limits: AdminLimits;
+      plan: PlanLimits | null;
       revision: number;
     }
   | { status: 'admin-invalid' }
@@ -506,6 +523,7 @@ export interface SuperAdminInputRequest {
   input: unknown;
   authorize: (tx: DbTransaction) => Promise<string | null>;
 }
+export type WorkspacePlanOutcome = 'ok' | 'invalid' | 'password' | 'missing';
 export type CreateWorkspaceOutcome =
   | { status: 'joined'; workspaceId: string }
   | { status: 'invalid' | 'password' };

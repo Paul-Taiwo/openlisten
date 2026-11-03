@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 
-import { ADMIN_PROBLEMS } from '../../lib/constants.ts';
+import { ADMIN_PROBLEMS, ADMIN_SAVE_TOAST } from '../../lib/constants.ts';
 import type { AdminOutcome } from '../../lib/types.ts';
 import { SettingsSaveRow } from '../settings/SettingsSaveRow.tsx';
 import { useToast } from '../toast/useToast.ts';
@@ -34,6 +34,7 @@ export function AdminSaveRow({
     toast(
       outcome.status === 'ok' ? 'Saved.' : ADMIN_PROBLEMS[outcome.status],
       outcome.status === 'ok' ? 'success' : 'error',
+      { key: ADMIN_SAVE_TOAST },
     );
   }, [outcome, toast]);
   return (

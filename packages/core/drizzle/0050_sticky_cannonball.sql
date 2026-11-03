@@ -1,0 +1,2 @@
+ALTER TABLE "workspaces" ADD COLUMN "plan" text DEFAULT 'unlimited' NOT NULL;--> statement-breakpoint
+ALTER TABLE "workspaces" ADD CONSTRAINT "workspaces_plan" CHECK ("workspaces"."plan" in ('unlimited', 'free'));

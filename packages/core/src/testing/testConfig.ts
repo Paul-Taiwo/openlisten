@@ -17,6 +17,7 @@ export function testConfig(
           adminSettingsSchema.parse({}),
           split.options,
           split.secrets,
+          'unlimited',
         );
   if (resolved?.status !== 'ok')
     throw new Error('Invented test settings are invalid');

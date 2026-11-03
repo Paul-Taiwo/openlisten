@@ -42,6 +42,8 @@ function change(overrides: Partial<AdminChange>): AdminChange {
     limits: {},
     clearLimits: [],
     email: null,
+    plans: null,
+    signup: null,
     ...overrides,
   };
 }
@@ -72,6 +74,56 @@ beforeEach(async () => {
 afterAll(async () => {
   await db.$client.end();
   await testDb.drop();
+});
+
+describe('admin plan settings', () => {
+  it('saves free plan limits and sign-up, and keeps them through other saves', async () => {
+    const before = await readAdminSettings(db);
+    const revision = before.status === 'ok' ? before.revision : 0;
+    expect(
+      await writeAdminSettings(
+        db,
+        env,
+        change({
+          revision,
+          plans: { free: { maxKeywords: 20 } },
+          signup: { open: true, maxWorkspaces: 5 },
+        }),
+        NOW,
+        allow,
+      ),
+    ).toEqual({ status: 'ok' });
+    expect(
+      await writeAdminSettings(
+        db,
+        env,
+        change({
+          revision: revision + 1,
+          limits: { BRIEF_MAX_MENTIONS_LIMIT: 9 },
+        }),
+        NOW,
+        allow,
+      ),
+    ).toEqual({ status: 'ok' });
+    const after = await readAdminSettings(db);
+    if (after.status !== 'ok') throw new Error(after.status);
+    expect(after.settings.plans).toEqual({ free: { maxKeywords: 20 } });
+    expect(after.settings.signup).toEqual({ open: true, maxWorkspaces: 5 });
+  });
+
+  it('rejects an out-of-range plan limit', async () => {
+    const before = await readAdminSettings(db);
+    const revision = before.status === 'ok' ? before.revision : 0;
+    expect(
+      await writeAdminSettings(
+        db,
+        env,
+        change({ revision, plans: { free: { maxProjects: 0 } } }),
+        NOW,
+        allow,
+      ),
+    ).toMatchObject({ status: 'invalid' });
+  });
 });
 
 describe('writeAdminSettings', () => {
@@ -223,6 +275,8 @@ describe('writeAdminSettings', () => {
     expect(JSON.parse(saved.value)).toEqual({
       values: { X_PRICE_PER_POST_READ: '0' },
       limits: { X_MONTHLY_CAP_MAX_USD: 40 },
+      plans: {},
+      signup: {},
     });
   });
 

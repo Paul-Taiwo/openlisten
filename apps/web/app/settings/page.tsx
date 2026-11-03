@@ -135,7 +135,9 @@ export default async function SettingsPage({
                   <h1 className="text-2xl font-semibold">
                     {SETTINGS_SECTION_NAMES[section]}
                   </h1>
-                  {section === 'project' && can.project ? (
+                  {section === 'project' &&
+                  can.project &&
+                  shell.projectLimit === null ? (
                     <Button
                       asChild
                       variant="outline"

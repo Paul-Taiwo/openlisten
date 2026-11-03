@@ -10,6 +10,7 @@ import {
   ADMIN_LIMIT_FIELDS,
   ADMIN_PRICE_GROUPS,
   JEV_MODELS_SEPARATOR,
+  PLAN_LIMIT_FIELDS,
 } from '../constants.ts';
 import type {
   AdminChangeInvalid,
@@ -23,6 +24,7 @@ const PRICE_KEYS: readonly AdminValueKey[] = ADMIN_PRICE_GROUPS.flatMap(
 const ADVANCED_KEYS: readonly AdminValueKey[] = ADMIN_ADVANCED_GROUPS.flatMap(
   ({ fields }) => fields.map(({ key }) => key),
 );
+const PLAN_KEYS = PLAN_LIMIT_FIELDS.map(({ key }) => key);
 const LIMIT_KEYS: readonly Exclude<AdminLimitKey, 'JEV_MODELS'>[] =
   ADMIN_LIMIT_FIELDS.map(({ key }) => key);
 
@@ -32,6 +34,8 @@ const EMPTY: AdminChangeParts = {
   limits: {},
   clearLimits: [],
   email: null,
+  plans: null,
+  signup: null,
 };
 
 export function adminChange(
@@ -76,6 +80,30 @@ export function adminChange(
         .split(JEV_MODELS_SEPARATOR)
         .filter((model) => model !== '');
     return invalid.length > 0 ? { invalid } : { ...EMPTY, limits, clearLimits };
+  }
+  if (form.section === 'plans') {
+    const unknown = Object.keys(form.free).filter(
+      (key) => !PLAN_KEYS.some((name) => name === key),
+    );
+    if (unknown.length > 0) return { invalid: unknown };
+    const free = Object.fromEntries(
+      PLAN_KEYS.flatMap((key) => {
+        const value = form.free[key];
+        return value === undefined || value === ''
+          ? []
+          : [[key, Number(value)]];
+      }),
+    );
+    return {
+      ...EMPTY,
+      plans: { free },
+      signup: {
+        open: form.signupOpen,
+        ...(form.maxWorkspaces === ''
+          ? {}
+          : { maxWorkspaces: Number(form.maxWorkspaces) }),
+      },
+    };
   }
   if (form.section === 'packs') {
     const unknown = form.available.filter((code) => !installed.includes(code));

@@ -3,6 +3,8 @@ import type {
   KeywordGroup,
   OAuthProvider,
   OutboundRefusalOutcome,
+  PlanId,
+  PlanLimits,
   SettingsKey,
   SmtpTlsMode,
   WorkspaceState,
@@ -431,14 +433,22 @@ export const UNAVAILABLE_PACK_NOTICE = (code: string) =>
   `Region pack ${code} is unavailable. Listening continues without its local context.`;
 export const X_QUERY_REJECTED =
   'X would reject this search. Remove some terms.';
+export const PLAN_PROBLEMS = {
+  'plan-projects':
+    'This workspace can listen with one project. Stop listening on the other project first.',
+  'plan-keywords':
+    'This workspace has a keyword limit. Untick some, then try again.',
+} as const;
 export const PROJECT_SAVE_PROBLEMS = {
   ...PRODUCT_PROBLEMS,
   'no-keywords':
     'Not saved. Tick at least one keyword to listen for. Negative keywords and founder handles don’t count.',
   'x-query': `Not saved. ${X_QUERY_REJECTED}`,
+  'plan-keywords': `Not saved. ${PLAN_PROBLEMS['plan-keywords']}`,
   failed: 'Not saved. Try again.',
 } as const;
 export const START_PROBLEMS = {
+  ...PLAN_PROBLEMS,
   'no-keywords':
     'Couldn’t start listening. Go back to Keywords and tick at least one keyword.',
   'x-query':
@@ -1033,6 +1043,7 @@ export const SUGGESTION_PROBLEMS = {
   resolved: 'This suggestion was already handled. The list has been refreshed.',
   'x-query': `Not added. ${X_QUERY_REJECTED}`,
   full: `Not added. The keyword list already has ${String(KEYWORD_CHOICES_MAX)} terms.`,
+  'plan-keywords': `Not added. ${PLAN_PROBLEMS['plan-keywords']}`,
   invalid: 'Not added. This suggestion is no longer available.',
   failed: 'Not saved. Try again.',
 } as const;
@@ -1126,6 +1137,7 @@ export const ENV_KEYS_UNUSED =
 export const ADMIN_PATH = '/admin';
 export const ADMIN_SECTIONS = [
   'workspaces',
+  'plans',
   'accounts',
   'system-email',
   'connected-apps',
@@ -1137,6 +1149,7 @@ export const ADMIN_SECTIONS = [
 ] as const;
 export const ADMIN_SECTION_NAMES = {
   workspaces: 'Workspaces',
+  plans: 'Plans and sign-up',
   accounts: 'Accounts',
   'system-email': 'System email',
   'connected-apps': 'Connected apps',
@@ -1300,6 +1313,63 @@ export const ADMIN_PRICE_GROUPS = [
     ],
   },
 ] as const;
+export const PLAN_KEYWORD_COUNT = (count: number, max: number) =>
+  count > max
+    ? `${String(count)} of ${String(max)} keywords. Untick ${String(count - max)} to stay within this workspace’s limit.`
+    : `${String(count)} of ${String(max)} keywords.`;
+export const PLAN_PROJECT_LIMIT = (max: number) =>
+  `This workspace can have ${String(max)} ${max === 1 ? 'project' : 'projects'}.`;
+export const PLAN_OPTIONS = [
+  'unlimited',
+  'free',
+] as const satisfies readonly PlanId[];
+export const PLAN_NAMES = {
+  unlimited: 'Unlimited',
+  free: 'Free',
+} as const satisfies Record<PlanId, string>;
+export const WORKSPACE_PLAN_COPY = {
+  column: 'Plan',
+  label: (name: string) => `Plan for ${name}`,
+  reason: 'Changing a workspace’s plan needs your password.',
+  saved: 'Plan changed.',
+  problems: {
+    invalid: 'Choose a plan.',
+    password: 'Check your password and try again.',
+    missing: 'This workspace no longer exists. Reload the list.',
+    forbidden: 'Only a Super admin can change plans.',
+    failed: 'The plan wasn’t changed. Try again.',
+  },
+} as const;
+export const PLAN_LIMIT_FIELDS = [
+  { key: 'maxProjects', label: 'Projects per workspace', unit: '' },
+  { key: 'maxKeywords', label: 'Keywords per project', unit: '' },
+  {
+    key: 'pollFloorMinutes',
+    label: 'Check sources at most every',
+    unit: 'Minutes.',
+  },
+  { key: 'retentionDays', label: 'Keep mentions for', unit: 'Days.' },
+  {
+    key: 'idlePauseDays',
+    label: 'Pause after nobody signs in for',
+    unit: 'Days.',
+  },
+] as const satisfies readonly {
+  key: keyof PlanLimits;
+  label: string;
+  unit: string;
+}[];
+export const SIGNUP_COPY = {
+  title: 'Sign-up',
+  open: 'Let people sign up on their own',
+  openHelp:
+    'New accounts confirm their email, then get their own workspace on the Free plan.',
+  emailNeeded: 'Set up System email first. Sign-up sends a confirmation email.',
+  maxWorkspaces: 'Most Free workspaces',
+  maxWorkspacesHelp: 'Sign-up closes when this many exist.',
+  freeCount: (count: number) =>
+    `${String(count)} Free ${count === 1 ? 'workspace' : 'workspaces'} so far.`,
+} as const;
 export const ADMIN_LIMIT_FIELDS = [
   {
     key: 'X_MONTHLY_CAP_MAX_USD',
@@ -1572,6 +1642,7 @@ export const ADMIN_ADVANCED_GROUPS = [
     ],
   },
 ] as const;
+export const ADMIN_SAVE_TOAST = 'admin-save';
 export const ADMIN_PROBLEMS = {
   password: `Not saved. Check your password. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   conflict:
@@ -1597,6 +1668,8 @@ export const DEFAULTS_PROBLEMS = {
 export const ADMIN_SECTION_LEADS = {
   workspaces:
     'All workspaces. Listing one gives you no access to its posts or keys.',
+  plans:
+    'Limits for workspaces on the Free plan, and whether people can sign up on their own. Workspaces you create stay unlimited.',
   accounts:
     'Everyone who can sign in to this server. Help someone back in when they forget their password or hit the sign-in limit.',
   'system-email':

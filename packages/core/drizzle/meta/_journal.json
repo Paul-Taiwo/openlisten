@@ -351,6 +351,13 @@
       "when": 1793654933051,
       "tag": "0049_empty_gamora",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1793665043890,
+      "tag": "0050_sticky_cannonball",
+      "breakpoints": true
     }
   ]
 }

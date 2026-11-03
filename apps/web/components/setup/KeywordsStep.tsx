@@ -9,13 +9,18 @@ import {
   SETUP_FORM_ID,
   SETUP_STEP_IDS,
   SUGGEST_NOTICES,
+  PLAN_PROBLEMS,
 } from '../../lib/constants.ts';
 import { isListeningTerm } from '../../lib/setup/isListeningTerm.ts';
 import { generateSuggestionsAction } from '../../lib/setup/generateSuggestionsAction.ts';
 import { saveKeywordsAction } from '../../lib/setup/saveKeywordsAction.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { submitTarget } from '../../lib/setup/submitTarget.ts';
-import type { KeywordChoice, TermRules } from '../../lib/types.ts';
+import type {
+  KeywordChoice,
+  KeywordsSaveResult,
+  TermRules,
+} from '../../lib/types.ts';
 import { Button } from '../ui/button.tsx';
 import { KeywordsEditor } from './KeywordsEditor.tsx';
 import { SetupCard } from './SetupCard.tsx';
@@ -38,7 +43,9 @@ export function KeywordsStep({
   const [notice, setNotice] = useState<keyof typeof SUGGEST_NOTICES | null>(
     null,
   );
-  const [problem, setProblem] = useState<'empty' | 'unsaved' | null>(null);
+  const [problem, setProblem] = useState<'empty' | 'unsaved' | 'plan' | null>(
+    null,
+  );
   const [generating, startGenerating] = useTransition();
   const [saving, startSaving] = useTransition();
   return (
@@ -57,10 +64,10 @@ export function KeywordsStep({
         }
         startSaving(async () => {
           const result = await saveKeywordsAction(draftId, choices).catch(
-            () => ({ ok: false }),
+            (): KeywordsSaveResult => ({ ok: false }),
           );
           if (!result.ok) {
-            setProblem('unsaved');
+            setProblem('problem' in result ? 'plan' : 'unsaved');
             return;
           }
           router.push(
@@ -150,7 +157,9 @@ export function KeywordsStep({
           <p role="alert" className="mt-3 text-xs text-danger">
             {problem === 'empty'
               ? 'Tick at least one keyword to listen for. Negative keywords and founder handles don’t count.'
-              : 'Not saved. Try again.'}
+              : problem === 'plan'
+                ? `Not saved. ${PLAN_PROBLEMS['plan-keywords']}`
+                : 'Not saved. Try again.'}
           </p>
         )}
       </SetupCard>

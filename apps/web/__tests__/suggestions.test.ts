@@ -50,6 +50,7 @@ vi.mock('../lib/server/runtimeConfig.ts', () => ({
       status: 'ok',
       config: mockConfig(),
       limits: mockLimits(),
+      plan: null,
       revision: 0,
     }),
 }));

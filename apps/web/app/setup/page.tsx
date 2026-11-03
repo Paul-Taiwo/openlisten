@@ -26,6 +26,7 @@ import { firstDraftId } from '../../lib/setup/firstDraftId.ts';
 import { keywordChoices } from '../../lib/setup/keywordChoices.ts';
 import { setupDraft } from '../../lib/setup/setupDraft.ts';
 import { setupUrl } from '../../lib/setup/setupUrl.ts';
+import { currentPlanLimits } from '../../lib/plans/currentPlanLimits.ts';
 import { termRules } from '../../lib/setup/termRules.ts';
 
 export const metadata: Metadata = { title: 'Setup' };
@@ -69,7 +70,7 @@ export default async function SetupPage({
           draftId={draft.id}
           initial={await keywordChoices(draft.id)}
           groups={KEYWORD_GROUPS}
-          termRules={termRules()}
+          termRules={termRules(await currentPlanLimits(context.workspaceId))}
         />
       ) : null}
       {step === 'region' ? (

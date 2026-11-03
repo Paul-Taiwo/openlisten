@@ -14,6 +14,7 @@ import { uniqueChoices } from '../../setup/uniqueChoices.ts';
 import { xQuery } from '../../setup/xQuery.ts';
 import type { ProjectChange, ProjectSaveOutcome } from '../../types.ts';
 import { applyLiveKeywords } from '../applyLiveKeywords.ts';
+import { overKeywordLimit } from '../../plans/overKeywordLimit.ts';
 import { proposedProject } from '../proposedProject.ts';
 import { xPolling } from '../xPolling.ts';
 
@@ -36,6 +37,12 @@ export async function saveProjectAction(
     if (project === null) return 'invalid';
     const proposed = proposedProject(project, input.change);
     if (proposed.keywords.length === 0) return 'no-keywords';
+    if (
+      effective.status === 'ok' &&
+      proposed.keywords.length > project.keywords.length &&
+      overKeywordLimit(effective.plan, proposed.keywords)
+    )
+      return 'plan-keywords';
     if (await xPolling(tx, project.id)) {
       if (effective.status !== 'ok') return 'failed';
       const query = xQuery(

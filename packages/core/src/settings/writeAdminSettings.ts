@@ -55,7 +55,9 @@ export async function writeAdminSettings(
       change.clear.length > 0 ||
       Object.keys(change.limits).length > 0 ||
       change.clearLimits.length > 0 ||
-      change.email !== null;
+      change.email !== null ||
+      change.plans !== null ||
+      change.signup !== null;
     if (!requested) return { status: 'ok' };
     if (!(await authorize(tx))) return { status: 'password' };
     const next = adminSettingsSchema.safeParse({
@@ -68,6 +70,8 @@ export async function writeAdminSettings(
         change.email === null
           ? stored.data.email
           : (change.email.settings ?? undefined),
+      plans: change.plans ?? stored.data.plans,
+      signup: change.signup ?? stored.data.signup,
     });
     if (!next.success)
       return {

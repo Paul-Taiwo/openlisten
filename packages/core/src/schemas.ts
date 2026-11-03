@@ -64,6 +64,9 @@ import {
   LOG_FORMATS,
   LOG_LEVELS,
   MAX_POLL_INTERVAL_MINUTES,
+  LIMITED_PLAN_IDS,
+  PLAN_IDS,
+  PLAN_LIMIT_CEILING,
   SPIKE_WEIGHT_MAX,
   BOUND_SECRET_VERSION,
   ENCRYPTED_SECRET_VERSION,
@@ -660,11 +663,40 @@ export const systemEmailSecretsSchema = z.object({
   emailPassword: z.string().min(1),
 });
 
+const planCount = z.number().int().min(1).max(PLAN_LIMIT_CEILING);
+export const planLimitsSchema = z
+  .object({
+    maxProjects: planCount,
+    maxKeywords: planCount,
+    pollFloorMinutes: z
+      .number()
+      .int()
+      .min(MIN_POLL_INTERVAL_MINUTES)
+      .max(MAX_POLL_INTERVAL_MINUTES),
+    retentionDays: planCount,
+    idlePauseDays: planCount,
+  })
+  .strict();
+export const signupSettingsSchema = z
+  .object({
+    open: z.boolean(),
+    plan: z.enum(LIMITED_PLAN_IDS),
+    maxWorkspaces: z.number().int().min(0).max(PLAN_LIMIT_CEILING),
+  })
+  .partial()
+  .strict();
+export const adminPlansSchema = z
+  .object({ free: planLimitsSchema.partial() })
+  .partial()
+  .strict();
+
 export const adminSettingsSchema = z
   .object({
     values: adminValuesSchema.default({}),
     limits: adminLimitChoicesSchema.default({}),
     email: systemEmailSchema.optional(),
+    plans: adminPlansSchema.default({}),
+    signup: signupSettingsSchema.default({}),
   })
   .strict();
 
@@ -879,6 +911,9 @@ export const accountEmailSchema = z
   .pipe(z.email());
 export const createWorkspaceSchema = z
   .object({ name: z.string().trim().min(1).max(WORKSPACE_NAME_MAX) })
+  .strict();
+export const workspacePlanSchema = z
+  .object({ workspaceId: z.uuid(), plan: z.enum(PLAN_IDS) })
   .strict();
 export const reissueOwnerLinkSchema = z
   .object({ workspaceId: z.uuid(), ownerEmail: accountEmailSchema })

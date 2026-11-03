@@ -111,6 +111,8 @@ async function save(set: Record<string, string>) {
         limits: {},
         clearLimits: [],
         email: null,
+        plans: null,
+        signup: null,
         revision: row?.revision ?? 0,
       },
       new Date(),

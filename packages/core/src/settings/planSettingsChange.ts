@@ -17,6 +17,7 @@ import { invalidSettings } from './invalidSettings.ts';
 import { openSecrets } from './openSecrets.ts';
 import { readAdminSettings } from './readAdminSettings.ts';
 import { splitSettings } from './splitSettings.ts';
+import { workspacePlan } from '../plans/workspacePlan.ts';
 
 export async function planSettingsChange(
   connection: Db | DbTransaction,
@@ -27,6 +28,7 @@ export async function planSettingsChange(
   lock: boolean,
 ): Promise<SettingsPlan> {
   const adminSettingsState = await readAdminSettings(connection);
+  const plan = await workspacePlan(connection, workspaceId);
   if (
     adminSettingsState.status === 'invalid' ||
     adminProblems(adminSettingsState.settings).length > 0
@@ -63,6 +65,7 @@ export async function planSettingsChange(
     adminSettingsState.settings,
     split.options,
     split.secrets,
+    plan,
   );
   if (resolved.status === 'invalid') return { status: 'invalid', revision };
   const changed = SETTINGS_KEYS.filter(
@@ -79,6 +82,7 @@ export async function planSettingsChange(
           adminSettingsState.settings,
           previous.options,
           previous.secrets,
+          plan,
         );
   return {
     status: 'ok',

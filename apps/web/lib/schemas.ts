@@ -374,6 +374,14 @@ export const adminFormSchema = z.discriminatedUnion('section', [
     .strict(),
   z
     .object({
+      section: z.literal('plans'),
+      free: z.record(z.string(), adminValueSchema),
+      signupOpen: z.boolean(),
+      maxWorkspaces: adminValueSchema,
+    })
+    .strict(),
+  z
+    .object({
       section: z.literal('limits'),
       limits: z.record(z.string(), adminValueSchema),
       jevModels: adminValueSchema.nullable(),

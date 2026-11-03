@@ -3,10 +3,12 @@ import { configSchema, adminLimitsSchema } from '../schemas.ts';
 import type {
   EnvSource,
   AdminSettings,
+  PlanId,
   ResolvedConfig,
   WorkspaceOptions,
   WorkspaceSecrets,
 } from '../types.ts';
+import { planLimits } from '../plans/planLimits.ts';
 import { applyLimits } from './applyLimits.ts';
 import { limitViolations } from './limitViolations.ts';
 
@@ -15,8 +17,20 @@ export function resolveConfig(
   adminSettings: AdminSettings,
   options: WorkspaceOptions,
   secrets: WorkspaceSecrets,
+  planId: PlanId,
 ): ResolvedConfig {
-  const limits = adminLimitsSchema.parse(adminSettings.limits);
+  const base = adminLimitsSchema.parse(adminSettings.limits);
+  const plan = planLimits(planId, adminSettings);
+  const limits =
+    plan === null
+      ? base
+      : {
+          ...base,
+          POLL_INTERVAL_FLOOR_MINUTES: Math.max(
+            base.POLL_INTERVAL_FLOOR_MINUTES,
+            plan.pollFloorMinutes,
+          ),
+        };
   const parsed = configSchema.safeParse({
     ...infraEnv(env),
     ...adminSettings.values,
@@ -36,6 +50,7 @@ export function resolveConfig(
     status: 'ok',
     config: applyLimits(parsed.data, limits),
     limits,
+    plan,
     exceeded: limitViolations(parsed.data, limits),
   };
 }

@@ -213,6 +213,13 @@ const INVENTORY: Record<string, ActionEntry> = {
     parse: IN_ACTION,
     origin: 'actionOrigin',
   },
+  'lib/admin/actions/setWorkspacePlanAction.ts': {
+    action: 'setWorkspacePlanAction',
+    kind: 'super-admin',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_CORE,
+    origin: 'actionOrigin',
+  },
   'lib/admin/actions/createWorkspaceAction.ts': {
     action: 'createWorkspaceAction',
     kind: 'super-admin',

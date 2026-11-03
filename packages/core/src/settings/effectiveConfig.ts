@@ -10,6 +10,7 @@ import type {
 } from '../types.ts';
 import { readAdminSettings } from './readAdminSettings.ts';
 import { readSettings } from './readSettings.ts';
+import { workspacePlan } from '../plans/workspacePlan.ts';
 
 export async function effectiveConfig(
   db: Db | DbTransaction,
@@ -32,6 +33,7 @@ export async function effectiveConfig(
     adminSettingsState.settings,
     stored.status === 'ok' ? stored.options : {},
     stored.status === 'ok' ? stored.secrets : {},
+    await workspacePlan(db, workspaceId),
   );
   if (resolved.status === 'invalid')
     return { status: 'invalid', revision, problems: resolved.problems };
@@ -39,6 +41,7 @@ export async function effectiveConfig(
     status: 'ok',
     config: resolved.config,
     limits: resolved.limits,
+    plan: resolved.plan,
     revision,
   };
 }

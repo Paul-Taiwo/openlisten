@@ -5,6 +5,7 @@ import type { Db, EnvSource, SettingsHealth } from '../types.ts';
 import { invalidSettings } from './invalidSettings.ts';
 import { readAdminSettings } from './readAdminSettings.ts';
 import { readSettings } from './readSettings.ts';
+import { workspacePlan } from '../plans/workspacePlan.ts';
 
 export async function classifySettings(
   db: Db,
@@ -12,9 +13,10 @@ export async function classifySettings(
   workspaceId: string,
 ): Promise<SettingsHealth> {
   const key = loadBootstrapConfig(env).ENCRYPTION_KEY;
-  const [adminSettingsState, stored] = await Promise.all([
+  const [adminSettingsState, stored, plan] = await Promise.all([
     readAdminSettings(db),
     readSettings(db, key, workspaceId),
+    workspacePlan(db, workspaceId),
   ]);
   const { revision } = stored;
   if (key === undefined && stored.status !== 'none')
@@ -31,6 +33,7 @@ export async function classifySettings(
     adminSettingsState.settings,
     options,
     secrets,
+    plan,
   );
   if (resolved.status === 'invalid')
     return { status: 'damaged', revision, problems: resolved.problems };

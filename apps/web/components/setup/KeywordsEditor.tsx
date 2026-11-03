@@ -6,8 +6,10 @@ import { useState } from 'react';
 import {
   KEYWORD_GROUP_NAMES,
   KEYWORD_TERM_PROBLEMS,
+  PLAN_KEYWORD_COUNT,
 } from '../../lib/constants.ts';
 import { addedTerms } from '../../lib/setup/addedTerms.ts';
+import { isListeningTerm } from '../../lib/setup/isListeningTerm.ts';
 import type { KeywordChoice, TermRules } from '../../lib/types.ts';
 import { Icon } from '../Icon.tsx';
 import { Button } from '../ui/button.tsx';
@@ -35,6 +37,7 @@ export function KeywordsEditor({
       ),
   );
   const [newTerm, setNewTerm] = useState('');
+  const listening = choices.filter(isListeningTerm).length;
   const [termError, setTermError] = useState<
     keyof typeof KEYWORD_TERM_PROBLEMS | null
   >(null);
@@ -99,6 +102,18 @@ export function KeywordsEditor({
           </section>
         );
       })}
+      {termRules.maxKeywords === null ? null : (
+        <p
+          role="status"
+          className={
+            listening > termRules.maxKeywords
+              ? 'mt-4 text-xs text-danger'
+              : 'mt-4 field-help'
+          }
+        >
+          {PLAN_KEYWORD_COUNT(listening, termRules.maxKeywords)}
+        </p>
+      )}
       <div className="mt-5">
         <SetupField
           id="new-keyword"

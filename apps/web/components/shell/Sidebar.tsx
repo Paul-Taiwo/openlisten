@@ -3,6 +3,7 @@ import Link from 'next/link';
 import {
   HOME_PATH,
   NEW_PROJECT_LABEL,
+  PLAN_PROJECT_LIMIT,
   SETUP_PATH,
 } from '../../lib/constants.ts';
 import { formatUsd } from '../../lib/format/formatUsd.ts';
@@ -39,7 +40,12 @@ export function Sidebar({ shell }: { shell: ShellData }) {
               packLine={packLine(shell.packNames)}
             />
           )}
-          {shell.project === null || !shell.canAddProject ? null : (
+          {shell.project === null ||
+          !shell.canAddProject ? null : shell.projectLimit !== null ? (
+            <p className="px-2 py-1.5 text-xs text-muted-foreground">
+              {PLAN_PROJECT_LIMIT(shell.projectLimit)}
+            </p>
+          ) : (
             <Link
               href={SETUP_PATH}
               className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-hover hover:text-ink"

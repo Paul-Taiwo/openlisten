@@ -15,7 +15,11 @@ const manual = (term: string): KeywordChoice => ({
 describe('addedTerms', () => {
   it('adds each comma-separated term as its own keyword', () => {
     expect(
-      addedTerms('kuda bank, kudabank,kuda app , @joinkuda', [], termRules()),
+      addedTerms(
+        'kuda bank, kudabank,kuda app , @joinkuda',
+        [],
+        termRules(null),
+      ),
     ).toEqual({
       choices: ['kuda bank', 'kudabank', 'kuda app', '@joinkuda'].map(manual),
       problem: null,
@@ -27,7 +31,7 @@ describe('addedTerms', () => {
       addedTerms(
         ' , Kuda Bank,, kudabank, KUDABANK ',
         [manual('kuda bank')],
-        termRules(),
+        termRules(null),
       ),
     ).toEqual({
       choices: [manual('kuda bank'), manual('kudabank')],
@@ -36,7 +40,7 @@ describe('addedTerms', () => {
   });
 
   it('adds nothing when any piece is invalid', () => {
-    expect(addedTerms('kudabank, @not a handle', [], termRules())).toEqual({
+    expect(addedTerms('kudabank, @not a handle', [], termRules(null))).toEqual({
       choices: null,
       problem: 'handle',
     });
@@ -47,7 +51,7 @@ describe('addedTerms', () => {
       manual(`term ${String(index)}`),
     );
 
-    expect(addedTerms('one, two', full, termRules())).toEqual({
+    expect(addedTerms('one, two', full, termRules(null))).toEqual({
       choices: null,
       problem: 'full',
     });

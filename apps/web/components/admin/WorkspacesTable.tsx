@@ -1,6 +1,10 @@
-import { WORKSPACE_CREATE_COPY } from '../../lib/constants.ts';
+import {
+  WORKSPACE_CREATE_COPY,
+  WORKSPACE_PLAN_COPY,
+} from '../../lib/constants.ts';
 import type { WorkspacesTableProps } from '../../lib/types.ts';
 import { OwnerLinkForm } from './OwnerLinkForm.tsx';
+import { WorkspacePlanSelect } from './WorkspacePlanSelect.tsx';
 
 export function WorkspacesTable({
   rows,
@@ -24,6 +28,9 @@ export function WorkspacesTable({
               <th scope="col" className="spend-head">
                 Status
               </th>
+              <th scope="col" className="spend-head">
+                {WORKSPACE_PLAN_COPY.column}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -40,6 +47,9 @@ export function WorkspacesTable({
                   >
                     {row.status === 'active' ? 'Active' : 'Suspended'}
                   </span>
+                </td>
+                <td className="spend-cell">
+                  <WorkspacePlanSelect workspace={row} />
                 </td>
               </tr>
             ))}

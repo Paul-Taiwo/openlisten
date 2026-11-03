@@ -65,6 +65,10 @@ export {
   BRIEF_MAX_ACTIONS,
   CORE_LABELS,
   MENTION_STATES,
+  PLAN_IDS,
+  LIMITED_PLAN_IDS,
+  DEFAULT_PLAN_LIMITS,
+  DEFAULT_SIGNUP_SETTINGS,
   DEFAULT_PACKS_DIR,
   DELIVERY_STATUSES,
   GITHUB_MAX_PAGE_SIZE,
@@ -199,11 +203,15 @@ export { writeSettings } from './settings/writeSettings.ts';
 export { contentHash } from './mentions/contentHash.ts';
 export { copyGroup } from './mentions/copyGroup.ts';
 export { setMentionState } from './mentions/setMentionState.ts';
+export { planLimits } from './plans/planLimits.ts';
+export { signupSettings } from './plans/signupSettings.ts';
+export { workspacePlan } from './plans/workspacePlan.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,
   configSchema,
   adminLimitsSchema,
+  planLimitsSchema,
   adminLimitChoicesSchema,
   systemEmailSchema,
   oauthApplicationChangeSchema,
@@ -289,6 +297,10 @@ export type {
   EnvSource,
   CoreLabel,
   MentionState,
+  PlanId,
+  LimitedPlanId,
+  PlanLimits,
+  SignupSettings,
   Db,
   DeliveryStatus,
   HandleCheckOptions,

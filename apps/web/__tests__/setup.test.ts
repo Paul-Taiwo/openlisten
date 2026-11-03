@@ -19,6 +19,7 @@ import type { LlmOutcome, LlmProvider, LlmRequest } from '@openlisten/llm';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -572,6 +573,66 @@ describe('saveRegionAction', () => {
     expect(await saveRegionAction(id, ['ng'])).toEqual({ ok: true });
     expect(await saveRegionAction(id, ['ke'])).toEqual({ ok: false });
     expect((await project(id))?.packs).toEqual(['ng']);
+  });
+});
+
+describe('Free plan limits', () => {
+  afterEach(async () => {
+    await db
+      .update(schema.workspaces)
+      .set({ plan: 'unlimited' })
+      .where(eq(schema.workspaces.id, DEFAULT_WORKSPACE_ID));
+  });
+
+  async function onFreePlan() {
+    await db
+      .delete(projects)
+      .where(eq(projects.workspaceId, DEFAULT_WORKSPACE_ID));
+    await db
+      .update(schema.workspaces)
+      .set({ plan: 'free' })
+      .where(eq(schema.workspaces.id, DEFAULT_WORKSPACE_ID));
+  }
+
+  const terms = (count: number) =>
+    Array.from({ length: count }, (unused, position) => ({
+      term: `zuripay term ${String(position)}`,
+      group: 'brand' as const,
+      position,
+      kept: true,
+    }));
+
+  it('refuses keywords over the Free plan limit, writing nothing', async () => {
+    await onFreePlan();
+    const id = await newDraft();
+    expect(await saveKeywordsAction(id, terms(11))).toEqual({
+      ok: false,
+      problem: 'plan-keywords',
+    });
+    expect((await project(id))?.keywords).toEqual([]);
+    expect(await saveKeywordsAction(id, terms(10))).toEqual({ ok: true });
+  });
+
+  it('allows one listening project on the Free plan', async () => {
+    await onFreePlan();
+    const first = await newDraft();
+    await saveKeywordsAction(first, terms(1));
+    expect(await startListeningAction(first, false)).toBe('ok');
+    const second = await newDraft();
+    await saveKeywordsAction(second, terms(1));
+    expect(await startListeningAction(second, false)).toBe('plan-projects');
+    expect((await project(second))?.draft).toBe(true);
+  });
+
+  it('applies no project limit on the Unlimited plan', async () => {
+    await db
+      .delete(projects)
+      .where(eq(projects.workspaceId, DEFAULT_WORKSPACE_ID));
+    for (const index of [0, 1]) {
+      const id = await newDraft();
+      await saveKeywordsAction(id, terms(index + 1));
+      expect(await startListeningAction(id, false)).toBe('ok');
+    }
   });
 });
 

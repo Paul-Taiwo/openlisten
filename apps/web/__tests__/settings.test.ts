@@ -38,7 +38,12 @@ vi.mock(
 );
 vi.mock('../lib/server/runtimeConfig.ts', () => ({
   runtimeConfig: () =>
-    Promise.resolve({ status: 'ok', config: mockConfig(), revision: 0 }),
+    Promise.resolve({
+      status: 'ok',
+      config: mockConfig(),
+      plan: null,
+      revision: 0,
+    }),
 }));
 vi.mock('../lib/server/serverDb.ts', () => ({ serverDb: mockServerDb }));
 vi.mock('../lib/server/serverPacks.ts', () => ({

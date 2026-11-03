@@ -8,6 +8,7 @@ import { AdminBar } from '../../components/admin/AdminBar.tsx';
 import { AdminNav } from '../../components/admin/AdminNav.tsx';
 import { AdminValuesForm } from '../../components/admin/AdminValuesForm.tsx';
 import { LimitsForm } from '../../components/admin/LimitsForm.tsx';
+import { PlansForm } from '../../components/admin/PlansForm.tsx';
 import { NetworkExceptions } from '../../components/admin/NetworkExceptions.tsx';
 import { OAuthApplicationCard } from '../../components/admin/OAuthApplicationCard.tsx';
 import { PacksForm } from '../../components/admin/PacksForm.tsx';
@@ -119,6 +120,16 @@ export default async function AdminPage({
                 key={data.revision}
                 revision={data.revision}
                 packs={data.packs}
+              />
+            ) : data.section === 'plans' ? (
+              <PlansForm
+                key={data.revision}
+                revision={data.revision}
+                fields={data.fields}
+                signupOpen={data.signupOpen}
+                maxWorkspaces={data.maxWorkspaces}
+                emailReady={data.emailReady}
+                freeCount={data.freeCount}
               />
             ) : data.section === 'limits' ? (
               <LimitsForm

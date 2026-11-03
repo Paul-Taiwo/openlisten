@@ -10,6 +10,11 @@ import {
   adminConfig,
   adminLimitChoicesSchema,
   adminLimitsSchema,
+  DEFAULT_PLAN_LIMITS,
+  DEFAULT_SIGNUP_SETTINGS,
+  planLimitsSchema,
+  readSystemEmail,
+  signupSettings,
   packCodes,
   readOAuthApplications,
   readAdminSettings,
@@ -22,6 +27,8 @@ import {
   ADMIN_ADVANCED_GROUPS,
   ADMIN_LIMIT_FIELDS,
   ADMIN_PRICE_GROUPS,
+  PLAN_LIMIT_FIELDS,
+  SIGNUP_COPY,
 } from '../constants.ts';
 import { callbackUrl } from '../oauth/callbackUrl.ts';
 import { serverConfig } from '../server/serverConfig.ts';
@@ -31,6 +38,11 @@ import { adminFields } from './adminFields.ts';
 import { rangeSize } from './rangeSize.ts';
 
 const { memberships, networkExceptions, projects, workspaces } = schema;
+
+function planBounds(key: (typeof PLAN_LIMIT_FIELDS)[number]['key']): string {
+  const { minValue, maxValue } = planLimitsSchema.shape[key];
+  return `From ${String(minValue)} to ${String(maxValue)}.`;
+}
 
 function bounds(key: (typeof ADMIN_LIMIT_FIELDS)[number]['key']): string {
   const { minValue, maxValue } = adminLimitChoicesSchema.shape[key].unwrap();
@@ -63,10 +75,11 @@ export async function adminData(
       list.find((entry) => entry.id === id)?.total ?? 0;
     return {
       section,
-      rows: rows.map(({ id, name, status }, index) => ({
+      rows: rows.map(({ id, name, status, plan }, index) => ({
         id,
         name,
         status,
+        plan,
         members: total(members, id),
         projects: total(owned, id),
         awaitingOwner: states[index] === 'awaiting',
@@ -139,6 +152,41 @@ export async function adminData(
   if (state.status === 'invalid' || effective.status !== 'ok')
     return 'unreadable';
   const { settings, revision } = state;
+  if (section === 'plans') {
+    const [mailer, [free]] = await Promise.all([
+      readSystemEmail(db, serverConfig().ENCRYPTION_KEY),
+      db
+        .select({ total: count() })
+        .from(workspaces)
+        .where(eq(workspaces.plan, 'free')),
+    ]);
+    const stored = settings.plans.free ?? {};
+    const { signup } = settings;
+    return {
+      section,
+      revision,
+      fields: PLAN_LIMIT_FIELDS.map(({ key, label, unit }) => ({
+        key,
+        label,
+        help: `${unit} ${planBounds(key)}`.trim(),
+        value: stored[key] === undefined ? '' : String(stored[key]),
+        inherited: String(DEFAULT_PLAN_LIMITS.free[key]),
+      })),
+      signupOpen: signupSettings(settings).open,
+      maxWorkspaces: {
+        key: 'maxWorkspaces',
+        label: SIGNUP_COPY.maxWorkspaces,
+        help: SIGNUP_COPY.maxWorkspacesHelp,
+        value:
+          signup.maxWorkspaces === undefined
+            ? ''
+            : String(signup.maxWorkspaces),
+        inherited: String(DEFAULT_SIGNUP_SETTINGS.maxWorkspaces),
+      },
+      emailReady: mailer.status === 'ok',
+      freeCount: free?.total ?? 0,
+    };
+  }
   if (section === 'system-email')
     return {
       section,

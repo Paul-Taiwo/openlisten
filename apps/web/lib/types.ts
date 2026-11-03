@@ -41,6 +41,7 @@ import type {
   OutboundScheme,
   SmtpTlsMode,
   MentionState,
+  PlanId,
 } from '@openlisten/core';
 import type { Brief, OutputConfig, RouteUpdate } from '@openlisten/outputs';
 
@@ -110,6 +111,7 @@ export interface ShellData {
   sourceCount: number;
   suggestionCount: number;
   canAddProject: boolean;
+  projectLimit: number | null;
 }
 
 export type FeedParams = z.infer<typeof feedParamsSchema>;
@@ -152,6 +154,9 @@ export interface FeedMention {
 export interface ActionResult {
   ok: boolean;
 }
+
+export type KeywordsSaveResult =
+  ActionResult | { ok: false; problem: 'plan-keywords' };
 
 export interface ProjectRow {
   id: string;
@@ -231,7 +236,13 @@ export type ProductFields = z.infer<typeof productFormSchema>;
 export type DbTransaction = Parameters<Parameters<Db['transaction']>[0]>[0];
 
 export type StartOutcome =
-  'ok' | 'no-keywords' | 'x-query' | 'x-unavailable' | 'failed';
+  | 'ok'
+  | 'no-keywords'
+  | 'x-query'
+  | 'x-unavailable'
+  | 'plan-projects'
+  | 'plan-keywords'
+  | 'failed';
 export type KeywordChoice = z.infer<typeof keywordChoicesSchema>[number];
 export type KeywordTermProblem = 'invalid' | 'handle' | 'full';
 export type TermAddition =
@@ -242,7 +253,13 @@ export type ProjectChange = z.input<typeof projectChangeSchema>;
 export type ProjectChangeFields = z.infer<typeof projectChangeSchema>;
 
 export type ProjectSaveOutcome =
-  'ok' | 'invalid' | 'full' | 'no-keywords' | 'x-query' | 'failed';
+  | 'ok'
+  | 'invalid'
+  | 'full'
+  | 'no-keywords'
+  | 'x-query'
+  | 'plan-keywords'
+  | 'failed';
 
 export interface PackBadge {
   id: string;
@@ -320,6 +337,7 @@ export interface TermRules {
   termPattern: string;
   handlePattern: string;
   maxLength: number;
+  maxKeywords: number | null;
 }
 
 export type CapEditOutcome = 'ok' | 'invalid' | 'password' | 'limit';
@@ -550,7 +568,13 @@ export type EvidenceOutcome =
   { status: 'ok'; mentions: EvidenceMention[] } | { status: 'missing' };
 
 export type SuggestionOutcome =
-  'ok' | 'resolved' | 'x-query' | 'full' | 'invalid' | 'failed';
+  | 'ok'
+  | 'resolved'
+  | 'x-query'
+  | 'full'
+  | 'plan-keywords'
+  | 'invalid'
+  | 'failed';
 
 export interface ProjectBrief {
   useDefault: boolean;
@@ -933,8 +957,12 @@ export interface AdminWorkspace {
   members: number;
   projects: number;
   status: string;
+  plan: PlanId;
   awaitingOwner: boolean;
 }
+
+export type WorkspacePlanResult =
+  'ok' | 'invalid' | 'password' | 'missing' | 'forbidden' | 'failed';
 
 export interface AdminPack {
   id: string;
@@ -967,6 +995,15 @@ export type AdminData =
       revision: number;
       fields: AdminField[];
       jevModels: AdminField;
+    }
+  | {
+      section: 'plans';
+      revision: number;
+      fields: AdminField[];
+      signupOpen: boolean;
+      maxWorkspaces: AdminField;
+      emailReady: boolean;
+      freeCount: number;
     }
   | { section: 'connected-apps'; apps: OAuthApplicationView[] }
   | ({ section: 'network' } & NetworkData);

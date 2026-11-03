@@ -19,14 +19,48 @@ function adminSettingsWith(
   values: AdminSettings['values'],
   limits: AdminSettings['limits'] = {},
 ): AdminSettings {
-  return { values, limits };
+  return { values, limits, plans: {}, signup: {} };
 }
 
-function resolved(...args: Parameters<typeof resolveConfig>) {
-  const result = resolveConfig(...args);
+function resolved(
+  env: Parameters<typeof resolveConfig>[0],
+  settings: AdminSettings,
+  options: Parameters<typeof resolveConfig>[2],
+  secrets: Parameters<typeof resolveConfig>[3],
+  plan: Parameters<typeof resolveConfig>[4] = 'unlimited',
+) {
+  const result = resolveConfig(env, settings, options, secrets, plan);
   if (result.status !== 'ok') throw new Error(result.problems.join(', '));
   return result;
 }
+
+describe('resolveConfig plans', () => {
+  it('lifts poll intervals to the free plan floor and leaves unlimited alone', () => {
+    const options = {
+      POLL_INTERVAL_MINUTES: '10',
+      X_POLL_INTERVAL_MINUTES: '10',
+    };
+    expect(resolved(ENV, NONE, options, {}).config.POLL_INTERVAL_MINUTES).toBe(
+      10,
+    );
+    const free = resolved(ENV, NONE, options, {}, 'free');
+    expect(free.config.POLL_INTERVAL_MINUTES).toBe(60);
+    expect(free.config.X_POLL_INTERVAL_MINUTES).toBe(60);
+    expect(free.limits.POLL_INTERVAL_FLOOR_MINUTES).toBe(60);
+    expect(free.plan).toMatchObject({ maxProjects: 1, maxKeywords: 10 });
+    expect(resolved(ENV, NONE, options, {}).plan).toBeNull();
+  });
+
+  it('uses the admin plan limits and keeps a higher admin floor', () => {
+    const settings: AdminSettings = {
+      ...adminSettingsWith({}, { POLL_INTERVAL_FLOOR_MINUTES: 90 }),
+      plans: { free: { pollFloorMinutes: 30, maxKeywords: 25 } },
+    };
+    const free = resolved(ENV, settings, {}, {}, 'free');
+    expect(free.limits.POLL_INTERVAL_FLOOR_MINUTES).toBe(90);
+    expect(free.plan).toMatchObject({ maxKeywords: 25, pollFloorMinutes: 30 });
+  });
+});
 
 describe('resolveConfig', () => {
   it('takes only infrastructure from env and ignores product keys there', () => {
@@ -94,6 +128,7 @@ describe('resolveConfig', () => {
         adminSettingsWith({}, { JEV_MODELS: ['jev-2.0.0'] }),
         {},
         {},
+        'unlimited',
       ),
     ).toEqual({
       status: 'invalid',
@@ -103,7 +138,13 @@ describe('resolveConfig', () => {
 
   it('reports the keys of an invalid stored value', () => {
     expect(
-      resolveConfig(ENV, NONE, { BRIEF_TIMEZONE: 'Mars/Olympus' }, {}),
+      resolveConfig(
+        ENV,
+        NONE,
+        { BRIEF_TIMEZONE: 'Mars/Olympus' },
+        {},
+        'unlimited',
+      ),
     ).toEqual({ status: 'invalid', problems: ['BRIEF_TIMEZONE'] });
   });
 });

@@ -324,6 +324,23 @@ export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
 export const SETTINGS_ROW_ID = 'admin';
 export const DEFAULT_WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
 export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
+export const PLAN_IDS = ['unlimited', 'free'] as const;
+export const LIMITED_PLAN_IDS = ['free'] as const;
+export const DEFAULT_PLAN_LIMITS = {
+  free: {
+    maxProjects: 1,
+    maxKeywords: 10,
+    pollFloorMinutes: 60,
+    retentionDays: 30,
+    idlePauseDays: 14,
+  },
+} as const;
+export const DEFAULT_SIGNUP_SETTINGS = {
+  open: false,
+  plan: 'free',
+  maxWorkspaces: 50,
+} as const;
+export const PLAN_LIMIT_CEILING = 100_000;
 export const WORKSPACE_ROLES = ['owner', 'admin', 'member'] as const;
 export const CLAIM_TOKEN_PURPOSES = ['bootstrap'] as const;
 export const PASSWORD_RESET_PURPOSE = 'password-reset';
