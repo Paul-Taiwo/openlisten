@@ -35,6 +35,7 @@ const { projects, sources, workspaces } = schema;
 
 function tupleKey(tuple: WorkspaceTuple): string {
   return [
+    tuple.plan,
     tuple.settings,
     tuple.adminSettings,
     tuple.networkRevision,

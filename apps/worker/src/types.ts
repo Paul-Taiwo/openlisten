@@ -21,6 +21,7 @@ import type {
   ProjectJobKind,
   QueueName,
   WorkspaceStatus,
+  PlanId,
   schema,
 } from '@openlisten/core';
 import type {
@@ -696,6 +697,7 @@ export interface WorkspaceLease {
 export interface WorkspaceTuple {
   status: WorkspaceStatus;
   paused: boolean;
+  plan: PlanId;
   settings: string;
   networkRevision: number;
   adminSettings: string;

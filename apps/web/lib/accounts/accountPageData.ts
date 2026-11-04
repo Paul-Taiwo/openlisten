@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { touchWorkspace } from '@openlisten/core';
+
 import { projectChoice } from '../projects/projectChoice.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { shellData } from '../shell/shellData.ts';
@@ -15,7 +17,7 @@ export async function accountPageData(actor: ShellActor, now: Date) {
             actor,
             workspace: choice.workspace,
             workspaces: choice.workspaces,
-            resumed: false,
+            resumed: await touchWorkspace(serverDb(), choice.workspace.id, now),
           },
           await projectChoice(choice.workspace.id),
           now,

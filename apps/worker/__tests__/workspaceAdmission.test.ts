@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
+  DEFAULT_PLAN_LIMITS,
   createDb,
   createLogger,
   createRedis,
@@ -221,6 +222,28 @@ describe('idle pause with the real registry', () => {
     expect((await live.forWorkspace(idle)).kind).toBe('run');
     await syncSchedules(db, queue, live, new Date(), logger);
     expect(await queue.getJobScheduler(own.schedulerId)).toBeDefined();
+  });
+});
+
+describe('plan switch with the real registry', () => {
+  it('rebuilds a warm runtime when the workspace moves to Free', async () => {
+    const id = await workspace('Planly');
+    const live = registry();
+    const before = await live.forWorkspace(id);
+    if (before.kind !== 'run') throw new Error('Not admitted');
+    expect(before.runtime.limits.POLL_INTERVAL_FLOOR_MINUTES).toBeLessThan(
+      DEFAULT_PLAN_LIMITS.free.pollFloorMinutes,
+    );
+
+    await db
+      .update(schema.workspaces)
+      .set({ plan: 'free' })
+      .where(eq(schema.workspaces.id, id));
+    const after = await live.forWorkspace(id);
+    if (after.kind !== 'run') throw new Error('Not admitted');
+    expect(after.runtime.limits.POLL_INTERVAL_FLOOR_MINUTES).toBe(
+      DEFAULT_PLAN_LIMITS.free.pollFloorMinutes,
+    );
   });
 });
 

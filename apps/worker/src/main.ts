@@ -64,6 +64,7 @@ import { dispatchClassify } from './dispatch/dispatchClassify.ts';
 import { alertsFamily } from './dispatch/alertsFamily.ts';
 import { classifyFamily } from './dispatch/classifyFamily.ts';
 import { rotateWorkspaces } from './dispatch/rotateWorkspaces.ts';
+import { recoveryTargets } from './recovery/recoveryTargets.ts';
 import { recoverBatches } from './recovery/recoverBatches.ts';
 import { runProviderCleanup } from './cleanup/runProviderCleanup.ts';
 import { pruneHistory } from './retention/pruneHistory.ts';
@@ -188,6 +189,7 @@ async function controlPass() {
   }
   adminSettingsState.available = true;
   await reconcileKnobs(knobs);
+  await pauseIdleWorkspaces(db, now());
   const ready = await registry.ready();
   const workspaces = ready.map((runtime) => runtime.workspaceId);
   const classifying = ready
@@ -205,7 +207,12 @@ async function controlPass() {
     [classifyFamily, queues.classify],
     [alertsFamily, queues.alerts],
   ];
-  for (const workspaceId of served)
+  for (const workspaceId of await recoveryTargets(
+    db,
+    redis,
+    bootstrap.QUEUE_PREFIX,
+    served,
+  ))
     for (const [family, queue] of recoverable)
       await recoverBatches({
         db,
@@ -231,7 +238,6 @@ async function controlPass() {
   await pruneHistory(db, now());
   await pruneUnverified(db, now());
   await pruneRetention(db, now());
-  await pauseIdleWorkspaces(db, now());
   await expireDestinationIntents(db, process.env, now());
   await pruneLinearPrevious(db, now());
   await pruneAbandonedEvidence(db);

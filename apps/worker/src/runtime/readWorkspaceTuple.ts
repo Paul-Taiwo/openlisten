@@ -13,6 +13,7 @@ export async function readWorkspaceTuple(
   const [row] = await db
     .select({
       status: workspaces.status,
+      plan: workspaces.plan,
       paused: sql<boolean>`${workspaces.pausedAt} is not null`,
       networkRevision: workspaces.networkPolicyRevision,
       settings: sql<string>`md5(concat_ws('|', ${workspaceSettings.revision}, ${workspaceSettings.value}, ${workspaceSettings.options}, ${workspaceSettings.legacyContext}))`,

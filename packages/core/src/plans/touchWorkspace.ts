@@ -11,7 +11,7 @@ export async function touchWorkspace(
 ): Promise<boolean> {
   const stale = new Date(now.getTime() - WORKSPACE_ACTIVITY_MS).toISOString();
   const rows = await db.execute<{ was: string | null }>(
-    sql`update ${workspaces} set last_active_at = ${now.toISOString()}::timestamptz, paused_at = null from (select id, paused_at as was from ${workspaces} where id = ${workspaceId}) prev where ${workspaces.id} = prev.id and (${workspaces.lastActiveAt} < ${stale}::timestamptz or ${workspaces.pausedAt} is not null) returning prev.was`,
+    sql`with prev as (select id, paused_at as was from ${workspaces} where id = ${workspaceId} and (last_active_at < ${stale}::timestamptz or paused_at is not null) for update) update ${workspaces} set last_active_at = ${now.toISOString()}::timestamptz, paused_at = null from prev where ${workspaces.id} = prev.id returning prev.was`,
   );
   return rows.some((row) => row.was !== null);
 }
