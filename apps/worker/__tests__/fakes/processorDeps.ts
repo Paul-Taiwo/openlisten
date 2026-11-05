@@ -23,6 +23,7 @@ export function processorDeps(options: {
 }): ProcessorDeps {
   return createProcessorDeps({
     ...options,
+    appUrl: 'https://openlisten.example.test',
     queues: createQueues(options.redis, options.prefix),
     outputs: {
       sendDigest,

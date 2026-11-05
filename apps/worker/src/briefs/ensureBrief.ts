@@ -1,6 +1,6 @@
 import { schema, type BriefQuietDay, type Project } from '@openlisten/core';
 import { briefText } from '@openlisten/outputs';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 
 import { lockProjectBrief } from '../locks/lockProjectBrief.ts';
 import type { BriefDeps, BriefPeriod } from '../types.ts';
@@ -10,7 +10,7 @@ import { draftBrief } from './draftBrief.ts';
 import { gatherBriefMentions } from './gatherBriefMentions.ts';
 import { gatherPileOns } from './gatherPileOns.ts';
 
-const { briefs, mentions } = schema;
+const { briefs, sources } = schema;
 
 export async function ensureBrief(
   deps: BriefDeps,
@@ -28,11 +28,18 @@ export async function ensureBrief(
         and(eq(briefs.projectId, project.id), eq(briefs.date, period.date)),
       );
     if (existing !== undefined) return false;
+    const [listening] = await tx
+      .select({ id: sources.id })
+      .from(sources)
+      .where(and(eq(sources.projectId, project.id), eq(sources.enabled, true)))
+      .limit(1);
+    if (listening === undefined) return false;
     const gathered = await gatherBriefMentions(
-      deps.db,
+      tx,
       project.id,
       period,
       deps.config,
+      now(),
     );
     const pileOns = await gatherPileOns(
       deps.db,
@@ -53,6 +60,7 @@ export async function ensureBrief(
       gathered,
       await draftBrief(deps, project, gathered.mentions, now),
       pileOns,
+      deps.appUrl,
     );
     const [row] = await tx
       .insert(briefs)
@@ -65,17 +73,6 @@ export async function ensureBrief(
       })
       .returning({ id: briefs.id });
     if (row === undefined) throw new Error('Brief was not saved');
-    if (gathered.mentions.length > 0) {
-      await tx
-        .update(mentions)
-        .set({ briefedAt: now() })
-        .where(
-          inArray(
-            mentions.id,
-            gathered.mentions.map((mention) => mention.id),
-          ),
-        );
-    }
     return true;
   });
 }

@@ -2,6 +2,7 @@ import {
   AI_SUMMARY_LABEL,
   AUTHOR_DISPLAY_LIMIT,
   BRIEF_PROJECT_DISPLAY_LIMIT,
+  OPEN_FEED_LABEL,
   SOURCE_DISPLAY_NAMES,
   UNKNOWN_AUTHOR,
 } from '../constants.ts';
@@ -41,8 +42,25 @@ function pileOnLine(pileOn: BriefPileOn): string {
   return `Pile-on: ${String(pileOn.mentions)} mentions from ${String(pileOn.authors)} people in ${String(pileOn.windowMinutes)} minutes${tags}.`;
 }
 
+function overflowSections(brief: Brief): ChatSection[] {
+  if (brief.overflow.length === 0) return [];
+  const total = brief.overflow.reduce((sum, item) => sum + item.count, 0);
+  const text = `${String(total)} more relevant not shown: ${brief.overflow
+    .map((item) => `${item.label} ${String(item.count)}`)
+    .join(', ')}.`;
+  return [
+    brief.feedUrl === null
+      ? { text }
+      : {
+          text,
+          url: markdownSafeUrl(brief.feedUrl),
+          linkLabel: OPEN_FEED_LABEL,
+        },
+  ];
+}
+
 export function briefSections(brief: Brief): ChatSection[] {
-  const heading = `${clipText(brief.project.name, BRIEF_PROJECT_DISPLAY_LIMIT)} · ${brief.date} · ${String(brief.mentionsSeen)} mentions seen · ${String(brief.relevantCount)} relevant`;
+  const heading = `${clipText(brief.project.name, BRIEF_PROJECT_DISPLAY_LIMIT)} · ${brief.date} · ${String(brief.mentionsSeen)} found · ${String(brief.relevantCount)} relevant`;
   const pileOns = brief.pileOns.map((pileOn) => ({ text: pileOnLine(pileOn) }));
   if (brief.quiet && pileOns.length === 0)
     return [{ text: `${heading}\nQuiet day.` }];
@@ -69,5 +87,6 @@ export function briefSections(brief: Brief): ChatSection[] {
       },
       ...group.mentions.map((mention) => mentionSection(mention, null)),
     ]),
+    ...overflowSections(brief),
   ];
 }

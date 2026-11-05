@@ -1,4 +1,4 @@
-import { SLACK_SECTION_LIMIT } from '../constants.ts';
+import { OPEN_MENTION_LABEL, SLACK_SECTION_LIMIT } from '../constants.ts';
 import { splitText } from '../text/splitText.ts';
 import type { ChatSection, SlackBlock } from '../types.ts';
 import { escapeSlack } from './escapeSlack.ts';
@@ -13,13 +13,13 @@ function sections(text: string): SlackBlock[] {
 }
 
 export function slackBlocks(content: ChatSection[]): SlackBlock[] {
-  return content.flatMap(({ text, url }) => {
+  return content.flatMap(({ text, url, linkLabel = OPEN_MENTION_LABEL }) => {
     const body = sections(text);
     if (url === undefined) return body;
     const target = escapeSlack(
       url.replaceAll('|', '%7C').replaceAll('<', '%3C').replaceAll('>', '%3E'),
     );
-    const link = `<${target}|Open mention>`;
+    const link = `<${target}|${escapeSlack(linkLabel)}>`;
     return link.length > SLACK_SECTION_LIMIT
       ? [...body, ...sections(url), DIVIDER]
       : [

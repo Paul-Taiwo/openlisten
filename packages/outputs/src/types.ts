@@ -112,6 +112,7 @@ export type LabelCount = z.infer<typeof labelCountSchema>;
 export interface ChatSection {
   text: string;
   url?: string;
+  linkLabel?: string;
 }
 export interface MentionWebhookPayload extends Digest {
   type: 'mentions';

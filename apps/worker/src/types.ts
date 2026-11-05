@@ -395,6 +395,7 @@ export type SuggestOutcome =
   'missing' | 'not-due' | 'no-llm' | 'no-posts' | 'suggested' | 'nothing-new';
 
 export interface BriefDeps {
+  appUrl: string;
   db: Db;
   redis: Redis;
   outputs: OutputClient;
@@ -417,6 +418,7 @@ export interface BriefMentions {
   mentionsSeen: number;
   relevantCount: number;
   mentions: AlertMention[];
+  overflow: { label: string; count: number }[];
 }
 
 export interface BriefRunOutcome {
@@ -656,6 +658,7 @@ export type JobProcessor = (
 ) => Promise<unknown>;
 
 export interface ProcessorDepsOptions {
+  appUrl: string;
   db: Db;
   redis: Redis;
   queues: Record<QueueName, Queue>;
@@ -668,6 +671,7 @@ export interface ProcessorDepsOptions {
 }
 
 export interface ProcessorDeps {
+  appUrl: string;
   db: Db;
   redis: Redis;
   queues: Record<QueueName, Queue>;

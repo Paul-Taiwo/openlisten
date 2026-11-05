@@ -389,7 +389,7 @@ export const configSchema = z.object({
     .int()
     .min(1)
     .max(BRIEF_MAX_MENTIONS_CEILING)
-    .default(100),
+    .default(20),
   BRIEF_LOOKBACK_DAYS: z.coerce
     .number()
     .int()

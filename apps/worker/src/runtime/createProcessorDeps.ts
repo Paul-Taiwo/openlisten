@@ -3,6 +3,7 @@ import { createLeaseRun } from '../fairness/createLeaseRun.ts';
 import type { ProcessorDeps, ProcessorDepsOptions } from '../types.ts';
 
 export function createProcessorDeps({
+  appUrl,
   db,
   redis,
   queues,
@@ -15,6 +16,7 @@ export function createProcessorDeps({
 }: ProcessorDepsOptions): ProcessorDeps {
   const lease = createLeaseRun({ redis, prefix, logger, now, contended });
   return {
+    appUrl,
     db,
     redis,
     queues,

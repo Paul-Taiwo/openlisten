@@ -122,6 +122,8 @@ function brief(): Brief {
     actions: [{ mention, reason: 'ACTION DATA' }],
     quiet: false,
     pileOns: [],
+    overflow: [],
+    feedUrl: null,
   };
 }
 function transport() {

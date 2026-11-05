@@ -5,7 +5,7 @@ import { briefDay } from '../../lib/briefs/briefDay.ts';
 import { labelName } from '../../lib/feed/labelName.ts';
 import { feedUrl } from '../../lib/feed/feedUrl.ts';
 import { plural } from '../../lib/format/plural.ts';
-import { SPIKE_COPY } from '../../lib/constants.ts';
+import { BRIEF_OVERFLOW_COPY, SPIKE_COPY } from '../../lib/constants.ts';
 import type { BriefSchedule } from '@openlisten/core';
 
 import type { BriefEntry } from '../../lib/types.ts';
@@ -52,7 +52,7 @@ export function BriefView({
       <p className="mt-2.5 mb-[27px] text-xs text-muted-foreground">
         Previous 24 hours ·{' '}
         {schedule === null ? null : `${schedule.timezone} · `}
-        {plural(brief.mentionsSeen, 'mention', 'mentions')} seen
+        {String(brief.mentionsSeen)} found
         {brief.quiet ? null : ` · ${String(brief.relevantCount)} relevant`}
       </p>
       {brief.pileOns.map((pileOn) => (
@@ -215,6 +215,27 @@ export function BriefView({
                 );
               })}
             </>
+          )}
+          {brief.overflow.length === 0 ? null : (
+            <p className="border-t pt-6 text-muted-foreground">
+              {BRIEF_OVERFLOW_COPY.intro(
+                brief.overflow.reduce((sum, item) => sum + item.count, 0),
+              )}{' '}
+              {brief.overflow.map((item, index) => (
+                <span key={item.label}>
+                  {index === 0 ? null : ' · '}
+                  <Link
+                    href={feedUrl({
+                      project: brief.project.id,
+                      label: item.label,
+                    })}
+                    className="font-medium text-brand"
+                  >
+                    {labelName(item.label)} {String(item.count)}
+                  </Link>
+                </span>
+              ))}
+            </p>
           )}
         </>
       )}

@@ -195,6 +195,10 @@ export const briefSchema = z
     actions: z.array(briefActionSchema).max(BRIEF_MAX_ACTIONS),
     quiet: z.boolean(),
     pileOns: z.array(briefPileOnSchema).default([]),
+    overflow: z
+      .array(z.object({ label: z.string(), count: z.int().positive() }))
+      .default([]),
+    feedUrl: z.url().nullable().default(null),
   })
   .refine(
     (brief) => brief.periodStart < brief.periodEnd,

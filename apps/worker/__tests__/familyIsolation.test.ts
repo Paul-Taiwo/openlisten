@@ -771,6 +771,9 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
 
   async function seeded(tenant: Tenant) {
     const owner = await project(tenant);
+    await db
+      .insert(schema.sources)
+      .values({ projectId: owner.id, type: 'hn', enabled: true });
     const yesterday = new Date(
       new Date(new Date().toISOString().slice(0, 10)).getTime() -
         2 * MS_PER_HOUR,
@@ -783,6 +786,7 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
       relevance: 90,
       classifiedAt: yesterday,
       createdAt: yesterday,
+      foundAt: yesterday,
     });
     await addRoute(db, KEY, {
       projectId: owner.id,

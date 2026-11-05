@@ -508,11 +508,15 @@ applies during a surge.
 ### Daily brief
 
 The `briefs` queue checks every `BRIEF_TICK_MINUTES` for projects whose send
-time has passed in their own time zone. Each brief covers the 24 hours before
-the scheduled time and includes unbriefed, relevant originals, most relevant
-first, up to `BRIEF_MAX_MENTIONS`. Mentions are marked `briefed_at` in the same
-transaction that stores the brief, so each mention is briefed once. One brief is
-stored per project and date.
+time has passed in their own time zone. A project with every source off gets no
+new brief; a brief already built is still delivered. Each brief covers the
+unbriefed, relevant originals fetched up to the scheduled time, by found time,
+within `BRIEF_LOOKBACK_DAYS`. Mentions marked handled or dismissed are left out.
+The most relevant `BRIEF_MAX_MENTIONS` (default 20) are shown in full; the rest
+are counted per label with a link to the feed. Every covered mention is marked
+`briefed_at` in the same transaction that stores the brief, so a burst is
+briefed once instead of rolling into later briefs. One brief is stored per
+project and date. The header counts mentions fetched in the brief's 24 hours.
 
 With an LLM, one call writes an overview and picks up to three posts to act on.
 A line that contains a URL, domain or handle is rejected, and links always come

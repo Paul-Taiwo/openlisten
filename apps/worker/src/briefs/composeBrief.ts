@@ -10,6 +10,7 @@ export function composeBrief(
   gathered: BriefMentions,
   draft: BriefDraft | null,
   pileOns: BriefPileOn[],
+  appUrl: string,
 ): Brief {
   const byLabel = new Map<string, Brief['groups'][number]['mentions']>();
   for (const mention of gathered.mentions) {
@@ -55,5 +56,10 @@ export function composeBrief(
     actions,
     quiet: gathered.mentions.length === 0,
     pileOns,
+    overflow: gathered.overflow,
+    feedUrl:
+      gathered.overflow.length === 0
+        ? null
+        : new URL(`/?project=${project.id}`, appUrl).toString(),
   };
 }

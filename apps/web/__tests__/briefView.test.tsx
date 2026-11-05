@@ -27,6 +27,8 @@ function entry(pileOns: number) {
         authors: 9,
         founderTags: 0,
       })),
+      overflow: [],
+      feedUrl: null,
     },
   };
 }

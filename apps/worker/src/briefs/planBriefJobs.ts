@@ -16,7 +16,7 @@ import { occurrenceIdentity } from '../project-jobs/occurrenceIdentity.ts';
 import { briefPeriod } from './briefPeriod.ts';
 import { dueBrief } from './dueBrief.ts';
 
-const { briefs } = schema;
+const { briefs, sources } = schema;
 
 export async function planBriefJobs(
   deps: Pick<BriefDeps, 'db' | 'config'>,
@@ -39,8 +39,16 @@ export async function planBriefJobs(
     })
     .from(briefs)
     .where(and(eq(briefs.projectId, project.id), gte(briefs.date, earliest)));
+  const [listening] = await deps.db
+    .select({ id: sources.id })
+    .from(sources)
+    .where(and(eq(sources.projectId, project.id), eq(sources.enabled, true)))
+    .limit(1);
   const requests: ProjectJobRequest[] = [];
-  if (!recent.some((row) => row.date === period.date))
+  if (
+    listening !== undefined &&
+    !recent.some((row) => row.date === period.date)
+  )
     requests.push({
       kind: 'build',
       identity: occurrenceIdentity('build', project.id),

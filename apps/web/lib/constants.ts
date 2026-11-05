@@ -876,6 +876,10 @@ export const PASSWORD_CONFIRM_COPY = {
   cancel: 'Cancel',
   pending: 'Checking…',
 } as const;
+export const BRIEF_OVERFLOW_COPY = {
+  intro: (count: number) =>
+    `${String(count)} more relevant ${count === 1 ? 'mention isn’t' : 'mentions aren’t'} shown here:`,
+} as const;
 export const DELETE_COPY = {
   workspace: {
     title: 'Delete workspace',

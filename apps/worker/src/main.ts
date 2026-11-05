@@ -169,6 +169,7 @@ const outputs = {
 const adminSettingsState = { available: true };
 const contended = new Set<string>();
 const processors = createProcessorDeps({
+  appUrl: config.APP_URL,
   db,
   redis,
   queues,

@@ -35,7 +35,7 @@ import {
   type Brief,
   type EmailOptions,
 } from '@openlisten/outputs';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -57,6 +57,7 @@ import { projectsAfter } from '../src/project-jobs/projectsAfter.ts';
 import { jobLlm } from '../src/runtime/jobLlm.ts';
 import {
   BRIEF_BUILD_JOB,
+  BRIEF_DELIVER_JOB,
   BRIEF_PERIOD_HOURS,
   EMAIL_DESTINATION,
   MS_PER_DAY,
@@ -214,6 +215,7 @@ function deps(
   overrides: Partial<BriefDeps> = {},
 ): BriefDeps {
   return {
+    appUrl: 'https://openlisten.example.test',
     db,
     redis,
     outputs,
@@ -242,6 +244,9 @@ async function day() {
     })
     .returning();
   if (!project) throw new Error('no project');
+  await db
+    .insert(schema.sources)
+    .values({ projectId: project.id, type: 'hn', enabled: true });
   const insert = async (
     values: Partial<typeof schema.mentions.$inferInsert>,
   ) => {
@@ -255,6 +260,7 @@ async function day() {
         author: 'someone',
         text: 'zuripay post',
         createdAt: hoursAgo(1),
+        foundAt: values.createdAt ?? hoursAgo(1),
         contentHash: randomUUID(),
         ...values,
       })
@@ -787,6 +793,119 @@ describe('daily brief', () => {
     expect(ids).not.toContain(first);
   });
 
+  it('covers what was fetched since the last brief, even an older post', async () => {
+    const { project, insert } = await day();
+    await insert({
+      label: 'complaint',
+      parentLabel: 'complaint',
+      sentiment: 'negative',
+      relevance: 90,
+      createdAt: hoursAgo(5 * 24),
+      foundAt: hoursAgo(1),
+    });
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    const brief = briefSchema.parse((await storedBrief(project.id))?.data);
+    expect(brief.mentionsSeen).toBe(1);
+    expect(brief.relevantCount).toBe(1);
+  });
+
+  it('covers a burst once: the top mentions in full, the rest counted, nothing carried to the next brief', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    await labelled('complaint', 80, 2);
+    await labelled('complaint', 70, 3);
+    await labelled('lead', 60, 4);
+    const capped = { ...config, BRIEF_MAX_MENTIONS: 2 };
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs, { config: capped }));
+    const brief = briefSchema.parse((await storedBrief(project.id))?.data);
+    expect(
+      brief.groups.flatMap((group) => group.mentions).map((m) => m.relevance),
+    ).toEqual([90, 80]);
+    expect(brief.relevantCount).toBe(4);
+    expect(brief.overflow).toEqual([
+      { label: 'complaint', count: 1 },
+      { label: 'lead', count: 1 },
+    ]);
+    const unbriefed = await db
+      .select({ id: schema.mentions.id })
+      .from(schema.mentions)
+      .where(
+        and(
+          eq(schema.mentions.projectId, project.id),
+          isNull(schema.mentions.briefedAt),
+          isNotNull(schema.mentions.label),
+        ),
+      );
+    expect(unbriefed).toEqual([]);
+  });
+
+  it('leaves out mentions already marked handled', async () => {
+    const { project, labelled } = await day();
+    const handled = await labelled('complaint', 90, 1);
+    await labelled('complaint', 80, 2);
+    await db
+      .update(schema.mentions)
+      .set({ handled: true })
+      .where(eq(schema.mentions.id, handled));
+    const { outputs } = fakeOutputs();
+    await sendDailyBriefs(deps(outputs));
+    const brief = briefSchema.parse((await storedBrief(project.id))?.data);
+    const ids = brief.groups.flatMap((group) =>
+      group.mentions.map((m) => m.id),
+    );
+    expect(ids).not.toContain(handled);
+    expect(brief.relevantCount).toBe(1);
+  });
+
+  it('builds no brief for a project with every source off but still delivers one already built', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    await db
+      .update(schema.sources)
+      .set({ enabled: false })
+      .where(eq(schema.sources.projectId, project.id));
+    const { outputs, sent } = fakeOutputs();
+    expect((await sendDailyBriefs(deps(outputs))).built).toBe(0);
+    expect(sent).toEqual([]);
+    await db.insert(schema.briefs).values({
+      projectId: project.id,
+      date: '2026-10-13',
+      body: 'b',
+      data: {},
+      destinations: ['slack'],
+    });
+    const requests = await planBriefJobs(deps(outputs), project, now);
+    expect(requests.map((request) => request.name)).toEqual([
+      BRIEF_DELIVER_JOB,
+    ]);
+  });
+
+  it('drops a build that was queued before every source was turned off', async () => {
+    const { project, labelled } = await day();
+    await labelled('complaint', 90, 1);
+    const [request] = await planBriefJobs(
+      deps(fakeOutputs().outputs),
+      project,
+      now,
+    );
+    if (request === undefined) throw new Error('no build planned');
+    const { period } = briefBuildJobSchema.parse({
+      ...request.data,
+      projectId: project.id,
+    });
+    await db
+      .update(schema.sources)
+      .set({ enabled: false })
+      .where(eq(schema.sources.projectId, project.id));
+    const { outputs, sent } = fakeOutputs();
+    const outcome = await runBriefProject(deps(outputs), project, period);
+    expect(outcome.built).toBe(0);
+    expect(sent).toEqual([]);
+    expect(await storedBrief(project.id)).toBeUndefined();
+  });
+
   it('tops the LLM actions up to three distinct mentions', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
@@ -943,6 +1062,9 @@ describe('per-project schedule', () => {
       })
       .returning();
     if (!other) throw new Error('no project');
+    await db
+      .insert(schema.sources)
+      .values({ projectId: other.id, type: 'hn', enabled: true });
     await setSchedule(project.id, '07:30', 'Africa/Lagos');
     await setSchedule(other.id, '07:30', 'UTC');
     const { outputs } = fakeOutputs();
@@ -1253,6 +1375,9 @@ describe('pile-ons in the daily brief', () => {
       })
       .returning();
     if (!other) throw new Error('no project');
+    await db
+      .insert(schema.sources)
+      .values({ projectId: other.id, type: 'hn', enabled: true });
     await spike(project.id, start);
     await spike(project.id, after(start, 1));
     await spike(project.id, now);

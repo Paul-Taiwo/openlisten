@@ -21,7 +21,7 @@ import { planBriefJobs } from './planBriefJobs.ts';
 import { runBriefProject } from './runBriefProject.ts';
 
 export function processBriefs(deps: ProcessorDeps): JobProcessor {
-  const { db, redis, outputs, now } = deps;
+  const { appUrl, db, redis, outputs, now } = deps;
   const logger = deps.logger.child({ module: 'briefs' });
   const family: ProjectJobFamily = {
     name: 'briefs',
@@ -38,6 +38,7 @@ export function processBriefs(deps: ProcessorDeps): JobProcessor {
     const { signal } = execution;
     const outcome = await runBriefProject(
       {
+        appUrl,
         db,
         redis,
         outputs,
