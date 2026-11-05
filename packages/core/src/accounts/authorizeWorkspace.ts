@@ -36,7 +36,8 @@ export async function authorizeWorkspace(
         isNull(users.disabledAt),
         eq(workspaces.status, 'active'),
       ),
-    );
+    )
+    .for('key share', { of: workspaces });
   if (membership === undefined) return null;
   if (principal.kind === 'session') {
     const [session] = await db

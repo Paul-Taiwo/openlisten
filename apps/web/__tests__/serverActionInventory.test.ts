@@ -144,6 +144,16 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/routes/actions/abandonDestinationAction.ts': admitted(
     'abandonDestinationAction',
   ),
+  'lib/workspaces/actions/deleteWorkspaceAction.ts': admitted(
+    'deleteWorkspaceAction',
+  ),
+  'lib/accounts/actions/deleteAccountAction.ts': {
+    action: 'deleteAccountAction',
+    kind: 'account',
+    guards: ['actionOrigin', 'currentActor', 'stepUpProof'],
+    parse: IN_ACTION,
+    origin: 'actionOrigin',
+  },
   'lib/routes/actions/testRouteAction.ts': admitted('testRouteAction'),
   'lib/routes/actions/testSavedRouteAction.ts': admitted(
     'testSavedRouteAction',

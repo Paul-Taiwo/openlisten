@@ -5,6 +5,8 @@ import type { z } from 'zod';
 
 import type {
   AccountMailState,
+  DeleteBlocker,
+  AccountDeleteOutcome,
   AdminResetOutcome,
   SignInStatus,
   SystemMailer,
@@ -927,6 +929,25 @@ export interface AccountFormRules {
   tokenLength: number;
   sessionDays: number;
 }
+
+export type DeleteTarget =
+  | { kind: 'workspace'; workspaceId: string; name: string }
+  | { kind: 'account' };
+
+export interface DeleteWorkspaceOutcome {
+  status:
+    | 'ok'
+    | 'forbidden'
+    | 'invalid'
+    | 'password'
+    | 'name'
+    | 'failed'
+    | DeleteBlocker;
+}
+
+export type DeleteAccountOutcome =
+  | Exclude<AccountDeleteOutcome, { status: 'refused' }>
+  | { status: 'forbidden' | 'invalid' | 'password' | 'failed' };
 
 export type MembershipOutcome =
   | Exclude<MemberChangeResult, { status: 'invited' }>

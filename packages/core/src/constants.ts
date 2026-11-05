@@ -323,7 +323,16 @@ export const RELEVANCE_MAX = 100;
 export const CAP_COLUMNS = { x: 'xCapUsd', llm: 'llmBudgetUsd' } as const;
 export const SETTINGS_ROW_ID = 'admin';
 export const DEFAULT_WORKSPACE_ID = '00000000-0000-4000-8000-000000000001';
-export const WORKSPACE_STATUSES = ['active', 'suspended'] as const;
+export const WORKSPACE_STATUSES = ['active', 'suspended', 'deleting'] as const;
+export const DELETE_BLOCKERS = [
+  'destinations',
+  'connecting',
+  'cleanup',
+  'linear',
+] as const;
+export const WORKSPACE_DELETED = 'workspace.deleted';
+export const ACCOUNT_DELETED = 'account.deleted';
+export const ACCOUNT_DELETE_ATTEMPTS = 3;
 export const PLAN_IDS = ['unlimited', 'free'] as const;
 export const LIMITED_PLAN_IDS = ['free'] as const;
 export const DEFAULT_PLAN_LIMITS = {

@@ -88,6 +88,8 @@ export const SAMPLE_COPY = {
   settingsTitle: 'Sample projects don’t listen',
   settingsBody: 'Start setup to listen for your own product.',
 } as const;
+export const ACCOUNT_EXPORT_FILE = 'openlisten-data.json';
+export const ACCOUNT_EXPORT_PATH = '/account/export';
 export const RESUMED_BANNER =
   'Listening paused while nobody used this workspace. It’s on again now.';
 export const BUDGET_COPY = {
@@ -873,6 +875,38 @@ export const PASSWORD_CONFIRM_COPY = {
   wrong: `That password didn’t work. After too many wrong tries, wait ${String(LOGIN_WINDOW_MINUTES)} minutes.`,
   cancel: 'Cancel',
   pending: 'Checking…',
+} as const;
+export const DELETE_COPY = {
+  workspace: {
+    title: 'Delete workspace',
+    body: 'Deletes this workspace for everyone: its projects, mentions, briefs and settings. You can’t undo this. Remove its connected destinations in Routes first.',
+    nameLabel: 'Workspace name',
+    action: 'Delete workspace',
+  },
+  account: {
+    title: 'Delete account',
+    body: 'Deletes your account and every workspace where you’re the only member. You can’t undo this. If you own a workspace with other members, make someone else an owner first.',
+    action: 'Delete account',
+  },
+  cancel: 'Cancel',
+  pending: 'Deleting…',
+  name: 'That isn’t the workspace name.',
+  failed: 'Nothing was deleted. Reload the page and try again.',
+  busy: 'Your workspaces changed while deleting. Try again.',
+  lastSuperAdmin:
+    'You’re the only super admin. Make someone else a super admin first.',
+  lastOwner: (workspace: string) =>
+    `Make someone else an owner of ${workspace} first.`,
+  blockers: {
+    destinations: 'Remove the connected destinations in Routes first.',
+    connecting:
+      'A destination is still connecting. Finish or cancel it in Routes first.',
+    cleanup:
+      'A Discord webhook is still being deleted. Try again in a few minutes.',
+    linear: 'A removed Linear connection is still settling. Try again later.',
+  },
+  inWorkspace: (workspace: string, reason: string) =>
+    `In ${workspace}: ${reason}`,
 } as const;
 export const JEV_CARD_KEYS = [
   'TYPESAFE_API_KEY',
@@ -2038,6 +2072,8 @@ export const LINEAR_TEAM_PROBLEMS = {
 } as const;
 export const ROUTE_TEST_FAILED_LOG = 'Saved destination test failed';
 export const ABANDON_FAILED_LOG = 'Destination abandonment failed';
+export const DELETE_WORKSPACE_FAILED_LOG = 'Workspace deletion failed';
+export const DELETE_ACCOUNT_FAILED_LOG = 'Account deletion failed';
 
 export const MCP_UI = {
   lead: 'Connect an agent to {workspace}. Each token works only in this workspace.',

@@ -177,3 +177,7 @@ export const BRIEF_DESTINATION_PAUSED = 'Brief destination is paused';
 export const PROVIDER_CLEANUP_FAILED_LOG = 'Provider cleanup did not complete';
 export const WEBHOOK_GONE_LOG =
   'Connected webhook is gone; destination needs reconnect';
+export const WORKSPACE_PURGE_BLOCKED_LOG =
+  'Deleted workspace still has destination state; purge waits';
+export const WORKSPACE_PURGE_FAILED_LOG = 'Deleted workspace purge failed';
+export const PURGE_ROUTES_PER_PASS = 20;

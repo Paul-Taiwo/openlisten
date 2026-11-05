@@ -165,10 +165,18 @@ export const workspaces = pgTable(
     networkPolicyRevision: integer().notNull().default(0),
     lastActiveAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     pausedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamp({ withTimezone: true }),
+    deletedBy: uuid().references((): AnyPgColumn => users.id, {
+      onDelete: 'set null',
+    }),
     createdAt: createdAt(),
   },
   (t) => [
     check('workspaces_status', oneOf(t.status, WORKSPACE_STATUSES)),
+    check(
+      'workspaces_deleted',
+      sql`(${t.status} = 'deleting') = (${t.deletedAt} is not null)`,
+    ),
     check('workspaces_plan', oneOf(t.plan, PLAN_IDS)),
     check(
       'workspaces_network_policy_revision',

@@ -527,6 +527,15 @@ export const connectCallbackQuerySchema = z.object({
   iss: z.string().max(OAUTH_CALLBACK_PARAM_MAX).optional(),
 });
 
+export const deleteWorkspaceInputSchema = z.object({
+  password: passwordSchema,
+  confirmName: z.string(),
+});
+
+export const deleteAccountInputSchema = z.object({
+  password: passwordSchema,
+});
+
 export const abandonInputSchema = z.object({
   projectId: projectIdSchema,
   routeId: z.uuid(),

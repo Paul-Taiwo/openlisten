@@ -23,6 +23,7 @@ import type {
   MCP_SCOPES,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
+  DELETE_BLOCKERS,
   PLAN_IDS,
   LIMITED_PLAN_IDS,
   DELIVERY_STATUSES,
@@ -148,6 +149,10 @@ export type Mention = typeof mentions.$inferSelect;
 export type NewMention = typeof mentions.$inferInsert;
 export type BriefQuietDay = (typeof BRIEF_QUIET_DAY_MODES)[number];
 export type WorkspaceStatus = (typeof WORKSPACE_STATUSES)[number];
+export type DeleteBlocker = (typeof DELETE_BLOCKERS)[number];
+export type AccountDeleteOutcome =
+  | { status: 'ok' | 'refused' | 'last-super-admin' | 'busy' }
+  | { status: 'last-owner' | DeleteBlocker; workspace: string };
 export type PlanId = (typeof PLAN_IDS)[number];
 export type LimitedPlanId = (typeof LIMITED_PLAN_IDS)[number];
 export type PlanLimits = z.infer<typeof planLimitsSchema>;

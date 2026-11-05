@@ -10,6 +10,9 @@ import { SignOutEverywhereForm } from './SignOutEverywhereForm.tsx';
 
 import { WorkspaceMemberships } from '../../components/members/WorkspaceMemberships.tsx';
 import { accountFormRules } from '../../lib/accounts/accountFormRules.ts';
+import { Button } from '../../components/ui/button.tsx';
+import { ACCOUNT_EXPORT_PATH, DELETE_COPY } from '../../lib/constants.ts';
+import { DeleteDialog } from '../../components/accounts/DeleteDialog.tsx';
 
 export const metadata: Metadata = { title: 'Account' };
 
@@ -39,6 +42,25 @@ export default async function AccountPage() {
             Sign out of every browser, including this one.
           </p>
           <SignOutEverywhereForm />
+        </section>
+        <section className="mt-8 border-t pt-5">
+          <h2 className="settings-heading">Your data</h2>
+          <p className="mb-4 text-muted-foreground">
+            Download your account and the workspaces you own as one JSON file.
+            Keys and passwords are left out.
+          </p>
+          <Button asChild variant="outline">
+            <a href={ACCOUNT_EXPORT_PATH} download>
+              Download my data
+            </a>
+          </Button>
+        </section>
+        <section className="mt-8 border-t pt-5">
+          <h2 className="settings-heading">{DELETE_COPY.account.title}</h2>
+          <p className="mb-4 text-muted-foreground">
+            {DELETE_COPY.account.body}
+          </p>
+          <DeleteDialog target={{ kind: 'account' }} />
         </section>
       </section>
     </AppShell>

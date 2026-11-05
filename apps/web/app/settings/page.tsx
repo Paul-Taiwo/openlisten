@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { Suspense } from 'react';
+import { DeleteDialog } from '../../components/accounts/DeleteDialog.tsx';
 import { McpTokensSection } from '../../components/mcp/McpTokensSection.tsx';
 import { McpTokensLoading } from '../../components/mcp/McpTokensLoading.tsx';
 import { EmptyState } from '../../components/EmptyState.tsx';
@@ -30,6 +31,7 @@ import { getConnections } from '../../lib/connections/queries/getConnections.ts'
 import { getLiveSources } from '../../lib/connections/queries/getLiveSources.ts';
 import { getMemberSources } from '../../lib/connections/queries/getMemberSources.ts';
 import {
+  DELETE_COPY,
   MOVED_SETTINGS_SECTIONS,
   NEW_PROJECT_LABEL,
   NO_PROJECT_MEMBER,
@@ -165,14 +167,33 @@ export default async function SettingsPage({
                   />
                 </Suspense>
               ) : section === 'members' ? (
-                <MembersTab
-                  invitationDays={INVITATION_TTL_DAYS}
-                  key={context.workspaceId}
-                  data={await membersData(context.workspaceId)}
-                  workspaceId={context.workspaceId}
-                  workspaceName={workspace.name}
-                  userId={context.principal.userId}
-                />
+                <>
+                  <MembersTab
+                    invitationDays={INVITATION_TTL_DAYS}
+                    key={context.workspaceId}
+                    data={await membersData(context.workspaceId)}
+                    workspaceId={context.workspaceId}
+                    workspaceName={workspace.name}
+                    userId={context.principal.userId}
+                  />
+                  {roleAllows(context.role, 'manage-ownership') ? (
+                    <section className="mt-8 border-t pt-5">
+                      <h2 className="settings-heading">
+                        {DELETE_COPY.workspace.title}
+                      </h2>
+                      <p className="mb-4 text-muted-foreground">
+                        {DELETE_COPY.workspace.body}
+                      </p>
+                      <DeleteDialog
+                        target={{
+                          kind: 'workspace',
+                          workspaceId: context.workspaceId,
+                          name: workspace.name,
+                        }}
+                      />
+                    </section>
+                  ) : null}
+                </>
               ) : project === null ? null : shell.project?.sample === true &&
                 inProject &&
                 section !== 'project' ? (

@@ -162,6 +162,7 @@ export { claimProviderCleanup } from './oauth/claimProviderCleanup.ts';
 export { readProviderCleanup } from './oauth/readProviderCleanup.ts';
 export { finishProviderCleanup } from './oauth/finishProviderCleanup.ts';
 export { lockRoute } from './routes/lockRoute.ts';
+export { tryLockRoute } from './routes/tryLockRoute.ts';
 export { currentRoute } from './routes/currentRoute.ts';
 export { markNeedsReconnect } from './routes/markNeedsReconnect.ts';
 export { openConnectionDetails } from './oauth/openConnectionDetails.ts';
@@ -210,6 +211,9 @@ export { planLimits } from './plans/planLimits.ts';
 export { signupSettings } from './plans/signupSettings.ts';
 export { workspacePlan } from './plans/workspacePlan.ts';
 export { touchWorkspace } from './plans/touchWorkspace.ts';
+export { deleteBlocker } from './deletion/deleteBlocker.ts';
+export { hideWorkspace } from './deletion/hideWorkspace.ts';
+export { deleteAccount } from './deletion/deleteAccount.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
   briefScheduleSchema,
@@ -248,6 +252,8 @@ export type {
   SmtpTlsMode,
   OutboundScheme,
   WorkspaceStatus,
+  DeleteBlocker,
+  AccountDeleteOutcome,
   OutboundTarget,
   OutboundDecision,
   OutboundResolver,
@@ -414,5 +420,8 @@ export {
   MCP_CLI_LOGGER_NAME,
   MCP_TOKEN_LISTED,
   MCP_TOKEN_ISSUED,
+  WORKSPACE_DELETED,
+  ACCOUNT_DELETED,
+  DELETE_BLOCKERS,
   MCP_TOKEN_REVOKED,
 } from './constants.ts';
