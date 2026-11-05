@@ -41,8 +41,14 @@ function at(ms: number) {
   return new Date(start.getTime() + ms);
 }
 
+const passwords = {
+  hash: (value: string) => Promise.resolve(`test:${value}`),
+  verify: (value: string, encoded: string) =>
+    Promise.resolve(encoded === `test:${value}`),
+};
+
 function accountsAt(time: Date) {
-  return createAccounts({ db, redis, now: () => time, namespace });
+  return createAccounts({ db, redis, now: () => time, namespace }, passwords);
 }
 
 beforeAll(async () => {
@@ -402,16 +408,19 @@ describe('cleanup after a committed password change', () => {
     async (entry) => {
       const admin = await superAdmin();
       const lines: string[] = [];
-      const broken = createAccounts({
-        db,
-        redis: brokenRedis(),
-        now: () => start,
-        namespace,
-        logger: createLogger({
-          name: 'test',
-          destination: { write: (line: string) => lines.push(line) },
-        }),
-      });
+      const broken = createAccounts(
+        {
+          db,
+          redis: brokenRedis(),
+          now: () => start,
+          namespace,
+          logger: createLogger({
+            name: 'test',
+            destination: { write: (line: string) => lines.push(line) },
+          }),
+        },
+        passwords,
+      );
       const token =
         entry === 'reset'
           ? await accounts.issueToken({
