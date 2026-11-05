@@ -334,6 +334,39 @@ describe('activateConnectAction', () => {
     );
   });
 
+  it('saves on a project still in setup only when the caller says it is a draft', async () => {
+    await db
+      .update(projects)
+      .set({ draft: true })
+      .where(eq(projects.id, projectId));
+    try {
+      const intent = await staged('slack');
+      expect(
+        await activateConnectAction(projectId, intent.id, null, ROUTE),
+      ).toBe('failed');
+      expect(await db.select().from(routes)).toEqual([]);
+      expect(
+        await activateConnectAction(projectId, intent.id, null, ROUTE, true),
+      ).toBe('ok');
+      expect(
+        (await db.select({ id: routes.id }).from(routes)).map(({ id }) => id),
+      ).toEqual([intent.routeId]);
+    } finally {
+      await db
+        .update(projects)
+        .set({ draft: false })
+        .where(eq(projects.id, projectId));
+    }
+  });
+
+  it('refuses a live project when the caller says it is a draft', async () => {
+    const intent = await staged('slack');
+    expect(
+      await activateConnectAction(projectId, intent.id, null, ROUTE, true),
+    ).toBe('failed');
+    expect(await db.select().from(routes)).toEqual([]);
+  });
+
   it('refuses a staged grant for a provider outside the server allowlist', async () => {
     const intent = await staged('linear');
     const enabled = [...mockGate];

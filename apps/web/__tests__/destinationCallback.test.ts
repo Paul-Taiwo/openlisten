@@ -450,6 +450,44 @@ describe('destinationCallback', () => {
   });
 });
 
+describe('returning from the provider', () => {
+  const asDraft = (draft: boolean) =>
+    db
+      .update(schema.projects)
+      .set({ draft })
+      .where(eq(schema.projects.id, projectId));
+
+  it('returns a reviewable grant to setup while the project is a draft', async () => {
+    await asDraft(true);
+    try {
+      const location = await callback(await started());
+      const [row] = await db.select().from(oauthIntents);
+      expect(location).toBe(
+        `/setup?step=routes&project=${projectId}&intent=${row?.id ?? ''}`,
+      );
+    } finally {
+      await asDraft(false);
+    }
+  });
+
+  it('returns a denied consent to setup while the project is a draft', async () => {
+    await asDraft(true);
+    try {
+      expect(await callback(await started(), '&error=access_denied')).toBe(
+        `/setup?step=routes&project=${projectId}&connect=denied`,
+      );
+    } finally {
+      await asDraft(false);
+    }
+  });
+
+  it('returns a denied consent to the project it started from in Settings', async () => {
+    expect(await callback(await started(), '&error=access_denied')).toBe(
+      `/settings?project=${projectId}&section=routes&connect=denied`,
+    );
+  });
+});
+
 describe('callback route', () => {
   it('answers with a clean, uncached, referrer-free 303', async () => {
     const state = await started();
