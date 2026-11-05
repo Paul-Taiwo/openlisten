@@ -15,6 +15,7 @@ import { accountTokens, adminState, users } from '../src/db/schema.ts';
 import { createLogger } from '../src/logger/createLogger.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import type { EnvSource } from '../src/types.ts';
 
 const T0 = new Date('2026-10-23T12:00:00Z');
@@ -36,7 +37,13 @@ const ensure = (env: EnvSource = {}, hours = 0) =>
   ensureSetupCode(db, env, at(hours));
 
 const claim = (token: string, hours = 1) =>
-  createAccounts({ db, redis, now: () => at(hours), namespace }).bootstrap({
+  createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => at(hours),
+    namespace,
+  }).bootstrap({
     token,
     email: `owner-${randomUUID()}@example.test`,
     password,
@@ -116,6 +123,7 @@ describe('generated setup codes', () => {
 
   it('keeps a live command-line claim on an ordinary start', async () => {
     const accounts = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => T0,
@@ -196,6 +204,7 @@ describe('configured setup secrets', () => {
 
   it('releases an expired command-line claim before inserting a configured secret', async () => {
     const accounts = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => T0,

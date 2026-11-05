@@ -7,3 +7,4 @@ export { noExceptionsPolicy } from './noExceptionsPolicy.ts';
 export { seedLinearRoute } from './seedLinearRoute.ts';
 export { testConfig } from './testConfig.ts';
 export { testEnv } from './testEnv.ts';
+export { testPasswordHasher } from './testPasswordHasher.ts';

@@ -17,11 +17,14 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   NO_INFRA_FILE,
   withGuard,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const tsx = fileURLToPath(new URL('../node_modules/.bin/tsx', import.meta.url));

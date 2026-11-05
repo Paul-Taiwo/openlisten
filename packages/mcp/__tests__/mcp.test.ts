@@ -34,6 +34,7 @@ import {
   initializeSettings,
   testEnv,
   seedLinearRoute,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import {
   addRoute,
@@ -60,7 +61,10 @@ import {
   UNTRUSTED_NOTE,
 } from '../src/constants.ts';
 import { oauthApplicationContext } from '../../core/src/crypto/oauthApplicationContext.ts';
-import { CHILD_TIMEOUT_MS } from '../../core/__tests__/process/ownedProcess.ts';
+import {
+  CHILD_TIMEOUT_MS,
+  PROCESS_TEST_TIMEOUT_MS,
+} from '../../core/__tests__/process/ownedProcess.ts';
 import { createHttpServer } from '../src/http/createHttpServer.ts';
 import { createMcpServer } from '../src/server/createMcpServer.ts';
 import { createMcpAuthenticator } from '../src/server/createMcpAuthenticator.ts';
@@ -69,6 +73,8 @@ import type {
   McpHttpDeps,
   McpHttpSessionOptions,
 } from '../src/types.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const PROCESS_TIMEOUT_MS = 20_000;
 const PROCESS_KILL_MS = 10_000;
@@ -137,6 +143,7 @@ beforeEach(async () => {
 function deps(overrides: Partial<McpDeps> = {}): McpDeps {
   const connection = overrides.db ?? db;
   const tokens = createMcpTokens({
+    passwords: testPasswordHasher(),
     db: connection,
     redis,
     env,
@@ -772,6 +779,7 @@ describe('HTTP transport', () => {
     overrides: Partial<McpHttpDeps> = {},
   ) {
     const tokens = createMcpTokens({
+      passwords: testPasswordHasher(),
       db,
       redis,
       env,
@@ -1070,6 +1078,7 @@ describe('HTTP transport', () => {
     async (retirement) => {
       await project();
       const tokens = createMcpTokens({
+        passwords: testPasswordHasher(),
         db,
         redis,
         env,
@@ -1359,6 +1368,7 @@ describe('workspace token isolation', () => {
       { projectId: b.id, date: '2026-10-14', body: 'Hidden B brief', data: {} },
     ]);
     const reader = createMcpTokens({
+      passwords: testPasswordHasher(),
       db,
       redis,
       env,

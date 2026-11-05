@@ -10,7 +10,6 @@ import {
   createAccounts,
   createDb,
   createMcpTokens,
-  createPasswordHasher,
   createRedis,
   issueMcpTokenSchema,
   loadBootstrapConfig,
@@ -23,13 +22,27 @@ import {
   createTestDatabase,
   initializeSettings,
   testEnv,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { and, eq } from 'drizzle-orm';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { z } from 'zod';
 
-import { CHILD_TIMEOUT_MS } from '../../core/__tests__/process/ownedProcess.ts';
+import {
+  CHILD_TIMEOUT_MS,
+  PROCESS_TEST_TIMEOUT_MS,
+} from '../../core/__tests__/process/ownedProcess.ts';
 import { MCP_AUTH_REFUSED } from '../src/constants.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const CASE_TIMEOUT_MS = 3 * CHILD_TIMEOUT_MS;
 const SESSION_TTL_MS = 86_400_000;
@@ -80,10 +93,23 @@ beforeAll(async () => {
   db = createDb(testDb.url);
   disposers.push(() => db.$client.end());
   await initializeSettings(db, env);
-  passwordHash = await createPasswordHasher().hash(PASSWORD);
+  passwordHash = await testPasswordHasher().hash(PASSWORD);
   const now = () => new Date();
-  accounts = createAccounts({ db, redis, now, namespace });
-  tokens = createMcpTokens({ db, redis, now, namespace, env });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+  });
+  tokens = createMcpTokens({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+    env,
+  });
 });
 
 afterEach(async () => {

@@ -19,7 +19,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 import { runMigrations, safeErrorDiagnostic } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -30,9 +30,12 @@ import {
   reapOwned,
   run,
   type SurvivorReport,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
 import { devListener } from '../scripts/devListener.ts';
 import type { TestDatabase } from '@openlisten/core';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const LAUNCH_TIMEOUT_MS = 30_000;
 const READY_TIMEOUT_MS = 180_000;

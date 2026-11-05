@@ -13,7 +13,7 @@ import {
   PASSWORD_SCRYPT_R,
 } from '../constants.ts';
 import { accountHashSchema } from '../schemas.ts';
-import type { PasswordParameters } from '../types.ts';
+import type { PasswordHasher, PasswordParameters } from '../types.ts';
 
 let active = 0;
 const waiting: (() => void)[] = [];
@@ -49,14 +49,14 @@ async function derive(
   }
 }
 
-export function createPasswordHasher() {
+export function createPasswordHasher(cost = PASSWORD_SCRYPT_N): PasswordHasher {
   return {
     async hash(password: string) {
       if (password.length > PASSWORD_MAX_LENGTH)
         throw new Error('Password exceeds the supported length');
       const salt = randomBytes(PASSWORD_SALT_BYTES);
       const parameters = {
-        N: PASSWORD_SCRYPT_N,
+        N: cost,
         r: PASSWORD_SCRYPT_R,
         p: PASSWORD_SCRYPT_P,
       };

@@ -282,6 +282,7 @@ export type {
   PendingInvitation,
   AccountSession,
   AccountsOptions,
+  PasswordHasher,
   McpPrincipal,
   McpScope,
   McpTokensOptions,

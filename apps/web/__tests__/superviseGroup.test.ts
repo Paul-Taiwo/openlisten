@@ -8,9 +8,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   owned,
   reapOwned,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
 import { liveGroupMembers } from '../scripts/liveGroupMembers.ts';
 import { superviseGroup } from '../scripts/superviseGroup.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const LINGER_MS = 400;
 const TERM_DELAY_MS = 200;

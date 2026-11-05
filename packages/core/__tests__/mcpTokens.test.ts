@@ -10,7 +10,6 @@ import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
 import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMcpTokens } from '../src/accounts/createMcpTokens.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import {
   DEFAULT_WORKSPACE_ID,
   MCP_TOKEN_LAST_USED_MS,
@@ -31,6 +30,7 @@ import { runMigrations } from '../src/db/runMigrations.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import { issueMcpTokenSchema } from '../src/schemas.ts';
@@ -70,9 +70,22 @@ beforeAll(async () => {
   db = createDb(database.url);
   await initializeSettings(db);
   await db.insert(workspaces).values({ id: OTHER, name: 'Other team' });
-  passwordHash = await createPasswordHasher().hash(PASSWORD);
-  accounts = createAccounts({ db, redis, now, namespace });
-  tokens = createMcpTokens({ db, redis, now, namespace, env: testEnv() });
+  passwordHash = await testPasswordHasher().hash(PASSWORD);
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+  });
+  tokens = createMcpTokens({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+    env: testEnv(),
+  });
 });
 
 beforeEach(async () => {
@@ -123,6 +136,7 @@ describe('workspace MCP token service', () => {
     const client = postgres(database.url, { max: 1 });
     const limited = drizzle({ client, schema: tables, casing: 'snake_case' });
     const reader = createMcpTokens({
+      passwords: testPasswordHasher(),
       db: limited,
       redis,
       now,

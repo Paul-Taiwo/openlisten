@@ -10,6 +10,7 @@ import {
   describe,
   expect,
   it,
+  vi,
 } from 'vitest';
 
 import {
@@ -46,7 +47,10 @@ import {
   reapOwned,
   run,
   withGuard,
+  PROCESS_TEST_TIMEOUT_MS,
 } from './process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const KEY = randomBytes(32).toString('base64');
 const OLD_KEY = randomBytes(32).toString('base64');

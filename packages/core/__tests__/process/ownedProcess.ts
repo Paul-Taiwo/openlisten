@@ -8,6 +8,7 @@ import { errorCodeSchema } from '../../src/schemas.ts';
 import { CHECKOUT } from './checkout.ts';
 
 export const CHILD_TIMEOUT_MS = 30_000;
+export const PROCESS_TEST_TIMEOUT_MS = 60_000;
 export const REAP_MS = 2000;
 const REAP_POLL_MS = 50;
 export const OBSERVE_SURVIVORS_MS = 2000;

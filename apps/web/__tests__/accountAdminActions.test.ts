@@ -10,7 +10,6 @@ import {
   createMcpTokens,
   DEFAULT_WORKSPACE_ID,
   MCP_TOKEN_ENCODED_LENGTH,
-  createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
   runMigrations,
@@ -20,6 +19,7 @@ import {
 import {
   createTestDatabase,
   initializeSettings,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -210,9 +210,15 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  hash = await createPasswordHasher().hash(password);
+  hash = await testPasswordHasher().hash(password);
   mockDb.mockReturnValue(db);
-  accounts = createAccounts({ db, redis, now: () => new Date(), namespace });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
   admin = createAccountAdmin({ db, redis, now: () => new Date(), namespace });
 });
 
@@ -437,6 +443,7 @@ describe('Admin account actions', () => {
       .set({ superAdmin: true })
       .where(eq(users.id, targetId));
     const mcp = createMcpTokens({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date(),

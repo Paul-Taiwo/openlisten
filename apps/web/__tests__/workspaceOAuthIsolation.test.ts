@@ -21,6 +21,7 @@ import {
   createTestDatabase,
   initializeSettings,
   testEnv,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -314,7 +315,13 @@ beforeAll(async () => {
   a = await place('Alpha');
   b = await place('Bravo');
   mockAccounts.mockReturnValue(
-    createAccounts({ db, redis, namespace, now: () => new Date() }),
+    createAccounts({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      namespace,
+      now: () => new Date(),
+    }),
   );
   vi.stubEnv('ENCRYPTION_KEY', KEY);
   vi.stubEnv('APP_URL', APP_URL);

@@ -569,6 +569,10 @@ export interface RecoveryNotice {
   code: string | null;
   expiresAt: Date | null;
 }
+export interface PasswordHasher {
+  hash: (password: string) => Promise<string>;
+  verify: (password: string, encoded: string) => Promise<boolean>;
+}
 export interface AccountsOptions {
   db: Db;
   redis: Redis;
@@ -576,6 +580,7 @@ export interface AccountsOptions {
   namespace: string;
   logger?: Logger;
   key?: string;
+  passwords?: PasswordHasher;
 }
 export interface McpTokensOptions extends AccountsOptions {
   env: EnvSource;

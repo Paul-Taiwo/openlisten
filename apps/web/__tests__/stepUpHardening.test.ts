@@ -5,7 +5,6 @@ import {
   DEFAULT_WORKSPACE_ID,
   createAccounts,
   createDb,
-  createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
   readSettings,
@@ -17,6 +16,7 @@ import {
   createTestDatabase,
   initializeSettings,
   testEnv,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { addRoute } from '@openlisten/outputs';
 import { eq } from 'drizzle-orm';
@@ -195,7 +195,7 @@ beforeAll(async () => {
     return transaction(...args);
   });
   await initializeSettings(db, testEnv({ ENCRYPTION_KEY: KEY }));
-  hash = await createPasswordHasher().hash(PASSWORD);
+  hash = await testPasswordHasher().hash(PASSWORD);
   mockConfig.mockReturnValue({
     ...config,
     ENCRYPTION_KEY: KEY,
@@ -210,7 +210,13 @@ beforeEach(async () => {
   mockSendDigest.mockReset();
   mockSendDigest.mockResolvedValue(undefined);
   events.length = 0;
-  const real = createAccounts({ db, redis, now: () => new Date(), namespace });
+  const real = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
   accounts = real;
   mockAccounts.mockReturnValue({
     ...real,

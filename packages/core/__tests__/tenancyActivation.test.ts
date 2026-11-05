@@ -7,7 +7,6 @@ import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
 import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMcpTokens } from '../src/accounts/createMcpTokens.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { createDb } from '../src/db/createDb.ts';
@@ -15,6 +14,7 @@ import { runMigrations } from '../src/db/runMigrations.ts';
 import { memberships, users, workspaces } from '../src/db/schema.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type { WorkspaceRole } from '../src/types.ts';
@@ -43,8 +43,14 @@ beforeAll(async () => {
     }
   };
   await initializeSettings(db);
-  passwordHash = await createPasswordHasher().hash(PASSWORD);
-  const options = { db, redis, now, namespace };
+  passwordHash = await testPasswordHasher().hash(PASSWORD);
+  const options = {
+    db,
+    redis,
+    now,
+    namespace,
+    passwords: testPasswordHasher(),
+  };
   accounts = createAccounts(options);
   tokens = createMcpTokens({ ...options, env: testEnv() });
   members = createMembers(options);

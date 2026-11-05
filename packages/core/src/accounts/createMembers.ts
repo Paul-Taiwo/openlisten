@@ -36,10 +36,9 @@ import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 
 export function createMembers(options: AccountsOptions) {
-  const { db, now } = options;
+  const { db, now, passwords = createPasswordHasher() } = options;
   const accounts = createAccounts(options);
   const limiter = createAccountLimiter(options);
-  const passwords = createPasswordHasher();
 
   async function event(
     tx: DbTransaction,

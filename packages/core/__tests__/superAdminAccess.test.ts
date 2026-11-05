@@ -7,7 +7,6 @@ import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
 import { createAccountAdmin } from '../src/accounts/createAccountAdmin.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import { lockSuperAdmins } from '../src/accounts/lockSuperAdmins.ts';
 import { ACCOUNT_SESSION_MS, DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
@@ -21,6 +20,7 @@ import {
 } from '../src/db/schema.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
@@ -36,9 +36,15 @@ beforeAll(async () => {
   database = await createTestDatabase();
   await runMigrations(database.url);
   db = createDb(database.url);
-  hash = await createPasswordHasher().hash(password);
+  hash = await testPasswordHasher().hash(password);
   admin = createAccountAdmin({ db, redis, namespace, now });
-  members = createMembers({ db, redis, namespace, now });
+  members = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now,
+  });
 });
 
 beforeEach(async () => {

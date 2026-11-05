@@ -4,14 +4,25 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   CHILD_TIMEOUT_MS,
   REPOSITORY_ROOT,
   reapOwned,
   run,
+  PROCESS_TEST_TIMEOUT_MS,
 } from './process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const CHILD_SUITE = { timeout: CHILD_TIMEOUT_MS };
 

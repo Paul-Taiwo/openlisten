@@ -14,7 +14,11 @@ import {
   startDestinationConnect,
   type WorkspaceRole,
 } from '@openlisten/core';
-import { createTestDatabase, testEnv } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testEnv,
+  testPasswordHasher,
+} from '@openlisten/core/testing';
 import { eq, sql } from 'drizzle-orm';
 import {
   afterAll,
@@ -221,6 +225,7 @@ beforeAll(async () => {
   mockDb.mockReturnValue(db);
   mockAccounts.mockReturnValue(
     createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date(),

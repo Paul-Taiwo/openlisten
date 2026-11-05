@@ -57,11 +57,8 @@ import { signupSettings } from '../plans/signupSettings.ts';
 import { readAdminSettings } from '../settings/readAdminSettings.ts';
 import { readSystemEmail } from '../settings/readSystemEmail.ts';
 
-export function createAccounts(
-  options: AccountsOptions,
-  passwords = createPasswordHasher(),
-) {
-  const { db, now, logger } = options;
+export function createAccounts(options: AccountsOptions) {
+  const { db, now, logger, passwords = createPasswordHasher() } = options;
   const limiter = createAccountLimiter(options);
   let dummyHash: Promise<string> | undefined;
 

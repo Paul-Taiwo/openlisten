@@ -5,7 +5,6 @@ import {
   DEFAULT_WORKSPACE_ID,
   createAccounts,
   createDb,
-  createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
   runMigrations,
@@ -15,6 +14,7 @@ import {
 import {
   createTestDatabase,
   initializeSettings,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import {
   TransactionRollbackError,
@@ -194,7 +194,7 @@ async function newUser(email: string) {
     .insert(users)
     .values({
       email,
-      passwordHash: await createPasswordHasher().hash(password),
+      passwordHash: await testPasswordHasher().hash(password),
       superAdmin: true,
       passwordChangedAt: new Date(),
     })
@@ -511,7 +511,13 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
-  accounts = createAccounts({ db, redis, namespace, now: () => new Date() });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now: () => new Date(),
+  });
   mockAccounts.mockReturnValue(accounts);
   const [workspace] = await db
     .insert(schema.workspaces)

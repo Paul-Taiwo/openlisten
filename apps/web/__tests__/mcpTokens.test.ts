@@ -6,7 +6,6 @@ import {
   createDb,
   createMcpTokens,
   issueMcpTokenSchema,
-  createPasswordHasher,
   createRedis,
   DEFAULT_WORKSPACE_ID,
   loadBootstrapConfig,
@@ -19,6 +18,7 @@ import {
   createTestDatabase,
   initializeSettings,
   testEnv,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -147,9 +147,16 @@ beforeAll(async () => {
   await db
     .insert(workspaces)
     .values({ id: OTHER, name: 'Invented other workspace' });
-  hash = await createPasswordHasher().hash(password);
-  accounts = createAccounts({ db, redis, now: () => new Date(), namespace });
+  hash = await testPasswordHasher().hash(password);
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
   tokens = createMcpTokens({
+    passwords: testPasswordHasher(),
     db,
     redis,
     env,

@@ -21,6 +21,7 @@ import {
   createTestDatabase,
   initializeSettings,
   seedLinearRoute,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -225,6 +226,7 @@ beforeAll(async () => {
   jar.set(SESSION_COOKIE, credential);
   mockAccounts.mockReturnValue(
     createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date(),

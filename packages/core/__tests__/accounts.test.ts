@@ -25,6 +25,7 @@ import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -39,7 +40,13 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  accounts = createAccounts({ db, redis, now, namespace });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+  });
 });
 beforeEach(async () => {
   await db.delete(users);
@@ -85,6 +92,7 @@ describe('account lifecycle', () => {
       .set({ disabledAt: null })
       .where(eq(users.id, actor.userId));
     const future = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date('2026-10-23T12:00:00Z'),
@@ -103,6 +111,7 @@ describe('account lifecycle', () => {
   it('consumes a claim once under concurrent submissions and expires old claims', async () => {
     const token = await accounts.issueToken({ purpose: 'bootstrap' });
     const future = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date('2026-10-16T12:00:00Z'),
@@ -145,6 +154,7 @@ describe('account lifecycle', () => {
       }),
     ).toBe(false);
     const future = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => new Date('2026-10-16T12:00:00Z'),
@@ -183,6 +193,7 @@ describe('account lifecycle', () => {
       }),
     ).toBeNull();
     const later = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now,
@@ -291,6 +302,7 @@ describe('account lifecycle', () => {
 
   it('limits public claim attempts before acquiring the bootstrap transaction', async () => {
     const isolated = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now,
@@ -320,6 +332,7 @@ describe('account lifecycle', () => {
     const [stored] = await db.select().from(users);
     if (stored === undefined) throw new Error('User missing');
     const counter = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now,
@@ -369,9 +382,12 @@ describe('account lifecycle', () => {
     const started = new Promise<void>((resolve) => {
       signal = resolve;
     });
-    const limited = createAccounts(
-      { db: limitedDb, redis, now, namespace: `${namespace}:pool` },
-      {
+    const limited = createAccounts({
+      db: limitedDb,
+      redis,
+      now,
+      namespace: `${namespace}:pool`,
+      passwords: {
         hash: () => Promise.resolve(stored.passwordHash),
         verify: async () => {
           signal();
@@ -379,7 +395,7 @@ describe('account lifecycle', () => {
           return false;
         },
       },
-    );
+    });
     const attempts = Array.from({ length: 6 }, () =>
       limited.login({
         email: user.email,
@@ -420,7 +436,13 @@ describe('account lifecycle', () => {
       connection: { idle_in_transaction_session_timeout: 1000 },
     });
     const limitedDb = drizzle({ client, schema, casing: 'snake_case' });
-    const limited = createAccounts({ db: limitedDb, redis, now, namespace });
+    const limited = createAccounts({
+      passwords: testPasswordHasher(),
+      db: limitedDb,
+      redis,
+      now,
+      namespace,
+    });
     try {
       expect(await limited.confirmPassword(user.token, user.password)).toBe(
         true,

@@ -3,7 +3,6 @@ import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createMembers } from '../src/accounts/createMembers.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import {
   DEFAULT_WORKSPACE_ID,
@@ -22,6 +21,7 @@ import {
 } from '../src/db/schema.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 
@@ -69,8 +69,14 @@ beforeAll(async () => {
   database = await createTestDatabase();
   await runMigrations(database.url);
   db = createDb(database.url);
-  hash = await createPasswordHasher().hash(password);
-  service = createMembers({ db, redis, now, namespace });
+  hash = await testPasswordHasher().hash(password);
+  service = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+  });
 });
 beforeEach(async () => {
   await db.delete(invitations);
@@ -630,7 +636,13 @@ describe('invitation inspection limits', () => {
   function limited() {
     const scope = `test:members-inspect:${randomUUID()}`;
     limitedServices.push(scope);
-    return createMembers({ db, redis, now, namespace: scope });
+    return createMembers({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      now,
+      namespace: scope,
+    });
   }
 
   async function invite(email: string) {

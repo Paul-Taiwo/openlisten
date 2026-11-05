@@ -7,7 +7,6 @@ import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { createAccountAdmin } from '../src/accounts/createAccountAdmin.ts';
 import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import { issueOwnerInvitation } from '../src/accounts/issueOwnerInvitation.ts';
 import { lockRecipient } from '../src/accounts/lockRecipient.ts';
 import { lockSignups } from '../src/accounts/lockSignups.ts';
@@ -37,6 +36,7 @@ import { createRedis } from '../src/queues/createRedis.ts';
 import { readAdminSettings } from '../src/settings/readAdminSettings.ts';
 import { writeAdminSettings } from '../src/settings/writeAdminSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type {
@@ -57,7 +57,7 @@ let clock = new Date('2026-11-03T10:00:00Z');
 const now = () => clock;
 let accounts: ReturnType<typeof createAccounts>;
 let hashed = 0;
-const hasher = createPasswordHasher();
+const hasher = testPasswordHasher();
 const countingHasher = {
   ...hasher,
   hash: (value: string) => {
@@ -200,7 +200,13 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  accounts = createAccounts({ db, redis, now, namespace }, countingHasher);
+  accounts = createAccounts({
+    db,
+    redis,
+    now,
+    namespace,
+    passwords: countingHasher,
+  });
 });
 
 beforeEach(async () => {
@@ -629,7 +635,13 @@ describe('self-service sign-up', () => {
         now: now(),
       }),
     );
-    const members = createMembers({ db, redis, now, namespace });
+    const members = createMembers({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      now,
+      namespace,
+    });
     expect(
       await members.accept({
         token: invitation.token,
@@ -678,7 +690,13 @@ describe('self-service sign-up', () => {
         now: now(),
       }),
     );
-    const members = createMembers({ db, redis, now, namespace });
+    const members = createMembers({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      now,
+      namespace,
+    });
     const release = await hold((tx) => lockRecipient(tx, address));
     const signingUp = accounts.signup({ email: address, accepted: true });
     const accepting = members.accept({

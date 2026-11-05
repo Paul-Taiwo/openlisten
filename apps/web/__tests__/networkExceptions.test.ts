@@ -4,7 +4,6 @@ import {
   ACCOUNT_SESSION_MS,
   createAccounts,
   createDb,
-  createPasswordHasher,
   createRedis,
   DEFAULT_WORKSPACE_ID,
   loadBootstrapConfig,
@@ -14,6 +13,7 @@ import {
 import {
   createTestDatabase,
   initializeSettings,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
@@ -145,9 +145,15 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  hash = await createPasswordHasher().hash(password);
+  hash = await testPasswordHasher().hash(password);
   mockDb.mockReturnValue(db);
-  accounts = createAccounts({ db, redis, now: () => new Date(), namespace });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
   mockAccounts.mockReturnValue(accounts);
   mockConfig.mockReturnValue({
     ...config,

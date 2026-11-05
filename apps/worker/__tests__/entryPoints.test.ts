@@ -3,14 +3,17 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import {
   GUARDED_NODE_OPTIONS,
   REPOSITORY_ROOT,
   reapOwned,
   run,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const ENTRY_TIMEOUT_MS = 60_000;
 const INVALID_ARGS = 2;

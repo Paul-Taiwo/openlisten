@@ -28,6 +28,7 @@ import {
 } from '../src/db/schema.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import type { Db, DbTransaction, TestDatabase } from '../src/types.ts';
 
 const PASSWORD = 'invented-first-owner-password';
@@ -52,7 +53,13 @@ beforeAll(async () => {
       await testDb.drop();
     }
   };
-  members = createMembers({ db, redis, namespace, now: () => new Date() });
+  members = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now: () => new Date(),
+  });
 });
 
 beforeEach(async () => {

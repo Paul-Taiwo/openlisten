@@ -20,7 +20,7 @@ import {
   testEnv,
 } from '@openlisten/core/testing';
 import { Queue } from 'bullmq';
-import { afterAll, afterEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
 import {
@@ -32,7 +32,10 @@ import {
   CHILD_TIMEOUT_MS,
   NO_INFRA_FILE,
   withGuard,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 type WorkerState = Pick<ChildProcess, 'pid' | 'exitCode' | 'signalCode'>;
 

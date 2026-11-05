@@ -16,6 +16,7 @@ import {
   createTestDatabase,
   initializeSettings,
   testEnv,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import {
   addRoute,
@@ -239,6 +240,7 @@ beforeEach(async () => {
     issueUrl: 'https://linear.app/team/issue/ENG-1',
   });
   const tokens = createMcpTokens({
+    passwords: testPasswordHasher(),
     db,
     redis,
     env,

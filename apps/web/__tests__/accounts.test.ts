@@ -8,7 +8,10 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testPasswordHasher,
+} from '@openlisten/core/testing';
 import { eq } from 'drizzle-orm';
 import {
   afterAll,
@@ -91,7 +94,13 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
-  accounts = createAccounts({ db, redis, namespace, now: () => new Date() });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now: () => new Date(),
+  });
   const token = await accounts.issueToken({ purpose: 'bootstrap' });
   expect(
     await accounts.bootstrap({ token, email: 'owner@example.test', password }),

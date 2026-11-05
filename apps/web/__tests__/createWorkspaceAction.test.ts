@@ -6,7 +6,6 @@ import {
   createAccountAdmin,
   createAccounts,
   createDb,
-  createPasswordHasher,
   createRedis,
   loadBootstrapConfig,
   runMigrations,
@@ -15,6 +14,7 @@ import {
 import {
   createTestDatabase,
   initializeSettings,
+  testPasswordHasher,
 } from '@openlisten/core/testing';
 import { eq, sql } from 'drizzle-orm';
 import {
@@ -102,9 +102,15 @@ beforeAll(async () => {
     }
   };
   await initializeSettings(db);
-  hash = await createPasswordHasher().hash(password);
+  hash = await testPasswordHasher().hash(password);
   mockDb.mockReturnValue(db);
-  const options = { db, redis, now: () => new Date(), namespace };
+  const options = {
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+    passwords: testPasswordHasher(),
+  };
   mockAccounts.mockReturnValue(createAccounts(options));
   mockAdmin.mockReturnValue(createAccountAdmin(options));
   mockConfig.mockReturnValue({ ...config, APP_URL: appUrl });

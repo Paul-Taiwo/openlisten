@@ -31,6 +31,7 @@ import { createLogger } from '../src/logger/createLogger.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { readSystemEmail } from '../src/settings/readSystemEmail.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import type { DbTransaction, ResetMail } from '../src/types.ts';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -188,6 +189,7 @@ describe('reset mail pass', () => {
       new URL(sent[0]?.link ?? '').hash.slice(1),
     ).get('token');
     const accounts = createAccounts({
+      passwords: testPasswordHasher(),
       db,
       redis,
       now: () => at(2000),

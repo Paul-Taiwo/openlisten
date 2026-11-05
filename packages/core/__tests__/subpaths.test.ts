@@ -19,6 +19,7 @@ describe('public subpaths', () => {
         'seedLinearRoute',
         'testConfig',
         'testEnv',
+        'testPasswordHasher',
       ],
     ],
     [

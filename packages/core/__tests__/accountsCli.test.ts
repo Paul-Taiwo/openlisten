@@ -2,10 +2,25 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import { INVALID_ARGS_EXIT_CODE } from '../src/constants.ts';
-import { REPOSITORY_ROOT, reapOwned, run } from './process/ownedProcess.ts';
+import {
+  REPOSITORY_ROOT,
+  reapOwned,
+  run,
+  PROCESS_TEST_TIMEOUT_MS,
+} from './process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const GUARD_CODE = 'EOPENLISTENENVGUARD';
 const SCRIPTS = join(REPOSITORY_ROOT, 'packages/core/src/scripts');

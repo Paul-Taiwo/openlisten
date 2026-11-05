@@ -13,7 +13,6 @@ import {
   createAccounts,
   createDb,
   createMembers,
-  createPasswordHasher,
   createRedis,
   DEFAULT_WORKSPACE_ID,
   loadBootstrapConfig,
@@ -23,6 +22,7 @@ import {
 } from '@openlisten/core';
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { createTestDatabase } from '../../../packages/core/src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../../../packages/core/src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../../../packages/core/src/testing/initializeSettings.ts';
 import { authorizedScope } from '../lib/auth/authorizedScope.ts';
 import { changeMembershipAction } from '../lib/members/changeMembershipAction.ts';
@@ -119,9 +119,21 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  hash = await createPasswordHasher().hash(password);
-  accounts = createAccounts({ db, redis, now: () => new Date(), namespace });
-  service = createMembers({ db, redis, now: () => new Date(), namespace });
+  hash = await testPasswordHasher().hash(password);
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
+  service = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now: () => new Date(),
+    namespace,
+  });
   mockDb.mockReturnValue(db);
   mockAccounts.mockReturnValue(accounts);
   mockMembers.mockReturnValue(service);

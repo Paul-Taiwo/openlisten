@@ -3,7 +3,15 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   OBSERVE_SURVIVORS_MS,
@@ -13,7 +21,10 @@ import {
   reapOwned,
   run,
   signalGroup,
+  PROCESS_TEST_TIMEOUT_MS,
 } from './process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const HOLD_MS = 1500;
 const FAKE_GROUP = 2 ** 30;

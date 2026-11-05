@@ -5,7 +5,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { loadBootstrapConfigFile } from '@openlisten/core';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 
 import {
   CHILD_TIMEOUT_MS,
@@ -13,7 +21,10 @@ import {
   REPOSITORY_ROOT,
   reapOwned,
   run,
+  PROCESS_TEST_TIMEOUT_MS,
 } from '../../../packages/core/__tests__/process/ownedProcess.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const workerDir = fileURLToPath(new URL('..', import.meta.url));
 const INVALID_ARGS = 2;

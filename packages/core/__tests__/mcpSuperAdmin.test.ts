@@ -28,7 +28,6 @@ import { superAdminMcpTokenSchema, errorCodeSchema } from '../src/schemas.ts';
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { createMcpTokens } from '../src/accounts/createMcpTokens.ts';
 import { createLogger } from '../src/logger/createLogger.ts';
-import { createPasswordHasher } from '../src/accounts/createPasswordHasher.ts';
 import { issueSuperAdminMcpToken } from '../src/accounts/issueSuperAdminMcpToken.ts';
 import { readProtectedFile } from '../src/accounts/readProtectedFile.ts';
 import {
@@ -49,8 +48,12 @@ import {
 import { runMigrations } from '../src/db/runMigrations.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { PROCESS_TEST_TIMEOUT_MS } from './process/ownedProcess.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
+
+vi.setConfig({ testTimeout: PROCESS_TEST_TIMEOUT_MS });
 
 const failures = vi.hoisted(() => ({ output: false, close: false }));
 vi.mock('node:fs/promises', async (original) => {
@@ -114,7 +117,7 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
-  passwordHash = await createPasswordHasher().hash(PASSWORD);
+  passwordHash = await testPasswordHasher().hash(PASSWORD);
 });
 
 beforeEach(async () => {
@@ -166,7 +169,14 @@ afterAll(async () => {
 });
 
 function options() {
-  return { db, redis, now, namespace, env: testEnv() };
+  return {
+    db,
+    redis,
+    now,
+    namespace,
+    env: testEnv(),
+    passwords: testPasswordHasher(),
+  };
 }
 function request(extra = {}) {
   return superAdminMcpTokenSchema.parse({

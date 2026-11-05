@@ -26,6 +26,7 @@ import {
 } from '../src/db/schema.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../src/testing/initializeSettings.ts';
 
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
@@ -41,14 +42,10 @@ function at(ms: number) {
   return new Date(start.getTime() + ms);
 }
 
-const passwords = {
-  hash: (value: string) => Promise.resolve(`test:${value}`),
-  verify: (value: string, encoded: string) =>
-    Promise.resolve(encoded === `test:${value}`),
-};
+const passwords = testPasswordHasher();
 
 function accountsAt(time: Date) {
-  return createAccounts({ db, redis, now: () => time, namespace }, passwords);
+  return createAccounts({ db, redis, now: () => time, namespace, passwords });
 }
 
 beforeAll(async () => {
@@ -408,19 +405,17 @@ describe('cleanup after a committed password change', () => {
     async (entry) => {
       const admin = await superAdmin();
       const lines: string[] = [];
-      const broken = createAccounts(
-        {
-          db,
-          redis: brokenRedis(),
-          now: () => start,
-          namespace,
-          logger: createLogger({
-            name: 'test',
-            destination: { write: (line: string) => lines.push(line) },
-          }),
-        },
+      const broken = createAccounts({
+        db,
+        redis: brokenRedis(),
+        now: () => start,
+        namespace,
         passwords,
-      );
+        logger: createLogger({
+          name: 'test',
+          destination: { write: (line: string) => lines.push(line) },
+        }),
+      });
       const token =
         entry === 'reset'
           ? await accounts.issueToken({

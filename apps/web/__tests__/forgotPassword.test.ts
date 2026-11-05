@@ -9,7 +9,10 @@ import {
   runMigrations,
   schema,
 } from '@openlisten/core';
-import { createTestDatabase } from '@openlisten/core/testing';
+import {
+  createTestDatabase,
+  testPasswordHasher,
+} from '@openlisten/core/testing';
 import {
   afterAll,
   beforeAll,
@@ -61,7 +64,13 @@ beforeAll(async () => {
   testDb = await createTestDatabase();
   await runMigrations(testDb.url);
   db = createDb(testDb.url);
-  accounts = createAccounts({ db, redis, namespace, now: () => new Date() });
+  accounts = createAccounts({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now: () => new Date(),
+  });
   await db.insert(schema.users).values({
     email: 'known@example.test',
     passwordHash: 'invented-hash',
