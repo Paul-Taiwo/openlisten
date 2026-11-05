@@ -87,16 +87,18 @@ export const connectParamsSchema = projectParamSchema.extend({
 
 export const movedSettingsSectionSchema = z.enum(MOVED_SETTINGS_SECTION_IDS);
 
+export const connectResultParamSchema = z
+  .enum(['denied', 'expired', 'failed', 'uncertain', 'refused'])
+  .optional()
+  .catch(undefined);
+
 export const settingsParamsSchema = projectParamSchema.extend({
   section: z
     .enum(SETTINGS_SECTION_IDS)
     .nullable()
     .default('project')
     .catch(null),
-  connect: z
-    .enum(['denied', 'expired', 'failed', 'uncertain', 'refused'])
-    .optional()
-    .catch(undefined),
+  connect: connectResultParamSchema,
   removed: z
     .enum([
       'disconnected',
@@ -223,6 +225,8 @@ export const setupParamsSchema = z.object({
   step: z.enum(SETUP_STEP_IDS).catch(SETUP_STEP_IDS[0]),
   from: z.enum(SETUP_STEP_IDS).optional().catch(undefined),
   project: z.string().optional().catch(''),
+  connect: connectResultParamSchema,
+  intent: z.uuid().optional().catch(undefined),
 });
 
 export const connectionsFormSchema = z.object({
@@ -551,6 +555,7 @@ export const loadLinearTeamsInputSchema = z.object({
 export const activateConnectInputSchema = z.object({
   projectId: projectIdSchema,
   intentId: z.uuid(),
+  draft: z.boolean(),
   teamId: z.string().min(1).max(LINEAR_TEAM_ID_MAX).nullable(),
   route: routeInputSchema.omit({ output: true }),
 });

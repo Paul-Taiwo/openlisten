@@ -38,6 +38,8 @@ export default async function ConnectReviewPage({
         <ConnectReview
           projectId={project.id}
           projectName={project.product.name}
+          draft={false}
+          doneUrl={settingsUrl(project.id, 'routes')}
           view={view}
           labels={data.labels}
         />

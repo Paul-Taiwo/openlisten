@@ -1,8 +1,9 @@
-import { KEYWORD_GROUPS } from '@openlisten/core';
+import { KEYWORD_GROUPS, roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
 import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
+import { ConnectReview } from '../../components/settings/ConnectReview.tsx';
 import { ConnectionsStep } from '../../components/setup/ConnectionsStep.tsx';
 import { CostStep } from '../../components/setup/CostStep.tsx';
 import { KeywordsStep } from '../../components/setup/KeywordsStep.tsx';
@@ -15,6 +16,7 @@ import { NoWorkspace } from '../../components/shell/NoWorkspace.tsx';
 import { pageScope } from '../../lib/auth/pageScope.ts';
 import { getConnections } from '../../lib/connections/queries/getConnections.ts';
 import { getCost } from '../../lib/cost/queries/getCost.ts';
+import { getStagedConnect } from '../../lib/oauth/queries/getStagedConnect.ts';
 import { readyPreview } from '../../lib/cost/readyPreview.ts';
 import { getRoutes } from '../../lib/routes/queries/getRoutes.ts';
 import { QUIET_DAY_NAMES } from '../../lib/constants.ts';
@@ -36,7 +38,9 @@ export default async function SetupPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { step, project, from } = setupParamsSchema.parse(await searchParams);
+  const { step, project, from, connect, intent } = setupParamsSchema.parse(
+    await searchParams,
+  );
   const scope = await pageScope('manage-project', project ?? null);
   if (scope === null) return <NoWorkspace title="Setup" />;
   const { context } = scope;
@@ -58,6 +62,14 @@ export default async function SetupPage({
   const ready = await readyConfig(context);
   const needsConfig = step === 'cost' || step === 'ready';
   const readyRoutes = step === 'ready' ? await getRoutes(context, draft) : null;
+  const staged =
+    step === 'routes' &&
+    intent !== undefined &&
+    roleAllows(context.role, 'manage-routes')
+      ? await getStagedConnect(context, draft.id, intent)
+      : null;
+  if (intent !== undefined && staged === null)
+    redirect(setupUrl(draft.id, 'routes'));
   const readyCost =
     step === 'ready' && ready !== null ? await getCost(ready, draft.id) : null;
   return (
@@ -97,8 +109,22 @@ export default async function SetupPage({
       {step === 'cost' && ready !== null ? (
         <CostStep draftId={draft.id} data={await getCost(ready, draft.id)} />
       ) : null}
-      {step === 'routes' ? (
-        <RoutesStep draftId={draft.id} data={await getRoutes(context, draft)} />
+      {step === 'routes' && staged !== null ? (
+        <ConnectReview
+          projectId={draft.id}
+          projectName={draft.name}
+          draft
+          doneUrl={setupUrl(draft.id, 'routes')}
+          view={staged}
+          labels={(await getRoutes(context, draft)).labels}
+        />
+      ) : null}
+      {step === 'routes' && staged === null ? (
+        <RoutesStep
+          draftId={draft.id}
+          data={await getRoutes(context, draft)}
+          connect={connect}
+        />
       ) : null}
       {ready === null || readyRoutes === null || readyCost === null ? null : (
         <ReadyStep

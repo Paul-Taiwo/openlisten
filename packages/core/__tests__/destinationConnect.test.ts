@@ -316,7 +316,10 @@ describe('claimDestinationCallback', () => {
 
   it('records a denied consent as cancelled', async () => {
     const { state } = await started();
-    expect(await claim(state, { denied: true })).toEqual({ status: 'denied' });
+    expect(await claim(state, { denied: true })).toEqual({
+      status: 'denied',
+      projectId,
+    });
     expect(await intentState()).toEqual(['cancelled']);
   });
 

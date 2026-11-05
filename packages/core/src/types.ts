@@ -790,7 +790,8 @@ export interface ConnectClaim {
 }
 export type ConnectClaimOutcome =
   | { status: 'claimed'; claim: ConnectClaim }
-  | { status: 'refused' | 'expired' | 'denied' | 'failed' };
+  | { status: 'denied'; projectId: string }
+  | { status: 'refused' | 'expired' | 'failed' };
 export type ConnectExchangeResult =
   | { kind: 'staged'; staged: StagedConnection }
   | { kind: 'rejected' }

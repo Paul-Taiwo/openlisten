@@ -82,7 +82,7 @@ export async function claimDestinationCallback(
     }
     if (request.denied) {
       await settle('cancelled');
-      return { status: 'denied' };
+      return { status: 'denied', projectId: intent.projectId };
     }
     const secrets = openOAuthApplication(app, key);
     const payload = openOAuthIntent(intent, key);

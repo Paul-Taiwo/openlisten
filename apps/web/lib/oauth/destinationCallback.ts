@@ -5,9 +5,12 @@ import {
   claimDestinationCallback,
   finishDestinationExchange,
   safeErrorDiagnostic,
+  schema,
   workspaceFetch,
   type ConnectExchangeResult,
+  type Db,
 } from '@openlisten/core';
+import { eq } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 
 import {
@@ -24,6 +27,7 @@ import { serverAccounts } from '../server/serverAccounts.ts';
 import { serverDb } from '../server/serverDb.ts';
 import { serverLogger } from '../server/serverLogger.ts';
 import { settingsUrl } from '../settings/settingsUrl.ts';
+import { setupUrl } from '../setup/setupUrl.ts';
 import type { ConnectResult } from '../types.ts';
 import { scopeWorkspace } from '../workspaces/scopeWorkspace.ts';
 import { callbackUrl } from './callbackUrl.ts';
@@ -33,6 +37,22 @@ import { liveRouteAuthority } from './liveRouteAuthority.ts';
 function landing(projectId: string | null, result: ConnectResult): string {
   const url = new URL(settingsUrl(projectId, 'routes'), 'http://local');
   url.searchParams.set(CONNECT_RESULT_PARAM, result);
+  return `${url.pathname}${url.search}`;
+}
+
+async function draftLanding(
+  db: Db,
+  projectId: string,
+  outcome: { intent: string } | { result: ConnectResult },
+): Promise<string | null> {
+  const [project] = await db
+    .select({ draft: schema.projects.draft })
+    .from(schema.projects)
+    .where(eq(schema.projects.id, projectId));
+  if (project?.draft !== true) return null;
+  const url = new URL(setupUrl(projectId, 'routes'), 'http://local');
+  if ('intent' in outcome) url.searchParams.set('intent', outcome.intent);
+  else url.searchParams.set(CONNECT_RESULT_PARAM, outcome.result);
   return `${url.pathname}${url.search}`;
 }
 
@@ -81,6 +101,11 @@ export async function destinationCallback(
       now: new Date(),
       authorize: liveRouteAuthority(token, actor.sessionId),
     });
+    if (outcome.status === 'denied')
+      return (
+        (await draftLanding(db, outcome.projectId, { result: 'denied' })) ??
+        landing(outcome.projectId, 'denied')
+      );
     if (outcome.status !== 'claimed') return landing(null, outcome.status);
     const { claim } = outcome;
     let result: ConnectExchangeResult = { kind: 'uncertain' };
@@ -117,15 +142,19 @@ export async function destinationCallback(
       await store({ kind: 'unstored', staged: result.staged }).catch(
         logFailure,
       );
+    const ended = stored === 'failed' ? 'failed' : 'uncertain';
+    const inSetup = await draftLanding(
+      db,
+      claim.projectId,
+      stored === 'staged' ? { intent: claim.intentId } : { result: ended },
+    );
+    if (inSetup !== null) return inSetup;
     if (stored === 'staged')
       return `${CONNECT_REVIEW_PATH}?${new URLSearchParams({
         project: claim.projectId,
         intent: claim.intentId,
       }).toString()}`;
-    return landing(
-      claim.projectId,
-      stored === 'failed' ? 'failed' : 'uncertain',
-    );
+    return landing(claim.projectId, ended);
   } catch (error) {
     logFailure(error);
     return landing(null, 'failed');

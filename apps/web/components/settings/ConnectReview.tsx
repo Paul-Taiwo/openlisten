@@ -12,7 +12,6 @@ import {
 import { activateConnectAction } from '../../lib/oauth/actions/activateConnectAction.ts';
 import { cancelConnectAction } from '../../lib/oauth/actions/cancelConnectAction.ts';
 import { routeMatch } from '../../lib/routes/routeMatch.ts';
-import { settingsUrl } from '../../lib/settings/settingsUrl.ts';
 import type {
   ConnectSaveOutcome,
   LabelOption,
@@ -27,11 +26,15 @@ import { Button } from '../ui/button.tsx';
 export function ConnectReview({
   projectId,
   projectName,
+  draft,
+  doneUrl,
   view,
   labels,
 }: {
   projectId: string;
   projectName: string;
+  draft: boolean;
+  doneUrl: string;
   view: StagedConnectView;
   labels: LabelOption[];
 }) {
@@ -53,7 +56,6 @@ export function ConnectReview({
     | null
   >(null);
   const [pending, startTransition] = useTransition();
-  const routes = settingsUrl(projectId, 'routes');
   return (
     <form
       className="max-w-[820px]"
@@ -74,9 +76,10 @@ export function ConnectReview({
               match: routeMatch(route),
               briefs: route.briefs,
             },
+            draft,
           ).catch((): ConnectSaveOutcome => 'failed');
           if (outcome === 'ok') {
-            router.push(routes);
+            router.push(doneUrl);
             return;
           }
           if (outcome === 'stale-teams') {
@@ -161,7 +164,7 @@ export function ConnectReview({
                 view.intentId,
               ).catch(() => 'failed' as const);
               if (outcome === 'ok') {
-                router.push(routes);
+                router.push(doneUrl);
                 return;
               }
               setProblem(outcome === 'missing' ? 'cancel-missing' : 'cancel');

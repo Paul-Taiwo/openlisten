@@ -33,13 +33,14 @@ export async function activateConnectAction(
   intentId: string,
   teamId: string | null,
   route: ConnectRouteInput,
+  draft = false,
 ): Promise<ConnectSaveOutcome> {
   try {
     const admitted = await admitScopedAction(
       ['manage-routes'],
       { projectId },
       activateConnectInputSchema,
-      { projectId, intentId, teamId, route },
+      { projectId, draft, intentId, teamId, route },
     );
     if (admitted.status === 'refused') return 'failed';
     if (admitted.status === 'invalid') return 'invalid';
@@ -61,7 +62,10 @@ export async function activateConnectAction(
         await lockSettings(tx, scope.workspaceId);
         if ((await currentState(tx, scope.workspaceId)) !== 'ready')
           return 'failed';
-        if ((await lockProject(tx, context, input.projectId, false)) === null)
+        if (
+          (await lockProject(tx, context, input.projectId, input.draft)) ===
+          null
+        )
           return 'failed';
         if (!(await authority(tx, scope.workspaceId))) return 'failed';
         const consumed = await consumeStagedConnect(tx, key, {

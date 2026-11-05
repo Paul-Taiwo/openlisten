@@ -9,6 +9,7 @@ import { routeStarted } from '../../lib/routes/routeStarted.ts';
 import { routeSummary } from '../../lib/routes/routeSummary.ts';
 import { saveRoutesAction } from '../../lib/routes/actions/saveRoutesAction.ts';
 import {
+  CONNECT_RESULT_NOTICES,
   EMPTY_ROUTE,
   ROUTE_PROBLEMS,
   ROUTES_ADD_REASON,
@@ -18,11 +19,13 @@ import { setupUrl } from '../../lib/setup/setupUrl.ts';
 import { usePasswordConfirm } from '../../hooks/auth/usePasswordConfirm.ts';
 import { submitTarget } from '../../lib/setup/submitTarget.ts';
 import type {
+  ConnectResult,
   RouteDraft,
   RoutesData,
   RoutesSaveOutcome,
 } from '../../lib/types.ts';
 import { PasswordConfirmDialog } from '../auth/PasswordConfirmDialog.tsx';
+import { ConnectButton } from '../settings/ConnectButton.tsx';
 import { Button } from '../ui/button.tsx';
 import { RouteFields } from './RouteFields.tsx';
 import { SetupCard } from './SetupCard.tsx';
@@ -32,9 +35,11 @@ import { RoutesNotice } from './RoutesNotice.tsx';
 export function RoutesStep({
   draftId,
   data,
+  connect,
 }: {
   draftId: string;
   data: RoutesData;
+  connect?: ConnectResult;
 }) {
   const router = useRouter();
   const [route, setRoute] = useState(EMPTY_ROUTE);
@@ -46,6 +51,9 @@ export function RoutesStep({
   const [resets, setResets] = useState(0);
   const [pending, startTransition] = useTransition();
   const output = routeOutput(route);
+  const connectable = data.canSave
+    ? data.connect.filter((card) => card.availability === 'ready')
+    : [];
   const update = (patch: Partial<RouteDraft>) => {
     setRoute((current) => ({ ...current, ...patch }));
   };
@@ -101,6 +109,11 @@ export function RoutesStep({
           title="Send useful mentions where you work"
           lead="Add an output now or use the feed alone. Slack, Discord and webhooks can also receive the daily brief. Linear creates an issue for each mention."
         >
+          {connect === undefined ? null : (
+            <p role="status" className="mb-5 rounded-md bg-fill p-4">
+              {CONNECT_RESULT_NOTICES[connect]}
+            </p>
+          )}
           <RoutesNotice blocked={data.blocked} repairs={data.routeRepairs} />
           {data.routes.length === 0 ? null : (
             <ul className="mb-6 grid gap-2">
@@ -138,6 +151,21 @@ export function RoutesStep({
                 );
               })}
             </ul>
+          )}
+          {connectable.length === 0 ? null : (
+            <div className="mb-6 grid gap-2.5 border-b pb-6">
+              <p className="font-medium">Connect an app</p>
+              <div className="flex flex-wrap items-center gap-3">
+                {connectable.map((card) => (
+                  <ConnectButton
+                    key={card.provider}
+                    projectId={draftId}
+                    provider={card.provider}
+                  />
+                ))}
+              </div>
+              <p className="field-help">Or set one up manually below.</p>
+            </div>
           )}
           <RouteFields
             key={resets}
