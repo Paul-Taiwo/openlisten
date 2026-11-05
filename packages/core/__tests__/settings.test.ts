@@ -25,6 +25,7 @@ import { readSettings } from '../src/settings/readSettings.ts';
 import { resetSettings } from '../src/settings/resetSettings.ts';
 import { sealSettings } from '../src/settings/sealSettings.ts';
 import { settingsRevision } from '../src/settings/settingsRevision.ts';
+import { unreadableRoutes } from '../src/settings/unreadableRoutes.ts';
 import { workspaceState } from '../src/settings/workspaceState.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
@@ -559,6 +560,31 @@ describe('workspace binding', () => {
       .where(eq(routes.id, first));
     expect(await workspaceState(db, KEY, WS, validRoute)).toBe('ready');
     expect(await routeConfig(first)).toBe(valid);
+  });
+
+  it('ignores an unreadable route on a deleted project', async () => {
+    const config = JSON.stringify({ kind: 'webhook', url: 'https://x.test' });
+    const healthy = await newRoute('unsealed');
+    await db
+      .update(routes)
+      .set({
+        outputConfig: encryptBound(config, KEY, routeContext(WS, healthy)),
+      })
+      .where(eq(routes.id, healthy));
+    const broken = await newRoute('v2.garbage');
+    expect(await workspaceState(db, KEY, WS, validRoute)).toBe(
+      'routes-unreadable',
+    );
+    const [route] = await db
+      .select({ projectId: routes.projectId })
+      .from(routes)
+      .where(eq(routes.id, broken));
+    await db
+      .update(projects)
+      .set({ deletedAt: NOW })
+      .where(eq(projects.id, route?.projectId ?? ''));
+    expect(await workspaceState(db, KEY, WS, validRoute)).toBe('ready');
+    expect(await unreadableRoutes(db, KEY, WS, validRoute)).toEqual([]);
   });
 
   it('reports a suspended workspace and a keyless one with saved data', async () => {

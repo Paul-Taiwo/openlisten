@@ -379,6 +379,13 @@
       "when": 1793782457832,
       "tag": "0053_reflective_vision",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1793897184235,
+      "tag": "0054_smiling_beast",
+      "breakpoints": true
     }
   ]
 }

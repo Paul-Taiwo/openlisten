@@ -883,9 +883,25 @@ export const BRIEF_OVERFLOW_COPY = {
 export const DELETE_COPY = {
   workspace: {
     title: 'Delete workspace',
-    body: 'Deletes this workspace for everyone: its projects, mentions, briefs and settings. You can’t undo this. Remove its connected destinations in Routes first.',
+    body: 'Deletes this workspace for everyone: its projects, mentions, briefs and settings. You can’t undo this. Remove its connected destinations in Destinations first.',
     nameLabel: 'Workspace name',
     action: 'Delete workspace',
+  },
+  project: {
+    title: 'Delete project',
+    body: 'Deletes this project for everyone: its keywords, sources, mentions and briefs. You can’t undo this. Remove its connected destinations in Destinations first.',
+    nameLabel: 'Project name',
+    action: 'Delete project',
+  },
+  setup: {
+    title: 'Discard setup',
+    body: 'Deletes this unfinished project and the choices you made for it. You can’t undo this.',
+    action: 'Discard setup',
+  },
+  sample: {
+    title: 'Remove sample data',
+    body: 'Deletes the sample project and its invented mentions.',
+    action: 'Remove sample data',
   },
   account: {
     title: 'Delete account',
@@ -895,6 +911,7 @@ export const DELETE_COPY = {
   cancel: 'Cancel',
   pending: 'Deleting…',
   name: 'That isn’t the workspace name.',
+  projectName: 'That isn’t the project name.',
   failed: 'Nothing was deleted. Reload the page and try again.',
   busy: 'Your workspaces changed while deleting. Try again.',
   lastSuperAdmin:
@@ -902,9 +919,9 @@ export const DELETE_COPY = {
   lastOwner: (workspace: string) =>
     `Make someone else an owner of ${workspace} first.`,
   blockers: {
-    destinations: 'Remove the connected destinations in Routes first.',
+    destinations: 'Remove the connected destinations in Destinations first.',
     connecting:
-      'A destination is still connecting. Finish or cancel it in Routes first.',
+      'A destination is still connecting. Finish or cancel it in Destinations first.',
     cleanup:
       'A Discord webhook is still being deleted. Try again in a few minutes.',
     linear: 'A removed Linear connection is still settling. Try again later.',
@@ -2077,6 +2094,7 @@ export const LINEAR_TEAM_PROBLEMS = {
 export const ROUTE_TEST_FAILED_LOG = 'Saved destination test failed';
 export const ABANDON_FAILED_LOG = 'Destination abandonment failed';
 export const DELETE_WORKSPACE_FAILED_LOG = 'Workspace deletion failed';
+export const DELETE_PROJECT_FAILED_LOG = 'Project deletion failed';
 export const DELETE_ACCOUNT_FAILED_LOG = 'Account deletion failed';
 
 export const MCP_UI = {

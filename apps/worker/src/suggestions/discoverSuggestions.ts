@@ -39,6 +39,7 @@ export async function discoverSuggestions(
         and(
           eq(projects.id, projectId),
           eq(projects.draft, false),
+          isNull(projects.deletedAt),
           eq(projects.sample, false),
         ),
       );

@@ -331,6 +331,7 @@ export const DELETE_BLOCKERS = [
   'linear',
 ] as const;
 export const WORKSPACE_DELETED = 'workspace.deleted';
+export const PROJECT_DELETED = 'project.deleted';
 export const ACCOUNT_DELETED = 'account.deleted';
 export const ACCOUNT_DELETE_ATTEMPTS = 3;
 export const PLAN_IDS = ['unlimited', 'free'] as const;

@@ -265,6 +265,7 @@ export function createAccountAdmin(options: AccountsOptions) {
             and(
               eq(projects.workspaceId, workspaceId),
               eq(projects.draft, false),
+              isNull(projects.deletedAt),
               eq(projects.sample, false),
             ),
           );

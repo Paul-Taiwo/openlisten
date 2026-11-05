@@ -147,6 +147,9 @@ const INVENTORY: Record<string, ActionEntry> = {
   'lib/workspaces/actions/deleteWorkspaceAction.ts': admitted(
     'deleteWorkspaceAction',
   ),
+  'lib/projects/actions/deleteProjectAction.ts': admitted(
+    'deleteProjectAction',
+  ),
   'lib/accounts/actions/deleteAccountAction.ts': {
     action: 'deleteAccountAction',
     kind: 'account',

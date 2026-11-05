@@ -5,6 +5,7 @@ import { useState, useTransition } from 'react';
 
 import { deleteAccountAction } from '../../lib/accounts/actions/deleteAccountAction.ts';
 import { deleteMessage } from '../../lib/accounts/deleteMessage.ts';
+import { deleteProjectAction } from '../../lib/projects/actions/deleteProjectAction.ts';
 import {
   DELETE_COPY,
   HOME_PATH,
@@ -24,7 +25,15 @@ import { Input } from '../ui/input.tsx';
 import { Label } from '../ui/label.tsx';
 
 export function DeleteDialog({ target }: { target: DeleteTarget }) {
-  const copy = DELETE_COPY[target.kind];
+  const copy =
+    target.kind === 'project'
+      ? DELETE_COPY[target.variant]
+      : DELETE_COPY[target.kind];
+  const confirmName =
+    target.kind === 'workspace' ||
+    (target.kind === 'project' && target.variant === 'project')
+      ? target.name
+      : null;
   const [open, setOpen] = useState(false);
   const [password, setPassword] = useState('');
   const [name, setName] = useState('');
@@ -39,11 +48,19 @@ export function DeleteDialog({ target }: { target: DeleteTarget }) {
               password,
               confirmName: name,
             })
-          : await deleteAccountAction({ password });
-      const message = deleteMessage(outcome);
+          : target.kind === 'project'
+            ? await deleteProjectAction(target.projectId, {
+                password,
+                confirmName: confirmName === null ? null : name,
+              })
+            : await deleteAccountAction({ password });
+      const message = deleteMessage({
+        ...outcome,
+        project: target.kind === 'project',
+      });
       if (message === null) {
         window.location.assign(
-          target.kind === 'workspace' ? HOME_PATH : LOGIN_PATH,
+          target.kind === 'account' ? LOGIN_PATH : HOME_PATH,
         );
         return;
       }
@@ -91,19 +108,21 @@ export function DeleteDialog({ target }: { target: DeleteTarget }) {
             <p id="delete-consequence" className="mt-2 text-muted-foreground">
               {copy.body}
             </p>
-            {target.kind === 'workspace' ? (
+            {confirmName !== null ? (
               <div className="mt-5 grid gap-[7px]">
                 <Label
                   htmlFor="delete-name"
                   className="leading-normal font-medium"
                 >
-                  {DELETE_COPY.workspace.nameLabel}
+                  {target.kind === 'workspace'
+                    ? DELETE_COPY.workspace.nameLabel
+                    : DELETE_COPY.project.nameLabel}
                 </Label>
                 <Input
                   id="delete-name"
                   required
                   autoComplete="off"
-                  placeholder={target.name}
+                  placeholder={confirmName}
                   value={name}
                   onChange={(event) => {
                     setName(event.target.value);
@@ -151,8 +170,7 @@ export function DeleteDialog({ target }: { target: DeleteTarget }) {
                 type="submit"
                 variant="destructive"
                 disabled={
-                  pending ||
-                  (target.kind === 'workspace' && name !== target.name)
+                  pending || (confirmName !== null && name !== confirmName)
                 }
                 className="h-8 max-sm:h-11"
               >

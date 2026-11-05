@@ -448,14 +448,18 @@ export const projects = pgTable(
     briefTimezone: text(),
     briefQuietDay: text().$type<BriefQuietDay>(),
     suggestedAt: timestamp({ withTimezone: true }),
+    deletedAt: timestamp({ withTimezone: true }),
+    deletedBy: uuid().references((): AnyPgColumn => users.id, {
+      onDelete: 'set null',
+    }),
   },
   (t) => [
     uniqueIndex('projects_one_draft')
       .on(t.workspaceId)
-      .where(sql`${t.draft}`),
+      .where(sql`${t.draft} and ${t.deletedAt} is null`),
     uniqueIndex('projects_one_sample')
       .on(t.workspaceId)
-      .where(sql`${t.sample}`),
+      .where(sql`${t.sample} and ${t.deletedAt} is null`),
     index('projects_workspace').on(t.workspaceId),
   ],
 );

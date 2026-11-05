@@ -21,7 +21,7 @@ import {
   schema,
   firstOwnerState,
 } from '@openlisten/core';
-import { asc, count, eq } from 'drizzle-orm';
+import { and, asc, count, eq, isNull } from 'drizzle-orm';
 
 import {
   ADMIN_ADVANCED_GROUPS,
@@ -65,7 +65,7 @@ export async function adminData(
       db
         .select({ id: projects.workspaceId, total: count() })
         .from(projects)
-        .where(eq(projects.draft, false))
+        .where(and(eq(projects.draft, false), isNull(projects.deletedAt)))
         .groupBy(projects.workspaceId),
     ]);
     const states = await Promise.all(

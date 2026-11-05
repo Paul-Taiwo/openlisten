@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { capRule } from '../budget/capRule.ts';
 import { createBudgetGuard } from '../budget/createBudgetGuard.ts';
@@ -23,6 +23,7 @@ export async function verifyProjectHandles({
       and(
         eq(projects.id, projectId),
         eq(projects.draft, false),
+        isNull(projects.deletedAt),
         eq(projects.sample, false),
       ),
     );

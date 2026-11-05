@@ -44,6 +44,7 @@ export async function dispatchBatches(
           and(
             eq(projects.workspaceId, workspaceId),
             eq(projects.draft, false),
+            isNull(projects.deletedAt),
             eq(projects.sample, false),
           ),
         ),

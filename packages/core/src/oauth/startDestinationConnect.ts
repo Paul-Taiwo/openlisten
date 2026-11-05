@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { and, count, eq, gt, sql } from 'drizzle-orm';
+import { and, count, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import {
@@ -46,7 +46,10 @@ export async function startDestinationConnect(
     const [project] = await tx
       .select({ workspaceId: projects.workspaceId })
       .from(projects)
-      .where(eq(projects.id, request.projectId));
+      .where(
+        and(eq(projects.id, request.projectId), isNull(projects.deletedAt)),
+      )
+      .for('share');
     if (
       project === undefined ||
       !(await request.authorize(tx, project.workspaceId))

@@ -71,6 +71,7 @@ import { pruneHistory } from './retention/pruneHistory.ts';
 import { pruneUnverified } from './retention/pruneUnverified.ts';
 import { pruneRetention } from './retention/pruneRetention.ts';
 import { pauseIdleWorkspaces } from './retention/pauseIdleWorkspaces.ts';
+import { purgeDeletedProjects } from './retention/purgeDeletedProjects.ts';
 import { purgeDeletedWorkspaces } from './retention/purgeDeletedWorkspaces.ts';
 import { pruneOutstanding } from './retention/pruneOutstanding.ts';
 import { createProcessorDeps } from './runtime/createProcessorDeps.ts';
@@ -241,6 +242,7 @@ async function controlPass() {
   await pruneUnverified(db, now());
   await pruneRetention(db, now());
   await purgeDeletedWorkspaces(db, logger);
+  await purgeDeletedProjects(db, logger);
   await expireDestinationIntents(db, process.env, now());
   await pruneLinearPrevious(db, now());
   await pruneAbandonedEvidence(db);

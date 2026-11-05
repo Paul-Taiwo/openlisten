@@ -90,6 +90,8 @@ export default async function SettingsPage({
   };
   const editable =
     section === 'routes' ? can.routes : inProject ? can.project : true;
+  const deleteVariant = shell.project?.sample === true ? 'sample' : 'project';
+  const deleteCopy = DELETE_COPY[deleteVariant];
   return (
     <AppShell shell={shell} title="Settings">
       <div className="w-full max-w-(--app-content-width) p-6 max-sm:px-4 wide:p-8">
@@ -214,6 +216,22 @@ export default async function SettingsPage({
                     ) : (
                       <ProjectFacts project={project} />
                     )
+                  ) : null}
+                  {section === 'project' && can.project ? (
+                    <section className="mt-8 max-w-[760px] border-t pt-5">
+                      <h2 className="settings-heading">{deleteCopy.title}</h2>
+                      <p className="mb-4 text-muted-foreground">
+                        {deleteCopy.body}
+                      </p>
+                      <DeleteDialog
+                        target={{
+                          kind: 'project',
+                          projectId: project.id,
+                          name: project.product.name,
+                          variant: deleteVariant,
+                        }}
+                      />
+                    </section>
                   ) : null}
                   {section === 'sources' ||
                   section === 'brief' ||

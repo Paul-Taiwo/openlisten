@@ -2,6 +2,7 @@ import { KEYWORD_GROUPS, roleAllows } from '@openlisten/core';
 import type { Metadata } from 'next';
 import { notFound, redirect } from 'next/navigation';
 
+import { DeleteDialog } from '../../components/accounts/DeleteDialog.tsx';
 import { ConfigUnavailable } from '../../components/settings/ConfigUnavailable.tsx';
 import { ConnectReview } from '../../components/settings/ConnectReview.tsx';
 import { ConnectionsStep } from '../../components/setup/ConnectionsStep.tsx';
@@ -143,6 +144,16 @@ export default async function SetupPage({
           briefSchedule={`${ready.config.BRIEF_TIME} · ${ready.config.BRIEF_TIMEZONE} · ${QUIET_DAY_NAMES[ready.config.BRIEF_QUIET_DAY]}`}
         />
       )}
+      <div className="mb-12 flex justify-end">
+        <DeleteDialog
+          target={{
+            kind: 'project',
+            projectId: draft.id,
+            name: draft.name,
+            variant: 'setup',
+          }}
+        />
+      </div>
     </SetupFrame>
   );
 }

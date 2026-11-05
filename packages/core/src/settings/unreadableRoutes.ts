@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { decryptBound } from '../crypto/decryptBound.ts';
 import { routeContext } from '../crypto/routeContext.ts';
@@ -37,7 +37,9 @@ export async function unreadableRoutes(
     })
     .from(routes)
     .innerJoin(projects, eq(projects.id, routes.projectId))
-    .where(eq(projects.workspaceId, workspaceId));
+    .where(
+      and(eq(projects.workspaceId, workspaceId), isNull(projects.deletedAt)),
+    );
   return rows
     .filter(
       (route) =>

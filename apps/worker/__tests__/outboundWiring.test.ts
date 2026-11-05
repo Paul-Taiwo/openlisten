@@ -132,6 +132,8 @@ const project: Project = {
   briefTimezone: null,
   briefQuietDay: null,
   suggestedAt: null,
+  deletedAt: null,
+  deletedBy: null,
 };
 const budget = {
   reserve: () => Promise.reject(new Error('not used')),

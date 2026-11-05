@@ -14,8 +14,12 @@ import type { DbTransaction, DeleteBlocker } from '../types.ts';
 export async function deleteBlocker(
   tx: DbTransaction,
   workspaceId: string,
+  projectId: string | null = null,
 ): Promise<DeleteBlocker | null> {
-  const owned = sql`select ${projects.id} from ${projects} where ${projects.workspaceId} = ${workspaceId}`;
+  const owned =
+    projectId === null
+      ? sql`select ${projects.id} from ${projects} where ${projects.workspaceId} = ${workspaceId}`
+      : sql`select ${projects.id} from ${projects} where ${projects.workspaceId} = ${workspaceId} and ${projects.id} = ${projectId}`;
   const [row] = await tx.execute<{
     destinations: boolean;
     connecting: boolean;

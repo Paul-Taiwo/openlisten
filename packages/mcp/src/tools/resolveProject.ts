@@ -1,5 +1,5 @@
 import { schema, type Db, type Project } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { MCP_PROJECT_REFUSED } from '../constants.ts';
 import { projectIdSchema } from '../schemas.ts';
@@ -17,6 +17,7 @@ export async function resolveProject(
       and(
         eq(schema.projects.workspaceId, workspaceId),
         eq(schema.projects.draft, false),
+        isNull(schema.projects.deletedAt),
         eq(schema.projects.sample, false),
       ),
     );

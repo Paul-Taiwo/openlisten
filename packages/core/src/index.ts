@@ -213,6 +213,7 @@ export { workspacePlan } from './plans/workspacePlan.ts';
 export { touchWorkspace } from './plans/touchWorkspace.ts';
 export { deleteBlocker } from './deletion/deleteBlocker.ts';
 export { hideWorkspace } from './deletion/hideWorkspace.ts';
+export { hideProject } from './deletion/hideProject.ts';
 export { deleteAccount } from './deletion/deleteAccount.ts';
 export { createLogger } from './logger/createLogger.ts';
 export {
@@ -421,6 +422,7 @@ export {
   MCP_TOKEN_LISTED,
   MCP_TOKEN_ISSUED,
   WORKSPACE_DELETED,
+  PROJECT_DELETED,
   ACCOUNT_DELETED,
   DELETE_BLOCKERS,
   MCP_TOKEN_REVOKED,

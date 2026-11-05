@@ -1,4 +1,4 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import {
   projects,
@@ -34,7 +34,9 @@ export async function workspaceState(
       .select({ id: routes.id })
       .from(routes)
       .innerJoin(projects, eq(projects.id, routes.projectId))
-      .where(eq(projects.workspaceId, workspaceId)),
+      .where(
+        and(eq(projects.workspaceId, workspaceId), isNull(projects.deletedAt)),
+      ),
   ]);
   if (workspace === undefined) return 'missing';
   if (workspace.status !== 'active') return 'suspended';

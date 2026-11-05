@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema } from '@openlisten/core';
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { currentActor } from '../../auth/currentActor.ts';
 import { serverDb } from '../../server/serverDb.ts';
@@ -59,9 +59,12 @@ export async function getAccountExport(now: Date) {
               })
               .from(projects)
               .where(
-                inArray(
-                  projects.workspaceId,
-                  owned.map(({ id }) => id),
+                and(
+                  inArray(
+                    projects.workspaceId,
+                    owned.map(({ id }) => id),
+                  ),
+                  isNull(projects.deletedAt),
                 ),
               )
               .orderBy(asc(projects.name));

@@ -16,7 +16,7 @@ import {
   initializeSettings,
   testEnv,
 } from '@openlisten/core/testing';
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import {
   afterAll,
   afterEach,
@@ -32,6 +32,7 @@ import { accountDigest } from '../../../packages/core/src/accounts/accountDigest
 import { deleteAccountAction } from '../lib/accounts/actions/deleteAccountAction.ts';
 import { getAccountExport } from '../lib/accounts/queries/getAccountExport.ts';
 import { SESSION_COOKIE, WORKSPACE_COOKIE } from '../lib/constants.ts';
+import { deleteProjectAction } from '../lib/projects/actions/deleteProjectAction.ts';
 import { deleteWorkspaceAction } from '../lib/workspaces/actions/deleteWorkspaceAction.ts';
 
 const { jar, mockAccounts, mockConfig } = vi.hoisted(() => ({
@@ -97,6 +98,7 @@ interface Person {
   user: string;
   session: string;
   workspace: string;
+  project: string;
 }
 let ada: Person;
 let bea: Person;
@@ -155,7 +157,7 @@ async function person(name: string): Promise<Person> {
     createdAt: new Date(),
     contentHash: name,
   });
-  return { user, session, workspace };
+  return { user, session, workspace, project };
 }
 
 function use(who: Person) {
@@ -163,6 +165,14 @@ function use(who: Person) {
   jar.set(SESSION_COOKIE, who.session);
   jar.set(WORKSPACE_COOKIE, who.workspace);
 }
+
+const deletedOf = async (id: string) =>
+  (
+    await db
+      .select({ deletedAt: projects.deletedAt })
+      .from(projects)
+      .where(eq(projects.id, id))
+  )[0]?.deletedAt ?? null;
 
 const statusOf = async (id: string) =>
   (
@@ -276,6 +286,42 @@ describe('deleteWorkspaceAction', () => {
     ).toEqual({ status: 'ok' });
     expect(await statusOf(ada.workspace)).toBe('deleting');
     expect(await statusOf(bea.workspace)).toBe('active');
+  });
+});
+
+describe('deleteProjectAction', () => {
+  const remove = (who: Person, password = PASSWORD) =>
+    deleteProjectAction(who.project, {
+      password,
+      confirmName: `${who === ada ? 'ada' : 'bea'} project`,
+    });
+
+  it('refuses a member', async () => {
+    expect(await remove(bea)).toEqual({ status: 'forbidden' });
+    expect(await deletedOf(bea.project)).toBeNull();
+  });
+
+  it('lets an admin delete with the password, then the project is gone', async () => {
+    await db
+      .update(memberships)
+      .set({ role: 'admin' })
+      .where(
+        and(
+          eq(memberships.workspaceId, bea.workspace),
+          eq(memberships.userId, ada.user),
+        ),
+      );
+    expect(await remove(bea, 'wrong')).toEqual({ status: 'password' });
+    expect(await deletedOf(bea.project)).toBeNull();
+    expect(await remove(bea)).toEqual({ status: 'ok' });
+    expect(await deletedOf(bea.project)).not.toBeNull();
+    expect(await deletedOf(ada.project)).toBeNull();
+    expect(await remove(bea)).toEqual({ status: 'forbidden' });
+  });
+
+  it('lets an owner delete their own project', async () => {
+    expect(await remove(ada)).toEqual({ status: 'ok' });
+    expect(await deletedOf(ada.project)).not.toBeNull();
   });
 });
 

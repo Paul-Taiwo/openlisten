@@ -1,5 +1,5 @@
 import { schema, type Db, type Project } from '@openlisten/core';
-import { and, asc, eq, gt, lte } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, lte } from 'drizzle-orm';
 
 const { projects } = schema;
 
@@ -12,6 +12,7 @@ export async function projectsAfter(
   const live = and(
     eq(projects.workspaceId, workspaceId),
     eq(projects.draft, false),
+    isNull(projects.deletedAt),
     eq(projects.sample, false),
   );
   const after = await db

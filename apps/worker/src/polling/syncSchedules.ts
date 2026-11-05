@@ -1,6 +1,6 @@
 import { schema, sourceInterval, type Db, type Logger } from '@openlisten/core';
 import type { Queue } from 'bullmq';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import {
   MS_PER_MINUTE,
@@ -33,6 +33,7 @@ export async function syncSchedules(
       and(
         eq(schema.sources.enabled, true),
         eq(schema.projects.draft, false),
+        isNull(schema.projects.deletedAt),
         eq(schema.projects.sample, false),
       ),
     );

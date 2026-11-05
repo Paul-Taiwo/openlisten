@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema } from '@openlisten/core';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 
 import { serverDb } from '../server/serverDb.ts';
 import type { ProjectChoice } from '../types.ts';
@@ -21,7 +21,11 @@ export async function projectChoice(
     })
     .from(projects)
     .where(
-      and(eq(projects.workspaceId, workspaceId), eq(projects.draft, false)),
+      and(
+        eq(projects.workspaceId, workspaceId),
+        eq(projects.draft, false),
+        isNull(projects.deletedAt),
+      ),
     )
     .orderBy(asc(projects.name));
   const wanted = await selectedProjectId();

@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema, type Project } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { recheckScope } from '../auth/recheckScope.ts';
 import type { ActionContext, DbTransaction } from '../types.ts';
@@ -22,6 +22,7 @@ export async function lockProject(
         eq(projects.workspaceId, context.workspaceId),
         eq(projects.id, projectId),
         eq(projects.draft, draft),
+        isNull(projects.deletedAt),
       ),
     )
     .for('update');

@@ -71,7 +71,7 @@ export async function classifyJob(
       .from(projects)
       .where(eq(projects.id, job.projectId));
     if (!project) throw new Error(`Project ${job.projectId} is missing`);
-    if (project.draft || project.sample) {
+    if (project.draft || project.sample || project.deletedAt !== null) {
       await finish('finished', async (tx) => {
         await release(tx);
       });

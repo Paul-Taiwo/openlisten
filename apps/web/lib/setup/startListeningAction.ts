@@ -7,7 +7,7 @@ import {
   schema,
   type Capability,
 } from '@openlisten/core';
-import { and, count, eq, ne } from 'drizzle-orm';
+import { and, count, eq, isNull, ne } from 'drizzle-orm';
 
 import { actionOrigin } from '../auth/actionOrigin.ts';
 import { actionScope } from '../auth/actionScope.ts';
@@ -61,6 +61,7 @@ export async function startListeningAction(
           and(
             eq(projects.workspaceId, workspaceId),
             eq(projects.draft, false),
+            isNull(projects.deletedAt),
             eq(projects.sample, false),
           ),
         );

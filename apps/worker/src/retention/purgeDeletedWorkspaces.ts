@@ -4,63 +4,25 @@ import {
   schema,
   type Db,
   type Logger,
-  tryLockRoute,
 } from '@openlisten/core';
-import { and, asc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 
 import {
-  PRUNE_HISTORY_ROWS,
-  PURGE_ROUTES_PER_PASS,
   WORKSPACE_PURGE_BLOCKED_LOG,
   WORKSPACE_PURGE_FAILED_LOG,
 } from '../constants.ts';
+import { drainProjects } from './drainProjects.ts';
+import { removeProjects } from './removeProjects.ts';
 
-const {
-  briefs,
-  destinationAbandonments,
-  destinationConnections,
-  destinationRemovalEvidence,
-  destinationRequests,
-  mentions,
-  oauthIntents,
-  projects,
-  providerCleanup,
-  routes,
-  workspaces,
-} = schema;
+const { destinationRemovalEvidence, projects, workspaces } = schema;
 
 async function purgeWorkspace(
   db: Db,
   workspaceId: string,
   logger: Logger,
 ): Promise<boolean> {
-  const owned = db
-    .select({ id: projects.id })
-    .from(projects)
-    .where(eq(projects.workspaceId, workspaceId));
-  const routeIds = await db
-    .select({ id: routes.id })
-    .from(routes)
-    .where(inArray(routes.projectId, owned))
-    .limit(PURGE_ROUTES_PER_PASS);
-  for (const { id } of routeIds) {
-    const removed = await db.transaction(async (tx) => {
-      if (!(await tryLockRoute(tx, id))) return false;
-      await tx.delete(routes).where(eq(routes.id, id));
-      return true;
-    });
-    if (!removed) return false;
-  }
-  if (routeIds.length === PURGE_ROUTES_PER_PASS) return false;
-  await db.execute(
-    sql`delete from ${mentions} where ${mentions.id} in (select ${mentions.id} from ${mentions} where ${mentions.projectId} in (${owned}) limit ${PRUNE_HISTORY_ROWS} for update skip locked)`,
-  );
-  const [left] = await db
-    .select({ id: mentions.id })
-    .from(mentions)
-    .where(inArray(mentions.projectId, owned))
-    .limit(1);
-  if (left !== undefined) return false;
+  const scope = eq(projects.workspaceId, workspaceId);
+  if (!(await drainProjects(db, scope))) return false;
   return db.transaction(async (tx) => {
     const [workspace] = await tx
       .select({ status: workspaces.status })
@@ -72,43 +34,10 @@ async function purgeWorkspace(
       logger.warn({ workspaceId, blocker }, WORKSPACE_PURGE_BLOCKED_LOG);
       return false;
     }
-    const scoped = tx
-      .select({ id: projects.id })
-      .from(projects)
-      .where(eq(projects.workspaceId, workspaceId));
-    const [pinned] = await tx.execute<{ held: boolean }>(
-      sql`select (select count(*) from ${projects} where ${projects.workspaceId} = ${workspaceId}) <> (select count(*) from (select 1 from ${projects} where ${projects.workspaceId} = ${workspaceId} for update skip locked) as free) as held`,
-    );
-    if (pinned?.held !== false) return false;
-    const [late] = await tx
-      .select({ id: mentions.id })
-      .from(mentions)
-      .where(inArray(mentions.projectId, scoped))
-      .limit(1);
-    if (late !== undefined) return false;
-    const [sending] = await tx.execute<{ held: boolean }>(
-      sql`select (select count(*) from ${briefs} where ${briefs.projectId} in (${scoped})) <> (select count(*) from (select 1 from ${briefs} where ${briefs.projectId} in (${scoped}) for update skip locked) as free) as held`,
-    );
-    if (sending?.held !== false) return false;
-    await tx
-      .delete(providerCleanup)
-      .where(inArray(providerCleanup.projectId, scoped));
+    if (!(await removeProjects(tx, scope))) return false;
     await tx
       .delete(destinationRemovalEvidence)
       .where(eq(destinationRemovalEvidence.workspaceId, workspaceId));
-    await tx
-      .delete(destinationAbandonments)
-      .where(inArray(destinationAbandonments.projectId, scoped));
-    await tx
-      .delete(destinationRequests)
-      .where(inArray(destinationRequests.projectId, scoped));
-    await tx
-      .delete(oauthIntents)
-      .where(inArray(oauthIntents.projectId, scoped));
-    await tx
-      .delete(destinationConnections)
-      .where(inArray(destinationConnections.projectId, scoped));
-    await tx.delete(projects).where(eq(projects.workspaceId, workspaceId));
     const gone = await tx
       .delete(workspaces)
       .where(

@@ -1,5 +1,5 @@
 import { schema, type Db, type Project } from '@openlisten/core';
-import { and, eq, or } from 'drizzle-orm';
+import { and, eq, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
 
 const { projects } = schema;
@@ -15,6 +15,7 @@ export async function findProjects(
     .where(
       and(
         eq(projects.draft, false),
+        isNull(projects.deletedAt),
         eq(projects.sample, false),
         id.success
           ? or(eq(projects.id, id.data), eq(projects.name, nameOrId))

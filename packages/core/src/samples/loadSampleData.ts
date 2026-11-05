@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 
 import { budgetMonth } from '../budget/budgetMonth.ts';
 import {
@@ -43,7 +43,11 @@ export async function loadSampleData(
       .select({ id: projects.id })
       .from(projects)
       .where(
-        and(eq(projects.workspaceId, workspaceId), eq(projects.sample, true)),
+        and(
+          eq(projects.workspaceId, workspaceId),
+          eq(projects.sample, true),
+          isNull(projects.deletedAt),
+        ),
       );
     if (existing !== undefined) return existing.id;
     const [project] = await tx

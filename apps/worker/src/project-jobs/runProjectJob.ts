@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { schema, stoppedWork, type Project } from '@openlisten/core';
 import type { Job } from 'bullmq';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import {
   BOOKKEEPING_FAILED_LOG,
@@ -95,6 +95,7 @@ export async function runProjectJob<T>(
           and(
             eq(schema.projects.id, spec.projectId),
             eq(schema.projects.draft, false),
+            isNull(schema.projects.deletedAt),
             eq(schema.projects.sample, false),
           ),
         );

@@ -1,7 +1,7 @@
 'use server';
 
 import { schema } from '@openlisten/core';
-import { and, desc, eq, inArray } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 
 import { authorizedScope } from '../../auth/authorizedScope.ts';
 import { EVIDENCE_EXCERPT_CHARS } from '../../constants.ts';
@@ -29,6 +29,7 @@ export async function suggestionEvidenceAction(
         eq(projects.workspaceId, context.workspaceId),
         eq(projects.id, project.data),
         eq(projects.draft, false),
+        isNull(projects.deletedAt),
       ),
     );
   if (live === undefined) return { status: 'missing' };

@@ -2,7 +2,7 @@ import 'server-only';
 
 import { schema, unreadableRoutes } from '@openlisten/core';
 import { validRouteOutput } from '@openlisten/outputs';
-import { inArray } from 'drizzle-orm';
+import { and, inArray, isNull } from 'drizzle-orm';
 
 import { serverConfig } from '../server/serverConfig.ts';
 import { settingsUrl } from '../settings/settingsUrl.ts';
@@ -26,9 +26,12 @@ export async function routeRepairs(
     .select({ id: projects.id, name: projects.name, draft: projects.draft })
     .from(projects)
     .where(
-      inArray(
-        projects.id,
-        broken.map((route) => route.projectId),
+      and(
+        inArray(
+          projects.id,
+          broken.map((route) => route.projectId),
+        ),
+        isNull(projects.deletedAt),
       ),
     );
   return owners.map((project) => ({

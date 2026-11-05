@@ -180,4 +180,7 @@ export const WEBHOOK_GONE_LOG =
 export const WORKSPACE_PURGE_BLOCKED_LOG =
   'Deleted workspace still has destination state; purge waits';
 export const WORKSPACE_PURGE_FAILED_LOG = 'Deleted workspace purge failed';
+export const PROJECT_PURGE_BLOCKED_LOG =
+  'Deleted project still has destination state; purge waits';
+export const PROJECT_PURGE_FAILED_LOG = 'Deleted project purge failed';
 export const PURGE_ROUTES_PER_PASS = 20;

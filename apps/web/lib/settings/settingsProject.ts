@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { serverDb } from '../server/serverDb.ts';
 import { serverPacks } from '../server/serverPacks.ts';
@@ -18,7 +18,13 @@ export async function settingsProject(
   const [project] = await serverDb()
     .select()
     .from(projects)
-    .where(and(eq(projects.id, projectId), eq(projects.draft, false)));
+    .where(
+      and(
+        eq(projects.id, projectId),
+        eq(projects.draft, false),
+        isNull(projects.deletedAt),
+      ),
+    );
   if (project === undefined) return null;
   const installed = await serverPacks();
   return {

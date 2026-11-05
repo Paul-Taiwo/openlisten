@@ -932,6 +932,12 @@ export interface AccountFormRules {
 
 export type DeleteTarget =
   | { kind: 'workspace'; workspaceId: string; name: string }
+  | {
+      kind: 'project';
+      projectId: string;
+      name: string;
+      variant: 'project' | 'setup' | 'sample';
+    }
   | { kind: 'account' };
 
 export interface DeleteWorkspaceOutcome {

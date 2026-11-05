@@ -898,7 +898,7 @@ migrations in `packages/core/drizzle/`.
 | `workspace_settings`                                                           | Sealed workspace secrets, plain options and a revision.                                            |
 | `mcp_tokens`, `security_events`                                                | MCP token digests and metadata; the audit log.                                                     |
 | `network_exceptions`                                                           | Super-admin-approved outbound exceptions.                                                          |
-| `projects`                                                                     | Product, keywords, negatives, packs, founders, caps, brief schedule, draft flag.                   |
+| `projects`                                                                     | Product, keywords, negatives, packs, founders, caps, brief schedule, draft flag, deletion time.    |
 | `sources`, `runs`                                                              | Source config, cursor, interval, surge; one row per poll.                                          |
 | `mentions`                                                                     | Post, matched keywords, content hash, `duplicate_of`, relevance, label, sentiment, summary, state. |
 | `label_corrections`                                                            | Label before and after each edit.                                                                  |
@@ -917,7 +917,16 @@ A few rules worth knowing:
 
 - `mentions` is unique on `(project_id, source_type, external_id)`, so one
   post is stored once per project.
-- At most one draft project exists per workspace, enforced by the database.
+- At most one draft project, and one sample project, exists per workspace,
+  enforced by the database. Deleted projects don't count.
+- Deleting a project or workspace happens in two steps. Connected destinations
+  must be removed first. Then the row is hidden at once (`projects.deleted_at`,
+  or workspace status `deleting`) and its sources are switched off. Every
+  page, action, MCP tool and worker job skips hidden rows. The worker's control
+  pass then removes the data in batches, waiting for any route or brief still
+  in use, and finally deletes the row. Owners and admins can delete a project,
+  discard an unfinished setup or remove the sample, after confirming their
+  password. Only owners can delete a workspace.
 - Full-text search uses a GIN index on `to_tsvector('simple', text)`. The
   `simple` configuration does not stem, so Pidgin and other languages match the
   same way as English.

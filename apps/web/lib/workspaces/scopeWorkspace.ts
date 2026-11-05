@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema, type Db } from '@openlisten/core';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 
 import { WORKSPACE_COOKIE } from '../constants.ts';
@@ -24,7 +24,7 @@ async function targetWorkspace(
   const [project] = await db
     .select({ workspaceId: projects.workspaceId })
     .from(projects)
-    .where(eq(projects.id, id.data));
+    .where(and(eq(projects.id, id.data), isNull(projects.deletedAt)));
   return project === undefined ? null : project.workspaceId;
 }
 

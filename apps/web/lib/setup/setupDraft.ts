@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { schema } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { projectIdSchema } from '../schemas.ts';
 import { serverDb } from '../server/serverDb.ts';
@@ -31,6 +31,7 @@ export async function setupDraft(
         eq(projects.workspaceId, workspaceId),
         eq(projects.id, id.data),
         eq(projects.draft, true),
+        isNull(projects.deletedAt),
       ),
     );
   return draft ?? null;

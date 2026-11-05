@@ -1,7 +1,7 @@
 'use server';
 
 import { projectPacks, schema } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull } from 'drizzle-orm';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { projectChangeInputSchema } from '../../schemas.ts';
@@ -35,6 +35,7 @@ export async function xQueryAction(
         eq(projects.workspaceId, context.workspaceId),
         eq(projects.id, input.projectId),
         eq(projects.draft, false),
+        isNull(projects.deletedAt),
       ),
     );
   if (project === undefined || !(await xPolling(serverDb(), project.id)))

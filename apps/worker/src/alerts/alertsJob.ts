@@ -83,10 +83,16 @@ export async function alertsJob(
         name: projects.name,
         draft: projects.draft,
         sample: projects.sample,
+        deletedAt: projects.deletedAt,
       })
       .from(projects)
       .where(eq(projects.id, job.projectId));
-    if (project === undefined || project.draft || project.sample) {
+    if (
+      project === undefined ||
+      project.draft ||
+      project.sample ||
+      project.deletedAt !== null
+    ) {
       await release();
       return outcome;
     }

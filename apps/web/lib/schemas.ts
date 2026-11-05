@@ -536,6 +536,11 @@ export const deleteWorkspaceInputSchema = z.object({
   confirmName: z.string(),
 });
 
+export const deleteProjectInputSchema = z.object({
+  password: passwordSchema,
+  confirmName: z.string().nullable(),
+});
+
 export const deleteAccountInputSchema = z.object({
   password: passwordSchema,
 });

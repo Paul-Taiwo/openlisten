@@ -4,9 +4,11 @@ import type { DeleteAccountOutcome, DeleteWorkspaceOutcome } from '../types.ts';
 export function deleteMessage({
   status,
   workspace,
+  project = false,
 }: {
   status: DeleteWorkspaceOutcome['status'] | DeleteAccountOutcome['status'];
   workspace?: string;
+  project?: boolean;
 }): string | null {
   switch (status) {
     case 'ok':
@@ -14,7 +16,7 @@ export function deleteMessage({
     case 'password':
       return PASSWORD_CONFIRM_COPY.wrong;
     case 'name':
-      return DELETE_COPY.name;
+      return project ? DELETE_COPY.projectName : DELETE_COPY.name;
     case 'busy':
       return DELETE_COPY.busy;
     case 'last-super-admin':
