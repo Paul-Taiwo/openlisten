@@ -87,7 +87,7 @@ export interface MentionResult {
 
 export interface BriefResult {
   untrusted: string;
-  date: string;
+  date: string | null;
   found: boolean;
   body: string | null;
 }

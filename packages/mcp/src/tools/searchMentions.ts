@@ -26,7 +26,9 @@ export async function searchMentions(
     .where(
       and(
         eq(mentions.projectId, project.id),
-        sql`to_tsvector('simple', ${mentions.text}) @@ websearch_to_tsquery('simple', ${args.query})`,
+        args.query === undefined
+          ? undefined
+          : sql`to_tsvector('simple', ${mentions.text}) @@ websearch_to_tsquery('simple', ${args.query})`,
         args.label === undefined
           ? undefined
           : or(

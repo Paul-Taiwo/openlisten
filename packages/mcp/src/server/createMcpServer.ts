@@ -28,7 +28,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
   server.registerTool(
     'search_mentions',
     {
-      description: `Full-text search of stored mentions, newest first, with url, label, relevance and summary. ${UNTRUSTED_NOTE}`,
+      description: `Search or list stored mentions by words, label, source and time, newest first, with url, label, relevance and summary. ${UNTRUSTED_NOTE}`,
       inputSchema: searchMentionsInput,
       annotations: { readOnlyHint: true },
     },
@@ -37,7 +37,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
   server.registerTool(
     'get_brief',
     {
-      description: `The stored daily brief for a date, as plain text with links. ${UNTRUSTED_NOTE}`,
+      description: `The latest stored daily brief, or the one for a date, as plain text with links. ${UNTRUSTED_NOTE}`,
       inputSchema: getBriefInput,
       annotations: { readOnlyHint: true },
     },

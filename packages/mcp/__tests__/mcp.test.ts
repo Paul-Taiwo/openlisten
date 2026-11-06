@@ -273,9 +273,7 @@ describe('tool schemas', () => {
       'mark_handled',
       'search_mentions',
     ]);
-    expect(byName.get('search_mentions')?.inputSchema.required).toEqual([
-      'query',
-    ]);
+    expect(byName.get('search_mentions')?.inputSchema.required).toBeUndefined();
     expect(byName.get('mark_handled')?.inputSchema.required).toEqual(['id']);
     expect(
       byName.get('create_linear_issue_from_mention')?.inputSchema.required,
@@ -359,10 +357,18 @@ describe('search_mentions', () => {
     const old = await zuripay.mention({
       createdAt: new Date('2026-10-01T00:00:00Z'),
     });
-    await zuripay.mention({ text: 'unrelated praise' });
+    const praise = await zuripay.mention({ text: 'unrelated praise' });
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()).sort(),
     ).toEqual([pack, hn, old].sort());
+    expect(
+      ids(
+        (await call('search_mentions', { label: 'complaint' })).json(),
+      ).sort(),
+    ).toEqual([pack, hn].sort());
+    expect(ids((await call('search_mentions', {})).json()).sort()).toEqual(
+      [pack, hn, old, praise].sort(),
+    );
     expect(
       ids(
         (
@@ -399,7 +405,25 @@ describe('search_mentions', () => {
 });
 
 describe('get_brief', () => {
-  it("defaults to today's date in the brief time zone", async () => {
+  it('defaults to the latest stored brief', async () => {
+    const zuripay = await project();
+    expect((await call('get_brief', {})).json()).toMatchObject({
+      date: null,
+      found: false,
+      body: null,
+    });
+    await db.insert(schema.briefs).values([
+      { projectId: zuripay.id, date: '2026-10-11', body: 'Older', data: {} },
+      { projectId: zuripay.id, date: '2026-10-12', body: 'Latest', data: {} },
+    ]);
+    expect((await call('get_brief', {})).json()).toMatchObject({
+      date: '2026-10-12',
+      found: true,
+      body: 'Latest',
+    });
+  });
+
+  it('reads the brief for a given date', async () => {
     const zuripay = await project();
     await db.insert(schema.briefs).values({
       projectId: zuripay.id,
@@ -407,7 +431,9 @@ describe('get_brief', () => {
       body: 'Brief body https://x.com/1',
       data: {},
     });
-    expect((await call('get_brief', {})).json()).toMatchObject({
+    expect(
+      (await call('get_brief', { date: '2026-10-15' })).json(),
+    ).toMatchObject({
       date: '2026-10-15',
       found: true,
       body: 'Brief body https://x.com/1',

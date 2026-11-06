@@ -1,5 +1,5 @@
 import { SUPPORTED_PROTOCOL_VERSIONS } from '@modelcontextprotocol/sdk/types.js';
-import { RELEVANCE_MAX } from '@openlisten/core';
+import { CORE_LABELS, RELEVANCE_MAX } from '@openlisten/core';
 import { z } from 'zod';
 
 import {
@@ -35,12 +35,15 @@ export const searchMentionsInput = {
     .trim()
     .min(1)
     .max(QUERY_MAX_LENGTH)
-    .describe('Words to search for in post text'),
+    .optional()
+    .describe('Words to search for in post text; leave out to list by filters'),
   label: z
     .string()
     .min(1)
     .optional()
-    .describe('Only this label or parent label'),
+    .describe(
+      `Only this label. A core label (${CORE_LABELS.join(', ')}) also matches region pack labels under it, such as double_debit under complaint`,
+    ),
   source: z
     .string()
     .min(1)
@@ -55,7 +58,7 @@ export const getBriefInput = {
   date: z.iso
     .date()
     .optional()
-    .describe('Brief date as YYYY-MM-DD; defaults to today in BRIEF_TIMEZONE'),
+    .describe('Brief date as YYYY-MM-DD; defaults to the latest brief'),
 };
 
 export const listLeadsInput = {

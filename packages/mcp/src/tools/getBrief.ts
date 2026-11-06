@@ -1,11 +1,10 @@
-import { localDate, schema } from '@openlisten/core';
-import { and, eq } from 'drizzle-orm';
+import { schema } from '@openlisten/core';
+import { and, desc, eq } from 'drizzle-orm';
 
 import { UNTRUSTED_NOTE } from '../constants.ts';
 import type { BriefResult, GetBriefArgs, McpDeps } from '../types.ts';
 import { resolveProject } from './resolveProject.ts';
 import { requireMcpCapability } from './requireMcpCapability.ts';
-import { workspaceConfig } from './workspaceConfig.ts';
 
 const { briefs } = schema;
 
@@ -19,20 +18,21 @@ export async function getBrief(
     context.workspaceId,
     args.project,
   );
-  const date =
-    args.date ??
-    localDate(
-      deps.now(),
-      (await workspaceConfig(deps, project.workspaceId)).BRIEF_TIMEZONE,
-    );
   const [brief] = await deps.db
-    .select({ body: briefs.body })
+    .select({ date: briefs.date, body: briefs.body })
     .from(briefs)
-    .where(and(eq(briefs.projectId, project.id), eq(briefs.date, date)));
+    .where(
+      and(
+        eq(briefs.projectId, project.id),
+        args.date === undefined ? undefined : eq(briefs.date, args.date),
+      ),
+    )
+    .orderBy(desc(briefs.date))
+    .limit(1);
   return {
     untrusted: UNTRUSTED_NOTE,
-    date,
+    date: brief?.date ?? args.date ?? null,
     found: brief !== undefined,
-    body: brief === undefined ? null : brief.body,
+    body: brief?.body ?? null,
   };
 }
