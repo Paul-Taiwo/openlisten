@@ -3,4 +3,4 @@ pnpm-lock.yaml
 next-env.d.ts
 packages/core/drizzle/
 apps/web/components/ui/
-marketing/
+/marketing/

@@ -153,7 +153,7 @@ export default defineConfig(
       globals: globals.node,
       parserOptions: {
         projectService: {
-          allowDefaultProject: ['*.mjs', 'apps/web/*.mjs'],
+          allowDefaultProject: ['*.mjs', 'apps/{web,marketing}/*.mjs'],
         },
         tsconfigRootDir: import.meta.dirname,
       },
@@ -189,7 +189,7 @@ export default defineConfig(
     },
   },
   {
-    files: ['apps/web/**/*.{ts,tsx}'],
+    files: ['apps/{web,marketing}/**/*.{ts,tsx}'],
     ...react.configs.flat.recommended,
     ...react.configs.flat['jsx-runtime'],
     plugins: {
@@ -197,7 +197,10 @@ export default defineConfig(
       'react-hooks': reactHooks,
       '@next/next': nextPlugin,
     },
-    settings: { react: { version: 'detect' }, next: { rootDir: 'apps/web' } },
+    settings: {
+      react: { version: 'detect' },
+      next: { rootDir: ['apps/web', 'apps/marketing'] },
+    },
     languageOptions: {
       globals: globals.browser,
     },
@@ -213,7 +216,7 @@ export default defineConfig(
   moduleLoaderAllowlist,
   {
     files: [
-      'apps/web/app/**/{page,layout,loading,error,not-found,template,default}.tsx',
+      'apps/{web,marketing}/app/**/{page,layout,loading,error,not-found,template,default}.tsx',
       '**/*.config.{ts,mjs}',
       'eslint.config.mjs',
     ],
