@@ -1,6 +1,0 @@
-Simple Icons 16.35.0 via @iconify-json/simple-icons
-CC0 1.0 Universal
-https://creativecommons.org/publicdomain/zero/1.0/legalcode
-https://github.com/simple-icons/simple-icons/blob/develop/LICENSE.md
-Brand marks remain the property of their respective owners.
-Source data: https://github.com/simple-icons/simple-icons

@@ -142,7 +142,6 @@ export default defineConfig(
       '**/.*/',
       'docs/',
       'apps/web/components/ui/',
-      'marketing/',
     ],
   },
   js.configs.recommended,

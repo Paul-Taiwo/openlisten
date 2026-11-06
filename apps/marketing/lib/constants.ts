@@ -6,8 +6,7 @@ import type {
   UiIconName,
 } from '../../web/lib/types.ts';
 
-export const SITE_TITLE =
-  'Openlisten — A little less noise. A lot more signal.';
+export const SITE_TITLE = 'Openlisten: A little less noise. A lot more signal.';
 export const SITE_DESCRIPTION =
   'Hear what people say about your product. Openlisten brings public conversations, AI triage and daily briefs to your own server.';
 export const SITE_THEME_COLOR = '#f7f8fb';
