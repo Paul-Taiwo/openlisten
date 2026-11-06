@@ -358,6 +358,12 @@ describe('search_mentions', () => {
       createdAt: new Date('2026-10-01T00:00:00Z'),
     });
     const praise = await zuripay.mention({ text: 'unrelated praise' });
+    await zuripay.mention({
+      sourceType: 'bluesky',
+      label: 'double_debit',
+      parentLabel: 'complaint',
+      duplicateOf: pack,
+    });
     expect(
       ids((await call('search_mentions', { query: 'charged' })).json()).sort(),
     ).toEqual([pack, hn, old].sort());

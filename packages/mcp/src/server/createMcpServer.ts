@@ -28,7 +28,7 @@ export function createMcpServer(deps: McpDeps): McpServer {
   server.registerTool(
     'search_mentions',
     {
-      description: `Search or list stored mentions by words, label, source and time, newest first, with url, label, relevance and summary. ${UNTRUSTED_NOTE}`,
+      description: `Search or list stored mentions by words, label, source and time, newest first, without copies of the same post, with url, label, relevance and summary. ${UNTRUSTED_NOTE}`,
       inputSchema: searchMentionsInput,
       annotations: { readOnlyHint: true },
     },

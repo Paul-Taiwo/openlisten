@@ -670,13 +670,13 @@ exceptions. It never stores tokens, passwords, keys or full destination URLs.
 The MCP server lets an agent, such as Claude or Codex, query and triage mentions.
 It offers five tools:
 
-| Tool                               | Needs scope    | Does                                                                                                     |
-| ---------------------------------- | -------------- | -------------------------------------------------------------------------------------------------------- |
-| `search_mentions`                  | `read`         | Searches or lists mentions by words, label, source and time. Core labels include pack labels under them. |
-| `get_brief`                        | `read`         | Returns the latest stored brief, or the one for a date.                                                  |
-| `list_leads`                       | `read`         | Lists lead mentions above a relevance threshold.                                                         |
-| `mark_handled`                     | `triage`       | Marks a mention and its copies handled.                                                                  |
-| `create_linear_issue_from_mention` | `linear-write` | Creates a Linear issue, or links an existing one.                                                        |
+| Tool                               | Needs scope    | Does                                                                                                                          |
+| ---------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `search_mentions`                  | `read`         | Searches or lists mentions by words, label, source and time. Core labels include pack labels under them. Copies are left out. |
+| `get_brief`                        | `read`         | Returns the latest stored brief, or the one for a date.                                                                       |
+| `list_leads`                       | `read`         | Lists lead mentions above a relevance threshold.                                                                              |
+| `mark_handled`                     | `triage`       | Marks a mention and its copies handled.                                                                                       |
+| `create_linear_issue_from_mention` | `linear-write` | Creates a Linear issue, or links an existing one.                                                                             |
 
 Each tool takes an optional project name or ID, resolved only inside the
 token's workspace. Results include post text clipped and marked as untrusted.

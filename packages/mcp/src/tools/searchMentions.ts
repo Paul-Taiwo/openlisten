@@ -1,5 +1,5 @@
 import { CORE_LABELS, schema } from '@openlisten/core';
-import { and, desc, eq, gte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, isNull, or, sql } from 'drizzle-orm';
 
 import { UNTRUSTED_NOTE } from '../constants.ts';
 import type { McpDeps, MentionsResult, SearchMentionsArgs } from '../types.ts';
@@ -26,6 +26,7 @@ export async function searchMentions(
     .where(
       and(
         eq(mentions.projectId, project.id),
+        isNull(mentions.duplicateOf),
         args.query === undefined
           ? undefined
           : sql`to_tsvector('simple', ${mentions.text}) @@ websearch_to_tsquery('simple', ${args.query})`,
