@@ -433,8 +433,9 @@ labels, few-shot examples, complaint phrases, nicknames, founder watchlists and
 spike thresholds. Core validates packs with a zod schema at boot and in CI with
 `pnpm packs:validate`. Pack examples are fake or paraphrased, never real posts.
 
-Admin settings choose which packs are installed (`REGION_PACKS`). Each project
-picks from them, and its packs shape its source queries, classifier prompt and
+Admin settings choose which installed packs are available (`REGION_PACKS`).
+Until a super admin saves a choice, every installed pack is available. Each
+project picks from them, and its packs shape its source queries, classifier prompt and
 spike rules. A project with no packs uses the global core. The Nigeria pack
 (`packs/ng`) ships first.
 

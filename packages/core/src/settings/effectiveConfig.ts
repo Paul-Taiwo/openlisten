@@ -8,6 +8,7 @@ import type {
   EffectiveConfig,
   EnvSource,
 } from '../types.ts';
+import { withInstalledPacks } from '../packs/withInstalledPacks.ts';
 import { readAdminSettings } from './readAdminSettings.ts';
 import { readSettings } from './readSettings.ts';
 import { workspacePlan } from '../plans/workspacePlan.ts';
@@ -30,7 +31,7 @@ export async function effectiveConfig(
     return { status: 'unreadable', revision, problems: [UNREADABLE_SETTINGS] };
   const resolved = resolveConfig(
     env,
-    adminSettingsState.settings,
+    await withInstalledPacks(adminSettingsState.settings),
     stored.status === 'ok' ? stored.options : {},
     stored.status === 'ok' ? stored.secrets : {},
     await workspacePlan(db, workspaceId),

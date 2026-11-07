@@ -13,7 +13,10 @@ import {
   sources,
   workspaceSettings,
 } from '../src/db/schema.ts';
+import { packCodes } from '../src/packs/packCodes.ts';
 import { adminLimitsSchema, adminSettingsSchema } from '../src/schemas.ts';
+import { adminConfig } from '../src/settings/adminConfig.ts';
+import { effectiveConfig } from '../src/settings/effectiveConfig.ts';
 import { limitImpact } from '../src/settings/limitImpact.ts';
 import { readAdminSettings } from '../src/settings/readAdminSettings.ts';
 import { writeAdminSettings } from '../src/settings/writeAdminSettings.ts';
@@ -392,5 +395,27 @@ describe('limitImpact', () => {
         },
       ),
     ).toEqual({ workspaces: 1, projects: 1, sources: 1, unavailableModels: 1 });
+  });
+});
+
+describe('region packs', () => {
+  const packsIn = async (workspaceId = DEFAULT_WORKSPACE_ID) => {
+    const admin = await adminConfig(db, env);
+    const effective = await effectiveConfig(db, env, workspaceId);
+    if (admin.status !== 'ok' || effective.status !== 'ok')
+      throw new Error('config not ok');
+    return [admin.config.REGION_PACKS, effective.config.REGION_PACKS];
+  };
+
+  it('turns on every installed pack until a super admin saves a choice', async () => {
+    await initializeSettings(db, env);
+    const installed = await packCodes();
+    expect(installed).toContain('ng');
+    expect(await packsIn()).toEqual([installed, installed]);
+  });
+
+  it('keeps a saved choice, including none', async () => {
+    await initializeSettings(db, env, { REGION_PACKS: '' });
+    expect(await packsIn()).toEqual([[], []]);
   });
 });

@@ -320,8 +320,9 @@ don't change any code. [packs/ng](packs/ng/pack.yaml) is the example, and
      `pnpm packs:check-handles --project <id>`. It calls the paid X API with a
      project's own key and budget, so it never runs in CI or tests.
 5. **Validate it.** Run `pnpm packs:validate`. CI runs it too.
-6. **Turn it on.** A super admin makes the pack available in Admin → Region
-   packs. Each project then picks it in Settings → Region.
+6. **Turn it on.** A new pack is available on installs where no super admin
+   has saved a choice in Admin → Region packs. Elsewhere, a super admin turns
+   it on there. Each project then picks it in Settings → Region.
 
 ## Good first issues
 
