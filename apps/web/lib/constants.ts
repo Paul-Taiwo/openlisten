@@ -2268,8 +2268,9 @@ export const SPIKE_COPY = {
 } as const;
 
 export const LEGAL_UPDATED = '7 November 2026';
+export const LEGAL_HOST_PLACEHOLDER = '{host}';
 export const LEGAL_SERVICE =
-  'the hosted Openlisten service at openlisten.up.railway.app, run by Paul Taiwo';
+  'the hosted Openlisten service at {host}, run by Paul Taiwo';
 export const LEGAL_CONTACT = '[privacy contact email]';
 export const SECURITY_REPORT_URL =
   'https://github.com/Paul-Taiwo/openlisten/security/advisories/new';

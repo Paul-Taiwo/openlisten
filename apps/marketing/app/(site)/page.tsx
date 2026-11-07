@@ -5,14 +5,11 @@ import { EarScene } from '../../components/site/EarScene.tsx';
 import { InboxFrame } from '../../components/site/InboxFrame.tsx';
 import { MotionControl } from '../../components/site/MotionControl.tsx';
 import { RevealObserver } from '../../components/site/RevealObserver.tsx';
-import {
-  APP_SIGN_IN_URL,
-  REPO_URL,
-  SITE_ICON,
-  SOURCE_NAMES,
-} from '../../lib/constants.ts';
+import { appSignInUrl } from '../../lib/appSignInUrl.ts';
+import { REPO_URL, SITE_ICON, SOURCE_NAMES } from '../../lib/constants.ts';
 
 export default function HomePage() {
+  const signInUrl = appSignInUrl();
   return (
     <>
       <a className="skip" href="#main">
@@ -34,7 +31,7 @@ export default function HomePage() {
           <a href="#desk">Take a listen</a>
           <a href="#yours">Why self-host?</a>
         </nav>
-        <a className="nav-app" href={APP_SIGN_IN_URL}>
+        <a className="nav-app" href={signInUrl}>
           Sign in
         </a>
         <a className="nav-github" href={REPO_URL}>
@@ -405,7 +402,7 @@ export default function HomePage() {
         </a>
         <span>A clear place to listen.</span>
         <div>
-          <a href={APP_SIGN_IN_URL}>Sign in ↗</a>
+          <a href={signInUrl}>Sign in ↗</a>
           <a href={REPO_URL}>GitHub ↗</a>
           <a href={`${REPO_URL}/blob/main/LICENSE`}>MIT license ↗</a>
           <a href={`${REPO_URL}#roadmap-and-limits`}>Roadmap ↗</a>

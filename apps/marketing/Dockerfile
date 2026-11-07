@@ -18,6 +18,7 @@ COPY packages/sources/package.json packages/sources/
 RUN pnpm install --frozen-lockfile
 
 COPY . .
+ARG APP_URL
 RUN pnpm --filter @openlisten/marketing build
 
 ENV NODE_ENV=production

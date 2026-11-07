@@ -1,11 +1,20 @@
 import Link from 'next/link';
+import { connection } from 'next/server';
 
-import { LOGIN_PATH, PRIVACY_PATH, TERMS_PATH } from '../../lib/constants.ts';
+import {
+  LEGAL_HOST_PLACEHOLDER,
+  LOGIN_PATH,
+  PRIVACY_PATH,
+  TERMS_PATH,
+} from '../../lib/constants.ts';
+import { serverConfig } from '../../lib/server/serverConfig.ts';
 import type { LegalDocument } from '../../lib/types.ts';
 import { ThemeToggle } from '../ThemeToggle.tsx';
 import { Wordmark } from '../Wordmark.tsx';
 
-export function LegalPage({ document }: { document: LegalDocument }) {
+export async function LegalPage({ document }: { document: LegalDocument }) {
+  await connection();
+  const { host } = new URL(serverConfig().APP_URL);
   return (
     <main className="signin-page">
       <header className="signin-header">
@@ -16,7 +25,9 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         <h1>{document.title}</h1>
         <p className="legal-updated">Last updated {document.updated}</p>
         {document.intro.map((paragraph) => (
-          <p key={paragraph}>{paragraph}</p>
+          <p key={paragraph}>
+            {paragraph.replace(LEGAL_HOST_PLACEHOLDER, host)}
+          </p>
         ))}
         {document.sections.map((section) => (
           <section key={section.heading}>
