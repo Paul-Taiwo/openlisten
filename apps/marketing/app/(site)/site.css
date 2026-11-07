@@ -175,6 +175,11 @@ button:disabled {
 .nav nav a:hover:after {
   transform: scaleX(1);
 }
+.nav-app {
+  font:
+    500 13px Hanken,
+    sans-serif;
+}
 .nav-github {
   font:
     500 13px Hanken,
@@ -1419,8 +1424,11 @@ body.paused .ear {
   .nav nav {
     display: none;
   }
-  .nav-github {
+  .nav-app {
     margin-left: auto;
+    font-size: 11px;
+  }
+  .nav-github {
     padding: 10px 12px;
     font-size: 11px;
   }

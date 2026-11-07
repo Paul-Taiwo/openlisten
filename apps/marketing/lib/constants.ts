@@ -13,6 +13,7 @@ export const SITE_THEME_COLOR = '#f7f8fb';
 export const SITE_ICON = '/assets/mark.svg';
 export const INBOX_TITLE = 'Openlisten inbox · Sample data';
 export const REPO_URL = 'https://github.com/Paul-Taiwo/openlisten';
+export const APP_SIGN_IN_URL = 'https://openlisten.up.railway.app/login';
 
 export const REDUCED_MOTION_QUERY = '(prefers-reduced-motion: reduce)';
 export const MOTION_CLASS_SCRIPT = `if(!matchMedia('${REDUCED_MOTION_QUERY}').matches)document.documentElement.classList.add('js-motion')`;
