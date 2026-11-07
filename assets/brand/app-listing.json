@@ -1,0 +1,34 @@
+{
+  "name": "Openlisten",
+  "shortDescription": "Hear what people say about your product on X, Hacker News, GitHub, Bluesky and more. Open source and self-hosted.",
+  "longDescription": "Openlisten watches public conversation about your product, uses AI to keep the posts that matter, labels each one (bug, feature request, complaint, lead, praise) and sends alerts and a daily brief to the channel you choose. Connect it to post alerts and briefs here.",
+  "icon": "assets/brand/openlisten-app-icon-1024.png",
+  "iconSvg": "assets/brand/openlisten-app-icon.svg",
+  "backgroundColor": "#4e61f6",
+  "website": "https://github.com/Paul-Taiwo/openlisten",
+  "support": "https://github.com/Paul-Taiwo/openlisten/issues",
+  "appPaths": {
+    "privacy": "/privacy",
+    "terms": "/terms"
+  },
+  "providers": {
+    "slack": {
+      "console": "https://api.slack.com/apps",
+      "redirectPath": "/api/destinations/oauth/slack/callback",
+      "botScopes": ["incoming-webhook"],
+      "publicDistribution": true
+    },
+    "discord": {
+      "console": "https://discord.com/developers/applications",
+      "redirectPath": "/api/destinations/oauth/discord/callback",
+      "scopes": ["webhook.incoming"],
+      "bot": false
+    },
+    "linear": {
+      "console": "https://linear.app/settings/api/applications/new",
+      "redirectPath": "/api/destinations/oauth/linear/callback",
+      "scopes": ["read", "issues:create"],
+      "publicApp": true
+    }
+  }
+}
