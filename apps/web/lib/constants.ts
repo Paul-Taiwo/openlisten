@@ -12,6 +12,7 @@ import type {
 
 import type {
   DefaultsGroup,
+  LegalDocument,
   RouteDraft,
   RoutesBlocked,
   ToastTone,
@@ -2265,3 +2266,148 @@ export const SPIKE_COPY = {
   posts: 'Top posts',
   open: 'Open post',
 } as const;
+
+export const LEGAL_UPDATED = '7 November 2026';
+export const LEGAL_SERVICE =
+  'the hosted Openlisten service at openlisten.up.railway.app, run by Paul Taiwo';
+export const LEGAL_CONTACT = '[privacy contact email]';
+export const SECURITY_REPORT_URL =
+  'https://github.com/Paul-Taiwo/openlisten/security/advisories/new';
+export const PRIVACY_DOCUMENT: LegalDocument = {
+  title: 'Privacy policy',
+  updated: LEGAL_UPDATED,
+  intro: [
+    `This policy covers ${LEGAL_SERVICE}. If you run Openlisten on your own server, your data stays on that server and this policy doesn’t apply.`,
+    'We collect only what the service needs to work. We don’t sell your data, and we don’t use it for advertising.',
+  ],
+  sections: [
+    {
+      heading: 'What we store',
+      paragraphs: [
+        'Your account: your email address and a one-way hash of your password. We never store the password itself.',
+        'What you set up: your workspaces, projects, keywords, sources, destinations and settings. API keys and destination addresses you save are encrypted.',
+        'Posts we collect for you: public posts from the sources you turn on, with the author’s name, the link and the text. We also store the AI’s label, relevance score and one-line summary for each post.',
+        'Security records: who signed in, changed a password, created a token or changed a setting, and when. These records don’t include your network address.',
+      ],
+    },
+    {
+      heading: 'Sign-in protection',
+      paragraphs: [
+        'To slow down password guessing, we count sign-in attempts for 15 minutes, by email address and by network address. We keep a one-way digest of the network address, not the address itself, and the count expires on its own.',
+      ],
+    },
+    {
+      heading: 'Cookies',
+      paragraphs: [
+        'We use four cookies, all needed for the app to work: one keeps you signed in for up to 7 days, two remember the workspace and project you picked, and one remembers light or dark mode.',
+        'We don’t use analytics, advertising or tracking cookies.',
+      ],
+    },
+    {
+      heading: 'Who else handles your data',
+      paragraphs: [
+        'Railway hosts the servers and the database.',
+        'Resend sends account emails, such as the link to confirm your address or reset your password.',
+        'The AI provider you choose receives post text so it can label and summarise it. It uses your own API key, under that provider’s terms.',
+        'The sources you turn on, such as X, Reddit or GitHub, receive your search keywords. Some use your own API key.',
+        'The destinations you connect, such as Slack, Discord, Linear, a webhook or email, receive the alerts and briefs you send there.',
+      ],
+    },
+    {
+      heading: 'How long we keep it',
+      paragraphs: [
+        'On the free plan, collected posts are deleted after 30 days.',
+        'A free workspace stops listening after 14 days with no one using it. It starts again when someone opens it.',
+        'An account that isn’t confirmed within 7 days is deleted.',
+        'When you delete a workspace or your account, we delete its data.',
+      ],
+    },
+    {
+      heading: 'Your choices',
+      paragraphs: [
+        'On your Account page you can download your data as a JSON file or delete your account. A workspace owner can delete the workspace in Settings.',
+        `For anything else, such as a correction or a question about your data, email ${LEGAL_CONTACT}.`,
+      ],
+    },
+    {
+      heading: 'Posts written by other people',
+      paragraphs: [
+        `The posts Openlisten collects are public posts written by other people. If you wrote one and want it removed, email ${LEGAL_CONTACT} with the link.`,
+      ],
+    },
+    {
+      heading: 'Changes',
+      paragraphs: [
+        'If we change this policy, we’ll update the date at the top. For a change that affects how we use your data, we’ll email account holders first.',
+      ],
+    },
+  ],
+};
+export const TERMS_DOCUMENT: LegalDocument = {
+  title: 'Terms',
+  updated: LEGAL_UPDATED,
+  intro: [
+    `These terms cover ${LEGAL_SERVICE}. By creating an account, you agree to them.`,
+    'The Openlisten code is open source under the MIT license. These terms don’t change that license, and they don’t apply when you run Openlisten yourself.',
+  ],
+  sections: [
+    {
+      heading: 'The service',
+      paragraphs: [
+        'Openlisten is free and in pre-alpha. Features may change, break or go away, and the service may pause or end. Download your data from your Account page if you need a copy.',
+      ],
+    },
+    {
+      heading: 'Your account',
+      paragraphs: [
+        'You’re responsible for your password and for what happens in your workspaces, including what agents do with the MCP tokens you create.',
+        `If you find a security problem, report it privately at ${SECURITY_REPORT_URL}.`,
+      ],
+    },
+    {
+      heading: 'Your keys and costs',
+      paragraphs: [
+        'You bring your own API keys for X, your AI provider and some other sources. Those providers bill you directly, under their own terms.',
+        'Spend caps stop Openlisten’s paid requests before they cross your limits, but a provider may still charge more than an estimate. Check your provider’s billing.',
+      ],
+    },
+    {
+      heading: 'Acceptable use',
+      paragraphs: [
+        'Use Openlisten to follow public conversation about products and topics.',
+        'Don’t use it to harass, profile or track individual people. Don’t use it to collect data in a way a source’s terms forbid, to break the law, or to attack or overload the service. Don’t try to reach other people’s workspaces.',
+      ],
+    },
+    {
+      heading: 'Free plan limits',
+      paragraphs: [
+        'The free plan limits projects, keywords and how often sources are checked, and keeps posts for 30 days. We may change these limits.',
+      ],
+    },
+    {
+      heading: 'Your content',
+      paragraphs: [
+        'Your settings and data stay yours. Collected posts belong to the people who wrote them. You use them under each source’s terms.',
+      ],
+    },
+    {
+      heading: 'Ending your use',
+      paragraphs: [
+        'You can delete your account at any time from your Account page.',
+        'We may suspend or delete an account that breaks these terms or puts the service or other people at risk.',
+      ],
+    },
+    {
+      heading: 'No warranty',
+      paragraphs: [
+        'The service is provided as it is, without any warranty. As far as the law allows, we aren’t liable for lost data, lost profits or charges from your providers.',
+      ],
+    },
+    {
+      heading: 'Changes',
+      paragraphs: [
+        `If we change these terms, we’ll update the date at the top. For a significant change, we’ll email account holders first. Questions about these terms go to ${LEGAL_CONTACT}.`,
+      ],
+    },
+  ],
+};

@@ -1386,3 +1386,13 @@ export interface SupervisionState {
   signalFailed: boolean;
   shutdownDeadline: number | null;
 }
+export interface LegalSection {
+  heading: string;
+  paragraphs: readonly string[];
+}
+export interface LegalDocument {
+  title: string;
+  updated: string;
+  intro: readonly string[];
+  sections: readonly LegalSection[];
+}
