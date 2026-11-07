@@ -300,11 +300,11 @@ For a desktop MCP client, use its stdio configuration with full paths. For examp
 
 The MCP commands and `mcp:issue` read infrastructure settings from the repository's `.env`, resolved from their entry point. Exported values win. `--infra-env /path/to/file` selects another infrastructure file; product credentials remain in workspace settings.
 
-**Over HTTP.** Run `pnpm mcp:http`. It listens on `http://127.0.0.1:3333/mcp`, set by `MCP_HOST` and `MCP_PORT`. Configure your client's protected credential storage to send the workspace token as `Authorization: Bearer …`. Don't put it in a URL or a command argument. Keep this listener on loopback, or put TLS in front of it.
+**Over HTTP.** Docker Compose starts the HTTP server as the `mcp` service on `http://127.0.0.1:3333/mcp`. Without Compose, run `pnpm mcp:http`. The address is set by `MCP_HOST` and `MCP_PORT`. If you put it behind TLS, set `MCP_PUBLIC_URL` to the HTTPS address ending in `/mcp`. **Settings → MCP tokens** then shows it to your users. Configure your client's protected credential storage to send the workspace token as `Authorization: Bearer …`. Don't put it in a URL or a command argument. Keep this listener on loopback, or put TLS in front of it.
 
 - HTTP sessions are bound to the issuing token, creator and workspace. Every request and tool call revalidates live authority, so a session id alone grants nothing.
 - Sessions expire after 15 idle minutes, with at most 8 per token and 256 per process. An admitted call may finish after revocation or session deletion.
-- Host validation accepts the configured MCP host, the `APP_URL` hostname and loopback names. Reverse proxies must preserve one of those Host values.
+- Host validation accepts the configured MCP host, the `APP_URL` and `MCP_PUBLIC_URL` hostnames and loopback names. Reverse proxies must preserve one of those Host values.
 - Browser Origins must be in `MCP_ALLOWED_ORIGINS`.
 - Sessions live in one process, so a proxy serving several MCP processes needs session affinity. After a restart, clients must initialize again.
 

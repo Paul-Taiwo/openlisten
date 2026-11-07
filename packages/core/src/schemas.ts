@@ -430,6 +430,10 @@ export const configSchema = z.object({
     z.url().transform((url) => new URL(url).origin),
   ),
   MCP_PORT: z.coerce.number().int().min(1).max(MAX_PORT).default(3333),
+  MCP_PUBLIC_URL: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.url({ protocol: /^https?$/ }).optional(),
+  ),
   OUTPUT_REQUEST_TIMEOUT_MS: z.coerce
     .number()
     .int()

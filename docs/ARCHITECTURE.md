@@ -704,10 +704,13 @@ token's workspace. Results include post text clipped and marked as untrusted.
 - **Streamable HTTP:** `pnpm mcp:http` listens on `MCP_HOST:MCP_PORT`
   (default `127.0.0.1:3333`) at `/mcp`. Every POST, GET and DELETE is
   authenticated before session lookup. An HTTP session is bound to its token,
-  creator and workspace. Another token can never reuse it.
+  creator and workspace. Another token can never reuse it. Docker Compose runs
+  it as the `mcp` service. Behind TLS, `MCP_PUBLIC_URL` is the address Settings
+  shows to users.
 
 HTTP sessions are process-local and expire after 15 minutes idle. The server
-checks `Host` against `MCP_HOST`, the `APP_URL` host name and loopback names,
+checks `Host` against `MCP_HOST`, the `APP_URL` and `MCP_PUBLIC_URL` host names
+and loopback names,
 and browser origins against `MCP_ALLOWED_ORIGINS`. Behind several processes, a
 reverse proxy needs session affinity.
 

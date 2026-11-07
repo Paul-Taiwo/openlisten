@@ -2188,6 +2188,7 @@ export const MCP_UI = {
   httpTitle: 'Connect over HTTP',
   httpAddress:
     'Ask your super admin for the MCP server’s HTTPS address. The web app and MCP server may use different addresses.',
+  httpAddressKnown: 'Add this address to your MCP client as an HTTP server.',
   httpHeader:
     'Add the token as a Bearer authorization header in your MCP client’s protected credential settings. Keep it out of URLs.',
   httpHelp:

@@ -64,6 +64,9 @@ export function createHttpServer(
   const allowedHosts = new Set([
     deps.config.MCP_HOST,
     new URL(deps.config.APP_URL).hostname,
+    ...(deps.config.MCP_PUBLIC_URL === undefined
+      ? []
+      : [new URL(deps.config.MCP_PUBLIC_URL).hostname]),
     ...MCP_LOOPBACK_HOSTS,
   ]);
   const closeSession = async (id: string, session: McpHttpSession) => {

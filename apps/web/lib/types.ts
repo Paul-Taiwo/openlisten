@@ -1295,6 +1295,7 @@ export interface ConnectRouteInput {
 export interface McpScreenProps {
   data: McpTokensData;
   workspaceName: string;
+  mcpUrl: string | null;
   creatorEmail: string;
   now: number;
   issueAction: (

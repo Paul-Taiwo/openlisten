@@ -2,7 +2,7 @@ x-openlisten: &openlisten
   build: .
   image: openlisten:local
   env_file: ${OPENLISTEN_ENV_FILE:-.env}
-  environment:
+  environment: &openlisten-env
     DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL to your managed Postgres}
     REDIS_URL: ${REDIS_URL:?Set REDIS_URL to your managed Redis}
     NODE_EXTRA_CA_CERTS: ${OPENLISTEN_CA_FILE:+/run/openlisten/extra-ca.pem}
@@ -39,6 +39,20 @@ services:
   worker:
     <<: *openlisten
     command: ['pnpm', '--filter', '@openlisten/worker', 'start']
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  mcp:
+    <<: *openlisten
+    command: ['pnpm', 'mcp:http']
+    environment:
+      <<: *openlisten-env
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: '3333'
+    ports:
+      - '127.0.0.1:${MCP_PORT:-3333}:3333'
     depends_on:
       migrate:
         condition: service_completed_successfully

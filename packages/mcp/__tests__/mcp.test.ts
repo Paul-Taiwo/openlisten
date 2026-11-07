@@ -1018,6 +1018,31 @@ describe('HTTP transport', () => {
     },
   );
 
+  it('accepts the public address host and still refuses others', async () => {
+    const { server, url } = await serve(undefined, {
+      config: { ...deps().config, MCP_PUBLIC_URL: 'https://mcp.example.test' },
+    });
+    const statusFor = (host: string) =>
+      new Promise<number | undefined>((resolve, reject) => {
+        const request = httpRequest(
+          url,
+          { method: 'POST', headers: { host } },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode);
+          },
+        );
+        request.on('error', reject);
+        request.end();
+      });
+    try {
+      expect(await statusFor('mcp.example.test')).toBe(401);
+      expect(await statusFor('attacker.example')).toBe(403);
+    } finally {
+      server.close();
+    }
+  });
+
   it('validates Host, methods, content and session headers without reserving unusable sessions', async () => {
     const { server, url } = await serve(smallLimits);
     try {

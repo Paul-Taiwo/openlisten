@@ -414,6 +414,7 @@ export const INFRA_CONFIG_KEYS = [
   'MCP_HOST',
   'MCP_PORT',
   'MCP_ALLOWED_ORIGINS',
+  'MCP_PUBLIC_URL',
   'ENCRYPTION_KEY',
 ] as const;
 export const ADMIN_CONFIG_KEYS = [

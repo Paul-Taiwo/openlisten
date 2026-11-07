@@ -23,6 +23,7 @@ import { McpTokenShown } from './McpTokenShown.tsx';
 export function McpTokensScreen({
   data,
   workspaceName,
+  mcpUrl,
   creatorEmail,
   now: initialNow,
   issueAction,
@@ -194,6 +195,7 @@ export function McpTokensScreen({
       ) : view === 'setup' ? (
         <McpConnectionSetup
           workspaceName={workspaceName}
+          mcpUrl={mcpUrl}
           onBack={() => {
             move('list', '#mcp-setup');
           }}

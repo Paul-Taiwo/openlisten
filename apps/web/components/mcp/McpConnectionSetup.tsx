@@ -8,12 +8,16 @@ import { Button } from '../ui/button.tsx';
 
 export function McpConnectionSetup({
   workspaceName,
+  mcpUrl,
   onBack,
 }: {
   workspaceName: string;
+  mcpUrl: string | null;
   onBack: () => void;
 }) {
-  const [transport, setTransport] = useState('stdio');
+  const [transport, setTransport] = useState(
+    mcpUrl === null ? 'stdio' : 'http',
+  );
   return (
     <>
       <h2 tabIndex={-1}>{MCP_UI.setupTitle}</h2>
@@ -39,7 +43,16 @@ export function McpConnectionSetup({
         <Tabs.Content value="http">
           <h3>{MCP_UI.httpTitle}</h3>
           <ol className="mcp-steps">
-            <li>{MCP_UI.httpAddress}</li>
+            {mcpUrl === null ? (
+              <li>{MCP_UI.httpAddress}</li>
+            ) : (
+              <li>
+                {MCP_UI.httpAddressKnown}
+                <pre className="mcp-code">
+                  <code>{mcpUrl}</code>
+                </pre>
+              </li>
+            )}
             <li>{MCP_UI.httpHeader}</li>
           </ol>
           <p className="mcp-small mcp-muted">{MCP_UI.httpHelp}</p>

@@ -3,6 +3,7 @@ import { unstable_rethrow } from 'next/navigation';
 import { issueMcpTokenAction } from '../../lib/mcp/actions/issueMcpTokenAction.ts';
 import { revokeMcpTokenAction } from '../../lib/mcp/actions/revokeMcpTokenAction.ts';
 import { getMcpTokens } from '../../lib/mcp/queries/getMcpTokens.ts';
+import { serverConfig } from '../../lib/server/serverConfig.ts';
 import { McpTokensError } from './McpTokensError.tsx';
 import { McpTokensScreen } from './McpTokensScreen.tsx';
 
@@ -27,6 +28,7 @@ export async function McpTokensSection({
       key={`${workspaceId}:${navigationKey}`}
       data={data}
       workspaceName={workspaceName}
+      mcpUrl={serverConfig().MCP_PUBLIC_URL ?? null}
       creatorEmail={creatorEmail}
       now={new Date().getTime()}
       issueAction={issueMcpTokenAction}
