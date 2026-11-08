@@ -405,7 +405,7 @@ export default function HomePage() {
           <a href={signInUrl}>Sign in ↗</a>
           <a href={REPO_URL}>GitHub ↗</a>
           <a href={`${REPO_URL}/blob/main/LICENSE`}>MIT license ↗</a>
-          <a href={`${REPO_URL}#roadmap-and-limits`}>Roadmap ↗</a>
+          <a href={`${REPO_URL}#roadmap`}>Roadmap ↗</a>
         </div>
         <small>© 2026 Openlisten</small>
       </footer>

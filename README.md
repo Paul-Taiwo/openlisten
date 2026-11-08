@@ -6,7 +6,7 @@ Openlisten is a free, self-hosted tool that watches where people talk about your
 
 Your keys, your data, your LLM, even a local one through Ollama. Nothing leaves your server except calls to the APIs you configure.
 
-> Status: pre-alpha, under active development. See [Roadmap and limits](#roadmap-and-limits).
+> Status: pre-alpha, under active development. See [Roadmap](#roadmap).
 
 ## Features (v1)
 
@@ -93,7 +93,7 @@ path. Compose mounts it read-only and Node trusts it from startup.
 
 **What your providers need to support:**
 
-- Postgres 16, with a direct or session connection. Transaction-mode poolers
+- Postgres 16 or later, with a direct or session connection. Transaction-mode poolers
   are not tested. The user needs rights to create tables, because migrations
   run on every start. Allow enough connections for the migrations, the app and
   the worker.
@@ -341,7 +341,7 @@ The super admin registers one OAuth app per provider under **Admin → Connected
 - **Logs.** The callback address carries a one-time code in its query string. Openlisten keeps it out of its own request log. Configure any reverse proxy, load balancer or hosting access log in front of Openlisten to drop or redact the query string on `/api/destinations/oauth/`.
 - **Disconnecting.** Openlisten removes the destination locally and queues deletion of the Discord webhook it created. Check Cleanup for the result. Remove Slack webhooks and Linear access in Slack or Linear. **Settings → Destinations → Cleanup** lists what's left.
 
-## Roadmap and limits
+## Roadmap
 
 Openlisten is pre-alpha and under active development.
 
@@ -350,13 +350,7 @@ Planned after v1:
 - Reconnect a Slack, Discord or Linear destination in place, without disconnecting it first.
 - Source adapters for Dev.to, Stack Overflow and Mastodon, then YouTube.
 - Full-archive X backfill, with a cost estimate first.
-- Single sign-on and user provisioning (SSO, OIDC and SCIM).
 - Postgres row-level security as an extra layer of tenant isolation.
-- The MCP server published as its own npm package.
-
-Known limits today:
-
-- Managed database support, described in [Production database](#production-database), is tested against local TLS stand-ins for Postgres and Redis. It still needs a check against a real managed Postgres provider.
 
 ## Contributing
 
