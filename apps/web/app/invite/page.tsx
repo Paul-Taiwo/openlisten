@@ -1,7 +1,6 @@
 import type { Metadata } from 'next';
 
 import { AuthFrame } from '../../components/accounts/AuthFrame.tsx';
-import { accountFormRules } from '../../lib/accounts/accountFormRules.ts';
 import { InvitationForm } from './InvitationForm.tsx';
 
 export const metadata: Metadata = {
@@ -13,7 +12,7 @@ export const metadata: Metadata = {
 export default function InvitationPage() {
   return (
     <AuthFrame>
-      <InvitationForm rules={accountFormRules()} />
+      <InvitationForm />
     </AuthFrame>
   );
 }

@@ -12,6 +12,7 @@ import {
   MCP_CLI_LOGGER_NAME,
   MCP_CLI_ISSUED,
   MCP_CLI_DELIVERY_FAILED,
+  MCP_CLI_LIMIT,
   ROOT_ENV_PATH,
 } from '../constants.ts';
 import { createDb } from '../db/createDb.ts';
@@ -80,14 +81,15 @@ try {
             MCP_CLI_ISSUED,
           );
         else {
-          logger.error(
-            outcome.status === 'delivery-failed'
-              ? { id: outcome.tokenId, revoked: outcome.revoked }
-              : {},
-            outcome.status === 'delivery-failed'
-              ? MCP_CLI_DELIVERY_FAILED
-              : MCP_CLI_FAILED,
-          );
+          if (outcome.status === 'delivery-failed')
+            logger.error(
+              { id: outcome.tokenId, revoked: outcome.revoked },
+              MCP_CLI_DELIVERY_FAILED,
+            );
+          else
+            logger.error(
+              outcome.status === 'limit' ? MCP_CLI_LIMIT : MCP_CLI_FAILED,
+            );
           process.exitCode = FAILURE_EXIT_CODE;
         }
       } finally {

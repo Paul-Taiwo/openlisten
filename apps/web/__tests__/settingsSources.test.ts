@@ -678,13 +678,15 @@ describe('brief destinations', () => {
     output: Parameters<typeof addRoute>[2]['output'],
     id = projectId,
   ) {
-    return addRoute(db, KEY, {
-      projectId: id,
-      name: null,
-      match: {},
-      output,
-      briefs: true,
-    });
+    return db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId: id,
+        name: null,
+        match: {},
+        output,
+        briefs: true,
+      }),
+    );
   }
 
   const webhook = {

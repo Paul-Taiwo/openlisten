@@ -33,6 +33,7 @@ import { readProtectedFile } from '../src/accounts/readProtectedFile.ts';
 import {
   ACCOUNT_WEB_NAMESPACE,
   DEFAULT_WORKSPACE_ID,
+  MCP_MAX_WORKSPACE_TOKENS,
 } from '../src/constants.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { loadBootstrapConfig } from '../src/config/loadBootstrapConfig.ts';
@@ -323,6 +324,25 @@ describe('super admin MCP issuance and protected credentials', () => {
     expect((await readFile(output, 'utf8')).trim()).toMatch(
       /^olt_[A-Za-z0-9_-]{43}$/,
     );
+  });
+
+  it('reports a full workspace token allowance apart from other refusals', async () => {
+    await db.insert(mcpTokens).values(
+      Array.from({ length: MCP_MAX_WORKSPACE_TOKENS }, (unused, index) => ({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        createdBy: userId,
+        name: `Invented ${String(index)}`,
+        tokenDigest: accountDigest(randomUUID()),
+        scopes: ['read' as const],
+        expiresAt: new Date(now().getTime() + 60 * 60_000),
+      })),
+    );
+    expect(await issueSuperAdminMcpToken(options(), request())).toEqual({
+      status: 'limit',
+    });
+    await expect(stat(join(dir, 'output-token'))).rejects.toMatchObject({
+      code: 'ENOENT',
+    });
   });
 
   it('refuses wrong passwords, non-super-admins, foreign membership and extra creator fields', async () => {

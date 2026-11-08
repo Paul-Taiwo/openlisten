@@ -214,7 +214,8 @@ pnpm accounts:issue password-reset you@example.com
 ```
 
 Treat the printed link as a secret. It is single-use, and a successful password
-reset signs that account out everywhere. These commands do not migrate or start
+reset signs that account out everywhere and revokes the MCP tokens it created.
+These commands do not migrate or start
 the worker.
 
 If failed attempts exhaust sign-in limits, the person running the server can
@@ -227,8 +228,13 @@ pnpm accounts:unlock you@example.com
 pnpm accounts:unlock you@example.com 203.0.113.10
 ```
 
-Admin → Accounts clears only one account's sign-in and password-check limits.
-This command can also clear limits for a client address. A sustained attack may
+Sign-in, password checks and reset requests keep working for an account with
+no recent failures, even when the install-wide limit is reached. Sign-up and
+the other account links stop at that limit for everyone.
+
+Admin → Accounts clears one account's sign-in and password-check limits, plus
+the install-wide limits. This command does the same and can also clear limits
+for a client address. A sustained attack may
 exhaust the limits again, so restrict exposure at the trusted proxy while you
 investigate.
 
@@ -303,12 +309,12 @@ The MCP commands and `mcp:issue` read infrastructure settings from the repositor
 **Over HTTP.** Docker Compose starts the HTTP server as the `mcp` service on `http://127.0.0.1:3333/mcp`. Without Compose, run `pnpm mcp:http`. The address is set by `MCP_HOST` and `MCP_PORT`. If you put it behind TLS, set `MCP_PUBLIC_URL` to the HTTPS address ending in `/mcp`. **Settings → MCP tokens** then shows it to your users. Configure your client's protected credential storage to send the workspace token as `Authorization: Bearer …`. Don't put it in a URL or a command argument. Keep this listener on loopback, or put TLS in front of it.
 
 - HTTP sessions are bound to the issuing token, creator and workspace. Every request and tool call revalidates live authority, so a session id alone grants nothing.
-- Sessions expire after 15 idle minutes, with at most 8 per token and 256 per process. An admitted call may finish after revocation or session deletion.
+- Sessions expire after 15 idle minutes, with at most 8 per token, 32 per workspace and 256 per process. A session whose token no longer works closes on its next request. An admitted call may finish after revocation or session deletion.
 - Host validation accepts the configured MCP host, the `APP_URL` and `MCP_PUBLIC_URL` hostnames and loopback names. Reverse proxies must preserve one of those Host values.
 - Browser Origins must be in `MCP_ALLOWED_ORIGINS`.
 - Sessions live in one process, so a proxy serving several MCP processes needs session affinity. After a restart, clients must initialize again.
 
-Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. Project names, defaults and child ids resolve only within the token's workspace. `mark_handled` needs the `triage` scope. `create_linear_issue_from_mention` needs `linear-write`, uses a routed Linear team and requires `ENCRYPTION_KEY`. Revocation, expiry, creator disablement, membership removal, demotion and workspace suspension affect the next call. A request that was already admitted may finish.
+Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. Project names, defaults and child ids resolve only within the token's workspace. `mark_handled` needs the `triage` scope. `create_linear_issue_from_mention` needs `linear-write`, uses a routed Linear team and requires `ENCRYPTION_KEY`. A workspace can hold at most 20 active tokens. Revoke one to create another. Revocation, expiry, creator disablement, membership removal, demotion and workspace suspension affect the next call. A request that was already admitted may finish.
 
 ## Openlisten vs Octolens
 
@@ -323,7 +329,7 @@ Results include public posts written by other people. The tools tell agents to t
 
 ## Workspace members
 
-Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link. Links work once and expire in seven days. The owner copies the invitation link and shares it directly, because Openlisten doesn't email invitations. A person with an existing account accepts while signed in to the matching account. Invitations never reset a password. New accounts sign in separately after acceptance.
+Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link. Links work once and expire in seven days. The owner copies the invitation link and shares it directly, because Openlisten doesn't email invitations. A person with an existing account accepts while signed in to the matching account. Anyone else gets an email at the invited address after accepting, and joins once they open that link and choose a password. This needs System email; without it, the invitation page asks them to have the admin set up email. Invitations never set or reset a password.
 
 Membership and ownership changes require your own password. Ownership transfer makes the selected member an owner and you an admin. To leave a workspace, go to **Account → Workspace memberships**. The final owner must transfer ownership first. Removing a person keeps their account and their other workspaces.
 

@@ -303,7 +303,10 @@ describe('writeAdminSettings', () => {
       env,
       change({
         revision: 2,
-        email: { settings: { ...EMAIL, port: 465 }, password: null },
+        email: {
+          settings: { ...EMAIL, from: 'alerts@invented.test' },
+          password: null,
+        },
       }),
       NOW,
       allow,
@@ -313,7 +316,7 @@ describe('writeAdminSettings', () => {
     expect(await readAdminSettings(db)).toMatchObject({
       status: 'ok',
       emailPasswordSaved: true,
-      settings: { email: { ...EMAIL, port: 465 } },
+      settings: { email: { ...EMAIL, from: 'alerts@invented.test' } },
     });
     await writeAdminSettings(
       db,
@@ -335,6 +338,54 @@ describe('writeAdminSettings', () => {
         allow,
       ),
     ).toEqual({ status: 'no-key' });
+  });
+
+  it('asks for the system email password again before a saved one goes to a different server', async () => {
+    await initializeSettings(db, env);
+    await writeAdminSettings(
+      db,
+      env,
+      change({
+        email: { settings: EMAIL, password: 'invented-smtp-password' },
+      }),
+      NOW,
+      allow,
+    );
+    const saved = await row();
+    for (const settings of [
+      { ...EMAIL, host: 'smtp.other.test' },
+      { ...EMAIL, port: 465 },
+      { ...EMAIL, user: 'other@other.test' },
+    ])
+      expect(
+        await writeAdminSettings(
+          db,
+          env,
+          change({ revision: 2, email: { settings, password: null } }),
+          NOW,
+          allow,
+        ),
+      ).toEqual({ status: 'smtp-password' });
+    expect(await row()).toEqual(saved);
+    expect(
+      await writeAdminSettings(
+        db,
+        env,
+        change({
+          revision: 2,
+          email: {
+            settings: { ...EMAIL, host: 'smtp.other.test' },
+            password: 'invented-other-password',
+          },
+        }),
+        NOW,
+        allow,
+      ),
+    ).toEqual({ status: 'ok' });
+    expect(await readAdminSettings(db)).toMatchObject({
+      emailPasswordSaved: true,
+      settings: { email: { ...EMAIL, host: 'smtp.other.test' } },
+    });
   });
 
   it('never replaces corrupt stored settings', async () => {

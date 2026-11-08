@@ -345,14 +345,16 @@ describe('connected Linear alerts', () => {
     'keeps a peer route delivering in the same job when Linear rejects the grant ($first seeded first)',
     async ({ first }) => {
       const peer = () =>
-        addRoute(db, key, {
-          projectId,
-          match: {},
-          output: {
-            kind: 'slack',
-            webhookUrl: 'https://hooks.slack.com/services/fake',
-          },
-        });
+        db.transaction((tx) =>
+          addRoute(tx, key, {
+            projectId,
+            match: {},
+            output: {
+              kind: 'slack',
+              webhookUrl: 'https://hooks.slack.com/services/fake',
+            },
+          }),
+        );
       const slackFirst = first === 'slack' ? await peer() : null;
       const { connectionId, routeId, mentionId } = await scenario();
       const slackRouteId = slackFirst ?? (await peer());

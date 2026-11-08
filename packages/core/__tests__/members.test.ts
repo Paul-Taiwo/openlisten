@@ -2,7 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
+import { runVerifyMail } from '../src/accounts/runVerifyMail.ts';
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import {
   DEFAULT_WORKSPACE_ID,
@@ -20,10 +22,15 @@ import {
   workspaces,
 } from '../src/db/schema.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
+import { createLogger } from '../src/logger/createLogger.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { initializeSettings } from '../src/testing/initializeSettings.ts';
+import { testEnv } from '../src/testing/testEnv.ts';
 import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
+import { readAdminSettings } from '../src/settings/readAdminSettings.ts';
+import { writeAdminSettings } from '../src/settings/writeAdminSettings.ts';
 
 const now = () => new Date('2026-10-15T12:00:00Z');
 const password = 'invented-members-password';
@@ -32,6 +39,7 @@ const redis = createRedis(loadConfig().REDIS_URL);
 let database: Awaited<ReturnType<typeof createTestDatabase>>;
 let db: ReturnType<typeof createDb>;
 let service: ReturnType<typeof createMembers>;
+let accounts: ReturnType<typeof createAccounts>;
 let hash: string;
 let owner: { id: string; token: string };
 let admin: { id: string; token: string };
@@ -58,6 +66,25 @@ async function person(email: string, role: 'owner' | 'admin' | 'member') {
   });
   return { id: user.id, token };
 }
+async function confirmEmail() {
+  const links: string[] = [];
+  await runVerifyMail({
+    db,
+    key: undefined,
+    appUrl: 'https://openlisten.example',
+    now,
+    logger: createLogger({ name: 'test', level: 'silent' }),
+    send: (smtp, mail) => {
+      links.push(mail.link);
+      return Promise.resolve();
+    },
+    rejected: () => false,
+  });
+  const [link] = links;
+  if (link === undefined) throw new Error('No confirmation sent');
+  const token = new URLSearchParams(new URL(link).hash.slice(1)).get('token');
+  return accounts.verifyEmail({ token, password });
+}
 const change = (extra: Record<string, unknown>) => ({
   workspaceId: DEFAULT_WORKSPACE_ID,
   password,
@@ -69,8 +96,37 @@ beforeAll(async () => {
   database = await createTestDatabase();
   await runMigrations(database.url);
   db = createDb(database.url);
+  await initializeSettings(db);
+  const state = await readAdminSettings(db);
+  const written = await writeAdminSettings(
+    db,
+    testEnv(),
+    {
+      revision: state.revision,
+      set: {},
+      clear: [],
+      limits: {},
+      clearLimits: [],
+      plans: null,
+      signup: null,
+      email: {
+        settings: { host: 'smtp.invented.test', port: 587, from: 'a@x.test' },
+        password: null,
+      },
+    },
+    now(),
+    () => Promise.resolve(true),
+  );
+  if (written.status !== 'ok') throw new Error(written.status);
   hash = await testPasswordHasher().hash(password);
   service = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    now,
+    namespace,
+  });
+  accounts = createAccounts({
     passwords: testPasswordHasher(),
     db,
     redis,
@@ -129,15 +185,16 @@ describe('workspace membership service', () => {
     expect(JSON.stringify(await db.select().from(invitations))).not.toContain(
       next.token,
     );
-    expect(
-      await service.accept({ token: first.token, password, session: null }),
-    ).toEqual({ status: 'invalid' });
-    expect(
-      await service.accept({ token: next.token, password, session: null }),
-    ).toEqual({ status: 'ok' });
-    expect(
-      await service.accept({ token: next.token, password, session: null }),
-    ).toEqual({ status: 'invalid' });
+    expect(await service.accept({ token: first.token, session: null })).toEqual(
+      { status: 'invalid' },
+    );
+    expect(await service.accept({ token: next.token, session: null })).toEqual({
+      status: 'confirm',
+    });
+    expect(await confirmEmail()).toBe('ok');
+    expect(await service.accept({ token: next.token, session: null })).toEqual({
+      status: 'invalid',
+    });
     const [joined] = await db
       .select()
       .from(users)
@@ -160,24 +217,16 @@ describe('workspace membership service', () => {
     );
     if (invite.status !== 'invited') throw new Error('No invite');
     expect(
-      await service.accept({ token: invite.token, password, session: null }),
+      await service.accept({ token: invite.token, session: null }),
     ).toEqual({ status: 'sign-in' });
     expect(await service.inspect(invite.token, admin.token, null)).toEqual({
       status: 'wrong-account',
     });
     expect(
-      await service.accept({
-        token: invite.token,
-        password,
-        session: admin.token,
-      }),
+      await service.accept({ token: invite.token, session: admin.token }),
     ).toEqual({ status: 'wrong-account' });
     expect(
-      await service.accept({
-        token: invite.token,
-        password: null,
-        session: existing.token,
-      }),
+      await service.accept({ token: invite.token, session: existing.token }),
     ).toEqual({ status: 'ok' });
     expect(
       (await db.select().from(users).where(eq(users.id, existing.id)))[0]
@@ -195,7 +244,7 @@ describe('workspace membership service', () => {
       .set({ role: 'member' })
       .where(eq(memberships.userId, owner.id));
     expect(
-      await service.accept({ token: invite.token, password, session: null }),
+      await service.accept({ token: invite.token, session: null }),
     ).toEqual({ status: 'invalid' });
     await db
       .update(memberships)
@@ -203,7 +252,7 @@ describe('workspace membership service', () => {
       .where(eq(memberships.userId, owner.id));
     await db.update(invitations).set({ expiresAt: now() });
     expect(
-      await service.accept({ token: invite.token, password, session: null }),
+      await service.accept({ token: invite.token, session: null }),
     ).toEqual({ status: 'invalid' });
   });
   it('protects the last owner, transfers atomically and makes removal effective', async () => {
@@ -352,11 +401,7 @@ describe('membership races and boundary failures', () => {
     );
     if (invite.status !== 'invited') throw new Error('No invite');
     const held = await heldMembershipLock();
-    const pending = service.accept({
-      token: invite.token,
-      password,
-      session: null,
-    });
+    const pending = service.accept({ token: invite.token, session: null });
     try {
       await untilWaiting();
       await db
@@ -376,23 +421,31 @@ describe('membership races and boundary failures', () => {
     ).toHaveLength(0);
     expect((await db.select().from(invitations))[0]?.acceptedAt).toBeNull();
   });
-  it('accepts a token only once when requests race', async () => {
+  it('creates one unconfirmed account when acceptances race, and joins once confirmed', async () => {
     const invite = await service.change(
       owner.token,
       change({ kind: 'invite', email: 'race@example.test', role: 'admin' }),
     );
     if (invite.status !== 'invited') throw new Error('No invite');
     const results = await Promise.all([
-      service.accept({ token: invite.token, password, session: null }),
-      service.accept({ token: invite.token, password, session: null }),
+      service.accept({ token: invite.token, session: null }),
+      service.accept({ token: invite.token, session: null }),
     ]);
-    expect(results.map((result) => result.status).sort()).toEqual([
-      'invalid',
-      'ok',
-    ]);
+    expect(results).toEqual([{ status: 'confirm' }, { status: 'confirm' }]);
+    const created = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'race@example.test'));
+    expect(created).toMatchObject([{ emailVerifiedAt: null }]);
+    const [invitee] = created;
+    if (invitee === undefined) throw new Error('No user');
+    expect(await confirmEmail()).toBe('ok');
     expect(
-      await db.select().from(users).where(eq(users.email, 'race@example.test')),
-    ).toHaveLength(1);
+      await db
+        .select({ role: memberships.role })
+        .from(memberships)
+        .where(eq(memberships.userId, invitee.id)),
+    ).toEqual([{ role: 'admin' }]);
   });
   it('keeps the existing invite when replacement password is refused', async () => {
     const request = change({
@@ -554,12 +607,8 @@ describe('review regressions', () => {
       signedIn: false,
     });
     expect(
-      await service.accept({
-        token: invite.token,
-        session: admin.token,
-        password,
-      }),
-    ).toEqual({ status: 'ok' });
+      await service.accept({ token: invite.token, session: admin.token }),
+    ).toEqual({ status: 'confirm' });
     await db.delete(memberships).where(eq(memberships.userId, admin.id));
     const existing = await service.change(
       owner.token,
@@ -573,11 +622,7 @@ describe('review regressions', () => {
       signedIn: false,
     });
     expect(
-      await service.accept({
-        token: existing.token,
-        session: admin.token,
-        password,
-      }),
+      await service.accept({ token: existing.token, session: admin.token }),
     ).toEqual({ status: 'sign-in' });
   });
 
@@ -623,7 +668,7 @@ describe('review regressions', () => {
       (await service.list(admin.token, DEFAULT_WORKSPACE_ID))?.pending,
     ).toEqual([]);
     expect(
-      await service.accept({ token: invite.token, session: null, password }),
+      await service.accept({ token: invite.token, session: null }),
     ).toEqual({ status: 'invalid' });
     expect(await db.select().from(invitations)).toHaveLength(1);
   });

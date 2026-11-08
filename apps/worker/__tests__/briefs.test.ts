@@ -325,25 +325,31 @@ describe('daily brief', () => {
     expect(scope?.networkPolicyRevision).toBe(1);
     const { outputs, sent, emails, fetches, policies } = fakeOutputs();
     transports.tagged = true;
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: {
-        kind: 'discord',
-        webhookUrl: 'https://discord.com/api/webhooks/1/b',
-      },
-      briefs: false,
-    });
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'linear', apiKey: 'k', teamId: 't' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: {
+          kind: 'discord',
+          webhookUrl: 'https://discord.com/api/webhooks/1/b',
+        },
+        briefs: false,
+      }),
+    );
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'linear', apiKey: 'k', teamId: 't' },
+      }),
+    );
 
     expect(await sendDailyBriefs(deps(outputs, { llm }))).toEqual({
       built: 1,
@@ -613,11 +619,13 @@ describe('daily brief', () => {
   it('retries only the destinations that failed for a transient reason', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const flaky = fakeOutputs((destination) =>
       destination === 'slack' ? new Error('socket hang up') : undefined,
     );
@@ -641,12 +649,14 @@ describe('daily brief', () => {
         details: 'sealed',
       })
       .returning({ id: schema.destinationConnections.id });
-    const routeId = await addRoute(db, key, {
-      projectId,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/c' },
-      connectionId: connection?.id,
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/c' },
+        connectionId: connection?.id,
+      }),
+    );
     return { appId: app?.id ?? '', routeId };
   }
 
@@ -677,14 +687,16 @@ describe('daily brief', () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
     const { routeId } = await connectedSlack(project.id);
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: {
-        kind: 'discord',
-        webhookUrl: 'https://discord.com/api/webhooks/1/x',
-      },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: {
+          kind: 'discord',
+          webhookUrl: 'https://discord.com/api/webhooks/1/x',
+        },
+      }),
+    );
     const gone = fakeOutputs((destination) =>
       destination === 'slack' ? new WebhookGoneError(404) : undefined,
     );
@@ -705,11 +717,13 @@ describe('daily brief', () => {
   it('still rejects a manual destination whose webhook is gone', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
-    const routeId = await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
+      }),
+    );
     const gone = fakeOutputs((destination) =>
       destination === 'slack' ? new WebhookGoneError(404) : undefined,
     );
@@ -933,11 +947,13 @@ describe('daily brief', () => {
   it('does not resend to a rejected destination when another one retries', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const mixed = fakeOutputs((destination) =>
       destination === 'email'
         ? new OutputRejectedError(550, { cause: null })
@@ -1135,11 +1151,13 @@ describe('brief work stops with the workspace lease', () => {
       'https://hooks.slack.com/a',
       'https://hooks.slack.com/b',
     ])
-      await addRoute(db, key, {
-        projectId: project.id,
-        match: {},
-        output: { kind: 'slack', webhookUrl },
-      });
+      await db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId: project.id,
+          match: {},
+          output: { kind: 'slack', webhookUrl },
+        }),
+      );
     const down = fakeOutputs(() => new Error('temporary outage'));
     await expect(sendDailyBriefs(deps(down.outputs))).rejects.toThrow();
     const owner = new AbortController();
@@ -1230,11 +1248,13 @@ describe('daily brief durability', () => {
     await labelled('complaint', 90, 1);
     const broken = fakeOutputs(() => new Error('temporary outage'));
     await expect(sendDailyBriefs(deps(broken.outputs))).rejects.toThrow();
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const healthy = fakeOutputs();
     await sendDailyBriefs(deps(healthy.outputs));
     expect(healthy.sent.map((item) => item.destination)).toEqual([
@@ -1245,11 +1265,13 @@ describe('daily brief durability', () => {
   it('settles a route switched off after the build instead of retrying it', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
-    const routeId = await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const flaky = fakeOutputs((destination) =>
       destination === 'slack' ? new Error('socket hang up') : undefined,
     );
@@ -1468,11 +1490,13 @@ describe('pile-ons in the daily brief', () => {
   it('keeps the stored pile-ons when the brief is resent later', async () => {
     const { project, labelled } = await day();
     await labelled('complaint', 90, 1);
-    await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     await spike(project.id, hoursAgo(2));
     const flaky = fakeOutputs((destination) =>
       destination === 'slack' ? new Error('socket hang up') : undefined,

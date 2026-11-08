@@ -6,8 +6,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { accountDigest } from '../src/accounts/accountDigest.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
 import { createAccountAdmin } from '../src/accounts/createAccountAdmin.ts';
+import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMembers } from '../src/accounts/createMembers.ts';
 import { issueOwnerInvitation } from '../src/accounts/issueOwnerInvitation.ts';
+import { runVerifyMail } from '../src/accounts/runVerifyMail.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import {
   ACCOUNT_SESSION_MS,
@@ -26,8 +28,13 @@ import {
   users,
   workspaces,
 } from '../src/db/schema.ts';
+import { createLogger } from '../src/logger/createLogger.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
+import { readAdminSettings } from '../src/settings/readAdminSettings.ts';
+import { writeAdminSettings } from '../src/settings/writeAdminSettings.ts';
 import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
+import { initializeSettings } from '../src/testing/initializeSettings.ts';
+import { testEnv } from '../src/testing/testEnv.ts';
 import { testPasswordHasher } from '../src/testing/testPasswordHasher.ts';
 import type { Db, DbTransaction, TestDatabase } from '../src/types.ts';
 
@@ -38,6 +45,7 @@ const LOCK_POLLS = 200;
 const LOCK_POLL_MS = 20;
 let db: Db;
 let members: ReturnType<typeof createMembers>;
+let accounts: ReturnType<typeof createAccounts>;
 let superAdmin: string;
 let dispose = () => Promise.resolve();
 
@@ -53,7 +61,36 @@ beforeAll(async () => {
       await testDb.drop();
     }
   };
+  await initializeSettings(db);
+  const state = await readAdminSettings(db);
+  const written = await writeAdminSettings(
+    db,
+    testEnv(),
+    {
+      revision: state.revision,
+      set: {},
+      clear: [],
+      limits: {},
+      clearLimits: [],
+      plans: null,
+      signup: null,
+      email: {
+        settings: { host: 'smtp.invented.test', port: 587, from: 'a@x.test' },
+        password: null,
+      },
+    },
+    new Date(),
+    () => Promise.resolve(true),
+  );
+  if (written.status !== 'ok') throw new Error(written.status);
   members = createMembers({
+    passwords: testPasswordHasher(),
+    db,
+    redis,
+    namespace,
+    now: () => new Date(),
+  });
+  accounts = createAccounts({
     passwords: testPasswordHasher(),
     db,
     redis,
@@ -215,8 +252,36 @@ async function secondOwnerLink(workspaceId: string, email: string) {
   return token;
 }
 
-const accept = (token: string) =>
-  members.accept({ token, session: null, password: PASSWORD });
+const accept = (token: string) => members.accept({ token, session: null });
+
+async function confirm() {
+  const links: string[] = [];
+  await runVerifyMail({
+    db,
+    key: undefined,
+    appUrl: 'https://openlisten.example',
+    now: () => new Date(),
+    logger: createLogger({ name: 'test', level: 'silent' }),
+    send: (smtp, mail) => {
+      links.push(mail.link);
+      return Promise.resolve();
+    },
+    rejected: () => false,
+  });
+  return Promise.all(
+    links.map((link) =>
+      accounts.verifyEmail({
+        token: new URLSearchParams(new URL(link).hash.slice(1)).get('token'),
+        password: PASSWORD,
+      }),
+    ),
+  );
+}
+
+async function join(token: string) {
+  expect(await accept(token)).toEqual({ status: 'confirm' });
+  expect(await confirm()).toEqual(['ok']);
+}
 
 async function owners(workspaceId: string) {
   return db
@@ -360,7 +425,7 @@ describe('first-owner links for older workspaces', () => {
       email: 'owner@example.test',
       role: 'owner',
     });
-    expect(await accept(outcome.token)).toEqual({ status: 'ok' });
+    await join(outcome.token);
     const [owner] = await db
       .select()
       .from(users)
@@ -404,17 +469,18 @@ describe('first-owner links for older workspaces', () => {
     ).toEqual(['invitation.accepted']);
   });
 
-  it('lets exactly one of two racing first-owner links win', async () => {
+  it('lets exactly one of two racing first-owner links win once confirmed', async () => {
     const outcome = await created('a@example.test');
     const other = await secondOwnerLink(outcome.workspaceId, 'b@example.test');
     const usersBefore = (await db.select().from(users)).length;
-    const results = await Promise.all([accept(outcome.token), accept(other)]);
-    expect(results.map(({ status }) => status).sort()).toEqual([
-      'invalid',
-      'ok',
+    expect(await Promise.all([accept(outcome.token), accept(other)])).toEqual([
+      { status: 'confirm' },
+      { status: 'confirm' },
     ]);
+    expect(await owners(outcome.workspaceId)).toEqual([]);
+    expect(await confirm()).toEqual(['ok', 'ok']);
     expect(await owners(outcome.workspaceId)).toHaveLength(1);
-    expect((await db.select().from(users)).length).toBe(usersBefore + 1);
+    expect((await db.select().from(users)).length).toBe(usersBefore + 2);
     expect(
       await db
         .select()
@@ -429,7 +495,7 @@ describe('first-owner links for older workspaces', () => {
       outcome.workspaceId,
       'b@example.test',
     );
-    expect(await accept(outcome.token)).toEqual({ status: 'ok' });
+    await join(outcome.token);
     const [first] = await owners(outcome.workspaceId);
     if (first === undefined) throw new Error('No first owner');
     await db
@@ -499,19 +565,20 @@ describe('first-owner links for older workspaces', () => {
     },
   );
 
-  it('grants one owner when two first-owner links queue behind the workspace lock', async () => {
+  it('grants one owner when two first-owner confirmations queue behind the workspace lock', async () => {
     const outcome = await created('a@example.test');
     const other = await secondOwnerLink(outcome.workspaceId, 'b@example.test');
+    expect(await Promise.all([accept(outcome.token), accept(other)])).toEqual([
+      { status: 'confirm' },
+      { status: 'confirm' },
+    ]);
     const results = await whileLocked(
       MEMBERS_LOCK_PREFIX + outcome.workspaceId,
-      () => Promise.all([accept(outcome.token), accept(other)]),
+      confirm,
       () => Promise.resolve(),
       2,
     );
-    expect(results.map(({ status }) => status).sort()).toEqual([
-      'invalid',
-      'ok',
-    ]);
+    expect(results).toEqual(['ok', 'ok']);
     expect(await owners(outcome.workspaceId)).toHaveLength(1);
   });
 });
@@ -542,7 +609,7 @@ describe('reissuing a first-owner link', () => {
     });
     if (fresh.status !== 'issued') throw new Error(fresh.status);
     expect(await accept(outcome.token)).toEqual({ status: 'invalid' });
-    expect(await accept(fresh.token)).toEqual({ status: 'ok' });
+    await join(fresh.token);
     expect(await owners(outcome.workspaceId)).toHaveLength(1);
   });
 
@@ -608,12 +675,13 @@ describe('reissuing a first-owner link', () => {
       () => Promise.resolve(other),
     );
     if (fresh.status !== 'issued') throw new Error(fresh.status);
-    expect(await accept(fresh.token)).toEqual({ status: 'ok' });
+    await join(fresh.token);
+    expect(await owners(outcome.workspaceId)).toHaveLength(1);
   });
 
   it('refuses for good once an owner link was accepted, even after that owner is removed', async () => {
     const outcome = await created('a@example.test');
-    await accept(outcome.token);
+    await join(outcome.token);
     await db
       .delete(memberships)
       .where(eq(memberships.workspaceId, outcome.workspaceId));
@@ -672,15 +740,12 @@ describe('reissuing a first-owner link', () => {
       () => Promise.resolve(),
       2,
     );
-    if (accepted.status === 'ok') {
-      expect(reissued).toEqual({ status: 'initialized' });
-      expect(await owners(outcome.workspaceId)).toHaveLength(1);
-    } else {
-      expect(accepted).toEqual({ status: 'invalid' });
-      if (reissued.status !== 'issued') throw new Error(reissued.status);
-      expect(await accept(outcome.token)).toEqual({ status: 'invalid' });
-      expect(await owners(outcome.workspaceId)).toEqual([]);
-      expect(await accept(reissued.token)).toEqual({ status: 'ok' });
-    }
+    expect(['confirm', 'invalid']).toContain(accepted.status);
+    if (reissued.status !== 'issued') throw new Error(reissued.status);
+    expect(await accept(outcome.token)).toEqual({ status: 'invalid' });
+    await confirm();
+    expect(await owners(outcome.workspaceId)).toEqual([]);
+    await join(reissued.token);
+    expect(await owners(outcome.workspaceId)).toHaveLength(1);
   });
 });

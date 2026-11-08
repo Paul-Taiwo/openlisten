@@ -685,7 +685,8 @@ export type SaveConnectionsOutcome =
   | 'no-key'
   | 'unreadable'
   | 'failed'
-  | 'limit';
+  | 'limit'
+  | 'smtp-password';
 
 export type CheckOutcome =
   | 'ok'
@@ -777,6 +778,7 @@ export type RouteSaveOutcome =
   | 'unreadable'
   | 'busy'
   | 'needs-resolution'
+  | 'full'
   | 'failed';
 export type RoutePlan =
   | { status: 'unchanged' | 'missing' | 'invalid' }
@@ -883,7 +885,8 @@ export type RoutesSaveOutcome =
   | 'no-key'
   | 'failed'
   | 'finished'
-  | 'connected';
+  | 'connected'
+  | 'full';
 
 export type RouteTestOutcome =
   | 'ok'
@@ -1178,7 +1181,8 @@ export type AdminOutcome =
         | 'no-key'
         | 'unreadable'
         | 'forbidden'
-        | 'failed';
+        | 'failed'
+        | 'smtp-password';
     }
   | { status: 'invalid'; keys: string[] }
   | { status: 'confirm'; impact: AdminImpact };
@@ -1249,13 +1253,20 @@ export interface McpTokensData {
   lifetimes: readonly number[];
   defaultLifetimeDays: number;
   nameMax: number;
+  tokenMax: number;
   tokens: McpTokenListItem[];
 }
 
 export type McpTokenIssueActionOutcome =
   | { status: 'issued'; token: string; metadata: McpTokenView }
   | {
-      status: 'forbidden' | 'invalid' | 'password' | 'unavailable' | 'failed';
+      status:
+        | 'forbidden'
+        | 'invalid'
+        | 'password'
+        | 'unavailable'
+        | 'limit'
+        | 'failed';
     };
 
 export interface McpTokenRevokeActionOutcome {

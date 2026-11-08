@@ -112,10 +112,12 @@ export interface McpHttpSessionOptions {
   sweepMs: number;
   maxSessions: number;
   maxTokenSessions: number;
+  maxWorkspaceSessions: number;
 }
 
 export interface McpHttpSession {
   readonly principal: McpPrincipal;
+  readonly bearerDigest: string;
   server: ReturnType<typeof createMcpServer>;
   transport: StreamableHTTPServerTransport;
   initialized: boolean;

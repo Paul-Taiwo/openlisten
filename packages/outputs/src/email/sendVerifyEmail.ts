@@ -18,7 +18,7 @@ export async function sendVerifyEmail(
         heading: 'Finish creating your account',
         body: 'This address was used to start an Openlisten account. Choose a password to confirm it’s yours and open your workspace.',
         action: { label: 'Choose your password', url: mail.link },
-        note: `This link works once, until ${mail.expiresAt.toUTCString()}. If you didn’t sign up, ignore this email and no account is created.`,
+        note: `This link works once, until ${mail.expiresAt.toUTCString()}. If you didn’t ask for this, ignore this email and no account is created.`,
       }),
     },
     options,

@@ -10,6 +10,7 @@ import {
   OUTBOUND_MAX_DISPATCHERS,
   OUTBOUND_MAX_ORIGINS_PER_AGENT,
   OUTBOUND_MAX_REDIRECTS,
+  OUTBOUND_MAX_RESPONSE_BYTES,
   OUTBOUND_READ_METHODS,
   REDIRECT_STATUSES,
   OUTBOUND_EXCEPTION_CONNECTIONS,
@@ -68,18 +69,34 @@ function provenance(error: unknown, sent: boolean): unknown {
     : new OutboundRefusedError(error.kind, error.reason, false);
 }
 
+function tooLarge(): OutboundRefusedError {
+  return new OutboundRefusedError(
+    'size',
+    `the response is larger than ${String(OUTBOUND_MAX_RESPONSE_BYTES)} bytes`,
+  );
+}
+
 function globalBody(
   body: Response['body'],
 ): globalThis.ReadableStream<Uint8Array> | null {
   if (body === null) return null;
   const reader = body.getReader({ mode: 'byob' });
+  let received = 0;
   return new globalThis.ReadableStream<Uint8Array>({
     async pull(controller) {
       const chunk = await reader.read(
         new Uint8Array(OUTBOUND_BODY_CHUNK_BYTES),
       );
-      if (chunk.done) controller.close();
-      else controller.enqueue(chunk.value);
+      if (chunk.done) {
+        controller.close();
+        return;
+      }
+      received += chunk.value.byteLength;
+      if (received > OUTBOUND_MAX_RESPONSE_BYTES) {
+        await reader.cancel();
+        throw tooLarge();
+      }
+      controller.enqueue(chunk.value);
     },
     cancel(reason: unknown) {
       return reader.cancel(reason);
@@ -312,6 +329,14 @@ export function createPolicyFetch(options: PolicyFetchOptions): OutboundFetch {
         redirect: source.redirect,
       }),
     );
+    if (
+      response.body !== null &&
+      Number(response.headers.get('content-length')) >
+        OUTBOUND_MAX_RESPONSE_BYTES
+    ) {
+      await response.body.cancel();
+      throw tooLarge();
+    }
     return new globalThis.Response(globalBody(response.body), {
       status: response.status,
       statusText: response.statusText,

@@ -6,6 +6,7 @@ import {
   ADMIN_EMAIL_STATUS,
   SAVED_SECRET_HELP,
   SAVED_SECRET_MASK,
+  SMTP_PASSWORD_AGAIN,
   SYSTEM_EMAIL_FIELDS,
 } from '../../lib/constants.ts';
 import type { AdminEmail } from '../../lib/types.ts';
@@ -31,6 +32,7 @@ export function SystemEmailForm({
   });
   const [secret, setSecret] = useState('');
   const save = useAdminSave(revision);
+  const passwordAgain = save.outcome?.status === 'smtp-password';
   return (
     <>
       <form
@@ -70,7 +72,12 @@ export function SystemEmailForm({
               type="password"
               autoComplete="new-password"
               placeholder={email.passwordSaved ? SAVED_SECRET_MASK : undefined}
-              help={email.passwordSaved ? SAVED_SECRET_HELP : undefined}
+              help={
+                email.passwordSaved && !passwordAgain
+                  ? SAVED_SECRET_HELP
+                  : undefined
+              }
+              error={passwordAgain ? SMTP_PASSWORD_AGAIN : undefined}
               value={secret}
               onChange={(event) => {
                 setSecret(event.target.value);

@@ -54,6 +54,7 @@ export async function issueSuperAdminMcpToken(
     try {
       const tokens = createMcpTokens(options);
       const issued = await tokens.issueSuperAdmin(signed.token, request, proof);
+      if (issued.status === 'limit') return { status: 'limit' };
       if (issued.status !== 'issued') return { status: 'failed' };
       keepOutput = true;
       try {

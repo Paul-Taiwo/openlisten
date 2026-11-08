@@ -1,6 +1,16 @@
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { gzipSync } from 'node:zlib';
 
+import {
+  createPolicyFetch,
+  MENTION_TEXT_MAX_LENGTH,
+  OUTBOUND_MAX_RESPONSE_BYTES,
+  refusalOutcome,
+  type OutboundScope,
+} from '@openlisten/core';
 import { describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
 
 import { createRssAdapter } from '../src/rss/createRssAdapter.ts';
 import { rssConfigSchema } from '../src/schemas.ts';
@@ -157,6 +167,76 @@ describe('RSS adapter', () => {
       rssConfigSchema.safeParse({ url: 'http://example.com/f', timeoutMs: 1 })
         .success,
     ).toBe(true);
+  });
+
+  it('refuses a gzip feed that decodes past the response size cap', async () => {
+    const feed = gzipSync(
+      Buffer.concat([
+        Buffer.from(
+          rss(
+            '<item><title>node</title><link>https://example.com/a</link><description>',
+          ),
+        ),
+        Buffer.alloc(OUTBOUND_MAX_RESPONSE_BYTES, 'a'),
+        Buffer.from('</description></item>'),
+      ]),
+    );
+    const server = createServer((request, response) => {
+      request.resume();
+      response.writeHead(200, {
+        'content-type': 'application/rss+xml',
+        'content-encoding': 'gzip',
+        'content-length': String(feed.byteLength),
+      });
+      response.end(feed);
+    });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const { port } = z.object({ port: z.number() }).parse(server.address());
+    const scope: OutboundScope = {
+      kind: 'workspace',
+      workspaceId: '11111111-1111-4111-8111-111111111111',
+    };
+    const policyFetch = createPolicyFetch({
+      scope,
+      purpose: 'public-read',
+      loadPolicy: () =>
+        Promise.resolve({
+          generation: 1,
+          exceptions: [
+            {
+              scope,
+              scheme: 'http',
+              host: '127.0.0.1',
+              port,
+              address: '127.0.0.1',
+            },
+          ],
+        }),
+    });
+    const error: unknown = await createRssAdapter(policyFetch, clock)
+      .fetchSince({
+        ...input,
+        config: {
+          url: `http://127.0.0.1:${String(port)}/feed`,
+          timeoutMs: 10_000,
+        },
+      })
+      .catch((reason: unknown) => reason);
+    server.closeAllConnections();
+    await new Promise((done) => server.close(done));
+    expect(refusalOutcome(error)).toBe('refused-size');
+  });
+
+  it('truncates an over-long item to the maximum mention length', async () => {
+    const feed = rss(
+      item(
+        'node release',
+        `<description>${'a'.repeat(MENTION_TEXT_MAX_LENGTH)}</description>`,
+      ),
+    );
+    const result = await createRssAdapter(serve(feed), clock).fetchSince(input);
+    expect(result.mentions).toHaveLength(1);
+    expect(result.mentions[0]?.text).toHaveLength(MENTION_TEXT_MAX_LENGTH);
   });
 
   it('rejects a malformed cursor', async () => {

@@ -7,13 +7,10 @@ import Link from 'next/link';
 import { useAccountLink } from '../../hooks/accounts/useAccountLink.ts';
 import { acceptInvitationAction } from '../../lib/members/acceptInvitationAction.ts';
 import { inspectInvitationAction } from '../../lib/members/inspectInvitationAction.ts';
-import type { AccountFormRules } from '../../lib/types.ts';
 import { logout } from '../login/logout.ts';
 import { Button } from '../../components/ui/button.tsx';
-import { Input } from '../../components/ui/input.tsx';
-import { Label } from '../../components/ui/label.tsx';
 
-export function InvitationForm({ rules }: { rules: AccountFormRules }) {
+export function InvitationForm() {
   const link = useAccountLink();
   const [inspection, setInspection] = useState<
     InvitationInspection | { status: 'failed' } | null
@@ -44,18 +41,29 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
         <p role="status" className="account-lead">
           Your membership is ready.
         </p>
-        <Link
-          className="auth-return"
-          href={
-            inspection?.status === 'ready' && inspection.signedIn
-              ? '/account'
-              : '/login'
-          }
-        >
-          {inspection?.status === 'ready' && inspection.signedIn
-            ? 'Open your account'
-            : 'Sign in to continue'}
+        <Link className="auth-return" href="/account">
+          Open your account
         </Link>
+      </div>
+    );
+  if (result === 'confirm' && inspection?.status === 'ready')
+    return (
+      <div className="auth-result">
+        <h1 className="account-title">Check your email to finish joining</h1>
+        <p role="status" className="account-lead">
+          We emailed a link to {inspection.email}. Open it to choose your
+          password and join {inspection.workspaceName}.
+        </p>
+      </div>
+    );
+  if (result === 'no-email')
+    return (
+      <div className="auth-result">
+        <h1 className="account-title">Email isn’t set up yet</h1>
+        <p className="account-lead">
+          New accounts are confirmed by email. Ask the admin to set up email,
+          then open this invitation again.
+        </p>
       </div>
     );
   if (inspection?.status === 'wrong-account' || result === 'wrong-account')
@@ -137,12 +145,10 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
         event.preventDefault();
         if (pending || link.token === null) return;
         const { token } = link;
-        const form = new FormData(event.currentTarget);
         startTransition(async () => {
-          const response = await acceptInvitationAction(
-            token,
-            inspection.signedIn ? null : form.get('password'),
-          ).catch(() => ({ status: 'failed' }));
+          const response = await acceptInvitationAction(token).catch(() => ({
+            status: 'failed',
+          }));
           setResult(response.status);
         });
       }}
@@ -171,22 +177,10 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
           </Link>
         </div>
       ) : (
-        <div className="account-field">
-          <Label htmlFor="invite-password">Password</Label>
-          <Input
-            id="invite-password"
-            name="password"
-            type="password"
-            autoComplete="new-password"
-            required
-            minLength={rules.passwordMin}
-            maxLength={rules.passwordMax}
-            className="account-input"
-          />
-          <p className="field-help">
-            Use at least {rules.passwordMin} characters.
-          </p>
-        </div>
+        <p className="account-lead">
+          We’ll email a link to this address. You choose your password and join
+          from that link.
+        </p>
       )}
       {result === 'failed' || result === 'busy' ? (
         <p role="alert" className="account-error">
@@ -203,7 +197,7 @@ export function InvitationForm({ rules }: { rules: AccountFormRules }) {
             ? 'Accepting…'
             : inspection.signedIn
               ? 'Accept invitation'
-              : 'Create account and join'}
+              : 'Email me a link'}
         </Button>
       )}
     </form>

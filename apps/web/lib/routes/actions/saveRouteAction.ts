@@ -6,7 +6,7 @@ import {
   type Capability,
   type DbTransaction,
 } from '@openlisten/core';
-import { addRoute, updateRoute } from '@openlisten/outputs';
+import { RouteLimitError, addRoute, updateRoute } from '@openlisten/outputs';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
 import { authorizeChange } from '../../auth/authorizeChange.ts';
@@ -72,57 +72,64 @@ export async function saveRouteAction(
   const gate = await stepUpGate(context, sensitive ? input.password : null);
   if (sensitive && !gate.proven) return 'password';
   const authorizeConnected = (tx: DbTransaction) => gate.live(tx, caps);
-  return serverDb().transaction(async (tx) => {
-    await lockSettings(tx, workspaceId);
-    const state = await currentState(tx, workspaceId);
-    if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
-    const project = await lockProject(tx, context, input.projectId, false);
-    if (project === null) return 'failed';
-    if (request.op === 'remove') {
-      if ((await authorizeChange(gate, tx, caps, false)) !== 'ok')
-        return 'failed';
-      const removal = await removeDestination(tx, key, {
-        routeId: request.id,
-        projectId: input.projectId,
-        workspaceId,
-        actorId: context.principal.userId,
-        now: new Date(),
-        authorizeConnected,
-      });
-      if (removal === 'refused') return 'failed';
-      return removal === 'removed' ? 'ok' : removal;
-    }
-    if (key === undefined) return 'no-key';
-    if (request.op === 'add') {
-      const authorized = await authorizeChange(gate, tx, caps, true);
+  return serverDb()
+    .transaction(async (tx) => {
+      await lockSettings(tx, workspaceId);
+      const state = await currentState(tx, workspaceId);
+      if (writes ? state !== 'ready' : !recoverable(state)) return 'failed';
+      const project = await lockProject(tx, context, input.projectId, false);
+      if (project === null) return 'failed';
+      if (request.op === 'remove') {
+        if ((await authorizeChange(gate, tx, caps, false)) !== 'ok')
+          return 'failed';
+        const removal = await removeDestination(tx, key, {
+          routeId: request.id,
+          projectId: input.projectId,
+          workspaceId,
+          actorId: context.principal.userId,
+          now: new Date(),
+          authorizeConnected,
+        });
+        if (removal === 'refused') return 'failed';
+        return removal === 'removed' ? 'ok' : removal;
+      }
+      if (key === undefined) return 'no-key';
+      if (request.op === 'add') {
+        const authorized = await authorizeChange(gate, tx, caps, true);
+        if (authorized !== 'ok') return authorized;
+        await addRoute(tx, key, {
+          projectId: input.projectId,
+          name: request.route.name,
+          match: request.route.match,
+          output: request.route.output,
+          briefs:
+            request.route.output.kind === 'linear'
+              ? false
+              : request.route.briefs,
+        });
+        return 'ok';
+      }
+      const plan = await planRouteUpdate(
+        tx,
+        key,
+        project.workspaceId,
+        input.projectId,
+        request,
+      );
+      if (plan.status !== 'changed')
+        return plan.status === 'unchanged' ? 'ok' : plan.status;
+      const authorized = await authorizeChange(
+        gate,
+        tx,
+        caps,
+        destinationSubmitted(request.output) || plan.outputChanged,
+      );
       if (authorized !== 'ok') return authorized;
-      await addRoute(tx, key, {
-        projectId: input.projectId,
-        name: request.route.name,
-        match: request.route.match,
-        output: request.route.output,
-        briefs:
-          request.route.output.kind === 'linear' ? false : request.route.briefs,
-      });
+      await updateRoute(tx, key, request.id, plan.update);
       return 'ok';
-    }
-    const plan = await planRouteUpdate(
-      tx,
-      key,
-      project.workspaceId,
-      input.projectId,
-      request,
-    );
-    if (plan.status !== 'changed')
-      return plan.status === 'unchanged' ? 'ok' : plan.status;
-    const authorized = await authorizeChange(
-      gate,
-      tx,
-      caps,
-      destinationSubmitted(request.output) || plan.outputChanged,
-    );
-    if (authorized !== 'ok') return authorized;
-    await updateRoute(tx, key, request.id, plan.update);
-    return 'ok';
-  });
+    })
+    .catch((error: unknown) => {
+      if (error instanceof RouteLimitError) return 'full' as const;
+      throw error;
+    });
 }

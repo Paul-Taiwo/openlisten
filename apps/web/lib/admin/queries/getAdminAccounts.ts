@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { readSystemEmail, schema, superAdminDemotion } from '@openlisten/core';
-import { asc, desc, eq, ilike } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike } from 'drizzle-orm';
 
 import { ADMIN_ACCOUNTS_LIMIT } from '../../constants.ts';
 import { serverAccountAdmin } from '../../server/serverAccountAdmin.ts';
@@ -47,7 +47,12 @@ export async function getAdminAccounts(
   const [mail] = await db
     .select({ state: accountMail.state })
     .from(accountMail)
-    .where(eq(accountMail.email, user.email.toLowerCase()))
+    .where(
+      and(
+        eq(accountMail.email, user.email.toLowerCase()),
+        eq(accountMail.kind, 'reset'),
+      ),
+    )
     .orderBy(desc(accountMail.requestedAt))
     .limit(1);
   const [signIn, mailer, demotion] = await Promise.all([

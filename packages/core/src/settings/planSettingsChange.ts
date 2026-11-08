@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 
 import { adminProblems } from '../config/adminProblems.ts';
 import { resolveConfig } from '../config/resolveConfig.ts';
-import { SETTINGS_KEYS } from '../constants.ts';
+import { SETTINGS_KEYS, SMTP_SERVER_KEYS } from '../constants.ts';
 import { workspaceSettings } from '../db/schema.ts';
 import { workspaceOptionsSchema } from '../schemas.ts';
 import type {
@@ -60,6 +60,13 @@ export async function planSettingsChange(
     return { status: 'invalid', revision };
   const split = splitSettings(merged);
   if (split === null) return { status: 'invalid', revision };
+  if (
+    merged.SMTP_HOST !== undefined &&
+    merged.SMTP_PASSWORD !== undefined &&
+    change.set.SMTP_PASSWORD === undefined &&
+    SMTP_SERVER_KEYS.some((name) => current[name] !== merged[name])
+  )
+    return { status: 'smtp-password', revision };
   const resolved = resolveConfig(
     env,
     adminSettingsState.settings,

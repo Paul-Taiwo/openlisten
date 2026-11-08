@@ -56,7 +56,8 @@ export function ResetForm({ rules }: { rules: AccountFormRules }) {
     <form action={action} aria-busy={pending}>
       <h1 className="account-title">Choose a new password</h1>
       <p className="account-lead">
-        Changing your password signs you out of every browser.
+        Changing your password signs you out of every browser. Your MCP tokens
+        stop working too.
       </p>
       <input type="hidden" name="token" value={link.token ?? ''} />
       <div className="account-fields">

@@ -7,6 +7,7 @@ import {
   stoppableFetch,
 } from '@openlisten/core';
 
+import { mentionText } from '../text/mentionText.ts';
 import { plainText } from '../text/plainText.ts';
 import {
   hnConfigSchema,
@@ -72,13 +73,11 @@ export function createHackerNewsAdapter(
               }
               oldest = Math.min(oldest ?? hit.created_at_i, hit.created_at_i);
               newest = Math.max(newest ?? 0, hit.created_at_i);
-              const text = [
+              const text = mentionText([
                 (hit.title ?? '').trim(),
                 plainText(hit.story_text ?? ''),
                 plainText(hit.comment_text ?? ''),
-              ]
-                .filter(Boolean)
-                .join('\n\n');
+              ]);
               if (text === '') continue;
               mentions.set(hit.objectID, {
                 sourceType: 'hn',

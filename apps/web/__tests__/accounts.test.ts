@@ -227,7 +227,7 @@ describe('database-backed web authentication', () => {
     try {
       expect((await changePassword(state, form)).completed).toBe(true);
       expect(await accounts.resolve(signed)).toBeNull();
-      expect(jar.has(SESSION_COOKIE)).toBe(false);
+      expect(jar.get(SESSION_COOKIE)).toBe(signed);
     } finally {
       const token = await accounts.issueToken({
         purpose: 'password-reset',

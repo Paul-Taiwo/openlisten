@@ -569,16 +569,20 @@ describe('create_linear_issue_from_mention', () => {
       sentiment: 'negative',
       relevance: 80,
     });
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: linear('team-a'),
-    });
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: linear('team-b'),
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: linear('team-a'),
+      }),
+    );
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: linear('team-b'),
+      }),
+    );
     const ambiguous = await call('create_linear_issue_from_mention', {
       mention_id: mention,
     });
@@ -643,11 +647,13 @@ describe('create_linear_issue_from_mention', () => {
         })
       ).isError,
     ).toBe(true);
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: linear('team-a'),
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: linear('team-a'),
+      }),
+    );
     expect(
       (
         await call('create_linear_issue_from_mention', {
@@ -666,11 +672,13 @@ describe('create_linear_issue_from_mention', () => {
       sentiment: 'negative',
       relevance: 80,
     });
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: linear('team-a'),
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: linear('team-a'),
+      }),
+    );
     await db.insert(schema.routes).values({
       projectId: zuripay.id,
       match: {},
@@ -863,6 +871,7 @@ describe('HTTP transport', () => {
     sweepMs: 20,
     maxSessions: 2,
     maxTokenSessions: 1,
+    maxWorkspaceSessions: 2,
   };
   const sessionId = (response: Response) =>
     z.uuid().parse(response.headers.get('mcp-session-id'));
@@ -976,6 +985,69 @@ describe('HTTP transport', () => {
         .poll(
           async () =>
             (await post(url, { authorization: `Bearer ${token}` })).status,
+        )
+        .toBe(200);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('keeps room for other workspaces when one workspace reaches its session cap', async () => {
+    const second = `olt_${randomBytes(32).toString('base64url')}`;
+    const third = `olt_${randomBytes(32).toString('base64url')}`;
+    for (const credential of [second, third])
+      await seedIdentity(db, DEFAULT_WORKSPACE_ID, credential);
+    const otherWorkspace = randomUUID();
+    await db
+      .insert(schema.workspaces)
+      .values({ id: otherWorkspace, name: 'Other' });
+    const foreign = `olt_${randomBytes(32).toString('base64url')}`;
+    await seedIdentity(db, otherWorkspace, foreign);
+    const { server, url } = await serve({
+      ...smallLimits,
+      maxSessions: 3,
+      maxWorkspaceSessions: 2,
+    });
+    try {
+      for (const credential of [token, second])
+        expect(
+          (await post(url, { authorization: `Bearer ${credential}` })).status,
+        ).toBe(200);
+      expect(
+        (await post(url, { authorization: `Bearer ${third}` })).status,
+      ).toBe(429);
+      expect(
+        (await post(url, { authorization: `Bearer ${foreign}` })).status,
+      ).toBe(200);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('retires a revoked token’s session on its next request', async () => {
+    const otherWorkspace = randomUUID();
+    await db
+      .insert(schema.workspaces)
+      .values({ id: otherWorkspace, name: 'Other' });
+    const foreign = `olt_${randomBytes(32).toString('base64url')}`;
+    await seedIdentity(db, otherWorkspace, foreign);
+    const { server, url } = await serve({ ...smallLimits, maxSessions: 1 });
+    try {
+      const id = sessionId(
+        await post(url, { authorization: `Bearer ${token}` }),
+      );
+      expect(
+        (await post(url, { authorization: `Bearer ${foreign}` })).status,
+      ).toBe(429);
+      await db
+        .update(schema.mcpTokens)
+        .set({ revokedAt: now })
+        .where(eq(schema.mcpTokens.workspaceId, DEFAULT_WORKSPACE_ID));
+      expect((await list(url, token, id)).status).toBe(401);
+      await expect
+        .poll(
+          async () =>
+            (await post(url, { authorization: `Bearer ${foreign}` })).status,
         )
         .toBe(200);
     } finally {
@@ -1479,12 +1551,14 @@ describe('workspace token isolation', () => {
       [a, mentionA, 'team-a'],
       [b, mentionB, 'team-b'],
     ] as const) {
-      await addRoute(db, key, {
-        projectId: p.id,
-        name: team,
-        match: {},
-        output: { kind: 'linear', apiKey: `invented-${team}`, teamId: team },
-      });
+      await db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId: p.id,
+          name: team,
+          match: {},
+          output: { kind: 'linear', apiKey: `invented-${team}`, teamId: team },
+        }),
+      );
       expect(
         (
           await call(
@@ -1542,16 +1616,18 @@ describe('workspace token isolation', () => {
       sentiment: 'positive',
       relevance: 90,
     });
-    await addRoute(db, key, {
-      projectId: a.id,
-      name: 'Linear',
-      match: {},
-      output: {
-        kind: 'linear',
-        apiKey: 'invented-linear-secret',
-        teamId: 'team',
-      },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: a.id,
+        name: 'Linear',
+        match: {},
+        output: {
+          kind: 'linear',
+          apiKey: 'invented-linear-secret',
+          teamId: 'team',
+        },
+      }),
+    );
     await db.update(schema.mcpTokens).set({ scopes: ['read'] });
     expect((await call('mark_handled', { id })).isError).toBe(true);
     expect(

@@ -332,6 +332,7 @@ describe('MCP token web boundaries', () => {
       lifetimes: [7, 30, 90],
       defaultLifetimeDays: 90,
       nameMax: 80,
+      tokenMax: 20,
     });
     expect(data.tokens).toEqual([
       { ...created.metadata, creatorEmail: `${userId}@example.test` },

@@ -39,7 +39,8 @@ export default async function AccountPage() {
         <section className="mt-8 border-t pt-5">
           <h2 className="settings-heading">Signed-in browsers</h2>
           <p className="mb-4 text-muted-foreground">
-            Sign out of every browser, including this one.
+            Sign out of every browser, including this one. Your MCP tokens stop
+            working too.
           </p>
           <SignOutEverywhereForm />
         </section>

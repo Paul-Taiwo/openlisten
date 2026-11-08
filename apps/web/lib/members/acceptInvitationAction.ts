@@ -12,14 +12,12 @@ import { serverMembers } from '../server/serverMembers.ts';
 
 export async function acceptInvitationAction(
   token: string,
-  password: unknown,
 ): Promise<InvitationAcceptance | { status: 'failed' }> {
   if (!(await actionOrigin()) || !(await adminSettingsHealthy()))
     return { status: 'invalid' };
   try {
     return await serverMembers().accept({
       token,
-      password,
       session: (await cookies()).get(SESSION_COOKIE)?.value ?? null,
       address: await clientAddress(),
     });

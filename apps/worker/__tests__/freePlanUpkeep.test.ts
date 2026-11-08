@@ -30,6 +30,8 @@ const {
   mentions,
   projects,
   routes,
+  spikeDeliveries,
+  spikes,
   workspaces,
 } = schema;
 const redis = createRedis(loadBootstrapConfig().REDIS_URL);
@@ -160,6 +162,62 @@ describe('pruneRetention', () => {
       ]),
     );
     expect(kept).toHaveLength(2);
+  });
+
+  it('deletes Free spikes and their deliveries past retention, and leaves Unlimited and recent spikes', async () => {
+    const free = await workspace('free');
+    const unlimited = await workspace('unlimited');
+    const spike = async (projectId: string, detectedAt: Date) => {
+      const [row] = await db
+        .insert(spikes)
+        .values({
+          projectId,
+          detectedAt,
+          cooldownUntil: detectedAt,
+          alert: { topPosts: [{ text: 'invented post' }] },
+        })
+        .returning({ id: spikes.id });
+      if (row === undefined) throw new Error('No spike');
+      return row.id;
+    };
+    const oldFree = await spike(free.projectId, ago(retentionDays + 1));
+    const newFree = await spike(free.projectId, ago(retentionDays - 1));
+    const oldUnlimited = await spike(
+      unlimited.projectId,
+      ago(retentionDays + 1),
+    );
+    const [route] = await db
+      .insert(routes)
+      .values({
+        projectId: free.projectId,
+        match: {},
+        outputType: 'webhook',
+        outputConfig: 'invented-sealed-config',
+      })
+      .returning({ id: routes.id });
+    if (route === undefined) throw new Error('No route');
+    await db.insert(spikeDeliveries).values({
+      spikeId: oldFree,
+      routeId: route.id,
+      status: 'retrying',
+      updatedAt: NOW,
+    });
+
+    expect(await pruneRetention(db, NOW)).toBe(1);
+
+    const left = await db
+      .select({ id: spikes.id })
+      .from(spikes)
+      .where(inArray(spikes.id, [oldFree, newFree, oldUnlimited]));
+    expect(left.map((row) => row.id).sort()).toEqual(
+      [newFree, oldUnlimited].sort(),
+    );
+    expect(
+      await db
+        .select({ id: spikeDeliveries.id })
+        .from(spikeDeliveries)
+        .where(eq(spikeDeliveries.spikeId, oldFree)),
+    ).toEqual([]);
   });
 });
 

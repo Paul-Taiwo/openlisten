@@ -9,6 +9,7 @@ export async function queueVerifyMail(
   tx: DbTransaction,
   user: { id: string; email: string },
   now: Date,
+  invitationId: string | null,
 ): Promise<boolean> {
   const email = user.email.toLowerCase();
   await lockRecipient(tx, email);
@@ -33,6 +34,7 @@ export async function queueVerifyMail(
     userId: user.id,
     requestedBy: user.id,
     requestedAt: now,
+    invitationId,
     kind: 'verify',
     state: 'pending',
   });

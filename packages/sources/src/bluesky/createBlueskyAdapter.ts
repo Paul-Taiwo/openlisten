@@ -9,6 +9,7 @@ import {
 import { createHash } from 'node:crypto';
 
 import { BLUESKY_SERVICE_PROXY } from '../constants.ts';
+import { mentionText } from '../text/mentionText.ts';
 import {
   blueskyConfigSchema,
   blueskyExpiredSchema,
@@ -203,7 +204,7 @@ export function createBlueskyAdapter(
                   externalId: post.uri,
                   url: `https://bsky.app/profile/${encodeURIComponent(post.author.did)}/post/${encodeURIComponent(rkey)}`,
                   author: post.author.handle,
-                  text: post.record.text,
+                  text: mentionText([post.record.text]),
                   createdAt: new Date(post.record.createdAt),
                 });
               }

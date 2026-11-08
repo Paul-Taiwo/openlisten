@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { safeErrorDiagnostic, type DbTransaction } from '@openlisten/core';
+import {
+  accountDigest,
+  safeErrorDiagnostic,
+  type DbTransaction,
+} from '@openlisten/core';
 
 import {
   HTTP_OK,
@@ -27,6 +31,7 @@ import {
   HTTP_UNAUTHORIZED,
   MCP_MAX_SESSIONS,
   MCP_MAX_TOKEN_SESSIONS,
+  MCP_MAX_WORKSPACE_SESSIONS,
   MCP_PATH,
   MCP_REQUEST_TIMEOUT_MS,
   MCP_SESSION_CLOSE_FAILED,
@@ -57,6 +62,7 @@ export function createHttpServer(
     sweepMs: MCP_SESSION_SWEEP_MS,
     maxSessions: MCP_MAX_SESSIONS,
     maxTokenSessions: MCP_MAX_TOKEN_SESSIONS,
+    maxWorkspaceSessions: MCP_MAX_WORKSPACE_SESSIONS,
   },
 ): Server {
   const sessions = new Map<string, McpHttpSession>();
@@ -140,13 +146,20 @@ export function createHttpServer(
     }
     const handle = async () => {
       const principal = await deps.resolveToken(presented.data);
-      if (principal === null) {
-        reply(HTTP_UNAUTHORIZED, MCP_BEARER_REFUSED);
-        return;
-      }
       const header = sessionHeaderSchema.safeParse(
         req.headers['mcp-session-id'],
       );
+      if (principal === null) {
+        reply(HTTP_UNAUTHORIZED, MCP_BEARER_REFUSED);
+        const heldId = header.success ? header.data : undefined;
+        const held = heldId === undefined ? undefined : sessions.get(heldId);
+        if (
+          heldId !== undefined &&
+          held?.bearerDigest === accountDigest(presented.data)
+        )
+          await closeSession(heldId, held);
+        return;
+      }
       if (!header.success) {
         reply(HTTP_NOT_FOUND, MCP_SESSION_REFUSED);
         return;
@@ -172,12 +185,17 @@ export function createHttpServer(
           reply(HTTP_BAD_REQUEST, MCP_SESSION_REFUSED);
           return;
         }
-        const tokenSessions = [...sessions.values()].filter(
+        const live = [...sessions.values()];
+        const tokenSessions = live.filter(
           (entry) => entry.principal.tokenId === principal.tokenId,
+        ).length;
+        const workspaceSessions = live.filter(
+          (entry) => entry.principal.workspaceId === principal.workspaceId,
         ).length;
         if (
           sessions.size >= options.maxSessions ||
-          tokenSessions >= options.maxTokenSessions
+          tokenSessions >= options.maxTokenSessions ||
+          workspaceSessions >= options.maxWorkspaceSessions
         ) {
           reply(HTTP_TOO_MANY_REQUESTS, MCP_SESSION_REFUSED);
           return;
@@ -195,6 +213,7 @@ export function createHttpServer(
         });
         session = {
           principal,
+          bearerDigest: accountDigest(presented.data),
           server,
           transport,
           initialized: false,

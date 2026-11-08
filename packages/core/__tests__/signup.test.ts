@@ -618,13 +618,221 @@ describe('self-service sign-up', () => {
     expect(await moving).toEqual({ status: 'ok' });
     expect(await freeWorkspaces()).toBe(2);
   });
+});
 
-  it('lets an invitation claim a pending sign-up, setting the invitee’s password and voiding its links', async () => {
+describe('invitations for addresses without a confirmed account', () => {
+  const members = () =>
+    createMembers({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      now,
+      namespace,
+    });
+
+  async function signedUpOwner() {
+    const address = email();
+    expect(
+      await accounts.verifyEmail({
+        token: await linkFor(address),
+        password: PASSWORD,
+      }),
+    ).toBe('ok');
+    const session = await accounts.login({
+      email: address,
+      password: PASSWORD,
+      address: null,
+    });
+    if (session === null) throw new Error('Owner cannot sign in');
+    const [membership] = await db
+      .select({ workspaceId: memberships.workspaceId })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(eq(users.email, address));
+    if (membership === undefined) throw new Error('Owner has no workspace');
+    return { session: session.token, workspaceId: membership.workspaceId };
+  }
+
+  async function invite(
+    owner: { session: string; workspaceId: string },
+    address: string,
+    role: 'member' | 'admin',
+  ) {
+    const issued = await members().change(owner.session, {
+      kind: 'invite',
+      workspaceId: owner.workspaceId,
+      email: address,
+      role,
+      password: PASSWORD,
+    });
+    if (issued.status !== 'invited') throw new Error(issued.status);
+    return issued.token;
+  }
+
+  async function account(address: string) {
+    const [user] = await db
+      .select()
+      .from(users)
+      .where(sql`lower(${users.email}) = ${address}`);
+    return user;
+  }
+
+  const roles = (userId: string) =>
+    db
+      .select({
+        workspaceId: memberships.workspaceId,
+        role: memberships.role,
+      })
+      .from(memberships)
+      .where(eq(memberships.userId, userId));
+
+  it('gives a pending sign-up its own Free workspace when the inviting owner opens their own invitation', async () => {
+    await openSignup();
+    const owner = await signedUpOwner();
+    const victim = email();
+    const victimLink = await linkFor(victim);
+    const token = await invite(owner, victim, 'member');
+    expect(
+      await members().accept({
+        token,
+        password: 'chosen-by-the-inviter',
+        session: null,
+      }),
+    ).toEqual({ status: 'confirm' });
+    const pending = await account(victim);
+    if (pending === undefined) throw new Error('No pending account');
+    expect(pending.emailVerifiedAt).toBeNull();
+    expect(
+      await accounts.login({
+        email: victim,
+        password: 'chosen-by-the-inviter',
+        address: null,
+      }),
+    ).toBeNull();
+    expect(
+      await db.select().from(sessions).where(eq(sessions.userId, pending.id)),
+    ).toEqual([]);
+    expect(await roles(pending.id)).toEqual([]);
+    expect(
+      await accounts.verifyEmail({ token: victimLink, password: PASSWORD }),
+    ).toBe('ok');
+    expect(
+      await accounts.login({
+        email: victim,
+        password: PASSWORD,
+        address: null,
+      }),
+    ).not.toBeNull();
+    const joined = await roles(pending.id);
+    expect(joined).toHaveLength(1);
+    expect(joined[0]?.role).toBe('owner');
+    expect(joined[0]?.workspaceId).not.toBe(owner.workspaceId);
+    expect(
+      await db
+        .select({
+          acceptedBy: invitations.acceptedBy,
+          acceptedAt: invitations.acceptedAt,
+        })
+        .from(invitations)
+        .where(eq(invitations.email, victim)),
+    ).toEqual([{ acceptedBy: null, acceptedAt: null }]);
+  });
+
+  it('creates no confirmed account for a new address until the emailed link is used', async () => {
+    await openSignup();
+    const owner = await signedUpOwner();
+    const address = email();
+    const workspacesBefore = await freeWorkspaces();
+    const token = await invite(owner, address, 'admin');
+    expect(
+      await members().accept({
+        token,
+        password: 'chosen-by-the-inviter',
+        session: null,
+      }),
+    ).toEqual({ status: 'confirm' });
+    const created = await account(address);
+    if (created === undefined) throw new Error('No account');
+    expect(created.emailVerifiedAt).toBeNull();
+    expect(await roles(created.id)).toEqual([]);
+    expect(
+      await accounts.login({
+        email: address,
+        password: 'chosen-by-the-inviter',
+        address: null,
+      }),
+    ).toBeNull();
+    const [link, ...others] = await deliver();
+    if (link === undefined) throw new Error('No confirmation sent');
+    expect(others).toEqual([]);
+    expect(
+      await accounts.verifyEmail({ token: tokenOf(link), password: PASSWORD }),
+    ).toBe('ok');
+    expect(await roles(created.id)).toEqual([
+      { workspaceId: owner.workspaceId, role: 'admin' },
+    ]);
+    expect(await freeWorkspaces()).toBe(workspacesBefore);
+    expect(
+      await accounts.login({
+        email: address,
+        password: PASSWORD,
+        address: null,
+      }),
+    ).not.toBeNull();
+    expect(await members().accept({ token, session: null })).toEqual({
+      status: 'invalid',
+    });
+  });
+
+  it('refuses to accept for a new address while System email is off', async () => {
+    await openSignup();
+    const owner = await signedUpOwner();
+    const address = email();
+    const token = await invite(owner, address, 'member');
+    await admin({ email: { settings: null, password: null } });
+    expect(await members().accept({ token, session: null })).toEqual({
+      status: 'no-email',
+    });
+    expect(await account(address)).toBeUndefined();
+  });
+
+  it('confirms without joining or opening a workspace when the invitation was revoked first', async () => {
+    await openSignup();
+    const owner = await signedUpOwner();
+    const address = email();
+    const workspacesBefore = await freeWorkspaces();
+    const token = await invite(owner, address, 'member');
+    expect(await members().accept({ token, session: null })).toEqual({
+      status: 'confirm',
+    });
+    const [row] = await db
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(eq(invitations.email, address));
+    if (row === undefined) throw new Error('No invitation');
+    expect(
+      await members().change(owner.session, {
+        kind: 'revoke',
+        workspaceId: owner.workspaceId,
+        invitationId: row.id,
+        password: PASSWORD,
+      }),
+    ).toEqual({ status: 'ok' });
+    const [link] = await deliver();
+    if (link === undefined) throw new Error('No confirmation sent');
+    expect(
+      await accounts.verifyEmail({ token: tokenOf(link), password: PASSWORD }),
+    ).toBe('ok');
+    const joined = await account(address);
+    if (joined === undefined) throw new Error('No account');
+    expect(await roles(joined.id)).toEqual([]);
+    expect(await freeWorkspaces()).toBe(workspacesBefore);
+  });
+
+  it('keeps a first-owner invitation usable when a pending sign-up confirms through its own link', async () => {
     await openSignup();
     const address = email();
     const token = await linkFor(address);
-    afterCooldown();
-    await accounts.signup({ email: address, accepted: true });
     const workspaceId = await unlimitedWorkspace();
     const actor = await superAdmin();
     const invitation = await db.transaction((tx) =>
@@ -635,46 +843,38 @@ describe('self-service sign-up', () => {
         now: now(),
       }),
     );
-    const members = createMembers({
-      passwords: testPasswordHasher(),
-      db,
-      redis,
-      now,
-      namespace,
-    });
     expect(
-      await members.accept({
-        token: invitation.token,
-        password: 'chosen-by-the-invitee',
-        session: null,
-      }),
-    ).toEqual({ status: 'ok' });
-    expect(await accounts.verifyEmail({ token, password: PASSWORD })).toBe(
-      'invalid',
-    );
-    expect(
-      (
-        await db
-          .select({ state: accountMail.state })
-          .from(accountMail)
-          .where(eq(accountMail.state, 'pending'))
-      ).length,
-    ).toBe(0);
-    expect(
-      await accounts.login({
-        email: address,
-        password: 'chosen-by-the-invitee',
-        address: null,
-      }),
-    ).not.toBeNull();
+      await members().accept({ token: invitation.token, session: null }),
+    ).toEqual({ status: 'confirm' });
     expect(
       await db
-        .select({
-          workspaceId: memberships.workspaceId,
-          role: memberships.role,
-        })
-        .from(memberships),
-    ).toEqual([{ workspaceId, role: 'owner' }]);
+        .select()
+        .from(memberships)
+        .where(eq(memberships.workspaceId, workspaceId)),
+    ).toEqual([]);
+    expect(await accounts.verifyEmail({ token, password: PASSWORD })).toBe(
+      'ok',
+    );
+    const workspaceMembers = () =>
+      db
+        .select({ role: memberships.role })
+        .from(memberships)
+        .where(eq(memberships.workspaceId, workspaceId));
+    expect(await workspaceMembers()).toEqual([]);
+    expect(await freeWorkspaces()).toBe(1);
+    const session = await accounts.login({
+      email: address,
+      password: PASSWORD,
+      address: null,
+    });
+    if (session === null) throw new Error('Cannot sign in');
+    expect(
+      await members().accept({
+        token: invitation.token,
+        session: session.token,
+      }),
+    ).toEqual({ status: 'ok' });
+    expect(await workspaceMembers()).toEqual([{ role: 'owner' }]);
   });
 
   it('serializes a sign-up and an invitation for the same new address, answering both normally', async () => {
@@ -690,18 +890,10 @@ describe('self-service sign-up', () => {
         now: now(),
       }),
     );
-    const members = createMembers({
-      passwords: testPasswordHasher(),
-      db,
-      redis,
-      now,
-      namespace,
-    });
     const release = await hold((tx) => lockRecipient(tx, address));
     const signingUp = accounts.signup({ email: address, accepted: true });
-    const accepting = members.accept({
+    const accepting = members().accept({
       token: invitation.token,
-      password: 'chosen-by-the-invitee',
       session: null,
     });
     try {
@@ -711,12 +903,9 @@ describe('self-service sign-up', () => {
     }
     expect(await Promise.all([signingUp, accepting])).toEqual([
       'sent',
-      { status: 'ok' },
+      { status: 'confirm' },
     ]);
-    const [user] = await db
-      .select()
-      .from(users)
-      .where(sql`lower(${users.email}) = ${address}`);
-    expect(user?.emailVerifiedAt).not.toBeNull();
+    expect((await account(address))?.emailVerifiedAt).toBeNull();
+    expect(await deliver()).toHaveLength(1);
   });
 });

@@ -21,8 +21,7 @@ export async function changePassword(
   };
   if (!(await actionOrigin())) return refused;
   await requireActor();
-  const jar = await cookies();
-  const token = jar.get(SESSION_COOKIE)?.value;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (token === undefined) return refused;
   if (
     !(await serverAccounts()
@@ -38,6 +37,5 @@ export async function changePassword(
       }))
   )
     return refused;
-  jar.delete(SESSION_COOKIE);
   return { error: null, completed: true };
 }

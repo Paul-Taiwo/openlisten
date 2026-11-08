@@ -1,4 +1,4 @@
-import type { Capability, McpScope } from './types.ts';
+import type { AuthRateOperation, Capability, McpScope } from './types.ts';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -390,6 +390,7 @@ export const MCP_TOKEN_LIFETIMES = [7, 30, 90] as const;
 export const MCP_TOKEN_DEFAULT_DAYS = 90;
 export const MCP_TOKEN_LAST_USED_MS = 60_000;
 export const MCP_TOKEN_LOCK_PREFIX = 'mcp-tokens:';
+export const MCP_MAX_WORKSPACE_TOKENS = 20;
 export const MCP_TOKEN_ISSUED = 'mcp-token.issue';
 export const MCP_TOKEN_REVOKED = 'mcp-token.revoke';
 export const MCP_TOKEN_TARGET = 'mcp-token';
@@ -397,6 +398,7 @@ export const MCP_PASSWORD_FILE_BYTES = 1024;
 export const MCP_CLI_FAILED =
   'MCP token was not issued. Check the arguments, protected files, super admin account and workspace settings.';
 export const MCP_CLI_ISSUED = 'MCP token saved to the protected output file';
+export const MCP_CLI_LIMIT = `MCP token was not issued. This workspace already has ${String(MCP_MAX_WORKSPACE_TOKENS)} active tokens. Revoke one in Settings → MCP tokens, then try again.`;
 export const MCP_CLI_DELIVERY_FAILED =
   'MCP token file could not be written. Revocation was requested; check the token id before retrying.';
 export const ADMIN_SECRETS_CONTEXT = `${ADMIN_SECRETS_PURPOSE}:${BOUND_SECRET_VERSION}:${SETTINGS_ROW_ID}`;
@@ -433,6 +435,7 @@ export const ADMIN_CONFIG_KEYS = [
   'SPIKE_CHECK_MINUTES',
   'BRIEF_TICK_MINUTES',
   'OUTPUT_REQUEST_TIMEOUT_MS',
+  'OUTPUT_JOB_BUDGET_MS',
   'REDDIT_PAGE_SIZE',
   'REDDIT_REQUEST_TIMEOUT_MS',
   'REDDIT_INITIAL_LOOKBACK_HOURS',
@@ -561,6 +564,12 @@ export const SECRET_SETTINGS_KEYS = [
   'TYPESAFE_API_KEY',
   'SMTP_PASSWORD',
 ] as const;
+export const SMTP_SERVER_KEYS = [
+  'SMTP_HOST',
+  'SMTP_PORT',
+  'SMTP_USER',
+] as const;
+export const SYSTEM_EMAIL_SERVER_KEYS = ['host', 'port', 'user'] as const;
 export const RETIRED_SETTINGS_KEYS = ['SMTP_SECURE'] as const;
 export const SETTINGS_KEYS = [
   ...WORKSPACE_CONFIG_KEYS,
@@ -675,6 +684,21 @@ export const AUTH_RATE_WINDOW_SECONDS = 15 * 60;
 export const AUTH_RATE_GLOBAL_MAX = 100;
 export const AUTH_RATE_IDENTITY_MAX = 10;
 export const AUTH_RATE_ADDRESS_MAX = 20;
+export const AUTH_RATE_IPV6_PREFIX_BITS = 64;
+export const AUTH_RATE_OPERATIONS = [
+  'bootstrap',
+  'login',
+  'signup',
+  'verify',
+  'step-up',
+  'reset',
+  'reset-request',
+  'recover',
+  'invite-inspect',
+  'invite-accept',
+] as const;
+export const AUTH_RATE_FRESH_IDENTITY_OPERATIONS: readonly AuthRateOperation[] =
+  ['login', 'step-up', 'reset-request'];
 export const CAPABILITIES = [
   'read',
   'triage',
@@ -793,6 +817,8 @@ export const DEFAULT_OUTBOUND_PORTS = {
 } as const;
 export const OUTBOUND_MAX_REDIRECTS = 3;
 export const OUTBOUND_BODY_CHUNK_BYTES = 65_536;
+export const OUTBOUND_MAX_RESPONSE_BYTES = 10 * 1024 * 1024;
+export const MENTION_TEXT_MAX_LENGTH = 100_000;
 export const REDIRECT_STATUSES = [301, 302, 303, 307, 308] as const;
 export const OUTBOUND_MAX_DISPATCHERS = 256;
 export const OUTBOUND_MAX_ORIGINS_PER_AGENT = 64;
@@ -813,6 +839,7 @@ export const OUTBOUND_REFUSAL_KINDS = [
   'insecure',
   'policy',
   'cancelled',
+  'size',
 ] as const;
 export const OUTBOUND_SCHEMES = ['http', 'https', 'smtp'] as const;
 export const SMTP_TLS_MODES = ['implicit', 'starttls'] as const;

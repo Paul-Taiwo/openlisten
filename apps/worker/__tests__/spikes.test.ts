@@ -60,6 +60,10 @@ async function checkSpikes(deps: SpikeDeps) {
 
 const key = randomBytes(32).toString('base64');
 const now = new Date('2026-10-14T12:00:00Z');
+const JOB_BUDGET_MS = 60_000;
+const SLOW_SEND_MS = 25_000;
+const SENDS_WITHIN_BUDGET = 3;
+const SLOW_ROUTES = 5;
 const minutesAgo = (minutes: number) =>
   new Date(now.getTime() - minutes * MS_PER_MINUTE);
 const { config, limits } = testConfig(
@@ -299,16 +303,20 @@ describe('spike detection', () => {
       label: 'bug',
       author: 'bug-reporter',
     });
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: { label: 'praise' },
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'linear', apiKey: 'k', teamId: 't' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: { label: 'praise' },
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'linear', apiKey: 'k', teamId: 't' },
+      }),
+    );
     const { outputs, alerts, fetches } = fakeOutputs();
     transports.tagged = true;
     expect(await checkSpikes(deps(outputs))).toEqual({
@@ -347,11 +355,13 @@ describe('spike detection', () => {
   it('retries a spike alert that failed for a transient reason', async () => {
     const zuripay = await project();
     await zuripay.mentions(6, (index) => minutesAgo(index));
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const flaky = fakeOutputs(() => new Error('socket hang up'));
     await expect(checkSpikes(deps(flaky.outputs))).rejects.toThrow();
     const healthy = fakeOutputs();
@@ -359,6 +369,53 @@ describe('spike detection', () => {
       detected: 0,
       sent: 1,
     });
+  });
+
+  it('records the send before a spike deleted during it is removed', async () => {
+    const zuripay = await project();
+    await zuripay.mentions(6, (index) => minutesAgo(index));
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
+    await expect(
+      checkSpikes(deps(fakeOutputs(() => new Error('outage')).outputs)),
+    ).rejects.toThrow();
+    const [spike] = await db
+      .select({ id: schema.spikes.id })
+      .from(schema.spikes)
+      .where(eq(schema.spikes.projectId, zuripay.id));
+    if (spike === undefined) throw new Error('No spike');
+    let removing: Promise<unknown> = Promise.resolve();
+    const healthy = fakeOutputs();
+    const { outputs } = fakeOutputs();
+    outputs.sendSpikeAlert = async (output, alert, options) => {
+      removing = db
+        .delete(schema.spikes)
+        .where(eq(schema.spikes.id, spike.id))
+        .execute();
+      for (let tries = 0; tries < 50; tries += 1) {
+        const [row] = await db.execute<{ waiting: number }>(
+          sql`select count(*)::int as waiting from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`,
+        );
+        if ((row?.waiting ?? 0) > 0) break;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      return healthy.outputs.sendSpikeAlert(output, alert, options);
+    };
+
+    expect(await checkSpikes(deps(outputs))).toMatchObject({ sent: 1 });
+    await removing;
+    expect(healthy.alerts).toHaveLength(1);
+    expect(
+      await db
+        .select({ id: schema.spikeDeliveries.id })
+        .from(schema.spikeDeliveries)
+        .where(eq(schema.spikeDeliveries.spikeId, spike.id)),
+    ).toEqual([]);
   });
 });
 
@@ -379,12 +436,14 @@ describe('spike delivery admission', () => {
         details: 'sealed',
       })
       .returning({ id: schema.destinationConnections.id });
-    const routeId = await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-      connectionId: connection?.id,
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+        connectionId: connection?.id,
+      }),
+    );
     const flaky = fakeOutputs(() => new Error('socket hang up'));
     await expect(checkSpikes(deps(flaky.outputs))).rejects.toThrow();
     let pauseNow: () => void = () => undefined;
@@ -467,20 +526,24 @@ describe('spike delivery health', () => {
         details: 'sealed',
       })
       .returning({ id: schema.destinationConnections.id });
-    const connected = await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-      connectionId: connection?.id,
-    });
-    const healthy = await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: {
-        kind: 'discord',
-        webhookUrl: 'https://discord.com/api/webhooks/1/x',
-      },
-    });
+    const connected = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+        connectionId: connection?.id,
+      }),
+    );
+    const healthy = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: {
+          kind: 'discord',
+          webhookUrl: 'https://discord.com/api/webhooks/1/x',
+        },
+      }),
+    );
     const first = kinded('slack');
     await checkSpikes(deps(first.outputs));
     expect(first.sent).toEqual(['discord']);
@@ -499,11 +562,13 @@ describe('spike delivery health', () => {
   it('still fails a manual destination whose webhook is gone', async () => {
     const zuripay = await project();
     await zuripay.mentions(6, (index) => minutesAgo(index));
-    const manual = await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
-    });
+    const manual = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/m' },
+      }),
+    );
     await checkSpikes(deps(kinded('slack').outputs));
     expect(await statusOf(manual)).toBe('failed');
   });
@@ -532,11 +597,13 @@ describe('spike edges', () => {
   it('delivers a spike whose send failed even after its cooldown ends', async () => {
     const zuripay = await project();
     await zuripay.mentions(6, (index) => minutesAgo(index));
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     await expect(
       checkSpikes(deps(fakeOutputs(() => new Error('outage')).outputs)),
     ).rejects.toThrow();
@@ -549,11 +616,13 @@ describe('spike edges', () => {
   it('keeps checking other projects when one project fails', async () => {
     const healthyProject = await project();
     await healthyProject.mentions(6, (index) => minutesAgo(index));
-    await addRoute(db, key, {
-      projectId: healthyProject.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: healthyProject.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     await db.insert(schema.projects).values({
       workspaceId: DEFAULT_WORKSPACE_ID,
       name: 'Broken',
@@ -569,11 +638,13 @@ describe('spike edges', () => {
 
   it('marks a delivery failed when its stored alert is unreadable', async () => {
     const zuripay = await project();
-    const routeId = await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/b' },
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/b' },
+      }),
+    );
     const [spike] = await db
       .insert(schema.spikes)
       .values({
@@ -676,11 +747,13 @@ describe('spike edges', () => {
     const zuripay = await project();
     await zuripay.mentions(6, (index) => minutesAgo(index));
     await checkSpikes(deps(fakeOutputs().outputs));
-    await addRoute(db, key, {
-      projectId: zuripay.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: zuripay.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/a' },
+      }),
+    );
     const { outputs, alerts } = fakeOutputs();
     await checkSpikes(deps(outputs));
     expect(alerts).toHaveLength(0);
@@ -754,11 +827,13 @@ describe('spike evaluation time', () => {
       'https://hooks.slack.com/a',
       'https://hooks.slack.com/b',
     ])
-      await addRoute(db, key, {
-        projectId: row.id,
-        match: {},
-        output: { kind: 'slack', webhookUrl },
-      });
+      await db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId: row.id,
+          match: {},
+          output: { kind: 'slack', webhookUrl },
+        }),
+      );
     const owner = new AbortController();
     const { outputs, alerts } = fakeOutputs(() => {
       owner.abort();
@@ -784,6 +859,46 @@ describe('spike evaluation time', () => {
       'pending',
       'sent',
     ]);
+  });
+
+  it('stops starting spike alerts once the job budget is spent and sends the rest once each on the next check', async () => {
+    const row = await pileOn();
+    for (let index = 0; index < SLOW_ROUTES; index += 1)
+      await db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId: row.id,
+          match: {},
+          output: {
+            kind: 'slack',
+            webhookUrl: `https://hooks.slack.com/${String(index)}`,
+          },
+        }),
+      );
+    let spent = 0;
+    const { outputs, alerts } = fakeOutputs(() => {
+      spent += SLOW_SEND_MS;
+      return undefined;
+    });
+    const budgeted: SpikeDeps = {
+      ...deps(outputs),
+      now: () => new Date(now.getTime() + spent),
+      config: { ...config, OUTPUT_JOB_BUDGET_MS: JOB_BUDGET_MS },
+    };
+    expect(await runSpikeProject(budgeted, row, now)).toMatchObject({
+      detected: 1,
+      sent: SENDS_WITHIN_BUDGET,
+      retry: null,
+    });
+    expect(await runSpikeProject(budgeted, row, now)).toMatchObject({
+      sent: SLOW_ROUTES - SENDS_WITHIN_BUDGET,
+    });
+    expect(alerts).toHaveLength(SLOW_ROUTES);
+    const deliveries = await db
+      .select({ status: schema.spikeDeliveries.status })
+      .from(schema.spikeDeliveries);
+    expect(deliveries.map(({ status }) => status)).toEqual(
+      Array.from({ length: SLOW_ROUTES }, () => 'sent'),
+    );
   });
 
   it('records a late spike without turning on a surge that has already ended', async () => {

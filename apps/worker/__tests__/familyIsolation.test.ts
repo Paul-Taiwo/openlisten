@@ -683,11 +683,13 @@ describe('alerts isolation', () => {
     const batches = await Promise.all(
       [tenants.a, tenants.b].map(async (tenant) => {
         const owner = await project(tenant);
-        await addRoute(db, KEY, {
-          projectId: owner.id,
-          match: {},
-          output: webhook(tenant),
-        });
+        await db.transaction((tx) =>
+          addRoute(tx, KEY, {
+            projectId: owner.id,
+            match: {},
+            output: webhook(tenant),
+          }),
+        );
         const batchId = randomUUID();
         const ids = await mentions(owner.id, 1, {
           text: `alert marker ${owner.id}`,
@@ -788,12 +790,14 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
       createdAt: yesterday,
       foundAt: yesterday,
     });
-    await addRoute(db, KEY, {
-      projectId: owner.id,
-      match: {},
-      output: webhook(tenant),
-      briefs: true,
-    });
+    await db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId: owner.id,
+        match: {},
+        output: webhook(tenant),
+        briefs: true,
+      }),
+    );
     return owner;
   }
 
@@ -985,11 +989,13 @@ describe('project job isolation', { timeout: PROJECT_JOB_TEST_MS }, () => {
       [tenants.a, tenants.b].map(async (tenant) => {
         const owner = await project(tenant);
         await burst(owner.id, SPIKE_POSTS);
-        await addRoute(db, KEY, {
-          projectId: owner.id,
-          match: {},
-          output: webhook(tenant),
-        });
+        await db.transaction((tx) =>
+          addRoute(tx, KEY, {
+            projectId: owner.id,
+            match: {},
+            output: webhook(tenant),
+          }),
+        );
         return { tenant, owner };
       }),
     );
@@ -1122,11 +1128,13 @@ describe('cross-workspace batch references', () => {
       const queue = deps.queues[family];
       const own = await project(tenants.a);
       const theirs = await project(tenants.b);
-      await addRoute(db, KEY, {
-        projectId: theirs.id,
-        match: {},
-        output: webhook(tenants.b),
-      });
+      await db.transaction((tx) =>
+        addRoute(tx, KEY, {
+          projectId: theirs.id,
+          match: {},
+          output: webhook(tenants.b),
+        }),
+      );
       const theirBatch = randomUUID();
       const [foreign] = await mentions(theirs.id, 1, {
         text: `cross marker ${theirs.id}`,
@@ -1189,11 +1197,13 @@ describe('cross-workspace batch references', () => {
       serve(deps, family, process(deps));
       const queue = deps.queues[family];
       const theirs = await project(tenants.b);
-      await addRoute(db, KEY, {
-        projectId: theirs.id,
-        match: {},
-        output: webhook(tenants.b),
-      });
+      await db.transaction((tx) =>
+        addRoute(tx, KEY, {
+          projectId: theirs.id,
+          match: {},
+          output: webhook(tenants.b),
+        }),
+      );
       const theirBatch = randomUUID();
       const [foreign] = await mentions(theirs.id, 1, {
         text: `refused marker ${theirs.id}`,

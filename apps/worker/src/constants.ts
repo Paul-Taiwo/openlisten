@@ -147,6 +147,8 @@ export const UNCERTAIN_EXECUTION_LOG =
   'Work stopped in an unknown state; its mentions are held until a super admin re-drives them';
 export const BOOKKEEPING_FAILED_LOG =
   'Could not record how a job ended; recovery will treat it as uncertain';
+export const DELIVERY_BUDGET_LOG =
+  'Delivery reached the job time budget; destinations not reached wait for the next run';
 export const ALERTS_STOPPED_LOG =
   'Alerts stopped when the workspace lease was lost; undelivered mentions were released';
 export const CLASSIFY_STOPPED_LOG =

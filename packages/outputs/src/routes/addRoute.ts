@@ -5,30 +5,38 @@ import {
   routeContext,
   routeMatchSchema,
   schema,
-  type Db,
   type DbTransaction,
 } from '@openlisten/core';
 
-import { eq } from 'drizzle-orm';
+import { count, eq } from 'drizzle-orm';
 
+import { ROUTES_PER_PROJECT_MAX } from '../constants.ts';
 import { outputConfigSchema, routeNameSchema } from '../schemas.ts';
 import type { NewRoute } from '../types.ts';
+import { RouteLimitError } from './routeLimitError.ts';
 
 export async function addRoute(
-  db: Db | DbTransaction,
+  tx: DbTransaction,
   encryptionKey: string,
   route: NewRoute,
 ): Promise<string> {
   const id = route.id ?? randomUUID();
-  const [project] = await db
+  const [project] = await tx
     .select({ workspaceId: schema.projects.workspaceId })
     .from(schema.projects)
-    .where(eq(schema.projects.id, route.projectId));
+    .where(eq(schema.projects.id, route.projectId))
+    .for('update');
   if (project === undefined) throw new Error('Route project was not found');
+  const [saved] = await tx
+    .select({ routes: count() })
+    .from(schema.routes)
+    .where(eq(schema.routes.projectId, route.projectId));
+  if ((saved?.routes ?? 0) >= ROUTES_PER_PROJECT_MAX)
+    throw new RouteLimitError(route.projectId);
   const match = routeMatchSchema.parse(route.match);
   const output = outputConfigSchema.parse(route.output);
   const name = routeNameSchema.parse(route.name ?? null);
-  const [row] = await db
+  const [row] = await tx
     .insert(schema.routes)
     .values({
       id,

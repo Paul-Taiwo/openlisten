@@ -252,6 +252,9 @@ export const accountTokens = pgTable(
     purpose: text().$type<AccountTokenPurpose>().notNull(),
     tokenDigest: text().notNull().unique(),
     userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
+    invitationId: uuid().references(() => invitations.id, {
+      onDelete: 'cascade',
+    }),
     createdAt: createdAt(),
     expiresAt: timestamp({ withTimezone: true }).notNull(),
     consumedAt: timestamp({ withTimezone: true }),
@@ -284,6 +287,9 @@ export const accountMail = pgTable(
     userId: uuid().references(() => users.id, { onDelete: 'cascade' }),
     requestedBy: uuid().references(() => users.id, { onDelete: 'set null' }),
     requestedAt: timestamp({ withTimezone: true }).notNull(),
+    invitationId: uuid().references(() => invitations.id, {
+      onDelete: 'cascade',
+    }),
     kind: text().$type<AccountMailKind>().notNull().default('reset'),
     state: text().$type<AccountMailState>().notNull(),
     claimedAt: timestamp({ withTimezone: true }),

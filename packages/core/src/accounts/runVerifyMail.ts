@@ -136,6 +136,7 @@ export async function runVerifyMail(deps: VerifyMailDeps): Promise<void> {
       await tx.insert(accountTokens).values({
         purpose: EMAIL_VERIFICATION_PURPOSE,
         userId: user.id,
+        invitationId: row.invitationId,
         tokenDigest: accountDigest(token),
         createdAt: at,
         expiresAt,

@@ -460,13 +460,15 @@ describe('the step-up gate after the project lock', () => {
 describe('the step-up gate on routes', () => {
   it('keeps the route when the session is revoked during the settings wait', async () => {
     const userId = await person('owner');
-    const routeId = await addRoute(db, KEY, {
-      projectId,
-      name: null,
-      match: {},
-      output: WEBHOOK,
-      briefs: true,
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId,
+        name: null,
+        match: {},
+        output: WEBHOOK,
+        briefs: true,
+      }),
+    );
     const release = await holdSettingsLock(database.url, DEFAULT_WORKSPACE_ID);
     const pending = saveRouteAction(
       projectId,
@@ -713,13 +715,15 @@ describe('fewer password prompts', () => {
 
   it('edits and removes a destination with the session, and asks for a new address', async () => {
     await person('owner');
-    const id = await addRoute(db, KEY, {
-      projectId,
-      name: null,
-      match: {},
-      output: WEBHOOK,
-      briefs: true,
-    });
+    const id = await db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId,
+        name: null,
+        match: {},
+        output: WEBHOOK,
+        briefs: true,
+      }),
+    );
     const blank = { kind: 'webhook' as const, url: '', secret: '' };
     const edit = (output: typeof blank | typeof WEBHOOK) => ({
       op: 'update' as const,
@@ -746,13 +750,15 @@ describe('fewer password prompts', () => {
       .update(projects)
       .set({ draft: true })
       .where(eq(projects.id, projectId));
-    const old = await addRoute(db, KEY, {
-      projectId,
-      name: null,
-      match: {},
-      output: WEBHOOK,
-      briefs: true,
-    });
+    const old = await db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId,
+        name: null,
+        match: {},
+        output: WEBHOOK,
+        briefs: true,
+      }),
+    );
     const batch = {
       add: { name: '', match: {}, output: WEBHOOK, briefs: true },
       remove: [old],
@@ -783,13 +789,15 @@ describe('fewer password prompts', () => {
     await person('owner');
     const owned = await redis.keys(`${routeTestsKey}*`);
     if (owned.length > 0) await redis.del(...owned);
-    const id = await addRoute(db, KEY, {
-      projectId,
-      name: null,
-      match: {},
-      output: WEBHOOK,
-      briefs: true,
-    });
+    const id = await db.transaction((tx) =>
+      addRoute(tx, KEY, {
+        projectId,
+        name: null,
+        match: {},
+        output: WEBHOOK,
+        briefs: true,
+      }),
+    );
     expect(await testRouteAction(projectId, WEBHOOK, null)).toBe('password');
     expect(mockSendDigest).not.toHaveBeenCalled();
     expect(await testSavedRouteAction(projectId, id)).toBe('ok');
@@ -804,13 +812,15 @@ describe('brief destinations after the project wait', () => {
     'writes no selection after %s during the project wait',
     async (label, lose) => {
       const userId = await person('owner');
-      const id = await addRoute(db, KEY, {
-        projectId,
-        name: null,
-        match: {},
-        output: WEBHOOK,
-        briefs: true,
-      });
+      const id = await db.transaction((tx) =>
+        addRoute(tx, KEY, {
+          projectId,
+          name: null,
+          match: {},
+          output: WEBHOOK,
+          briefs: true,
+        }),
+      );
       const form = {
         revision: await revision(),
         password: null,

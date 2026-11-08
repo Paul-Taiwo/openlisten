@@ -26,6 +26,7 @@ interface TokenRow {
   id: string;
   purpose: string;
   token_digest: string;
+  user_id: string | null;
   created_at: Date;
   expires_at: Date;
   consumed_at: Date | null;
@@ -71,10 +72,14 @@ const insertClaim = (
     insert into account_tokens
       (id, purpose, token_digest, created_at, expires_at, consumed_at, revoked_at)
     values (${randomUUID()}, ${purpose}, ${randomUUID()}, ${CREATED}, ${EXPIRES}, ${consumedAt}, ${revokedAt})
-    returning *`;
+    returning id, purpose, token_digest, user_id, created_at, expires_at,
+      consumed_at, revoked_at`;
 
 const tokens = (client: postgres.Sql) =>
-  client<TokenRow[]>`select * from account_tokens order by created_at, id`;
+  client<TokenRow[]>`
+    select id, purpose, token_digest, user_id, created_at, expires_at,
+      consumed_at, revoked_at
+    from account_tokens order by created_at, id`;
 
 const hasImportColumn = (client: postgres.Sql) =>
   client<{ exists: boolean }[]>`

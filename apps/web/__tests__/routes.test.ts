@@ -13,6 +13,7 @@ import {
   schema,
 } from '@openlisten/core';
 import {
+  ROUTES_PER_PROJECT_MAX,
   addRoute,
   outputConfigSchema,
   type OutputConfig,
@@ -333,13 +334,15 @@ describe('saveRouteAction on a live project', () => {
       .update(projects)
       .set({ draft: false })
       .where(eq(projects.id, draftId));
-    return addRoute(db, key(), {
-      projectId: draftId,
-      name: null,
-      match,
-      output,
-      briefs: output.kind !== 'linear',
-    });
+    return db.transaction((tx) =>
+      addRoute(tx, key(), {
+        projectId: draftId,
+        name: null,
+        match,
+        output,
+        briefs: output.kind !== 'linear',
+      }),
+    );
   }
 
   function key() {
@@ -565,6 +568,52 @@ describe('saveRouteAction on a live project', () => {
       ),
     ).toBe('failed');
     expect(await saved()).toEqual([]);
+  });
+});
+
+describe('route limit', () => {
+  async function fill() {
+    const value = process.env.ENCRYPTION_KEY;
+    if (value === undefined) throw new Error('ENCRYPTION_KEY is not stubbed');
+    for (let index = 0; index < ROUTES_PER_PROJECT_MAX; index += 1)
+      await db.transaction((tx) =>
+        addRoute(tx, value, {
+          projectId: draftId,
+          match: {},
+          output: SLACK,
+        }),
+      );
+  }
+
+  it('refuses a setup save past the limit, and accepts one that frees a place first', async () => {
+    await fill();
+    const [first] = await saved();
+    if (first === undefined) throw new Error('no route');
+    expect(await saveRoutesAction(draftId, save())).toBe('full');
+    expect(await saved()).toHaveLength(ROUTES_PER_PROJECT_MAX);
+    expect(await saveRoutesAction(draftId, save({ remove: [first.id] }))).toBe(
+      'ok',
+    );
+    expect(await saved()).toHaveLength(ROUTES_PER_PROJECT_MAX);
+  });
+
+  it('refuses adding a destination to a live project past the limit', async () => {
+    await db
+      .update(projects)
+      .set({ draft: false })
+      .where(eq(projects.id, draftId));
+    await fill();
+    expect(
+      await saveRouteAction(
+        draftId,
+        {
+          op: 'add',
+          route: { name: '', output: SLACK, match: {}, briefs: true },
+        },
+        'right',
+      ),
+    ).toBe('full');
+    expect(await saved()).toHaveLength(ROUTES_PER_PROJECT_MAX);
   });
 });
 

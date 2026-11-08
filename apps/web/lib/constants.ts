@@ -359,6 +359,8 @@ export const OUTBOUND_REFUSALS = {
   'refused-policy':
     'The network policy couldn’t be checked. Try again in a moment. If it keeps happening, ask the super admin.',
   'refused-cancelled': 'The connection was cancelled. Try again.',
+  'refused-size':
+    'This address sent back more data than Openlisten accepts, so the reply was dropped. Check the address.',
 } as const satisfies Record<OutboundRefusalOutcome, string>;
 export const SUGGEST_NOTICES = {
   'no-ai': {
@@ -396,6 +398,10 @@ export const SUGGEST_NOTICES = {
   'refused-cancelled': {
     title: 'The request was cancelled',
     body: OUTBOUND_REFUSALS['refused-cancelled'],
+  },
+  'refused-size': {
+    title: 'The AI provider’s reply was too large',
+    body: OUTBOUND_REFUSALS['refused-size'],
   },
   budget: {
     title: 'This month’s LLM budget is used up',
@@ -802,6 +808,8 @@ export const CHECK_RESULTS = {
   password: 'Enter your password to test a self-hosted address.',
   ...OUTBOUND_REFUSALS,
 } as const;
+export const SMTP_PASSWORD_AGAIN =
+  'Enter the SMTP password again to use a different server.';
 export const CONNECTION_PROBLEMS = {
   conflict:
     'Not saved. These settings changed somewhere else. Reload to see them, then make your changes again.',
@@ -811,6 +819,7 @@ export const CONNECTION_PROBLEMS = {
   unreadable: 'Not saved. Clear the saved keys and defaults first.',
   failed: 'Not saved. Try again.',
   limit: 'Not saved. A value is outside the allowed limit.',
+  'smtp-password': `Not saved. ${SMTP_PASSWORD_AGAIN}`,
 } as const;
 export const CONNECTION_TESTS_KEY = 'web:connection-tests';
 export const CONNECTION_TESTS_MAX = 10;
@@ -1004,6 +1013,7 @@ export const COST_PROBLEMS = {
   invalid: 'Not saved. Enter amounts of $0 or more.',
   failed: 'Not saved. Try again.',
   limit: OUTSIDE_LIMIT,
+  'smtp-password': CONNECTION_PROBLEMS['smtp-password'],
 } as const;
 export const DRAFT_SPEND_NAMES = { x: 'X spend', llm: 'AI spend' } as const;
 export const PREVIEWS_KEY = 'web:x-previews';
@@ -1041,6 +1051,7 @@ export const ROUTE_PROBLEMS = {
     'This destination isn’t finished. Fill in the rest or discard it.',
   connected:
     'Not saved. Connected destinations can’t be removed during setup. Disconnect them in Settings, Destinations.',
+  full: 'Not saved. This project already has the most destinations it can have. Remove one, then add this one.',
 } as const;
 export const DISCONNECT_HELP = {
   discord:
@@ -1074,6 +1085,7 @@ export const ROUTE_EDIT_PROBLEMS = {
   'manual-unreadable': UNREADABLE_REMOVED_NOTICE,
   busy: LINEAR_DISCONNECT_BUSY,
   'needs-resolution': LINEAR_DISCONNECT_UNRESOLVED,
+  full: ROUTE_PROBLEMS.full,
 } as const;
 export const ROUTE_TEST_HINTS = {
   slack: 'Sends a real message to this channel. Does not save the destination.',
@@ -1581,6 +1593,11 @@ export const ADMIN_ADVANCED_GROUPS = [
         label: 'Outputs',
         unit: 'Milliseconds.',
       },
+      {
+        key: 'OUTPUT_JOB_BUDGET_MS',
+        label: 'Outputs per job',
+        unit: 'Milliseconds. Destinations not reached wait for the next run.',
+      },
     ],
   },
   {
@@ -1767,6 +1784,7 @@ export const ADMIN_PROBLEMS = {
   forbidden: 'Not saved. Only the super admin can change these.',
   invalid: 'Not saved. Check the highlighted values.',
   failed: 'Not saved. Try again.',
+  'smtp-password': CONNECTION_PROBLEMS['smtp-password'],
 } as const;
 export const DEFAULTS_SAVE_REASON =
   'Raising a cap or budget default needs your password.';
@@ -1979,6 +1997,7 @@ export const CONNECT_SAVE_PROBLEMS = {
   failed: 'Not saved. Try again.',
   'stale-teams':
     'Not saved. The team list is out of date. Load teams again, then save.',
+  full: ROUTE_PROBLEMS.full,
   team: 'Not saved. Choose a team first.',
   cancel: 'Couldn’t cancel this review. Try again, or return to Destinations.',
   'cancel-missing':
@@ -2221,6 +2240,8 @@ export const MCP_ISSUE_PROBLEMS = {
     'Your access changed. No token was created. Reload to check your access, then try again.',
   unavailable:
     'Creating tokens is unavailable right now. Ask your super admin to check the admin settings.',
+  limit:
+    'This workspace has {limit} active tokens. Revoke one to create another.',
   failed: 'The token could not be created. Try again.',
 } as const;
 export const MCP_REVOKE_PROBLEMS = {
@@ -2271,7 +2292,8 @@ export const LEGAL_UPDATED = '7 November 2026';
 export const LEGAL_HOST_PLACEHOLDER = '{host}';
 export const LEGAL_SERVICE =
   'the hosted Openlisten service at {host}, run by Paul Taiwo';
-export const LEGAL_CONTACT = '[privacy contact email]';
+export const LEGAL_ISSUES_URL = 'github.com/Paul-Taiwo/openlisten/issues';
+export const LEGAL_CONTACT = `a privacy request at ${LEGAL_ISSUES_URL}`;
 export const SECURITY_REPORT_URL =
   'https://github.com/Paul-Taiwo/openlisten/security/advisories/new';
 export const PRIVACY_DOCUMENT: LegalDocument = {
@@ -2327,13 +2349,13 @@ export const PRIVACY_DOCUMENT: LegalDocument = {
       heading: 'Your choices',
       paragraphs: [
         'On your Account page you can download your data as a JSON file or delete your account. A workspace owner can delete the workspace in Settings.',
-        `For anything else, such as a correction or a question about your data, email ${LEGAL_CONTACT}.`,
+        `For anything else, such as a correction or a question about your data, open ${LEGAL_CONTACT}. Issues are public, so leave out your password and anything you wouldn’t post openly.`,
       ],
     },
     {
       heading: 'Posts written by other people',
       paragraphs: [
-        `The posts Openlisten collects are public posts written by other people. If you wrote one and want it removed, email ${LEGAL_CONTACT} with the link.`,
+        `The posts Openlisten collects are public posts written by other people. If you wrote one and want it removed, open ${LEGAL_CONTACT} with the link to the post.`,
       ],
     },
     {
@@ -2407,8 +2429,12 @@ export const TERMS_DOCUMENT: LegalDocument = {
     {
       heading: 'Changes',
       paragraphs: [
-        `If we change these terms, we’ll update the date at the top. For a significant change, we’ll email account holders first. Questions about these terms go to ${LEGAL_CONTACT}.`,
+        `If we change these terms, we’ll update the date at the top. For a significant change, we’ll email account holders first. For questions about these terms, open an issue at ${LEGAL_ISSUES_URL}.`,
       ],
     },
   ],
 };
+export const FRAME_HEADERS = [
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'X-Frame-Options', value: 'DENY' },
+];

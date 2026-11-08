@@ -137,6 +137,7 @@ export function createAccountAdmin(options: AccountsOptions) {
     try {
       await limiter.clearIdentity('login', target.email.toLowerCase());
       await limiter.clearIdentity('step-up', target.id);
+      await limiter.clearGlobal();
       return 'ok';
     } catch (error) {
       logger?.warn(

@@ -3,6 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { createAccountLimiter } from '../src/accounts/createAccountLimiter.ts';
+import {
+  AUTH_RATE_ADDRESS_MAX,
+  AUTH_RATE_GLOBAL_MAX,
+} from '../src/constants.ts';
 import { loadConfig } from '../src/config/loadConfig.ts';
 import { createRedis } from '../src/queues/createRedis.ts';
 
@@ -75,13 +79,78 @@ describe('account attempt limits', () => {
       await limiter.reserve('login', 'another-account', 'another-address'),
     ).not.toBeNull();
   });
-  it('has a shared ceiling even when addresses and accounts differ', async () => {
-    const allowed = await Promise.all(
-      Array.from({ length: 110 }, (unused, index) =>
+  it('holds accounts that already failed to the shared ceiling', async () => {
+    const flood = AUTH_RATE_GLOBAL_MAX + 10;
+    const first = await Promise.all(
+      Array.from({ length: flood }, (unused, index) =>
         limiter.reserve('login', String(index), String(index)),
       ),
     );
-    expect(allowed.filter((value) => value !== null)).toHaveLength(100);
+    expect(first.filter((value) => value !== null)).toHaveLength(flood);
+    const retries = await Promise.all(
+      Array.from({ length: 10 }, (unused, index) =>
+        limiter.reserve('login', String(index), `retry-${String(index)}`),
+      ),
+    );
+    expect(retries.filter((value) => value !== null)).toHaveLength(0);
+    expect(
+      await limiter.reserve('login', 'fresh-account', 'fresh-address'),
+    ).not.toBeNull();
+  });
+  it('holds sign-ups for invented emails to the shared ceiling', async () => {
+    const flood = AUTH_RATE_GLOBAL_MAX + 10;
+    const allowed = await Promise.all(
+      Array.from({ length: flood }, (unused, index) =>
+        limiter.reserve(
+          'signup',
+          `invented-${String(index)}@example.test`,
+          String(index),
+        ),
+      ),
+    );
+    expect(allowed.filter((value) => value !== null)).toHaveLength(
+      AUTH_RATE_GLOBAL_MAX,
+    );
+  });
+  it('lets only the first concurrent attempt for a fresh account past a full ceiling', async () => {
+    for (let index = 0; index < AUTH_RATE_GLOBAL_MAX; index += 1)
+      await limiter.reserve('login', String(index), String(index));
+    const allowed = await Promise.all(
+      Array.from({ length: 10 }, (unused, index) =>
+        limiter.reserve('login', 'target', `target-${String(index)}`),
+      ),
+    );
+    expect(allowed.filter((value) => value !== null)).toHaveLength(1);
+  });
+  it('groups IPv6 addresses by /64 and keeps IPv4 per address', async () => {
+    const sameNetwork = await Promise.all(
+      Array.from({ length: 100 }, (unused, index) =>
+        limiter.reserve(
+          'login',
+          `v6-${String(index)}`,
+          `2001:db8:1:2:${index.toString(16)}::1`,
+        ),
+      ),
+    );
+    expect(sameNetwork.filter((value) => value !== null)).toHaveLength(
+      AUTH_RATE_ADDRESS_MAX,
+    );
+    expect(
+      await limiter.reserve('login', 'v6-other', '2001:db8:1:3::1'),
+    ).not.toBeNull();
+    const ipv4 = await Promise.all(
+      Array.from({ length: 2 * AUTH_RATE_ADDRESS_MAX }, (unused, index) =>
+        limiter.reserve(
+          'login',
+          `v4-${String(index)}`,
+          `::ffff:198.51.100.${String(index)}`,
+        ),
+      ),
+    );
+    expect(ipv4.every((value) => value !== null)).toBe(true);
+    expect(
+      await limiter.reserve('login', 'v4-mapped', '198.51.100.0'),
+    ).not.toBeNull();
   });
   it('returns only a successful attempt and gives every counter a TTL', async () => {
     const first = await limiter.reserve('login', 'account', null);

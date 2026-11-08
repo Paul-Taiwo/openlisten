@@ -1,6 +1,7 @@
 import { SOURCE_USER_AGENT, type RawMention } from '@openlisten/core';
 
 import { keywordMatcher } from '../text/keywordMatcher.ts';
+import { mentionText } from '../text/mentionText.ts';
 import { readFeedItems } from '../text/readFeedItems.ts';
 import { rssConfigSchema, rssCursorSchema } from '../schemas.ts';
 import type { RssConfig, SourceAdapter } from '../types.ts';
@@ -35,7 +36,7 @@ export function createRssAdapter(
         if (item.date !== null && (newest === null || item.date > newest)) {
           newest = item.date;
         }
-        const text = [item.title, item.body].filter(Boolean).join('\n\n');
+        const text = mentionText([item.title, item.body]);
         if (item.link === null || !matches(text)) continue;
         mentions.push({
           sourceType: 'rss',

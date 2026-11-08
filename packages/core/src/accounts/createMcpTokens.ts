@@ -1,8 +1,9 @@
 import { randomBytes } from 'node:crypto';
 
-import { and, asc, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
+import { and, asc, count, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 
 import {
+  MCP_MAX_WORKSPACE_TOKENS,
   MCP_TOKEN_BYTES,
   MCP_TOKEN_ISSUED,
   MCP_TOKEN_CREATE_FAILED,
@@ -69,6 +70,11 @@ export function createMcpTokens(options: McpTokensOptions) {
     if (proof === null) return { status: 'password' };
     return db.transaction(async (tx) => {
       await lock(tx, request.workspaceId);
+      await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.id, proof.userId))
+        .for('share');
       const actor = await accounts.stepUpHolds(session, proof, tx);
       if (actor === null) return { status: 'password' };
       if (superAdminOnly && !actor.superAdmin) return { status: 'refused' };
@@ -86,9 +92,21 @@ export function createMcpTokens(options: McpTokensOptions) {
         return { status: 'refused' };
       if ((await adminConfig(tx, env)).status !== 'ok')
         return { status: 'unavailable' };
+      const at = now();
+      const [live] = await tx
+        .select({ total: count() })
+        .from(mcpTokens)
+        .where(
+          and(
+            eq(mcpTokens.workspaceId, request.workspaceId),
+            isNull(mcpTokens.revokedAt),
+            gt(mcpTokens.expiresAt, at),
+          ),
+        );
+      if ((live?.total ?? 0) >= MCP_MAX_WORKSPACE_TOKENS)
+        return { status: 'limit' };
       const token =
         MCP_TOKEN_PREFIX + randomBytes(MCP_TOKEN_BYTES).toString('base64url');
-      const at = now();
       const [created] = await tx
         .insert(mcpTokens)
         .values({

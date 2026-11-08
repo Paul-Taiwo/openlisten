@@ -195,6 +195,9 @@ The steps are:
 1. **Poll.** A scheduled `poll-source` job asks a source adapter for posts newer
    than the source's cursor.
 2. **Validate.** The worker checks each raw mention with `rawMentionSchema`.
+   Adapters cut post text to `MENTION_TEXT_MAX_LENGTH` (100,000 characters)
+   first, so a long post is kept, not dropped. The schema rejects anything
+   longer.
 3. **Prefilter.** Keyword and negative-keyword rules drop posts that do not
    match.
 4. **Dedupe.** A post is stored once per project, source type and external ID.
@@ -247,6 +250,12 @@ are invalid, the last applied values stay and no paid work is admitted.
 - **Lease loss.** If a job loses its lease, it starts no new provider or
   network request. Requests already in flight finish and record their spend.
   Unsent work stays eligible for the next run.
+- **Delivery time budget.** An alerts or spike job starts no new destination
+  once it has run for `OUTPUT_JOB_BUDGET_MS` (Admin setting, default 60
+  seconds). The send in flight finishes. Destinations it did not reach wait
+  for the next run, and each run tries the destinations it tried least recently
+  first. A project has at most 20 destinations, so one workspace's slow
+  destinations can't hold the alerts or spikes queue for long.
 - **Fleet-wide limits.** `WORKER_POLL_CONCURRENCY` and `CLASSIFY_CONCURRENCY`
   cap their queues across every worker process. Alerts, spikes, briefs and
   suggestions each run one job at a time across the fleet.
@@ -445,7 +454,8 @@ For the field reference and validation commands, see
 ## Alerts, spikes and the daily brief
 
 The web app calls a route a **destination**. The code and tables still say
-route.
+route. A project has at most 20 destinations (`ROUTES_PER_PROJECT_MAX`). Every
+way of adding one, including Connect and `routes:add`, refuses the 21st.
 
 ### Alerts
 
@@ -466,6 +476,11 @@ own request admission and connection lock instead, described in
 needing reconnect. No delivery is recorded, the mention stays pending and no
 failure is counted. A request whose result is unclear, or one that arrives
 after admission closed, waits for resolution instead of failing.
+
+If the job reaches `OUTPUT_JOB_BUDGET_MS`, it stops before the next route and
+releases its mentions for a new batch, or retries the batch if a route failed
+for a transient reason. Routes that already sent or failed definitively are not
+sent again.
 
 Sent and failed outcomes are recorded in `deliveries`. A recognized "gone"
 response from a connected Slack or Discord webhook instead marks the
@@ -526,7 +541,10 @@ built in code. The brief also lists pile-ons detected in its period.
 
 The brief goes to every Slack, Discord and webhook route with briefs turned on,
 and by email when brief SMTP is set. Email never sends SMTP credentials without
-TLS.
+TLS. A saved SMTP password only goes to the server it was saved for. Changing
+the host, port or username of the brief email or the Admin system email needs
+the password entered again. Clearing the brief email host or password, or
+removing the system email, needs no password.
 
 Weekly keyword discovery samples recent relevant posts and asks the LLM for new
 terms. A term must appear in a post it cites. New terms wait in the suggestion
@@ -578,6 +596,25 @@ working once any owner has accepted. Ordinary invitations grant member or admin,
 days and are single use. Only a digest of the invitation token is stored. Owners copy the
 link and share it themselves; Openlisten does not email invitations.
 
+Holding an invitation link doesn't prove the person owns the invited address,
+because the inviter holds the same link. So an invitation never sets a password
+or confirms an email. A person with a confirmed account signs in and accepts.
+For an address with no account or only an unconfirmed one, accepting creates an
+unconfirmed account if needed, records the account on the invitation
+(`accepted_by`, with `accepted_at` still empty) and queues a confirmation
+email tied to that invitation through System email. The person chooses a
+password from that emailed link. Confirming through it takes the invitation's
+workspace lock, rechecks the invitation is still valid and only then adds the
+membership and sets `accepted_at`. Until then the invitation stays pending, so
+the owner can still revoke or replace it. A link tied to an invitation never
+opens a Free workspace, even when the invitation is no longer valid. A
+confirmation through the person's own sign-up link ignores invitations: it
+opens a Free workspace when sign-up rules allow and clears `accepted_by` on
+every pending invitation for that account, so those invitations stay usable.
+Without working System email, accepting for an unconfirmed or new
+address is refused and the person is told to ask the admin to set up email.
+First-owner invitations from a super admin follow the same rule.
+
 ### Authority boundaries
 
 The following diagram shows how each kind of caller reaches workspace data.
@@ -628,10 +665,22 @@ flowchart TB
 - Every request checks the live user, session and membership. The Next.js proxy
   checks only that a cookie exists; the Node-side check decides access.
 - Login rotates the session. Logout revokes that session. Logout everywhere,
-  password change and password reset revoke all of the user's sessions.
-- Redis limits sign-in attempts per account digest and install-wide. Per-address
-  limits apply only when `TRUSTED_PROXY=true` and one reverse proxy overwrites
-  `X-Forwarded-For`. Redis keys never hold raw emails, passwords or tokens.
+  password change, password reset and super admin recovery revoke all of the
+  user's sessions and every live MCP token they created, in every workspace.
+  Each revoked token gets its own `mcp-token.revoke` security event.
+- Redis limits sign-in attempts per account digest and install-wide. For
+  sign-in, password checks and reset requests, the install-wide ceiling applies
+  only to an account or user that already has a failed or unfinished attempt in
+  the current window. Every attempt still counts toward it, so a flood of
+  guesses for invented emails can't lock out someone signing in cleanly. Every
+  other limited operation, including sign-up, email confirmation, setup,
+  recovery, password reset and invitation links, stops at the install-wide
+  ceiling for everyone. Per-address limits apply only when
+  `TRUSTED_PROXY=true` and one reverse proxy overwrites `X-Forwarded-For`. IPv6
+  addresses share one limit per /64 network; IPv4 addresses, including
+  IPv4-mapped IPv6, count one by one. Admin → Accounts and
+  `pnpm accounts:unlock` clear the install-wide counters for every limited
+  operation. Redis keys never hold raw emails, passwords or tokens.
 
 ### Step-up
 
@@ -695,6 +744,9 @@ token's workspace. Results include post text clipped and marked as untrusted.
 - Owners and admins create tokens in **Settings > MCP tokens**, with their
   password. Revocation needs live `issue-mcp` authority but no password, and
   keeps working even when Admin product settings are unhealthy.
+- A workspace holds at most 20 live (unrevoked, unexpired) tokens. Issuance
+  past that, from Settings or `pnpm mcp:issue`, is refused until one is
+  revoked or expires.
 - A super admin who is also an owner or admin of the workspace can issue a
   token from the command line with `pnpm mcp:issue`.
 
@@ -709,7 +761,9 @@ token's workspace. Results include post text clipped and marked as untrusted.
   it as the `mcp` service. Behind TLS, `MCP_PUBLIC_URL` is the address Settings
   shows to users.
 
-HTTP sessions are process-local and expire after 15 minutes idle. The server
+HTTP sessions are process-local and expire after 15 minutes idle. A process
+holds at most 256 sessions, 32 per workspace and 8 per token. A request on a
+session whose token no longer resolves closes that session at once. The server
 checks `Host` against `MCP_HOST`, the `APP_URL` and `MCP_PUBLIC_URL` host names
 and loopback names,
 and browser origins against `MCP_ALLOWED_ORIGINS`. Behind several processes, a
@@ -818,6 +872,10 @@ one shared guard in `packages/core/src/network`:
   address, such as local Ollama.
 - SMTP uses the same guard. TLS follows the port, or the exception's TLS mode
   for other ports.
+- A response body may be at most `OUTBOUND_MAX_RESPONSE_BYTES` (10 MiB) after
+  decompression. A larger `Content-Length` is refused before reading, and the
+  body stream errors once the decoded bytes pass the limit. The refusal kind is
+  `size`.
 
 Each request has a purpose: `public-read`, `credentialed`, `delivery` or
 `provider-oauth`. The `provider-oauth` purpose allows HTTPS on port 443 to
@@ -987,7 +1045,8 @@ with its guards and fails on an unlisted one.
 - Postgres transaction-mode poolers are not tested.
 - One Redis instance or database number per install.
 - MCP HTTP sessions are process-local.
-- Sign-up is invite-only. There is no public sign-up, billing, SSO or SCIM.
+- Sign-up is invite-only unless a super admin opens public sign-up in Admin.
+  There is no billing, SSO or SCIM.
 - Budgets are per project. There is no workspace-wide cap.
 - Sources: X, Hacker News, GitHub, Bluesky, RSS/Atom, Lobsters and Reddit. No
   LinkedIn, no YouTube and no unofficial X scrapers.

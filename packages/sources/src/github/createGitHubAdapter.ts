@@ -11,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { z } from 'zod';
 
 import { GITHUB_API_VERSION, GITHUB_DISCUSSIONS_QUERY } from '../constants.ts';
+import { mentionText } from '../text/mentionText.ts';
 import {
   githubConfigSchema,
   githubDiscussionsSchema,
@@ -188,9 +189,10 @@ export function createGitHubAdapter(
                         externalId: `issue:${String(issue.id)}`,
                         url: issue.html_url,
                         author: issue.user?.login ?? null,
-                        text: [issue.title.trim(), (issue.body ?? '').trim()]
-                          .filter(Boolean)
-                          .join('\n\n'),
+                        text: mentionText([
+                          issue.title.trim(),
+                          (issue.body ?? '').trim(),
+                        ]),
                         createdAt: new Date(issue.created_at),
                       },
                       lower,
@@ -240,12 +242,10 @@ export function createGitHubAdapter(
                         externalId: `discussion:${discussion.id}`,
                         url: discussion.url,
                         author: discussion.author?.login ?? null,
-                        text: [
+                        text: mentionText([
                           discussion.title.trim(),
                           discussion.bodyText.trim(),
-                        ]
-                          .filter(Boolean)
-                          .join('\n\n'),
+                        ]),
                         createdAt: new Date(discussion.createdAt),
                       },
                       lower,

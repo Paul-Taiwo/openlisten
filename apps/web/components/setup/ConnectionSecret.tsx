@@ -5,10 +5,12 @@ export function ConnectionSecret({
   form,
   name,
   label,
+  error,
 }: {
   form: ConnectionsFormState;
   name: ConnectionKey;
   label: string;
+  error?: string;
 }) {
   return (
     <SecretField
@@ -18,6 +20,7 @@ export function ConnectionSecret({
       stored={form.data.stored.includes(name)}
       cleared={form.cleared.includes(name)}
       disabled={form.locked}
+      error={error}
       onChange={(value) => {
         form.setValue(name, value);
       }}

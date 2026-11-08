@@ -16,6 +16,7 @@ import {
   initializeSettings,
   testEnv,
 } from '@openlisten/core/testing';
+import { ROUTES_PER_PROJECT_MAX, addRoute } from '@openlisten/outputs';
 import { eq } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -159,5 +160,28 @@ describe('super admin CLIs', () => {
       founders: ['new_ceo'],
       routes: 1,
     });
+  }, 60_000);
+
+  it('refuses a route past the per-project limit', async () => {
+    const { db, env, projectId } = await database();
+    await initializeSettings(db, env);
+    const key = env.ENCRYPTION_KEY;
+    if (key === undefined) throw new Error('no key');
+    for (let index = 0; index < ROUTES_PER_PROJECT_MAX; index += 1)
+      await db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId,
+          match: {},
+          output: JSON.parse(ROUTE),
+        }),
+      );
+    const { code } = await run(
+      'src/routesAdd.ts',
+      ['--project', projectId],
+      env,
+      ROUTE,
+    );
+    expect(code).not.toBe(0);
+    expect((await state(db, projectId)).routes).toBe(ROUTES_PER_PROJECT_MAX);
   }, 60_000);
 });

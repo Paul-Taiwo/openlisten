@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { buildXQuery } from './buildXQuery.ts';
 import { cachedPreview } from './cachedPreview.ts';
 import { xPreviewKey } from './xPreviewKey.ts';
+import { mentionText } from '../text/mentionText.ts';
 import {
   xConfigSchema,
   xGapSchema,
@@ -217,7 +218,7 @@ export function createXAdapter(options: XOptions): SourceAdapter<
             externalId: post.id,
             url: `https://x.com/i/web/status/${post.id}`,
             author: users.get(post.author_id) ?? null,
-            text: post.text,
+            text: mentionText([post.text]),
             createdAt: new Date(post.created_at),
           });
         }

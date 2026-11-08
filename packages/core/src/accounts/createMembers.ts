@@ -4,13 +4,10 @@ import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 
 import { ACCOUNT_TOKEN_BYTES, INVITATION_TTL_MS } from '../constants.ts';
 import {
-  accountMail,
-  accountTokens,
   invitations,
   memberships,
   securityEvents,
   users,
-  workspaces,
 } from '../db/schema.ts';
 import {
   acceptInvitationSchema,
@@ -31,7 +28,10 @@ import { authorizeWorkspace } from './authorizeWorkspace.ts';
 import { createAccounts } from './createAccounts.ts';
 import { lockRecipient } from './lockRecipient.ts';
 import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
-import { ownerAccepted } from './ownerAccepted.ts';
+import { liveInvitation } from './liveInvitation.ts';
+import { queueVerifyMail } from './queueVerifyMail.ts';
+import { accountTokenValue } from './accountTokenValue.ts';
+import { readSystemEmail } from '../settings/readSystemEmail.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 
@@ -68,36 +68,6 @@ export function createMembers(options: AccountsOptions) {
           eq(memberships.workspaceId, workspaceId),
           eq(memberships.role, 'owner'),
           isNull(users.disabledAt),
-        ),
-      );
-  }
-  async function claimPending(
-    tx: DbTransaction,
-    userId: string,
-    passwordHash: string,
-  ) {
-    await tx
-      .update(users)
-      .set({ passwordHash, passwordChangedAt: now(), emailVerifiedAt: now() })
-      .where(eq(users.id, userId));
-    await tx
-      .update(accountTokens)
-      .set({ revokedAt: now() })
-      .where(
-        and(
-          eq(accountTokens.userId, userId),
-          isNull(accountTokens.consumedAt),
-          isNull(accountTokens.revokedAt),
-        ),
-      );
-    await tx
-      .update(accountMail)
-      .set({ state: 'skipped', claimedAt: now(), finishedAt: now() })
-      .where(
-        and(
-          eq(accountMail.userId, userId),
-          eq(accountMail.kind, 'verify'),
-          eq(accountMail.state, 'pending'),
         ),
       );
   }
@@ -355,76 +325,12 @@ export function createMembers(options: AccountsOptions) {
     if (outcome.status !== 'password') await limiter.release(reservation);
     return outcome;
   }
-  async function firstOwnerOpen(
-    tx: Db | DbTransaction,
-    workspaceId: string,
-    issuer: string,
-  ) {
-    const [liveIssuer] = await tx
-      .select({ id: users.id })
-      .from(users)
-      .where(
-        and(
-          eq(users.id, issuer),
-          eq(users.superAdmin, true),
-          isNull(users.disabledAt),
-        ),
-      );
-    if (liveIssuer === undefined) return false;
-    const [owner] = await tx
-      .select({ id: memberships.userId })
-      .from(memberships)
-      .innerJoin(users, eq(users.id, memberships.userId))
-      .where(
-        and(
-          eq(memberships.workspaceId, workspaceId),
-          eq(memberships.role, 'owner'),
-          isNull(users.disabledAt),
-        ),
-      );
-    if (owner !== undefined) return false;
-    return !(await ownerAccepted(tx, workspaceId));
-  }
-  async function invitation(token: string, tx: Db | DbTransaction = db) {
-    const [row] = await tx
-      .select({
-        id: invitations.id,
-        workspaceId: invitations.workspaceId,
-        workspaceName: workspaces.name,
-        email: invitations.email,
-        role: invitations.role,
-        invitedBy: invitations.invitedBy,
-      })
-      .from(invitations)
-      .innerJoin(workspaces, eq(workspaces.id, invitations.workspaceId))
-      .where(
-        and(
-          eq(invitations.tokenDigest, accountDigest(token)),
-          isNull(invitations.acceptedAt),
-          isNull(invitations.revokedAt),
-          gt(invitations.expiresAt, now()),
-          eq(workspaces.status, 'active'),
-        ),
-      );
-    if (row === undefined || row.invitedBy === null) return null;
-    if (row.role === 'owner')
-      return (await firstOwnerOpen(tx, row.workspaceId, row.invitedBy))
-        ? row
-        : null;
-    const [inviter] = await tx
-      .select({ role: memberships.role })
-      .from(memberships)
-      .innerJoin(users, eq(users.id, memberships.userId))
-      .where(
-        and(
-          eq(memberships.workspaceId, row.workspaceId),
-          eq(memberships.userId, row.invitedBy),
-          eq(memberships.role, 'owner'),
-          isNull(users.disabledAt),
-        ),
-      );
-    return inviter === undefined ? null : row;
-  }
+  const invitation = (token: string, tx: Db | DbTransaction = db) =>
+    liveInvitation(
+      tx,
+      eq(invitations.tokenDigest, accountDigest(token)),
+      now(),
+    );
   async function inspect(
     token: string,
     session: string | null,
@@ -480,15 +386,16 @@ export function createMembers(options: AccountsOptions) {
       .where(sql`lower(${users.email}) = ${preliminary.email.toLowerCase()}`);
     if (actor !== null && actor.userId !== existing?.id)
       return { status: 'wrong-account' };
-    const claimable =
+    const unconfirmed =
       existing === undefined || existing.emailVerifiedAt === null;
-    if (!claimable && actor === null) return { status: 'sign-in' };
-    if (claimable && actor === null && request.password === null)
-      return { status: 'invalid' };
-    const passwordHash =
-      claimable && actor === null && request.password !== null
-        ? await passwords.hash(request.password)
-        : null;
+    if (!unconfirmed && actor === null) return { status: 'sign-in' };
+    if (
+      actor === null &&
+      (await readSystemEmail(db, options.key)).status !== 'ok'
+    )
+      return { status: 'no-email' };
+    const unusableHash =
+      actor === null ? await passwords.hash(accountTokenValue()) : null;
     const outcome = await db.transaction(
       async (tx): Promise<InvitationAcceptance> => {
         await lockWorkspaceMembers(tx, preliminary.workspaceId);
@@ -510,6 +417,7 @@ export function createMembers(options: AccountsOptions) {
           const [user] = await tx
             .select({
               id: users.id,
+              email: users.email,
               emailVerifiedAt: users.emailVerifiedAt,
               disabledAt: users.disabledAt,
             })
@@ -521,25 +429,29 @@ export function createMembers(options: AccountsOptions) {
             (user.emailVerifiedAt !== null || user.disabledAt !== null)
           )
             return { status: 'sign-in' };
-          if (passwordHash === null) return { status: 'invalid' };
-          if (user === undefined) {
-            const [created] = await tx
-              .insert(users)
-              .values({
-                email: row.email,
-                passwordHash,
-                passwordChangedAt: now(),
-                createdAt: now(),
-                superAdmin: false,
-              })
-              .onConflictDoNothing()
-              .returning({ id: users.id });
-            if (created === undefined) return { status: 'sign-in' };
-            userId = created.id;
-          } else {
-            await claimPending(tx, user.id, passwordHash);
-            userId = user.id;
-          }
+          if (unusableHash === null) return { status: 'invalid' };
+          const [invitee] =
+            user === undefined
+              ? await tx
+                  .insert(users)
+                  .values({
+                    email: row.email,
+                    passwordHash: unusableHash,
+                    passwordChangedAt: now(),
+                    emailVerifiedAt: null,
+                    createdAt: now(),
+                    superAdmin: false,
+                  })
+                  .onConflictDoNothing()
+                  .returning({ id: users.id, email: users.email })
+              : [user];
+          if (invitee === undefined) return { status: 'sign-in' };
+          await tx
+            .update(invitations)
+            .set({ acceptedBy: invitee.id })
+            .where(eq(invitations.id, row.id));
+          await queueVerifyMail(tx, invitee, now(), row.id);
+          return { status: 'confirm' };
         }
         await tx
           .insert(memberships)

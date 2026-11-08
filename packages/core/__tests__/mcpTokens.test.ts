@@ -1,4 +1,5 @@
 import { randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 import { eq, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
@@ -12,12 +13,16 @@ import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createMcpTokens } from '../src/accounts/createMcpTokens.ts';
 import {
   DEFAULT_WORKSPACE_ID,
+  MCP_MAX_WORKSPACE_TOKENS,
   MCP_TOKEN_LAST_USED_MS,
+  MCP_TOKEN_REVOKED,
   MEMBERS_LOCK_PREFIX,
+  RECOVERY_PURPOSE,
   SETTINGS_ROW_ID,
 } from '../src/constants.ts';
 import { createDb } from '../src/db/createDb.ts';
 import {
+  accountTokens,
   memberships,
   mcpTokens,
   adminSettings,
@@ -38,6 +43,8 @@ import type { McpTokenIssueOutcome, StepUpProof } from '../src/types.ts';
 
 const AT = new Date('2026-10-20T10:00:00Z');
 const PASSWORD = 'invented-mcp-owner-password';
+const LOCK_WAIT_ATTEMPTS = 100;
+const LOCK_WAIT_STEP_MS = 20;
 const OTHER = randomUUID();
 const namespace = `test:mcp-tokens:${randomUUID()}`;
 const redis = createRedis(loadConfig().REDIS_URL);
@@ -62,6 +69,17 @@ const request = (extra = {}) =>
 function issued(value: McpTokenIssueOutcome) {
   if (value.status !== 'issued') throw new Error(`Not issued: ${value.status}`);
   return value;
+}
+
+async function untilLockWait() {
+  for (let attempt = 0; attempt < LOCK_WAIT_ATTEMPTS; attempt += 1) {
+    const [row] = await db.execute<{ waiting: number }>(
+      sql`select count(*)::int as waiting from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()`,
+    );
+    if ((row?.waiting ?? 0) > 0) return;
+    await sleep(LOCK_WAIT_STEP_MS);
+  }
+  throw new Error('Token issue never waited on the changing password');
 }
 
 beforeAll(async () => {
@@ -451,6 +469,39 @@ describe('workspace MCP token service', () => {
     ).toHaveLength(1);
   });
 
+  it('refuses a token beyond the workspace live token cap until one is revoked or expires', async () => {
+    const created = [];
+    for (let index = 0; index < MCP_MAX_WORKSPACE_TOKENS; index += 1)
+      created.push(issued(await tokens.issue(session, request(), proof)));
+    expect((await tokens.issue(session, request(), proof)).status).toBe(
+      'limit',
+    );
+    expect(
+      (await tokens.issueSuperAdmin(session, request(), proof)).status,
+    ).toBe('limit');
+    expect(await db.select().from(mcpTokens)).toHaveLength(
+      MCP_MAX_WORKSPACE_TOKENS,
+    );
+    const [first, second] = created;
+    if (first === undefined || second === undefined)
+      throw new Error('fixture missing');
+    expect(
+      await tokens.revoke(session, {
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        tokenId: first.metadata.id,
+      }),
+    ).toBe('ok');
+    issued(await tokens.issue(session, request(), proof));
+    await db
+      .update(mcpTokens)
+      .set({ expiresAt: AT })
+      .where(eq(mcpTokens.id, second.metadata.id));
+    issued(await tokens.issue(session, request(), proof));
+    expect((await tokens.issue(session, request(), proof)).status).toBe(
+      'limit',
+    );
+  });
+
   it('rolls back token creation and revocation if the audit cannot be stored', async () => {
     const value = issued(
       await tokens.issueSuperAdmin(session, request(), proof),
@@ -539,6 +590,91 @@ describe('workspace MCP token service', () => {
         expect(await db.select().from(mcpTokens)).toEqual([]);
         expect(await db.select().from(securityEvents)).toEqual([]);
       }
+    },
+  );
+});
+
+describe('credential changes revoke the user’s MCP tokens', () => {
+  const NEW_PASSWORD = 'invented-mcp-owner-new-password';
+
+  it('waits for a password change in progress before issuing a token', async () => {
+    const held = postgres(database.url, { max: 1 });
+    try {
+      let outcome: Promise<McpTokenIssueOutcome> | undefined;
+      await held.begin(async (tx) => {
+        await tx`update users set password_hash = ${`${passwordHash}-changed`} where id = ${userId}`;
+        outcome = tokens.issueSuperAdmin(session, request(), proof);
+        await untilLockWait();
+      });
+      expect((await outcome)?.status).not.toBe('issued');
+    } finally {
+      await held.end();
+    }
+  });
+
+  async function issueEverywhere() {
+    await db
+      .insert(memberships)
+      .values({ userId, workspaceId: OTHER, role: 'owner' });
+    return [
+      issued(await tokens.issueSuperAdmin(session, request(), proof)),
+      issued(
+        await tokens.issueSuperAdmin(
+          session,
+          request({ workspaceId: OTHER }),
+          proof,
+        ),
+      ),
+    ];
+  }
+
+  async function grant(purpose: 'password-reset' | typeof RECOVERY_PURPOSE) {
+    const token = randomBytes(32).toString('base64url');
+    await db.insert(accountTokens).values({
+      purpose,
+      userId: purpose === RECOVERY_PURPOSE ? null : userId,
+      tokenDigest: accountDigest(token),
+      expiresAt: new Date('2026-10-21T00:00:00Z'),
+    });
+    return token;
+  }
+
+  const changes = {
+    reset: async () =>
+      accounts.resetPassword({
+        token: await grant('password-reset'),
+        password: NEW_PASSWORD,
+      }),
+    recovery: async () =>
+      accounts.recover({
+        token: await grant(RECOVERY_PURPOSE),
+        email: `${userId}@example.test`,
+        password: NEW_PASSWORD,
+      }),
+    passwordChange: () =>
+      accounts.changePassword(session, PASSWORD, NEW_PASSWORD),
+    signOutEverywhere: () => accounts.logoutEverywhere(session),
+  };
+
+  it.each(Object.keys(changes) as (keyof typeof changes)[])(
+    'revokes every live token the user created on %s',
+    async (change) => {
+      const live = await issueEverywhere();
+      for (const value of live)
+        expect(await tokens.resolve(value.token)).not.toBeNull();
+      expect(await changes[change]()).toBe(true);
+      for (const value of live)
+        expect(await tokens.resolve(value.token)).toBeNull();
+      expect(
+        (
+          await db
+            .select({ targetId: securityEvents.targetId })
+            .from(securityEvents)
+            .where(eq(securityEvents.operation, MCP_TOKEN_REVOKED))
+        )
+          .map(({ targetId }) => targetId)
+          .sort(),
+      ).toEqual(live.map((value) => value.metadata.id).sort());
     },
   );
 });

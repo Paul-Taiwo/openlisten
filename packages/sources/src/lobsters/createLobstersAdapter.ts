@@ -7,6 +7,7 @@ import {
 
 import { LOBSTERS_BASE_URL, LOBSTERS_COMMENT_AUTHOR } from '../constants.ts';
 import { keywordMatcher } from '../text/keywordMatcher.ts';
+import { mentionText } from '../text/mentionText.ts';
 import { plainText } from '../text/plainText.ts';
 import { readFeedItems } from '../text/readFeedItems.ts';
 import {
@@ -68,9 +69,11 @@ export function createLobstersAdapter(
               continue;
             }
             newestStory = later(newestStory, createdAt);
-            const text = [story.title, plainText(story.description), story.url]
-              .filter(Boolean)
-              .join('\n\n');
+            const text = mentionText([
+              story.title,
+              plainText(story.description),
+              story.url,
+            ]);
             if (!matches(text)) continue;
             mentions.set(`s/${story.short_id}`, {
               sourceType: 'lobsters',
@@ -91,7 +94,8 @@ export function createLobstersAdapter(
           if (comment.date === null || comment.link === null) continue;
           if (commentsSince !== null && comment.date < commentsSince) continue;
           newestComment = later(newestComment, comment.date);
-          if (!matches(comment.body)) continue;
+          const text = mentionText([comment.body]);
+          if (!matches(text)) continue;
           const externalId = new URL(comment.link).pathname.slice(1);
           mentions.set(externalId, {
             sourceType: 'lobsters',
@@ -100,7 +104,7 @@ export function createLobstersAdapter(
             author:
               LOBSTERS_COMMENT_AUTHOR.exec(comment.author ?? '')?.[1] ??
               comment.author,
-            text: comment.body,
+            text,
             createdAt: comment.date,
           });
         }

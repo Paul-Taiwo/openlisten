@@ -2,7 +2,11 @@ import { eq } from 'drizzle-orm';
 
 import { loadBootstrapConfig } from '../config/loadBootstrapConfig.ts';
 import { adminProblems } from '../config/adminProblems.ts';
-import { ADMIN_SECRETS_CONTEXT, SETTINGS_ROW_ID } from '../constants.ts';
+import {
+  ADMIN_SECRETS_CONTEXT,
+  SETTINGS_ROW_ID,
+  SYSTEM_EMAIL_SERVER_KEYS,
+} from '../constants.ts';
 import { encryptBound } from '../crypto/encryptBound.ts';
 import { adminSettings } from '../db/schema.ts';
 import { adminSettingsSchema } from '../schemas.ts';
@@ -88,6 +92,18 @@ export async function writeAdminSettings(
       };
     const problems = adminProblems(next.data);
     if (problems.length > 0) return { status: 'invalid', keys: problems };
+    const savedEmail = stored.data.email;
+    const nextEmail = next.data.email;
+    if (
+      savedEmail !== undefined &&
+      nextEmail !== undefined &&
+      current.secrets !== null &&
+      newPassword === null &&
+      SYSTEM_EMAIL_SERVER_KEYS.some(
+        (name) => savedEmail[name] !== nextEmail[name],
+      )
+    )
+      return { status: 'smtp-password' };
     const secrets =
       change.email === null
         ? current.secrets

@@ -12,9 +12,12 @@ import {
   type TestDatabase,
 } from '@openlisten/core';
 import { createTestDatabase } from '@openlisten/core/testing';
+import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import { ROUTES_PER_PROJECT_MAX } from '../src/constants.ts';
 import { addRoute } from '../src/routes/addRoute.ts';
+import { RouteLimitError } from '../src/routes/routeLimitError.ts';
 import { readRouteOutput } from '../src/routes/readRouteOutput.ts';
 
 const key = randomBytes(32).toString('base64');
@@ -51,11 +54,13 @@ afterAll(async () => {
 
 describe('addRoute', () => {
   it('stores the output config encrypted and the match as numbers', async () => {
-    const id = await addRoute(db, key, {
-      projectId,
-      match: { label: 'lead', minRelevance: '70' },
-      output: slack,
-    });
+    const id = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId,
+        match: { label: 'lead', minRelevance: '70' },
+        output: slack,
+      }),
+    );
     const route = (await db.select().from(schema.routes)).find(
       (row) => row.id === id,
     );
@@ -81,23 +86,27 @@ describe('addRoute', () => {
   });
 
   it('stores a trimmed name and rejects one that is too long', async () => {
-    const id = await addRoute(db, key, {
-      projectId,
-      name: '  Product inbox ',
-      match: {},
-      output: slack,
-    });
+    const id = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId,
+        name: '  Product inbox ',
+        match: {},
+        output: slack,
+      }),
+    );
     const route = (await db.select().from(schema.routes)).find(
       (row) => row.id === id,
     );
     expect(route?.name).toBe('Product inbox');
     await expect(
-      addRoute(db, key, {
-        projectId,
-        name: 'x'.repeat(81),
-        match: {},
-        output: slack,
-      }),
+      db.transaction((tx) =>
+        addRoute(tx, key, {
+          projectId,
+          name: 'x'.repeat(81),
+          match: {},
+          output: slack,
+        }),
+      ),
     ).rejects.toThrow();
   });
 
@@ -111,6 +120,34 @@ describe('addRoute', () => {
       output: { kind: 'webhook', url: 'https://x.io', secret: 'short' },
     },
   ])('rejects an invalid route %#', async (route) => {
-    await expect(addRoute(db, key, { projectId, ...route })).rejects.toThrow();
+    await expect(
+      db.transaction((tx) => addRoute(tx, key, { projectId, ...route })),
+    ).rejects.toThrow();
+  });
+
+  it('refuses a route past the per-project limit and saves nothing', async () => {
+    const [full] = await db
+      .insert(schema.projects)
+      .values({
+        workspaceId: DEFAULT_WORKSPACE_ID,
+        name: 'Full',
+        description: 'full project',
+      })
+      .returning();
+    if (!full) throw new Error('no project');
+    const route = { projectId: full.id, match: {}, output: slack };
+    for (let index = 0; index < ROUTES_PER_PROJECT_MAX; index += 1)
+      await db.transaction((tx) => addRoute(tx, key, route));
+    await expect(
+      db.transaction((tx) => addRoute(tx, key, route)),
+    ).rejects.toThrow(RouteLimitError);
+    const saved = await db
+      .select()
+      .from(schema.routes)
+      .where(eq(schema.routes.projectId, full.id));
+    expect(saved).toHaveLength(ROUTES_PER_PROJECT_MAX);
+    await expect(
+      db.transaction((tx) => addRoute(tx, key, { ...route, projectId })),
+    ).resolves.toBeTypeOf('string');
   });
 });

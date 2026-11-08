@@ -79,11 +79,13 @@ describe('legacy alert batches after the upgrade', () => {
       })
       .returning({ id: projects.id });
     if (project === undefined) throw new Error('no project');
-    const routeId = await addRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/legacy' },
-    });
+    const routeId = await db.transaction((tx) =>
+      addRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: { kind: 'slack', webhookUrl: 'https://hooks.slack.com/legacy' },
+      }),
+    );
     await db
       .update(schema.routes)
       .set({ createdAt: null })

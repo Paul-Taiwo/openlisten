@@ -1,6 +1,6 @@
 export { sendSpikeAlert } from './spike/sendSpikeAlert.ts';
 export { sendDigest } from './digest/sendDigest.ts';
-export { ROUTE_NAME_MAX_LENGTH } from './constants.ts';
+export { ROUTE_NAME_MAX_LENGTH, ROUTES_PER_PROJECT_MAX } from './constants.ts';
 export { checkLinearTeam } from './linear/checkLinearTeam.ts';
 export { manualLinearAccess } from './linear/manualLinearAccess.ts';
 export { manualLinearTransport } from './linear/manualLinearTransport.ts';
@@ -30,6 +30,7 @@ export {
   briefSchema,
 } from './schemas.ts';
 export { addRoute } from './routes/addRoute.ts';
+export { RouteLimitError } from './routes/routeLimitError.ts';
 export { mergeRouteOutput } from './routes/mergeRouteOutput.ts';
 export { updateRoute } from './routes/updateRoute.ts';
 export { readRouteOutput } from './routes/readRouteOutput.ts';

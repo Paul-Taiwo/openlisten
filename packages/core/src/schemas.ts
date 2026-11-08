@@ -7,6 +7,7 @@ import {
   LINEAR_REQUEST_OPERATIONS,
   LINEAR_TEAMS_LISTED_MAX,
   MCP_SCOPES,
+  MENTION_TEXT_MAX_LENGTH,
   OAUTH_CLIENT_ID_MAX,
   OAUTH_INTENT_PAYLOAD_VERSION,
   OAUTH_CLIENT_SECRET_MAX,
@@ -135,7 +136,7 @@ export const rawMentionSchema = z.object({
   externalId: z.string().min(1),
   url: z.url({ protocol: /^https?$/ }),
   author: z.string().nullable(),
-  text: z.string().min(1),
+  text: z.string().min(1).max(MENTION_TEXT_MAX_LENGTH),
   createdAt: z.date(),
 });
 
@@ -440,6 +441,12 @@ export const configSchema = z.object({
     .min(1)
     .max(MAX_TIMER_MS)
     .default(10_000),
+  OUTPUT_JOB_BUDGET_MS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_TIMER_MS)
+    .default(60_000),
   LLM_MONTHLY_BUDGET_USD: z.coerce.number().nonnegative().default(5),
   BUDGET_WARNING_PERCENT: z.coerce.number().int().min(1).max(100).default(80),
   REDDIT_CLIENT_ID: optionalSourceCredential,
@@ -1077,7 +1084,6 @@ export const memberChangeSchema = z.intersection(
 export const acceptInvitationSchema = z.object({
   token: opaqueTokenSchema,
   session: opaqueTokenSchema.nullable(),
-  password: accountPasswordSchema.nullable(),
   address: z
     .string()
     .max(ACCOUNT_ADDRESS_MAX_LENGTH)

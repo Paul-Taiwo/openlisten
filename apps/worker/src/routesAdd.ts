@@ -7,7 +7,7 @@ import {
   createLogger,
   loadInfraEnv,
 } from '@openlisten/core';
-import { addRoute } from '@openlisten/outputs';
+import { RouteLimitError, addRoute } from '@openlisten/outputs';
 import { z } from 'zod';
 
 import { BRIEF_SWITCH } from './constants.ts';
@@ -77,15 +77,25 @@ if (workspaceId === null) {
   await db.$client.end();
   process.exit(1);
 }
-const routeId = await addRoute(db, key, {
-  projectId: project.id,
-  match: {
-    label: values.label,
-    minRelevance: values['min-relevance'],
-    source: values.source,
-  },
-  output,
-  briefs: values.briefs === 'on',
-});
+let routeId: string;
+try {
+  routeId = await db.transaction((tx) =>
+    addRoute(tx, key, {
+      projectId: project.id,
+      match: {
+        label: values.label,
+        minRelevance: values['min-relevance'],
+        source: values.source,
+      },
+      output,
+      briefs: values.briefs === 'on',
+    }),
+  );
+} catch (error) {
+  if (!(error instanceof RouteLimitError)) throw error;
+  logger.fatal({ projectId: project.id }, error.message);
+  await db.$client.end();
+  process.exit(1);
+}
 logger.info({ routeId, projectId: project.id }, 'Route added');
 await db.$client.end();

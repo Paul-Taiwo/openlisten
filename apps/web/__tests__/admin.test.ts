@@ -301,7 +301,7 @@ describe('saveAdminAction', () => {
     expect(
       await save({
         section: 'system-email',
-        email: { ...email, port: '465' },
+        email: { ...email, from: 'alerts@invented.test' },
         password: '',
       }),
     ).toEqual({ status: 'ok' });

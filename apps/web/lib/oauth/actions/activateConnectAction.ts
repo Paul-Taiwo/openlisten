@@ -5,7 +5,7 @@ import {
   lockSettings,
   safeErrorDiagnostic,
 } from '@openlisten/core';
-import { addRoute } from '@openlisten/outputs';
+import { RouteLimitError, addRoute } from '@openlisten/outputs';
 
 import { cookies } from 'next/headers';
 
@@ -100,6 +100,7 @@ export async function activateConnectAction(
       },
     );
   } catch (error) {
+    if (error instanceof RouteLimitError) return 'full';
     serverLogger().error(
       {
         operation: 'destination-connect.activate',

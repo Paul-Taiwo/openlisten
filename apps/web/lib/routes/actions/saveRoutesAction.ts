@@ -6,7 +6,7 @@ import {
   schema,
   type DbTransaction,
 } from '@openlisten/core';
-import { addRoute } from '@openlisten/outputs';
+import { RouteLimitError, addRoute } from '@openlisten/outputs';
 import { and, eq, inArray } from 'drizzle-orm';
 
 import { admitScopedAction } from '../../auth/admitScopedAction.ts';
@@ -65,56 +65,62 @@ export async function saveRoutesAction(
   if (sensitive && !gate.proven) return 'password';
   const authorizeConnected = (tx: DbTransaction) =>
     gate.live(tx, ['manage-routes']);
-  return serverDb().transaction(async (tx) => {
-    await lockSettings(tx, workspaceId);
-    const state = await currentState(tx, workspaceId);
-    if (add === null ? !recoverable(state) : state !== 'ready') return 'failed';
-    const project = await lockProject(tx, context, input.projectId, true);
-    if (project === null) return 'finished';
-    const authorized = await authorizeChange(
-      gate,
-      tx,
-      ['manage-routes'],
-      sensitive,
-    );
-    if (authorized !== 'ok') return authorized;
-    const selected =
-      removable.length === 0
-        ? []
-        : await tx
-            .select({ id: routes.id, connectionId: routes.connectionId })
-            .from(routes)
-            .where(
-              and(
-                eq(routes.projectId, input.projectId),
-                inArray(
-                  routes.id,
-                  removable.map(({ id }) => id),
+  return serverDb()
+    .transaction(async (tx) => {
+      await lockSettings(tx, workspaceId);
+      const state = await currentState(tx, workspaceId);
+      if (add === null ? !recoverable(state) : state !== 'ready')
+        return 'failed';
+      const project = await lockProject(tx, context, input.projectId, true);
+      if (project === null) return 'finished';
+      const authorized = await authorizeChange(
+        gate,
+        tx,
+        ['manage-routes'],
+        sensitive,
+      );
+      if (authorized !== 'ok') return authorized;
+      const selected =
+        removable.length === 0
+          ? []
+          : await tx
+              .select({ id: routes.id, connectionId: routes.connectionId })
+              .from(routes)
+              .where(
+                and(
+                  eq(routes.projectId, input.projectId),
+                  inArray(
+                    routes.id,
+                    removable.map(({ id }) => id),
+                  ),
                 ),
-              ),
-            );
-    if (selected.some(({ connectionId }) => connectionId !== null))
-      return 'connected';
-    for (const route of selected) {
-      const removal = await removeDestination(tx, key, {
-        routeId: route.id,
-        projectId: input.projectId,
-        workspaceId,
-        actorId: context.principal.userId,
-        now: new Date(),
-        authorizeConnected,
-      });
-      if (removal !== 'removed' && removal !== 'missing')
-        throw new Error('A manual destination was not removed');
-    }
-    if (add !== null && key !== undefined)
-      await addRoute(tx, key, {
-        projectId: input.projectId,
-        name: add.name,
-        match: add.match,
-        output: add.output,
-        briefs: add.output.kind === 'linear' ? false : add.briefs,
-      });
-    return 'ok';
-  });
+              );
+      if (selected.some(({ connectionId }) => connectionId !== null))
+        return 'connected';
+      for (const route of selected) {
+        const removal = await removeDestination(tx, key, {
+          routeId: route.id,
+          projectId: input.projectId,
+          workspaceId,
+          actorId: context.principal.userId,
+          now: new Date(),
+          authorizeConnected,
+        });
+        if (removal !== 'removed' && removal !== 'missing')
+          throw new Error('A manual destination was not removed');
+      }
+      if (add !== null && key !== undefined)
+        await addRoute(tx, key, {
+          projectId: input.projectId,
+          name: add.name,
+          match: add.match,
+          output: add.output,
+          briefs: add.output.kind === 'linear' ? false : add.briefs,
+        });
+      return 'ok';
+    })
+    .catch((error: unknown) => {
+      if (error instanceof RouteLimitError) return 'full' as const;
+      throw error;
+    });
 }

@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { ACCOUNT_WEB_NAMESPACE, createMembers } from '@openlisten/core';
+import { serverConfig } from './serverConfig.ts';
 import { serverDb } from './serverDb.ts';
 import { serverRedis } from './serverRedis.ts';
 
@@ -12,6 +13,7 @@ export function serverMembers() {
     redis: serverRedis(),
     now: () => new Date(),
     namespace: ACCOUNT_WEB_NAMESPACE,
+    key: serverConfig().ENCRYPTION_KEY,
   });
   return members;
 }

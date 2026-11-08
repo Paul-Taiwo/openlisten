@@ -1,16 +1,20 @@
 import {
   MS_PER_SECOND,
   AUTH_RATE_ADDRESS_MAX,
+  AUTH_RATE_FRESH_IDENTITY_OPERATIONS,
   AUTH_RATE_GLOBAL_MAX,
   AUTH_RATE_IDENTITY_MAX,
+  AUTH_RATE_OPERATIONS,
   AUTH_RATE_WINDOW_SECONDS,
 } from '../constants.ts';
 import { accountDigest } from './accountDigest.ts';
-import type { AccountsOptions } from '../types.ts';
+import { addressBucket } from '../network/addressBucket.ts';
+import type { AccountsOptions, AuthRateOperation } from '../types.ts';
 
 const RESERVE = `
+local fresh = ARGV[2] == '1' and tonumber(redis.call('GET', KEYS[2]) or '0') == 0
 for i, key in ipairs(KEYS) do
-  if tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i + 1]) then return 0 end
+  if (i > 1 or not fresh) and tonumber(redis.call('GET', key) or '0') >= tonumber(ARGV[i + 2]) then return 0 end
 end
 for _, key in ipairs(KEYS) do
   redis.call('INCR', key)
@@ -29,7 +33,7 @@ export function createAccountLimiter({
   namespace,
   now,
 }: Pick<AccountsOptions, 'redis' | 'namespace' | 'now'>) {
-  function prefix(operation: string) {
+  function prefix(operation: AuthRateOperation) {
     const generation = Math.floor(
       now().getTime() / (AUTH_RATE_WINDOW_SECONDS * MS_PER_SECOND),
     );
@@ -41,12 +45,12 @@ export function createAccountLimiter({
   }
 
   function addressKey(window: string, address: string) {
-    return `${window}:address:${accountDigest(address)}`;
+    return `${window}:address:${accountDigest(addressBucket(address))}`;
   }
 
   return {
     async unlock(
-      operation: string,
+      operation: AuthRateOperation,
       identity: string | null,
       address: string | null,
     ) {
@@ -56,14 +60,25 @@ export function createAccountLimiter({
       if (address !== null) keys.push(addressKey(window, address));
       await redis.del(...keys);
     },
-    async clearIdentity(operation: string, identity: string) {
+    async clearIdentity(operation: AuthRateOperation, identity: string) {
       await redis.del(identityKey(prefix(operation), identity));
     },
-    async identityLimited(operation: string, identity: string) {
+    async clearGlobal() {
+      await redis.del(
+        ...AUTH_RATE_OPERATIONS.map(
+          (operation) => `${prefix(operation)}:global`,
+        ),
+      );
+    },
+    async identityLimited(operation: AuthRateOperation, identity: string) {
       const count = await redis.get(identityKey(prefix(operation), identity));
       return Number(count ?? 0) >= AUTH_RATE_IDENTITY_MAX;
     },
-    async reserve(operation: string, identity: string, address: string | null) {
+    async reserve(
+      operation: AuthRateOperation,
+      identity: string,
+      address: string | null,
+    ) {
       const window = prefix(operation);
       const keys = [`${window}:global`, identityKey(window, identity)];
       const limits = [AUTH_RATE_GLOBAL_MAX, AUTH_RATE_IDENTITY_MAX];
@@ -76,6 +91,7 @@ export function createAccountLimiter({
         keys.length,
         ...keys,
         AUTH_RATE_WINDOW_SECONDS,
+        AUTH_RATE_FRESH_IDENTITY_OPERATIONS.includes(operation) ? '1' : '0',
         ...limits,
       );
       return allowed === 1 ? keys : null;

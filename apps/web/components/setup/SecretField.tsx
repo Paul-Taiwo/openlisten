@@ -10,6 +10,7 @@ export function SecretField({
   stored,
   cleared,
   disabled,
+  error,
   onChange,
   onClear,
 }: {
@@ -19,6 +20,7 @@ export function SecretField({
   stored: boolean;
   cleared: boolean;
   disabled: boolean;
+  error?: string;
   onChange: (value: string) => void;
   onClear: (cleared: boolean) => void;
 }) {
@@ -31,8 +33,9 @@ export function SecretField({
         type="password"
         autoComplete="off"
         placeholder={kept ? SAVED_SECRET_MASK : ''}
-        help={kept ? SAVED_SECRET_HELP : undefined}
+        help={kept && error === undefined ? SAVED_SECRET_HELP : undefined}
         disabled={disabled}
+        error={error}
         value={value}
         onChange={(event) => {
           onChange(event.target.value);

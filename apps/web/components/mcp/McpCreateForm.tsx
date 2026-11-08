@@ -45,7 +45,10 @@ export function McpCreateForm({
       {problem === null ? null : (
         <McpNotice
           title={MCP_UI.issueError}
-          body={MCP_ISSUE_PROBLEMS[problem]}
+          body={MCP_ISSUE_PROBLEMS[problem].replace(
+            '{limit}',
+            String(data.tokenMax),
+          )}
           error
         />
       )}

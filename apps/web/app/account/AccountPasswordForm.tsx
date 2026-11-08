@@ -17,7 +17,10 @@ export function AccountPasswordForm({ rules }: { rules: AccountFormRules }) {
   if (state.completed)
     return (
       <div role="status">
-        <p>Password changed. Sign in again with your new password.</p>
+        <p>
+          Password changed. Your MCP tokens no longer work. Sign in again with
+          your new password.
+        </p>
         <Link href={LOGIN_PATH} className="account-return">
           Sign in
         </Link>

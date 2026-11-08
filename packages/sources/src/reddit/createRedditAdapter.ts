@@ -13,6 +13,7 @@ import { z } from 'zod';
 
 import { REDDIT_MAX_LISTING_RESULTS } from '../constants.ts';
 import { keywordMatcher } from '../text/keywordMatcher.ts';
+import { mentionText } from '../text/mentionText.ts';
 import {
   redditConfigSchema,
   redditCursorSchema,
@@ -272,9 +273,7 @@ export function createRedditAdapter(
               continue;
             }
             if (post.created_utc > until) continue;
-            const text = [post.title.trim(), post.selftext.trim()]
-              .filter(Boolean)
-              .join('\n\n');
+            const text = mentionText([post.title.trim(), post.selftext.trim()]);
             if (!matches(text) || excludes(text)) continue;
             mentions.set(post.id, {
               sourceType: 'reddit',

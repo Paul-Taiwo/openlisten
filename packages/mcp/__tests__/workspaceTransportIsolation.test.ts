@@ -126,16 +126,18 @@ async function side(name: string, role: 'owner' | 'admin'): Promise<Side> {
     body: `${name} brief body`,
     data: {},
   });
-  await addRoute(db, key, {
-    projectId: project.id,
-    name: `${name} Linear`,
-    match: {},
-    output: {
-      kind: 'linear',
-      apiKey: `invented-${name}-linear-key`,
-      teamId: `team-${name}`,
-    },
-  });
+  await db.transaction((tx) =>
+    addRoute(tx, key, {
+      projectId: project.id,
+      name: `${name} Linear`,
+      match: {},
+      output: {
+        kind: 'linear',
+        apiKey: `invented-${name}-linear-key`,
+        teamId: `team-${name}`,
+      },
+    }),
+  );
   return {
     workspace,
     token,

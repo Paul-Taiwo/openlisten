@@ -3,6 +3,7 @@ import { randomUUID, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
+  accountMail,
   users,
   adminState,
   accountTokens,
@@ -11,13 +12,17 @@ import {
   memberships,
 } from '../src/db/schema.ts';
 import { authorizeWorkspace } from '../src/accounts/authorizeWorkspace.ts';
-import { DEFAULT_WORKSPACE_ID } from '../src/constants.ts';
+import {
+  AUTH_RATE_GLOBAL_MAX,
+  DEFAULT_WORKSPACE_ID,
+} from '../src/constants.ts';
 import { eq } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import postgres from 'postgres';
 import * as schema from '../src/db/schema.ts';
 import type { McpPrincipal } from '../src/types.ts';
 import { writeSettings } from '../src/settings/writeSettings.ts';
+import { createAccountLimiter } from '../src/accounts/createAccountLimiter.ts';
 import { createAccounts } from '../src/accounts/createAccounts.ts';
 import { createDb } from '../src/db/createDb.ts';
 import { runMigrations } from '../src/db/runMigrations.ts';
@@ -33,6 +38,7 @@ let db: ReturnType<typeof createDb>;
 const redis = createRedis(loadConfig().REDIS_URL);
 const now = () => new Date('2026-10-15T12:00:00Z');
 const namespace = `test:accounts:${randomUUID()}`;
+const FLOOD_TIMEOUT_MS = 30_000;
 let accounts: ReturnType<typeof createAccounts>;
 
 beforeAll(async () => {
@@ -651,5 +657,87 @@ describe('account lifecycle', () => {
     expect(actor).toMatchObject({ kind: 'session', superAdmin: true });
     await accounts.logout(signed?.token ?? '');
     expect(await accounts.resolve(signed?.token ?? '')).toBeNull();
+  });
+});
+
+describe('shared attempt ceiling', { timeout: FLOOD_TIMEOUT_MS }, () => {
+  const flood = AUTH_RATE_GLOBAL_MAX + 10;
+
+  function isolated(name: string) {
+    return createAccounts({
+      passwords: testPasswordHasher(),
+      db,
+      redis,
+      now,
+      namespace: `${namespace}:${name}`,
+    });
+  }
+
+  it('does not let failed logins for invented emails block another user’s correct login', async () => {
+    const user = await owner();
+    const flooded = isolated('login-flood');
+    for (let index = 0; index < flood; index += 1)
+      expect(
+        await flooded.login({
+          email: `invented-${String(index)}@example.test`,
+          password: 'wrong-password',
+          address: null,
+        }),
+      ).toBeNull();
+    expect(
+      await flooded.login({
+        email: 'invented-0@example.test',
+        password: 'wrong-password',
+        address: null,
+      }),
+    ).toBeNull();
+    expect(
+      await flooded.login({
+        email: user.email,
+        password: user.password,
+        address: null,
+      }),
+    ).not.toBeNull();
+  });
+
+  it('does not let reset requests for invented emails drop another user’s reset mail', async () => {
+    const user = await owner();
+    const flooded = isolated('reset-flood');
+    await Promise.all(
+      Array.from({ length: flood }, (unused, index) =>
+        flooded.requestReset({
+          email: `invented-${String(index)}@example.test`,
+          address: null,
+        }),
+      ),
+    );
+    await flooded.requestReset({ email: user.email, address: null });
+    expect(
+      await db
+        .select()
+        .from(accountMail)
+        .where(eq(accountMail.email, user.email)),
+    ).toHaveLength(1);
+  });
+
+  it('local unlock clears the shared ceiling for every operation', async () => {
+    const user = await owner();
+    const flooded = isolated('unlock-flood');
+    const limiter = createAccountLimiter({
+      redis,
+      namespace: `${namespace}:unlock-flood`,
+      now,
+    });
+    const operations = ['login', 'reset-request'] as const;
+    for (const operation of operations)
+      for (let index = 0; index < flood; index += 1)
+        await limiter.reserve(operation, `invented-${String(index)}`, null);
+    for (const operation of operations)
+      expect(await limiter.reserve(operation, 'invented-0', null)).toBeNull();
+    expect(await flooded.unlockAccount({ email: user.email })).toBe(true);
+    for (const operation of operations)
+      expect(
+        await limiter.reserve(operation, 'invented-0', null),
+      ).not.toBeNull();
   });
 });

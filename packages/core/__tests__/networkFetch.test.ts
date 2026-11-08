@@ -7,12 +7,15 @@ import {
   type ServerResponse,
 } from 'node:http';
 import { createServer as createTlsServer } from 'node:https';
+import { gzipSync } from 'node:zlib';
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 
+import { OUTBOUND_MAX_RESPONSE_BYTES } from '../src/constants.ts';
 import { createPolicyFetch } from '../src/network/createPolicyFetch.ts';
 import { OutboundRefusedError } from '../src/network/outboundRefusedError.ts';
+import { refusalOutcome } from '../src/network/refusalOutcome.ts';
 import type {
   OutboundException,
   OutboundPurpose,
@@ -413,7 +416,13 @@ describe('the Response returned through the policy fetch', () => {
   const BROKEN = 500;
   const CREATED = 201;
   const FIRST_CHUNK = 'first';
-  const events = { streamClosed: 0, hangReceived: 0, hangClosed: 0 };
+  const events = {
+    streamClosed: 0,
+    hangReceived: 0,
+    hangClosed: 0,
+    declaredClosed: 0,
+  };
+  const overCap = gzipSync(Buffer.alloc(OUTBOUND_MAX_RESPONSE_BYTES * 2, 'a'));
   let bodyServer: Server;
   let bodyPort: number;
   const status = /^\/status\/(\d+)$/;
@@ -423,6 +432,24 @@ describe('the Response returned through the policy fetch', () => {
     if (code !== undefined) {
       response.writeHead(Number(code), `reason ${code}`, { 'x-probe': code });
       response.end(Number(code) === NO_CONTENT ? undefined : `body ${code}`);
+      return;
+    }
+    if (request.url === '/gzip-over-cap') {
+      response.writeHead(OK, {
+        'content-encoding': 'gzip',
+        'content-length': String(overCap.byteLength),
+      });
+      response.end(overCap);
+      return;
+    }
+    if (request.url === '/declared-over-cap') {
+      response.on('close', () => {
+        events.declaredClosed += 1;
+      });
+      response.writeHead(OK, {
+        'content-length': String(OUTBOUND_MAX_RESPONSE_BYTES + 1),
+      });
+      response.write(FIRST_CHUNK);
       return;
     }
     if (request.url === '/stream') {
@@ -489,6 +516,33 @@ describe('the Response returned through the policy fetch', () => {
     await reader?.cancel();
     await vi.waitFor(() => {
       expect(events.streamClosed).toBeGreaterThan(0);
+    });
+  });
+
+  it('errors the stream once the decoded body passes the size cap', async () => {
+    const response = await local('public-read')(url('/gzip-over-cap'));
+    const reader: ReadableStreamDefaultReader<Uint8Array> | undefined =
+      response.body?.getReader();
+    let received = 0;
+    const drain = async (): Promise<void> => {
+      for (;;) {
+        const chunk = await reader?.read();
+        if (chunk === undefined || chunk.done) return;
+        received += chunk.value.byteLength;
+      }
+    };
+    const error: unknown = await drain().catch((reason: unknown) => reason);
+    expect(refusalOutcome(error)).toBe('refused-size');
+    expect(received).toBeLessThanOrEqual(OUTBOUND_MAX_RESPONSE_BYTES);
+  });
+
+  it('refuses a declared length over the size cap before reading the body', async () => {
+    const error: unknown = await local('public-read')(
+      url('/declared-over-cap'),
+    ).catch((reason: unknown) => reason);
+    expect(refusalOutcome(error)).toBe('refused-size');
+    await vi.waitFor(() => {
+      expect(events.declaredClosed).toBe(1);
     });
   });
 

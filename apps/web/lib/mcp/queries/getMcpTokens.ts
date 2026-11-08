@@ -1,6 +1,7 @@
 import 'server-only';
 
 import {
+  MCP_MAX_WORKSPACE_TOKENS,
   MCP_SCOPES,
   MCP_TOKEN_LISTED,
   safeErrorDiagnostic,
@@ -68,6 +69,7 @@ export async function getMcpTokens(
     lifetimes: MCP_TOKEN_LIFETIMES,
     defaultLifetimeDays: MCP_TOKEN_DEFAULT_DAYS,
     nameMax: MCP_TOKEN_NAME_MAX,
+    tokenMax: MCP_MAX_WORKSPACE_TOKENS,
     tokens: data,
   };
 }

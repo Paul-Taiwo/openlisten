@@ -165,16 +165,33 @@ async function setup() {
     return row.id;
   };
   const addRoute = (match: RouteMatch, output: OutputConfig) =>
-    addStoredRoute(db, key, {
-      projectId: project.id,
-      match,
-      output,
-    });
+    db.transaction((tx) =>
+      addStoredRoute(tx, key, {
+        projectId: project.id,
+        match,
+        output,
+      }),
+    );
   return { project, insert, addRoute };
 }
 
 const BATCH_ID = '00000000-0000-4000-8000-0000000000b1';
 const CLASSIFIED_AFTER_ROUTES_MS = 3_600_000;
+const JOB_BUDGET_MS = 60_000;
+const SLOW_SEND_MS = 25_000;
+const SENDS_WITHIN_BUDGET = 3;
+const SLOW_ROUTES = 5;
+
+function slowClock() {
+  const start = Date.now();
+  let spent = 0;
+  return {
+    now: () => new Date(start + spent),
+    spend: (ms: number) => {
+      spent += ms;
+    },
+  };
+}
 
 async function alertsJob(
   alertDeps: AlertsDeps,
@@ -582,12 +599,14 @@ describe('alertsJob', () => {
         details: 'sealed',
       })
       .returning({ id: schema.destinationConnections.id });
-    const routeId = await addStoredRoute(db, key, {
-      projectId: project.id,
-      match: {},
-      output: slack,
-      connectionId: connection?.id,
-    });
+    const routeId = await db.transaction((tx) =>
+      addStoredRoute(tx, key, {
+        projectId: project.id,
+        match: {},
+        output: slack,
+        connectionId: connection?.id,
+      }),
+    );
     const { outputs } = fakeOutputs(() => new WebhookGoneError(404));
     await alertsJob(deps(outputs), BATCH_ID, {
       projectId: project.id,
@@ -663,6 +682,76 @@ describe('alertsJob', () => {
       }),
     ).toEqual({ sent: 0, failed: 0, stopped: true });
     expect(sent).toEqual([]);
+  });
+
+  it('stops starting routes once the job budget is spent and sends the rest once each on the next run', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeIds: string[] = [];
+    for (let index = 0; index < SLOW_ROUTES; index += 1)
+      routeIds.push(await addRoute({}, slack));
+    const clock = slowClock();
+    const { outputs, sent } = fakeOutputs();
+    const slow: OutputClient = {
+      ...outputs,
+      sendDigest: (output, digest, options) => {
+        clock.spend(SLOW_SEND_MS);
+        return outputs.sendDigest(output, digest, options);
+      },
+    };
+    const budgeted = deps(slow, {
+      now: clock.now,
+      config: { ...config, OUTPUT_JOB_BUDGET_MS: JOB_BUDGET_MS },
+    });
+    const job = { projectId: project.id, mentionIds: [mention] };
+    expect(await alertsJob(budgeted, randomUUID(), job)).toEqual({
+      sent: SENDS_WITHIN_BUDGET,
+      failed: 0,
+      stopped: true,
+    });
+    expect(await batchOf(mention)).toBeNull();
+    expect(await settledAt(mention)).toBeNull();
+    expect(await alertsJob(budgeted, randomUUID(), job)).toEqual({
+      sent: SLOW_ROUTES - SENDS_WITHIN_BUDGET,
+      failed: 0,
+      stopped: false,
+    });
+    expect(sent).toHaveLength(SLOW_ROUTES);
+    for (const routeId of routeIds)
+      expect(await deliveriesFor(routeId)).toMatchObject([
+        { status: 'sent', attempts: 1 },
+      ]);
+    expect(await settledAt(mention)).not.toBeNull();
+  });
+
+  it('tries routes it has not reached before routes that keep timing out', async () => {
+    const { project, insert, addRoute } = await setup();
+    const mention = await insert({});
+    const routeIds: string[] = [];
+    for (let index = 0; index < SLOW_ROUTES; index += 1)
+      routeIds.push(await addRoute({}, slack));
+    const clock = slowClock();
+    const { outputs } = fakeOutputs(() => {
+      clock.spend(SLOW_SEND_MS);
+      return new Error('The operation was aborted due to timeout');
+    });
+    const budgeted = deps(outputs, {
+      now: clock.now,
+      config: { ...config, OUTPUT_JOB_BUDGET_MS: JOB_BUDGET_MS },
+    });
+    const job = { projectId: project.id, mentionIds: [mention] };
+    await expect(alertsJob(budgeted, BATCH_ID, job, false)).rejects.toThrow(
+      'Alert delivery failed',
+    );
+    const reached = async () =>
+      (await Promise.all(routeIds.map(deliveriesFor))).filter(
+        (rows) => rows.length > 0,
+      ).length;
+    expect(await reached()).toBe(SENDS_WITHIN_BUDGET);
+    await expect(alertsJob(budgeted, BATCH_ID, job, false)).rejects.toThrow(
+      'Alert delivery failed',
+    );
+    expect(await reached()).toBe(SLOW_ROUTES);
   });
 
   it('hands digests a delivery transport and Linear a credentialed one for the project workspace', async () => {

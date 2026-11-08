@@ -1,5 +1,6 @@
 export { createMembers } from './accounts/createMembers.ts';
 export { createMcpTokens } from './accounts/createMcpTokens.ts';
+export { accountDigest } from './accounts/accountDigest.ts';
 export { readProtectedFile } from './accounts/readProtectedFile.ts';
 export { bootstrapConfigEnv } from './config/bootstrapConfigEnv.ts';
 export { createAccounts } from './accounts/createAccounts.ts';
@@ -41,6 +42,7 @@ export {
 } from './schemas.ts';
 export {
   DEFAULT_OUTBOUND_PORTS,
+  MCP_MAX_WORKSPACE_TOKENS,
   MCP_SCOPES,
   MCP_TOKEN_DEFAULT_DAYS,
   MCP_TOKEN_LIFETIMES,
@@ -65,6 +67,8 @@ export {
   BRIEF_MAX_ACTIONS,
   CORE_LABELS,
   MENTION_STATES,
+  MENTION_TEXT_MAX_LENGTH,
+  OUTBOUND_MAX_RESPONSE_BYTES,
   UNVERIFIED_ACCOUNT_MS,
   VERIFY_PAGE_PATH,
   PLAN_IDS,

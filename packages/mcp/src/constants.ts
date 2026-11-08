@@ -43,6 +43,7 @@ export const MCP_SESSION_IDLE_MS = 15 * 60 * 1000;
 export const MCP_SESSION_SWEEP_MS = 60 * 1000;
 export const MCP_MAX_SESSIONS = 256;
 export const MCP_MAX_TOKEN_SESSIONS = 8;
+export const MCP_MAX_WORKSPACE_SESSIONS = 32;
 export const MCP_REQUEST_TIMEOUT_MS = 60 * 1000;
 export const HTTP_METHOD_NOT_ALLOWED = 405;
 export const HTTP_TOO_MANY_REQUESTS = 429;

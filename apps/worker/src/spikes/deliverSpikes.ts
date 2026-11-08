@@ -12,6 +12,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 
 import { deliveryFailure } from '../alerts/deliveryFailure.ts';
 import {
+  DELIVERY_BUDGET_LOG,
   DELIVERY_STOPPED_LOG,
   STORED_ALERT_INVALID,
   WEBHOOK_GONE_LOG,
@@ -40,7 +41,8 @@ export async function deliverSpikes(
         eq(spikes.projectId, projectId),
         inArray(spikeDeliveries.status, ['pending', 'retrying']),
       ),
-    );
+    )
+    .orderBy(spikeDeliveries.updatedAt);
   if (due.length === 0) return outcome;
   const key = config.ENCRYPTION_KEY;
   if (key === undefined) {
@@ -53,8 +55,13 @@ export async function deliverSpikes(
 
   const workspaceId = await projectWorkspace(db, projectId);
   if (workspaceId === null) return outcome;
+  const started = deps.now().getTime();
   for (const { spike, route } of due) {
     if (deps.signal.aborted) break;
+    if (deps.now().getTime() - started >= config.OUTPUT_JOB_BUDGET_MS) {
+      logger.warn({ projectId, sent: outcome.sent }, DELIVERY_BUDGET_LOG);
+      break;
+    }
     const output = readRouteOutput(route, key, workspaceId, logger);
     if (output === null || output.kind === 'linear') continue;
     const alert = spikeAlertSchema.safeParse(spike.alert);
@@ -77,7 +84,8 @@ export async function deliverSpikes(
             eq(spikeDeliveries.spikeId, spike.id),
             eq(spikeDeliveries.routeId, route.id),
           ),
-        );
+        )
+        .for('update');
       if (current === undefined) return;
       if (current.status === 'sent' || current.status === 'failed') return;
       const record = { spikeId: spike.id, routeId: route.id };

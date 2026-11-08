@@ -43,7 +43,11 @@ import { loadLinearTeamsAction } from '../lib/oauth/actions/loadLinearTeamsActio
 import { getStagedConnect } from '../lib/oauth/queries/getStagedConnect.ts';
 import { saveRouteAction } from '../lib/routes/actions/saveRouteAction.ts';
 import { ownerContext } from './fakes/ownerContext.ts';
-import type { OutputPatch } from '@openlisten/outputs';
+import {
+  ROUTES_PER_PROJECT_MAX,
+  addRoute,
+  type OutputPatch,
+} from '@openlisten/outputs';
 import type * as Constants from '../lib/constants.ts';
 
 const {
@@ -397,6 +401,31 @@ describe('activateConnectAction', () => {
     );
     expect(await db.select().from(routes)).toEqual([]);
     expect(await db.select().from(destinationConnections)).toEqual([]);
+  });
+
+  it('refuses a destination past the project limit and keeps the review staged', async () => {
+    for (let index = 0; index < ROUTES_PER_PROJECT_MAX; index += 1)
+      await db.transaction((tx) =>
+        addRoute(tx, KEY, {
+          projectId,
+          match: {},
+          output: {
+            kind: 'slack',
+            webhookUrl: 'https://hooks.slack.com/services/T1/B2/invented',
+          },
+        }),
+      );
+    const intent = await staged('slack');
+    expect(await activateConnectAction(projectId, intent.id, null, ROUTE)).toBe(
+      'full',
+    );
+    expect(await db.select().from(routes)).toHaveLength(ROUTES_PER_PROJECT_MAX);
+    expect(await db.select().from(destinationConnections)).toEqual([]);
+    const [row] = await db
+      .select({ state: oauthIntents.state })
+      .from(oauthIntents)
+      .where(eq(oauthIntents.id, intent.id));
+    expect(row?.state).toBe('staged');
   });
 
   it('refuses invalid destination details before any database work', async () => {

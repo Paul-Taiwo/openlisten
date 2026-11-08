@@ -34,6 +34,7 @@ import {
 
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { resetAccountAction } from '../lib/admin/actions/resetAccountAction.ts';
+import { getAdminAccounts } from '../lib/admin/queries/getAdminAccounts.ts';
 import { setSuperAdminAction } from '../lib/admin/actions/setSuperAdminAction.ts';
 import { unlockAccountAction } from '../lib/admin/actions/unlockAccountAction.ts';
 import { requireActor } from '../lib/auth/requireActor.ts';
@@ -288,6 +289,29 @@ describe('Admin account actions', () => {
       status: 'sent',
     });
     expect(await writes()).toEqual({ tokens: 0, mail: 1, audits: 1 });
+  });
+
+  it('reports only reset mail as the last reset email', async () => {
+    const lastMail = async () =>
+      (await getAdminAccounts('', targetId, actorId)).selected?.lastMail;
+    await db.insert(accountMail).values({
+      email: 'member@example.test',
+      userId: targetId,
+      requestedAt: new Date(Date.now() - 60_000),
+      kind: 'verify',
+      state: 'pending',
+    });
+    expect(await lastMail()).toBeNull();
+    await db.insert(accountMail).values({
+      email: 'member@example.test',
+      userId: targetId,
+      requestedAt: new Date(Date.now() - 120_000),
+      claimedAt: new Date(Date.now() - 120_000),
+      finishedAt: new Date(Date.now() - 120_000),
+      kind: 'reset',
+      state: 'failed',
+    });
+    expect(await lastMail()).toBe('failed');
   });
 
   it.each([

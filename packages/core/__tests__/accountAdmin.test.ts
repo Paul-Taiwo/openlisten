@@ -7,6 +7,7 @@ import { createAccountAdmin } from '../src/accounts/createAccountAdmin.ts';
 import { createAccountLimiter } from '../src/accounts/createAccountLimiter.ts';
 import {
   ADMIN_SECRETS_CONTEXT,
+  AUTH_RATE_GLOBAL_MAX,
   AUTH_RATE_IDENTITY_MAX,
   SETTINGS_ROW_ID,
 } from '../src/constants.ts';
@@ -219,6 +220,25 @@ describe('admin unlock', () => {
     expect(await audits()).toEqual([
       ['account.unlock-requested', actor.id, target.id],
     ]);
+  });
+
+  it('clears the shared ceiling for every limited operation', async () => {
+    const actor = await person(true);
+    const target = await person();
+    const limiter = createAccountLimiter({ redis, namespace, now: () => now });
+    const operations = ['login', 'reset-request', 'invite-accept'] as const;
+    for (const operation of operations)
+      for (let i = 0; i < AUTH_RATE_GLOBAL_MAX; i += 1)
+        await limiter.reserve(operation, `invented-${String(i)}`, null);
+    for (const operation of operations)
+      expect(await limiter.reserve(operation, 'invented-0', null)).toBeNull();
+    expect(
+      await admin.unlock({ targetId: target.id, authorize: as(actor.id) }),
+    ).toBe('ok');
+    for (const operation of operations)
+      expect(
+        await limiter.reserve(operation, 'invented-0', null),
+      ).not.toBeNull();
   });
 
   it('refuses a stale step-up without auditing or clearing', async () => {

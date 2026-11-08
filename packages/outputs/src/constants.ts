@@ -87,6 +87,7 @@ export const OPEN_FEED_LABEL = 'Open in Openlisten';
 export const LINEAR_TEAM_QUERY =
   'query Team($id: String!) { team(id: $id) { id } }';
 export const ROUTE_NAME_MAX_LENGTH = 80;
+export const ROUTES_PER_PROJECT_MAX = 20;
 export const OAUTH_RESPONSE_MAX_BYTES = 65_536;
 export const LINEAR_RESPONSE_MAX_BYTES = 262_144;
 export const OAUTH_NAME_MAX = 200;

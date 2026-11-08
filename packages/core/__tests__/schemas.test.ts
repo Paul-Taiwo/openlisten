@@ -1,6 +1,7 @@
 import postgres from 'postgres';
 import { describe, expect, it } from 'vitest';
 
+import { MENTION_TEXT_MAX_LENGTH } from '../src/constants.ts';
 import {
   accountEmailSchema,
   configSchema,
@@ -31,6 +32,17 @@ describe('rawMentionSchema', () => {
       rawMentionSchema.safeParse({ ...mention, url: 'https://example.com/a' })
         .success,
     ).toBe(true);
+  });
+
+  it('rejects text over the maximum length', () => {
+    const url = 'https://example.com/a';
+    const text = 'a'.repeat(MENTION_TEXT_MAX_LENGTH);
+    expect(rawMentionSchema.safeParse({ ...mention, url, text }).success).toBe(
+      true,
+    );
+    expect(
+      rawMentionSchema.safeParse({ ...mention, url, text: `${text}a` }).success,
+    ).toBe(false);
   });
 });
 

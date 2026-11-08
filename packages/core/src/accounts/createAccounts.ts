@@ -13,6 +13,7 @@ import {
 import {
   accountTokens,
   adminState,
+  invitations,
   memberships,
   securityEvents,
   sessions,
@@ -43,7 +44,9 @@ import type {
 } from '../types.ts';
 import { accountDigest } from './accountDigest.ts';
 import { accountTokenValue } from './accountTokenValue.ts';
+import { joinInvitation } from './joinInvitation.ts';
 import { lockBootstrap } from './lockBootstrap.ts';
+import { lockWorkspaceMembers } from './lockWorkspaceMembers.ts';
 import { createAccountLimiter } from './createAccountLimiter.ts';
 import { createPasswordHasher } from './createPasswordHasher.ts';
 import { safeErrorDiagnostic } from '../logger/safeErrorDiagnostic.ts';
@@ -53,6 +56,7 @@ import { lockRecipient } from './lockRecipient.ts';
 import { lockSignupRoom } from './lockSignupRoom.ts';
 import { lockSignups } from './lockSignups.ts';
 import { openSignupWorkspace } from './openSignupWorkspace.ts';
+import { revokeUserMcpTokens } from './revokeUserMcpTokens.ts';
 import { signupSettings } from '../plans/signupSettings.ts';
 import { readAdminSettings } from '../settings/readAdminSettings.ts';
 import { readSystemEmail } from '../settings/readSystemEmail.ts';
@@ -83,6 +87,7 @@ export function createAccounts(options: AccountsOptions) {
     userId: string,
     passwordHash: string,
     tokenId: string,
+    actorUserId: string | null,
   ) {
     await tx
       .update(users)
@@ -107,6 +112,7 @@ export function createAccounts(options: AccountsOptions) {
       .update(sessions)
       .set({ revokedAt: now() })
       .where(eq(sessions.userId, userId));
+    await revokeUserMcpTokens(tx, userId, actorUserId, now());
   }
 
   async function afterPasswordChange(reservation: string[], user: AccountUser) {
@@ -227,6 +233,7 @@ export function createAccounts(options: AccountsOptions) {
           passwordHash,
           superAdmin: true,
           passwordChangedAt: now(),
+          emailVerifiedAt: now(),
           createdAt: now(),
         })
         .returning({ id: users.id });
@@ -328,7 +335,7 @@ export function createAccounts(options: AccountsOptions) {
         .where(sql`lower(${users.email}) = ${email}`);
       if (existing !== undefined) {
         if (existing.emailVerifiedAt === null)
-          await queueVerifyMail(tx, existing, now());
+          await queueVerifyMail(tx, existing, now(), null);
         return 'sent';
       }
       const [user] = await tx
@@ -344,7 +351,7 @@ export function createAccounts(options: AccountsOptions) {
         .onConflictDoNothing()
         .returning({ id: users.id, email: users.email });
       if (user === undefined) return 'sent';
-      await queueVerifyMail(tx, user, now());
+      await queueVerifyMail(tx, user, now(), null);
       await event(tx, 'account.signup', user.id);
       return 'sent';
     });
@@ -365,15 +372,27 @@ export function createAccounts(options: AccountsOptions) {
         gt(accountTokens.expiresAt, now()),
       );
     const [target] = await db
-      .select({ userId: users.id, email: users.email })
+      .select({
+        userId: users.id,
+        email: users.email,
+        invitationId: accountTokens.invitationId,
+      })
       .from(accountTokens)
       .innerJoin(users, eq(users.id, accountTokens.userId))
       .where(live());
     if (target === undefined) return 'invalid';
-    const { userId } = target;
+    const { userId, invitationId } = target;
     const passwordHash = await passwords.hash(password);
     const outcome = await db.transaction(
       async (tx): Promise<VerifyEmailOutcome> => {
+        if (invitationId !== null) {
+          const [invited] = await tx
+            .select({ workspaceId: invitations.workspaceId })
+            .from(invitations)
+            .where(eq(invitations.id, invitationId));
+          if (invited !== undefined)
+            await lockWorkspaceMembers(tx, invited.workspaceId);
+        }
         await lockRecipient(tx, target.email);
         await lockSignups(tx);
         const [user] = await tx
@@ -397,16 +416,27 @@ export function createAccounts(options: AccountsOptions) {
           await consume();
           return 'already';
         }
-        const [member] = await tx
-          .select({ workspaceId: memberships.workspaceId })
-          .from(memberships)
-          .where(eq(memberships.userId, user.id))
-          .limit(1);
-        if (
-          member === undefined &&
-          !(await openSignupWorkspace(tx, user.id, now()))
-        )
-          return 'full';
+        if (invitationId === null) {
+          const [member] = await tx
+            .select({ workspaceId: memberships.workspaceId })
+            .from(memberships)
+            .where(eq(memberships.userId, user.id))
+            .limit(1);
+          if (
+            member === undefined &&
+            !(await openSignupWorkspace(tx, user.id, now()))
+          )
+            return 'full';
+        } else await joinInvitation(tx, user.id, invitationId, now());
+        await tx
+          .update(invitations)
+          .set({ acceptedBy: null })
+          .where(
+            and(
+              eq(invitations.acceptedBy, user.id),
+              isNull(invitations.acceptedAt),
+            ),
+          );
         await consume();
         await tx
           .update(users)
@@ -593,6 +623,7 @@ export function createAccounts(options: AccountsOptions) {
             isNull(accountTokens.revokedAt),
           ),
         );
+      await revokeUserMcpTokens(tx, user.id, user.id, now());
       await event(tx, 'account.password-change', user.id);
       return true;
     });
@@ -608,6 +639,7 @@ export function createAccounts(options: AccountsOptions) {
         .update(sessions)
         .set({ revokedAt: now() })
         .where(eq(sessions.userId, user.id));
+      await revokeUserMcpTokens(tx, user.id, user.id, now());
       await event(tx, 'account.logout-everywhere', user.id);
       return true;
     });
@@ -660,7 +692,7 @@ export function createAccounts(options: AccountsOptions) {
         )
         .for('update');
       if (reset === undefined) return null;
-      await replacePassword(tx, user.id, passwordHash, reset.id);
+      await replacePassword(tx, user.id, passwordHash, reset.id, user.id);
       await event(tx, 'account.password-reset', user.id);
       return user;
     });
@@ -720,7 +752,7 @@ export function createAccounts(options: AccountsOptions) {
         .where(live())
         .for('update');
       if (grant === undefined) return null;
-      await replacePassword(tx, user.id, passwordHash, grant.id);
+      await replacePassword(tx, user.id, passwordHash, grant.id, null);
       await event(tx, 'account.recovered', user.id, null);
       return user;
     });
@@ -741,6 +773,7 @@ export function createAccounts(options: AccountsOptions) {
     await limiter.unlock('bootstrap', email, address);
     await limiter.unlock('reset', null, address);
     if (user !== undefined) await limiter.unlock('step-up', user.id, address);
+    await limiter.clearGlobal();
     return true;
   }
 

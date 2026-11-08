@@ -5,6 +5,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import {
   ALERTS_STOPPED_LOG,
   BOOKKEEPING_FAILED_LOG,
+  DELIVERY_BUDGET_LOG,
   UNCERTAIN_EXECUTION_LOG,
 } from '../constants.ts';
 import { alertsFamily } from '../dispatch/alertsFamily.ts';
@@ -21,6 +22,7 @@ import type {
 } from '../types.ts';
 import { deliverConnectedLinear } from './deliverConnectedLinear.ts';
 import { deliverRoute } from './deliverRoute.ts';
+import { leastRecentlyTried } from './leastRecentlyTried.ts';
 import { settledMentionIds } from './settledMentionIds.ts';
 import { labelledMentions } from '../mentions/labelledMentions.ts';
 import { matchesRoute } from './matchesRoute.ts';
@@ -139,12 +141,20 @@ export async function alertsJob(
     );
     const labelled = labelledMentions(rows);
 
+    const ordered = await leastRecentlyTried(db, projectRoutes, owned);
+
     let retry: ProviderOutcomeError | null = null;
     let unavailable = false;
+    let outOfTime = false;
     delivering = true;
-    for (const route of projectRoutes) {
+    const started = now().getTime();
+    for (const route of ordered) {
       if (deps.signal.aborted) {
         outcome.stopped = true;
+        break;
+      }
+      if (now().getTime() - started >= config.OUTPUT_JOB_BUDGET_MS) {
+        outOfTime = true;
         break;
       }
       const matching = labelled.filter(
@@ -233,6 +243,15 @@ export async function alertsJob(
       return outcome;
     }
     if (retry !== null) throw retry;
+    if (outOfTime) {
+      outcome.stopped = true;
+      await release();
+      logger.warn(
+        { jobId, projectId: job.projectId, sent: outcome.sent },
+        DELIVERY_BUDGET_LOG,
+      );
+      return outcome;
+    }
     if (unavailable) await release();
     else await settle();
     return outcome;

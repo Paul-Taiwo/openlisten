@@ -27,14 +27,6 @@ vi.mock('../lib/members/acceptInvitationAction.ts', () => ({
 vi.mock('../app/login/logout.ts', () => ({ logout: vi.fn() }));
 
 const TOKEN = 'invented-invitation-token-for-retry-tests-x';
-const rules = {
-  passwordMin: 12,
-  passwordMax: 128,
-  emailMax: 254,
-  tokenLength: TOKEN.length,
-  sessionDays: 30,
-};
-
 afterEach(() => {
   cleanup();
   mockInspect.mockReset();
@@ -49,7 +41,7 @@ describe('InvitationForm when inspection is busy', () => {
         finish = done;
       }),
     );
-    render(<InvitationForm rules={rules} />);
+    render(<InvitationForm />);
     const retry = await screen.findByRole('button', { name: 'Try again' });
     expect(window.location.hash).toBe('');
 

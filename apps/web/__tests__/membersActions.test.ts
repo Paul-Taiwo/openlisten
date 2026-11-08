@@ -16,14 +16,17 @@ import {
   createRedis,
   DEFAULT_WORKSPACE_ID,
   loadBootstrapConfig,
+  readAdminSettings,
   runMigrations,
   schema,
+  writeAdminSettings,
   ACCOUNT_SESSION_MS,
 } from '@openlisten/core';
 import { accountDigest } from '../../../packages/core/src/accounts/accountDigest.ts';
 import { createTestDatabase } from '../../../packages/core/src/testing/createTestDatabase.ts';
 import { testPasswordHasher } from '../../../packages/core/src/testing/testPasswordHasher.ts';
 import { initializeSettings } from '../../../packages/core/src/testing/initializeSettings.ts';
+import { testEnv } from '../../../packages/core/src/testing/testEnv.ts';
 import { authorizedScope } from '../lib/auth/authorizedScope.ts';
 import { changeMembershipAction } from '../lib/members/changeMembershipAction.ts';
 import { acceptInvitationAction } from '../lib/members/acceptInvitationAction.ts';
@@ -119,6 +122,27 @@ beforeAll(async () => {
   await runMigrations(database.url);
   db = createDb(database.url);
   await initializeSettings(db);
+  const state = await readAdminSettings(db);
+  const written = await writeAdminSettings(
+    db,
+    testEnv(),
+    {
+      revision: state.revision,
+      set: {},
+      clear: [],
+      limits: {},
+      clearLimits: [],
+      plans: null,
+      signup: null,
+      email: {
+        settings: { host: 'smtp.invented.test', port: 587, from: 'a@x.test' },
+        password: null,
+      },
+    },
+    new Date(),
+    () => Promise.resolve(true),
+  );
+  if (written.status !== 'ok') throw new Error(written.status);
   hash = await testPasswordHasher().hash(password);
   accounts = createAccounts({
     passwords: testPasswordHasher(),
@@ -221,7 +245,7 @@ describe('membership server boundaries', () => {
     expect(await inspectInvitationAction(token)).toEqual({
       status: 'wrong-account',
     });
-    expect(await acceptInvitationAction(token, password)).toEqual({
+    expect(await acceptInvitationAction(token)).toEqual({
       status: 'wrong-account',
     });
     mockJar.clear();
@@ -229,12 +253,21 @@ describe('membership server boundaries', () => {
       status: 'ready',
       email: 'new@example.test',
     });
-    expect(await acceptInvitationAction(token, password)).toEqual({
-      status: 'ok',
+    expect(await acceptInvitationAction(token)).toEqual({
+      status: 'confirm',
     });
-    expect(await acceptInvitationAction(token, password)).toEqual({
-      status: 'invalid',
-    });
+    const [invitee] = await db
+      .select()
+      .from(users)
+      .where(eq(users.email, 'new@example.test'));
+    if (invitee === undefined) throw new Error('No account');
+    expect(invitee.emailVerifiedAt).toBeNull();
+    expect(
+      await db
+        .select()
+        .from(memberships)
+        .where(eq(memberships.userId, invitee.id)),
+    ).toEqual([]);
   });
   it.each([
     { trusted: false, expected: null },
@@ -278,7 +311,7 @@ describe('membership server boundaries', () => {
     mockJar.clear();
     mockOrigin.value = 'https://foreign.invalid';
     expect(await inspectInvitationAction(token)).toEqual({ status: 'invalid' });
-    expect(await acceptInvitationAction(token, password)).toEqual({
+    expect(await acceptInvitationAction(token)).toEqual({
       status: 'invalid',
     });
     expect((await db.select().from(invitations))[0]?.acceptedAt).toBeNull();

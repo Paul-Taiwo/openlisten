@@ -21,6 +21,7 @@ import type {
   INFRA_CONFIG_KEYS,
   KEYWORD_GROUPS,
   MCP_SCOPES,
+  AUTH_RATE_OPERATIONS,
   WORKSPACE_ROLES,
   WORKSPACE_STATUSES,
   DELETE_BLOCKERS,
@@ -169,6 +170,7 @@ export type PaidOperation = (typeof PAID_OPERATIONS)[number];
 export type CostBasis = (typeof COST_BASES)[number];
 export type ReservationState = (typeof RESERVATION_STATES)[number];
 export type McpScope = (typeof MCP_SCOPES)[number];
+export type AuthRateOperation = (typeof AUTH_RATE_OPERATIONS)[number];
 export type BriefSchedule = z.infer<typeof briefScheduleSchema>;
 export type Project = typeof projects.$inferSelect;
 export type Source = typeof sources.$inferSelect;
@@ -341,7 +343,13 @@ export interface AdminChange {
 }
 export type AdminWriteOutcome =
   | {
-      status: 'ok' | 'unreadable' | 'conflict' | 'password' | 'no-key';
+      status:
+        | 'ok'
+        | 'unreadable'
+        | 'conflict'
+        | 'password'
+        | 'no-key'
+        | 'smtp-password';
     }
   | { status: 'invalid'; keys: string[] };
 export interface LimitImpact {
@@ -363,7 +371,7 @@ export type ResolvedConfig =
   | { status: 'invalid'; problems: string[] };
 export type SettingsPlan =
   | { status: 'unreadable' }
-  | { status: 'invalid' | 'limit'; revision: number }
+  | { status: 'invalid' | 'limit' | 'smtp-password'; revision: number }
   | {
       status: 'ok';
       revision: number;
@@ -412,6 +420,7 @@ export type SettingsWriteOutcome =
   | 'unreadable'
   | 'invalid'
   | 'limit'
+  | 'smtp-password'
   | 'password'
   | 'failed'
   | 'no-key';
@@ -599,12 +608,12 @@ export interface McpTokenMetadata {
 export type McpTokenIssueOutcome =
   | { status: 'issued'; token: string; metadata: McpTokenMetadata }
   | {
-      status: 'refused' | 'password' | 'unavailable';
+      status: 'refused' | 'password' | 'unavailable' | 'limit';
     };
 export type McpTokenRevokeOutcome = 'refused' | 'missing' | 'ok';
 export type SuperAdminMcpTokenOutcome =
   | { status: 'issued'; tokenId: string; expiresAt: Date }
-  | { status: 'failed' }
+  | { status: 'failed' | 'limit' }
   | { status: 'delivery-failed'; tokenId: string; revoked: boolean };
 export interface AccountSession {
   token: string;
@@ -660,7 +669,14 @@ export type InvitationInspection =
       signedIn: boolean;
     };
 export interface InvitationAcceptance {
-  status: 'ok' | 'invalid' | 'wrong-account' | 'sign-in' | 'busy';
+  status:
+    | 'ok'
+    | 'confirm'
+    | 'no-email'
+    | 'invalid'
+    | 'wrong-account'
+    | 'sign-in'
+    | 'busy';
 }
 
 export type MemberChange = z.infer<typeof memberChangeSchema>;

@@ -10,6 +10,7 @@ import {
   QUIET_DAY_NAMES,
   SELECT_CLASS,
   SETTINGS_TAB_PROBLEMS,
+  SMTP_PASSWORD_AGAIN,
   QUIET_DAY_SEND_LABEL,
 } from '../../lib/constants.ts';
 import { keysSavable } from '../../lib/connections/keysSavable.ts';
@@ -49,6 +50,7 @@ function BriefForm({
   const [selected, setSelected] = useState(
     data.destinations.filter(({ briefs }) => briefs).map(({ id }) => id),
   );
+  const [passwordAgain, setPasswordAgain] = useState(false);
   const [pending, startTransition] = useTransition();
   const emailEditable =
     manageEmail &&
@@ -82,6 +84,7 @@ function BriefForm({
                     : null,
                 }).catch(() => 'failed' as const);
                 if (result === 'password') return 'password';
+                setPasswordAgain(result === 'smtp-password');
                 report(result);
                 if (result === 'ok') {
                   onSaved();
@@ -185,6 +188,7 @@ function BriefForm({
                 form={form}
                 name="SMTP_PASSWORD"
                 label="SMTP password"
+                error={passwordAgain ? SMTP_PASSWORD_AGAIN : undefined}
               />
               <ConnectionText form={form} name="BRIEF_FROM" label="From" />
               <ConnectionText

@@ -35,6 +35,7 @@ import type {
   Config,
   Db,
   EffectiveConfig,
+  SettingsChange,
   TestDatabase,
 } from '../src/types.ts';
 
@@ -157,6 +158,50 @@ describe('settings', () => {
       ),
     ).toBe('invalid');
     expect(await settingsRevision(db, WS)).toBe(0);
+  });
+
+  it('asks for the SMTP password again before a saved one goes to a different server', async () => {
+    const save = (
+      set: SettingsChange['set'],
+      clear: SettingsChange['clear'] = [],
+    ) =>
+      settingsRevision(db, WS).then((revision) =>
+        writeSettings(db, env, WS, { set, clear, revision }, NOW, allow),
+      );
+    expect(
+      await save({
+        SMTP_HOST: 'smtp.owner.test',
+        SMTP_PORT: '587',
+        SMTP_USER: 'owner@owner.test',
+        SMTP_PASSWORD: 'invented-smtp-password',
+        BRIEF_FROM: 'brief@owner.test',
+        BRIEF_TO: 'team@owner.test',
+      }),
+    ).toBe('ok');
+    const saved = await readSettings(db, KEY, WS);
+    for (const set of [
+      { SMTP_HOST: 'smtp.other.test' },
+      { SMTP_PORT: '465' },
+      { SMTP_USER: 'other@other.test' },
+    ])
+      expect(await save(set)).toBe('smtp-password');
+    expect(await readSettings(db, KEY, WS)).toEqual(saved);
+    expect(await save({ BRIEF_FROM: 'news@owner.test' })).toBe('ok');
+    expect(
+      await save({
+        SMTP_HOST: 'smtp.other.test',
+        SMTP_PASSWORD: 'invented-other-password',
+      }),
+    ).toBe('ok');
+    expect(await readSettings(db, KEY, WS)).toMatchObject({
+      secrets: { SMTP_PASSWORD: 'invented-other-password' },
+      options: { SMTP_HOST: 'smtp.other.test' },
+    });
+    expect(
+      await save({ SMTP_HOST: 'smtp.third.test' }, ['SMTP_PASSWORD']),
+    ).toBe('ok');
+    expect(await save({ SMTP_PASSWORD: 'invented-third-password' })).toBe('ok');
+    expect(await save({}, ['SMTP_HOST'])).toBe('ok');
   });
 
   it('needs an encryption key to save', async () => {
