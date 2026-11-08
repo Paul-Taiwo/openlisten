@@ -1,0 +1,29 @@
+name: Privacy request
+description: Ask about your data on the hosted service, or ask for a collected post to be removed.
+labels: [privacy]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Don't include your password, API keys or anything you wouldn't post openly. Signed-in users can download or delete their own data from the Account page.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request
+      options:
+        - Remove a post I wrote
+        - Correct my data
+        - A question about my data
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Link to the post
+      description: Only for removal requests.
+  - type: textarea
+    id: details
+    attributes:
+      label: Details
+    validations:
+      required: true

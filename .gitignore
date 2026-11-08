@@ -35,3 +35,17 @@ pnpm-debug.log*
 .vscode/*
 !.vscode/extensions.json
 .idea/
+
+# private notes and local tooling
+**/DECISIONS.md
+**/AGENTS.md
+**/CLAUDE.md
+**/docs/agents/
+**/docs/ROADMAP.md
+**/docs/TENANCY.md
+**/docs/PRD.md
+design/
+.impeccable/
+.playwright-mcp/
+.remember/
+.claude/worktrees/
