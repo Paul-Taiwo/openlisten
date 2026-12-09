@@ -1,6 +1,6 @@
 # Openlisten
 
-**The open source Octolens alternative.** Hear what people say about your product on X and beyond.
+**Open-source, self-hosted brand and keyword mention monitoring.** Watches X and other sources, uses AI triage to keep only the posts that matter, and has a built-in MCP server for coding agents.
 
 Openlisten is a free, self-hosted tool that watches where people talk about your product: X first, plus Hacker News, GitHub, Bluesky, Reddit, RSS and Lobsters. It uses AI to keep only the posts that matter and labels each one (bug, feature request, complaint, lead, praise). It sends you a daily brief plus alerts in Slack, Discord or Linear. Claude, Codex and other agents can query it through a built-in MCP (Model Context Protocol) server.
 
@@ -316,17 +316,6 @@ The MCP commands and `mcp:issue` read infrastructure settings from the repositor
 
 Results include public posts written by other people. The tools tell agents to treat that text as data, not instructions. Project names, defaults and child ids resolve only within the token's workspace. `mark_handled` needs the `triage` scope. `create_linear_issue_from_mention` needs `linear-write`, uses a routed Linear team and requires `ENCRYPTION_KEY`. A workspace can hold at most 20 active tokens. Revoke one to create another. Revocation, expiry, creator disablement, membership removal, demotion and workspace suspension affect the next call. A request that was already admitted may finish.
 
-## Openlisten vs Octolens
-
-|                                | Octolens             | Openlisten                                     |
-| ------------------------------ | -------------------- | ---------------------------------------------- |
-| Price                          | $159 to $199 a month | Free, self-hosted (you pay your own API usage) |
-| X, HN, GitHub, Reddit          | Yes                  | Yes                                            |
-| MCP server                     | Yes                  | Yes                                            |
-| Local LLM                      | No                   | Yes (Ollama)                                   |
-| Region packs (Pidgin and more) | No                   | Yes                                            |
-| Open source                    | No                   | Yes, MIT                                       |
-
 ## Workspace members
 
 Workspace owners manage people under **Settings → Members**. Identity is the account email. Creating a replacement invitation cancels its old pending link. Links work once and expire in seven days. The owner copies the invitation link and shares it directly, because Openlisten doesn't email invitations. A person with an existing account accepts while signed in to the matching account. Anyone else gets an email at the invited address after accepting, and joins once they open that link and choose a password. This needs System email; without it, the invitation page asks them to have the admin set up email. Invitations never set or reset a password.
@@ -358,7 +347,7 @@ New sources and region packs are the best first contributions. A source is an ad
 
 ## Credits
 
-Inspired by Octolens. Related open source work: [OpenMagpie](https://github.com/obris-dev/openmagpie), [Harken](https://github.com/VladUZH/harken).
+Related open source work: [OpenMagpie](https://github.com/obris-dev/openmagpie), [Harken](https://github.com/VladUZH/harken).
 
 ## License
 
