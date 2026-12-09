@@ -332,10 +332,11 @@ The super admin registers one OAuth app per provider under **Admin → Connected
 
 ## Roadmap
 
-Openlisten is pre-alpha and under active development.
+v1 is complete. Nobody has run it but me, so expect rough edges in setups unlike mine.
 
 Planned after v1:
 
+- An action layer. Send a mention to a destination from the feed, and open a GitHub issue from a mention.
 - Reconnect a Slack, Discord or Linear destination in place, without disconnecting it first.
 - Source adapters for Dev.to, Stack Overflow and Mastodon, then YouTube.
 - Full-archive X backfill, with a cost estimate first.
