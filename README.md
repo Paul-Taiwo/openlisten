@@ -2,11 +2,16 @@
 
 **Open-source, self-hosted brand and keyword mention monitoring.** Watches X and other sources, uses AI triage to keep only the posts that matter, and has a built-in MCP server for coding agents.
 
+[![CI](https://github.com/Paul-Taiwo/openlisten/actions/workflows/ci.yml/badge.svg)](https://github.com/Paul-Taiwo/openlisten/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
+[![Demo of Openlisten with invented Fernwick sample data: a buyer asks on X if Fernwick has an API, then the mentions feed, AI triage and labels, daily brief, Slack, Discord and Linear alerts, a coding agent querying over MCP, spend caps and Docker Compose self-hosting](docs/assets/openlisten-demo.gif)](docs/assets/openlisten-demo.mp4)
+
 Openlisten is a free, self-hosted tool that watches where people talk about your product: X first, plus Hacker News, GitHub, Bluesky, Reddit, RSS and Lobsters. It uses AI to keep only the posts that matter and labels each one (bug, feature request, complaint, lead, praise). It sends you a daily brief plus alerts in Slack, Discord or Linear. Claude, Codex and other agents can query it through a built-in MCP (Model Context Protocol) server.
 
 Your keys, your data, your LLM, even a local one through Ollama. Nothing leaves your server except calls to the APIs you configure.
 
-> Status: pre-alpha, under active development. See [Roadmap](#roadmap).
+> Status: v1 is complete. Nobody has run it but me, so expect rough edges in setups unlike mine. See [Roadmap](#roadmap).
 
 ## Screenshots
 
@@ -116,8 +121,6 @@ Setup, scopes and the full tool list are in [docs/MCP.md](docs/MCP.md).
 | [Architecture](docs/ARCHITECTURE.md) | How a mention reaches a destination                  |
 
 ## Roadmap
-
-v1 is complete. Nobody has run it but me, so expect rough edges in setups unlike mine.
 
 Planned after v1:
 
