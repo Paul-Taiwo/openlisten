@@ -105,15 +105,15 @@ Setup, scopes and the full tool list are in [docs/MCP.md](docs/MCP.md).
 
 ## Documentation
 
-| Guide | What it covers |
-| --- | --- |
-| [Deploying](docs/DEPLOY.md) | Managed Postgres and Redis, backups, trusted proxy |
-| [Developing](docs/DEVELOPMENT.md) | Running the apps outside Docker |
-| [Accounts](docs/ACCOUNTS.md) | First account, recovery and sign-in limits |
-| [MCP](docs/MCP.md) | Using Openlisten from Claude, Codex and other agents |
-| [Admin](docs/ADMIN.md) | Workspace members, Slack, Discord and Linear |
-| [Sources](docs/SOURCES.md) | Every source, its access, cost and limits |
-| [Architecture](docs/ARCHITECTURE.md) | How a mention reaches a destination |
+| Guide                                | What it covers                                       |
+| ------------------------------------ | ---------------------------------------------------- |
+| [Deploying](docs/DEPLOY.md)          | Managed Postgres and Redis, backups, trusted proxy   |
+| [Developing](docs/DEVELOPMENT.md)    | Running the apps outside Docker                      |
+| [Accounts](docs/ACCOUNTS.md)         | First account, recovery and sign-in limits           |
+| [MCP](docs/MCP.md)                   | Using Openlisten from Claude, Codex and other agents |
+| [Admin](docs/ADMIN.md)               | Workspace members, Slack, Discord and Linear         |
+| [Sources](docs/SOURCES.md)           | Every source, its access, cost and limits            |
+| [Architecture](docs/ARCHITECTURE.md) | How a mention reaches a destination                  |
 
 ## Roadmap
 
