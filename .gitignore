@@ -49,3 +49,5 @@ design/
 .playwright-mcp/
 .remember/
 .claude/worktrees/
+
+docs/assets/*.mp4

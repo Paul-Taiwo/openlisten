@@ -5,7 +5,7 @@
 [![CI](https://github.com/Paul-Taiwo/openlisten/actions/workflows/ci.yml/badge.svg)](https://github.com/Paul-Taiwo/openlisten/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[![Demo of Openlisten with invented Fernwick sample data: a buyer asks on X if Fernwick has an API, then the mentions feed, AI triage and labels, daily brief, Slack, Discord and Linear alerts, a coding agent querying over MCP, spend caps and Docker Compose self-hosting](docs/assets/openlisten-demo.gif)](docs/assets/openlisten-demo.mp4)
+![Demo of Openlisten with invented Fernwick sample data: a buyer asks on X if Fernwick has an API, then the mentions feed, AI triage and labels, daily brief, Slack, Discord and Linear alerts, a coding agent querying over MCP, spend caps and Docker Compose self-hosting](docs/assets/openlisten-demo.webp)
 
 Openlisten is a free, self-hosted tool that watches where people talk about your product: X first, plus Hacker News, GitHub, Bluesky, Reddit, RSS and Lobsters. It uses AI to keep only the posts that matter and labels each one (bug, feature request, complaint, lead, praise). It sends you a daily brief plus alerts in Slack, Discord or Linear. Claude, Codex and other agents can query it through a built-in MCP (Model Context Protocol) server.
 
