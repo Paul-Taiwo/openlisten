@@ -25,7 +25,7 @@ import { createTestDatabase } from '../src/testing/createTestDatabase.ts';
 import { testEnv } from '../src/testing/testEnv.ts';
 import type { ConnectClaim, OAuthProvider } from '../src/types.ts';
 
-const AT = new Date('2026-10-20T10:00:00Z');
+const AT = new Date();
 const MINUTE = 60_000;
 const KEY = randomBytes(32).toString('base64');
 const env = testEnv({ ENCRYPTION_KEY: KEY });
